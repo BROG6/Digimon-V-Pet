@@ -6,6 +6,9 @@ import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon } from './PixelItemIcons';
 import { sound } from '../utils/audio';
 import { computeTamerRankProgress, getTamerRankTier } from '../utils/tamerRank';
+import { getEffectiveBattleStats } from '../data/battleTechniques';
+import { getEffectivePetCurrentHp, isWithinSleepWindow } from '../utils/carePacing';
+import { checkEvolutionEligibility } from '../utils/evolutionEngine';
 import {
   ROOM_WEATHER_ORDER,
   ROOM_WEATHER_SPECS,
@@ -546,6 +549,12 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const [digimonFacing, setDigimonFacing] = useState<'left' | 'right'>('right');
   const [digimonAction, setDigimonAction] = useState<'walk' | 'idle' | 'happy' | 'sit' | 'sleep'>('idle');
   const roomContainerRef = useRef<HTMLDivElement>(null);
+
+  const roomBattleStats = getEffectiveBattleStats(pet, species);
+  const roomCurrentHp = getEffectivePetCurrentHp(pet, roomBattleStats.maxHp);
+  const isRoomInjured = roomCurrentHp <= Math.round(roomBattleStats.maxHp * 0.45);
+  const isRoomSleepy = !pet.lightsOff && isWithinSleepWindow(pet.stage);
+  const roomCanEvolve = checkEvolutionEligibility(pet, species).goalsMet;
 
   // Trigger smooth cross-fade + digital wipe when theme changes (or upon returning to VIEW ROOM after picking a theme)
   useEffect(() => {
@@ -1106,7 +1115,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 scale={1.1}
                 hunger={pet.hunger}
                 happiness={pet.happiness}
-                showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.isSick}
+                energy={pet.energy}
+                poopCount={pet.poopCount}
+                isSick={pet.isSick}
+                isSleepy={isRoomSleepy}
+                isInjured={isRoomInjured}
+                canEvolve={roomCanEvolve}
+                showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff}
               />
             </motion.div>
 

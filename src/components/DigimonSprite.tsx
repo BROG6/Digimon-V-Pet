@@ -62,6 +62,118 @@ function unsubscribeSpriteImage(src: string, onLoad: () => void) {
   }
 }
 
+interface CachedFrameResult {
+  url: string | null;
+  filterApplied: boolean;
+  tainted: boolean;
+}
+
+const MAX_FRAME_CACHE_ENTRIES = 1200;
+const frameDataUrlCache = new Map<string, CachedFrameResult>();
+let scratchFrameCanvas: HTMLCanvasElement | null = null;
+
+function getCroppedFrameDataUrl(
+  sheetSrc: string,
+  frame: SpriteFrame,
+  filter?: string
+): CachedFrameResult {
+  if (typeof document === 'undefined' || !sheetSrc || frame.w <= 0 || frame.h <= 0) {
+    return { url: null, filterApplied: false, tainted: false };
+  }
+
+  const filterKey = filter || '';
+  const cacheKey = `${sheetSrc}|${frame.x},${frame.y},${frame.w},${frame.h},${frame.rotate || 0}|${filterKey}`;
+  const cached = frameDataUrlCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const img = spriteImageCache.get(sheetSrc);
+  if (!img || !img.complete || img.naturalWidth === 0) {
+    return { url: null, filterApplied: false, tainted: false };
+  }
+
+  const isRot90 = frame.rotate === 90 || frame.rotate === -90 || frame.rotate === 270;
+  const destW = Math.max(1, Math.round(isRot90 ? frame.h : frame.w));
+  const destH = Math.max(1, Math.round(isRot90 ? frame.w : frame.h));
+
+  if (!scratchFrameCanvas) {
+    scratchFrameCanvas = document.createElement('canvas');
+  }
+  scratchFrameCanvas.width = destW;
+  scratchFrameCanvas.height = destH;
+  const ctx = scratchFrameCanvas.getContext('2d');
+  if (!ctx) {
+    return { url: null, filterApplied: false, tainted: true };
+  }
+
+  ctx.clearRect(0, 0, destW, destH);
+  ctx.imageSmoothingEnabled = false;
+
+  let filterApplied = false;
+  if (filterKey && 'filter' in ctx) {
+    try {
+      ctx.filter = filterKey;
+      filterApplied = true;
+    } catch {
+      filterApplied = false;
+    }
+  } else {
+    filterApplied = !filterKey;
+  }
+
+  if (frame.rotate) {
+    ctx.save();
+    ctx.translate(destW * 0.5, destH * 0.5);
+    ctx.rotate((frame.rotate * Math.PI) / 180);
+    ctx.drawImage(
+      img,
+      frame.x,
+      frame.y,
+      frame.w,
+      frame.h,
+      -frame.w * 0.5,
+      -frame.h * 0.5,
+      frame.w,
+      frame.h
+    );
+    ctx.restore();
+  } else {
+    ctx.drawImage(
+      img,
+      frame.x,
+      frame.y,
+      frame.w,
+      frame.h,
+      0,
+      0,
+      frame.w,
+      frame.h
+    );
+  }
+
+  if ('filter' in ctx) {
+    try {
+      ctx.filter = 'none';
+    } catch {}
+  }
+
+  try {
+    const url = scratchFrameCanvas.toDataURL('image/png');
+    if (frameDataUrlCache.size >= MAX_FRAME_CACHE_ENTRIES) {
+      const oldestKey = frameDataUrlCache.keys().next().value;
+      if (oldestKey) frameDataUrlCache.delete(oldestKey);
+    }
+    const result: CachedFrameResult = { url, filterApplied, tainted: false };
+    frameDataUrlCache.set(cacheKey, result);
+    return result;
+  } catch {
+    const fallbackResult: CachedFrameResult = { url: null, filterApplied: false, tainted: true };
+    frameDataUrlCache.set(cacheKey, fallbackResult);
+    return fallbackResult;
+  }
+}
+
 interface PixelSpriteCanvasProps {
   sheetSrc: string;
   frame: SpriteFrame;
@@ -75,7 +187,7 @@ interface PixelSpriteCanvasProps {
   filter?: string;
 }
 
-const PixelSpriteCanvas: React.FC<PixelSpriteCanvasProps> = ({
+const PixelSpriteCanvasFallback: React.FC<PixelSpriteCanvasProps> = ({
   sheetSrc,
   frame,
   canvasW,
@@ -172,6 +284,100 @@ const PixelSpriteCanvas: React.FC<PixelSpriteCanvasProps> = ({
   );
 };
 
+interface PixelSpriteFrameProps {
+  sheetSrc: string;
+  frame: SpriteFrame;
+  frameDisplayW: number;
+  frameDisplayH: number;
+  frameLeftPx: number;
+  frameTopPx: number;
+  fallbackCanvasW: number;
+  fallbackCanvasH: number;
+  fallbackDrawX: number;
+  fallbackDrawY: number;
+  fallbackDisplayW: number;
+  fallbackDisplayH: number;
+  fallbackStyle?: React.CSSProperties;
+  filter?: string;
+}
+
+const PixelSpriteFrame: React.FC<PixelSpriteFrameProps> = ({
+  sheetSrc,
+  frame,
+  frameDisplayW,
+  frameDisplayH,
+  frameLeftPx,
+  frameTopPx,
+  fallbackCanvasW,
+  fallbackCanvasH,
+  fallbackDrawX,
+  fallbackDrawY,
+  fallbackDisplayW,
+  fallbackDisplayH,
+  fallbackStyle,
+  filter,
+}) => {
+  const [, setImageReadyTick] = useState(0);
+
+  useEffect(() => {
+    if (!sheetSrc) return;
+    let cancelled = false;
+    const notify = () => {
+      if (!cancelled) setImageReadyTick((t) => t + 1);
+    };
+    const ready = acquireSpriteImage(sheetSrc, notify);
+    if (ready) {
+      setImageReadyTick((t) => t + 1);
+    }
+    return () => {
+      cancelled = true;
+      unsubscribeSpriteImage(sheetSrc, notify);
+    };
+  }, [sheetSrc]);
+
+  const cropped = getCroppedFrameDataUrl(sheetSrc, frame, filter);
+
+  if (cropped.tainted) {
+    return (
+      <PixelSpriteCanvasFallback
+        sheetSrc={sheetSrc}
+        frame={frame}
+        canvasW={fallbackCanvasW}
+        canvasH={fallbackCanvasH}
+        drawX={fallbackDrawX}
+        drawY={fallbackDrawY}
+        displayW={fallbackDisplayW}
+        displayH={fallbackDisplayH}
+        style={fallbackStyle}
+        filter={filter}
+      />
+    );
+  }
+
+  if (!cropped.url) {
+    return null;
+  }
+
+  return (
+    <img
+      src={cropped.url}
+      alt=""
+      draggable={false}
+      decoding="sync"
+      className="pixel-art pointer-events-none select-none"
+      style={{
+        position: 'absolute',
+        left: `${frameLeftPx}px`,
+        top: `${frameTopPx}px`,
+        width: `${frameDisplayW}px`,
+        height: `${frameDisplayH}px`,
+        imageRendering: 'pixelated',
+        filter: cropped.filterApplied ? undefined : filter,
+      }}
+    />
+  );
+};
+
 export type DigimonPose = 
   | 'standing' 
   | 'walking' 
@@ -214,25 +420,190 @@ interface DigimonSpriteProps {
   lcdMode?: boolean;
   hunger?: number;
   happiness?: number;
+  energy?: number;
+  poopCount?: number;
+  isSick?: boolean;
+  isSleepy?: boolean;
+  isInjured?: boolean;
+  canEvolve?: boolean;
   showMoodIndicator?: boolean;
   onClick?: () => void;
   className?: string;
 }
 
-type MoodKind = 'heart' | 'question' | 'sweat' | 'angry';
+type NeedKind =
+  | 'meat'
+  | 'poop'
+  | 'zzz'
+  | 'sweat'
+  | 'bandaid'
+  | 'needle'
+  | 'evo'
+  | 'fly'
+  | 'heart'
+  | 'question';
 
-function getMoodKind(hunger?: number, happiness?: number): MoodKind | null {
+const NEED_TOOLTIPS: Record<NeedKind, string> = {
+  meat: 'Hungry! Feed Big Meat or treats',
+  poop: 'Has pooped! Flush to clean up',
+  zzz: 'Sleepy! Turn off the lights to rest',
+  sweat: 'Low Energy! Rest, sleep, or feed Energy items',
+  bandaid: 'Injured (Low Battle HP)! Heal with Recovery Disks or rest',
+  needle: 'Sick! Cure with Vitamin / Medicine or Omni-Disk',
+  evo: 'Ready to Digivolve!',
+  fly: 'Critically unhappy! Pet, play, or feed treats',
+  heart: 'Happy & Well-Fed',
+  question: 'Curious / Peckish',
+};
+
+function getActiveDigimonNeeds(params: {
+  hunger?: number;
+  happiness?: number;
+  energy?: number;
+  poopCount?: number;
+  isSick?: boolean;
+  isSleepy?: boolean;
+  isInjured?: boolean;
+  canEvolve?: boolean;
+}): NeedKind[] {
+  const needs: NeedKind[] = [];
+  if (params.isSick) needs.push('needle');
+  if (params.isInjured) needs.push('bandaid');
+  if ((params.poopCount ?? 0) > 0) needs.push('poop');
+  if (typeof params.hunger === 'number' && params.hunger <= 25) needs.push('meat');
+  if (typeof params.energy === 'number' && params.energy <= 25) needs.push('sweat');
+  if (params.isSleepy) needs.push('zzz');
+  if (typeof params.happiness === 'number' && params.happiness <= 20) needs.push('fly');
+  if (params.canEvolve) needs.push('evo');
+  return needs;
+}
+
+function getAmbientMoodKind(hunger?: number, happiness?: number): NeedKind | null {
   if (typeof hunger !== 'number' && typeof happiness !== 'number') return null;
   const h = typeof hunger === 'number' ? hunger : 80;
   const hap = typeof happiness === 'number' ? happiness : 80;
 
-  if (hap <= 30 || (h <= 25 && hap <= 60)) return 'angry';
   if (h <= 40 || hap <= 45) return 'sweat';
   if (h < 70 || hap < 70) return 'question';
   return 'heart';
 }
 
-const PixelMoodIcon: React.FC<{ mood: MoodKind }> = ({ mood }) => {
+const PixelMoodIcon: React.FC<{ mood: NeedKind }> = ({ mood }) => {
+  if (mood === 'meat') {
+    return (
+      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
+        <rect x="2" y="5" width="2" height="5" fill="#fef3c7" />
+        <rect x="1" y="4" width="2" height="2" fill="#fde68a" />
+        <rect x="1" y="9" width="2" height="2" fill="#fde68a" />
+        <rect x="4" y="3" width="9" height="9" fill="#9a3412" />
+        <rect x="5" y="4" width="8" height="7" fill="#dc2626" />
+        <rect x="11" y="5" width="3" height="5" fill="#ea580c" />
+        <rect x="6" y="5" width="3" height="2" fill="#fca5a5" />
+        <rect x="6" y="8" width="2" height="2" fill="#fef3c7" />
+      </svg>
+    );
+  }
+  if (mood === 'poop') {
+    return (
+      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
+        <rect x="7" y="2" width="2" height="2" fill="#78350f" />
+        <rect x="5" y="4" width="6" height="3" fill="#92400e" />
+        <rect x="6" y="4" width="2" height="1" fill="#d97706" />
+        <rect x="3" y="7" width="10" height="3" fill="#78350f" />
+        <rect x="4" y="7" width="3" height="1" fill="#b45309" />
+        <rect x="2" y="10" width="12" height="4" fill="#451a03" />
+        <rect x="3" y="10" width="10" height="2" fill="#92400e" />
+        <rect x="5" y="10" width="1" height="2" fill="#0f172a" />
+        <rect x="10" y="10" width="1" height="2" fill="#0f172a" />
+      </svg>
+    );
+  }
+  if (mood === 'zzz') {
+    return (
+      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
+        {/* Large Z */}
+        <rect x="2" y="8" width="5" height="1" fill="#0284c7" />
+        <rect x="5" y="9" width="2" height="1" fill="#0284c7" />
+        <rect x="4" y="10" width="2" height="1" fill="#0284c7" />
+        <rect x="3" y="11" width="2" height="1" fill="#0284c7" />
+        <rect x="2" y="12" width="5" height="2" fill="#0369a1" />
+        {/* Mid Z */}
+        <rect x="7" y="4" width="4" height="1" fill="#2563eb" />
+        <rect x="9" y="5" width="1" height="1" fill="#2563eb" />
+        <rect x="8" y="6" width="1" height="1" fill="#2563eb" />
+        <rect x="7" y="7" width="4" height="1" fill="#1d4ed8" />
+        {/* Small Z */}
+        <rect x="11" y="1" width="3" height="1" fill="#4f46e5" />
+        <rect x="12" y="2" width="1" height="1" fill="#4f46e5" />
+        <rect x="11" y="3" width="3" height="1" fill="#4338ca" />
+      </svg>
+    );
+  }
+  if (mood === 'bandaid') {
+    return (
+      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
+        <rect x="2" y="5" width="12" height="6" fill="#92400e" />
+        <rect x="3" y="6" width="10" height="4" fill="#fcd34d" />
+        <rect x="6" y="6" width="4" height="4" fill="#fef3c7" />
+        <rect x="7" y="7" width="2" height="2" fill="#ef4444" />
+        <rect x="4" y="7" width="1" height="1" fill="#b45309" />
+        <rect x="4" y="9" width="1" height="1" fill="#b45309" />
+        <rect x="11" y="7" width="1" height="1" fill="#b45309" />
+        <rect x="11" y="9" width="1" height="1" fill="#b45309" />
+      </svg>
+    );
+  }
+  if (mood === 'needle') {
+    return (
+      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
+        {/* Needle tip */}
+        <rect x="1" y="13" width="2" height="2" fill="#64748b" />
+        <rect x="3" y="11" width="2" height="2" fill="#94a3b8" />
+        {/* Barrel */}
+        <rect x="5" y="7" width="5" height="5" fill="#0f172a" />
+        <rect x="6" y="8" width="3" height="3" fill="#e2e8f0" />
+        <rect x="6" y="9" width="2" height="2" fill="#22c55e" />
+        {/* Plunger */}
+        <rect x="10" y="4" width="2" height="3" fill="#cbd5e1" />
+        <rect x="11" y="2" width="3" height="3" fill="#ef4444" />
+        <rect x="9" y="6" width="3" height="1" fill="#475569" />
+      </svg>
+    );
+  }
+  if (mood === 'evo') {
+    return (
+      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
+        {/* Digimon World "Black form" silhouette with evo sparkle */}
+        <rect x="3" y="2" width="2" height="3" fill="#1e293b" />
+        <rect x="11" y="2" width="2" height="3" fill="#1e293b" />
+        <rect x="4" y="4" width="8" height="7" fill="#0f172a" />
+        <rect x="5" y="6" width="2" height="2" fill="#fbbf24" />
+        <rect x="9" y="6" width="2" height="2" fill="#fbbf24" />
+        <rect x="3" y="11" width="10" height="3" fill="#0f172a" />
+        <rect x="1" y="5" width="2" height="2" fill="#f59e0b" />
+        <rect x="13" y="5" width="2" height="2" fill="#f59e0b" />
+      </svg>
+    );
+  }
+  if (mood === 'fly') {
+    return (
+      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
+        {/* Buzzing wings */}
+        <rect x="2" y="3" width="4" height="3" fill="#cbd5e1" />
+        <rect x="10" y="3" width="4" height="3" fill="#cbd5e1" />
+        <rect x="3" y="4" width="2" height="1" fill="#ffffff" />
+        <rect x="11" y="4" width="2" height="1" fill="#ffffff" />
+        {/* Body */}
+        <rect x="6" y="5" width="4" height="6" fill="#0f172a" />
+        <rect x="7" y="6" width="2" height="2" fill="#ef4444" />
+        {/* Legs & buzz lines */}
+        <rect x="4" y="9" width="2" height="2" fill="#334155" />
+        <rect x="10" y="9" width="2" height="2" fill="#334155" />
+        <rect x="1" y="10" width="2" height="1" fill="#64748b" />
+        <rect x="13" y="10" width="2" height="1" fill="#64748b" />
+      </svg>
+    );
+  }
   if (mood === 'heart') {
     return (
       <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
@@ -246,16 +617,6 @@ const PixelMoodIcon: React.FC<{ mood: MoodKind }> = ({ mood }) => {
         <rect x="4" y="10" width="8" height="2" fill="#e11d48" />
         <rect x="6" y="12" width="4" height="2" fill="#be123c" />
         <rect x="7" y="14" width="2" height="1" fill="#9f1239" />
-      </svg>
-    );
-  }
-  if (mood === 'angry') {
-    return (
-      <svg viewBox="0 0 16 16" className="w-4 h-4" shapeRendering="crispEdges">
-        <rect x="1" y="1" width="14" height="14" rx="2" fill="#7f1d1d" opacity="0.85" />
-        {/* Classic 4-corner comic/V-pet anger vein */}
-        <path d="M3,6 L6,6 L6,3 M10,3 L10,6 L13,6 M3,10 L6,10 L6,13 M10,13 L10,10 L13,10" stroke="#fca5a5" strokeWidth="2" fill="none" />
-        <path d="M3,6 L6,6 L6,3 M10,3 L10,6 L13,6 M3,10 L6,10 L6,13 M10,13 L10,10 L13,10" stroke="#ef4444" strokeWidth="1" fill="none" />
       </svg>
     );
   }
@@ -384,6 +745,12 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   lcdMode = false,
   hunger,
   happiness,
+  energy,
+  poopCount,
+  isSick,
+  isSleepy,
+  isInjured,
+  canEvolve,
   showMoodIndicator = true,
   onClick,
   className = '',
@@ -416,17 +783,47 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   const [spriteRevision, setSpriteRevision] = useState<number>(0);
   const [moodPulseKey, setMoodPulseKey] = useState<number>(0);
   const [isMoodVisible, setIsMoodVisible] = useState<boolean>(false);
+  const [needCycleIdx, setNeedCycleIdx] = useState<number>(0);
 
   const canShowMood =
     showMoodIndicator &&
     !egg &&
     Boolean(species) &&
-    (activePose === 'standing' || activePose === 'walking' || activePose === 'sitting');
-  const currentMood = canShowMood ? getMoodKind(hunger, happiness) : null;
+    (activePose === 'standing' ||
+      activePose === 'walking' ||
+      activePose === 'sitting' ||
+      activePose === 'sick');
 
-  // Periodic floating mood pulse above the Digimon's head
+  const activeNeeds = canShowMood
+    ? getActiveDigimonNeeds({
+        hunger,
+        happiness,
+        energy,
+        poopCount,
+        isSick,
+        isSleepy,
+        isInjured,
+        canEvolve,
+      })
+    : [];
+  const activeNeedsKey = activeNeeds.join(',');
+  const activeNeed: NeedKind | null =
+    activeNeeds.length > 0 ? activeNeeds[needCycleIdx % activeNeeds.length] : null;
+  const ambientMood = canShowMood && activeNeeds.length === 0 ? getAmbientMoodKind(hunger, happiness) : null;
+
+  // Cycle active Digimon World Needs bubbles continuously when 2+ needs are active
   useEffect(() => {
-    if (!canShowMood || !currentMood) {
+    setNeedCycleIdx(0);
+    if (!canShowMood || activeNeeds.length <= 1) return;
+    const cycleTimer = window.setInterval(() => {
+      setNeedCycleIdx((i) => (i + 1) % activeNeeds.length);
+    }, 2600);
+    return () => window.clearInterval(cycleTimer);
+  }, [canShowMood, activeNeedsKey, activeNeeds.length]);
+
+  // Periodic floating ambient mood pulse above the Digimon's head (when no urgent need bubble is active)
+  useEffect(() => {
+    if (!canShowMood || activeNeeds.length > 0 || !ambientMood) {
       setIsMoodVisible(false);
       return;
     }
@@ -445,7 +842,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
 
     const initialTimer = window.setTimeout(() => {
       triggerPulse();
-      const repeatMs = currentMood === 'angry' || currentMood === 'sweat' ? 16000 : 22000;
+      const repeatMs = ambientMood === 'sweat' ? 16000 : 22000;
       intervalId = window.setInterval(triggerPulse, repeatMs);
     }, 3500);
 
@@ -454,7 +851,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
       if (hideTimeout) window.clearTimeout(hideTimeout);
       if (intervalId) window.clearInterval(intervalId);
     };
-  }, [canShowMood, currentMood]);
+  }, [canShowMood, activeNeeds.length, ambientMood]);
 
   // Listen for custom sprite edits from Sprite Studio
   useEffect(() => {
@@ -528,11 +925,34 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
     return () => clearInterval(timer);
   }, [activePose, species?.id, species?.spriteId, facing, spriteRevision, spriteLookupKey]);
 
-  // Preload all sprite sheets for this species so combat pose transitions never flash blank
+  // Preload all sprite sheets & pre-slice core frames for this species so pose transitions never flash blank
   useEffect(() => {
     const spriteLookupId = species?.spriteId || species?.id;
     const config = spriteLookupId ? getEffectiveSpriteConfig(spriteLookupId) : undefined;
     if (!config) return;
+    const effectiveFilter = lcdMode
+      ? 'grayscale(100%) contrast(150%) brightness(0.65)'
+      : species?.spriteFilter || undefined;
+
+    const warmSpeciesFrames = () => {
+      const posesToWarm: DigimonPose[] = [
+        'standing',
+        'walking',
+        'sitting',
+        'happy',
+        'eating',
+        'sleeping',
+        'sick',
+        'training',
+      ];
+      posesToWarm.forEach((p) => {
+        const list = resolvePoseFrames(config, p);
+        list.slice(0, 12).forEach((f) => {
+          getCroppedFrameDataUrl(f.sheetPath || config.sheetPath, f, effectiveFilter);
+        });
+      });
+    };
+
     const sheets = new Set<string>();
     if (config.sheetPath) sheets.add(config.sheetPath);
     Object.values(config.frames).forEach((list) => {
@@ -540,14 +960,22 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
         if (f.sheetPath) sheets.add(f.sheetPath);
       });
     });
-    const noop = () => {};
-    sheets.forEach((src) => {
-      acquireSpriteImage(src, noop);
-    });
-    return () => {
-      sheets.forEach((src) => unsubscribeSpriteImage(src, noop));
+
+    const onSheetReady = () => {
+      warmSpeciesFrames();
     };
-  }, [species?.id, species?.spriteId, spriteRevision]);
+    let allReady = true;
+    sheets.forEach((src) => {
+      const img = acquireSpriteImage(src, onSheetReady);
+      if (!img) allReady = false;
+    });
+    if (allReady) {
+      warmSpeciesFrames();
+    }
+    return () => {
+      sheets.forEach((src) => unsubscribeSpriteImage(src, onSheetReady));
+    };
+  }, [species?.id, species?.spriteId, species?.spriteFilter, lcdMode, spriteRevision]);
 
   // MEMORIAL / GRAVE RENDERER (When neglected to death)
   if (activePose === 'dead') {
@@ -835,7 +1263,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           </motion.div>
         )}
 
-        {activePose === 'sick' && (
+        {activePose === 'sick' && !canShowMood && (
           <motion.div
             animate={{ rotate: [-8, 8, -8] }}
             transition={{ repeat: Infinity, duration: 0.8 }}
@@ -918,41 +1346,71 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           </motion.div>
         )}
 
-        {/* Periodic Mood Indicator Badge (Heart / Angry / Sweat / Question) */}
+        {/* Digimon World Needs Bubble (Persistent + Cycling) OR Periodic Ambient Mood Badge */}
         <div
-          className="absolute -top-6 left-1/2 -translate-x-1/2 pointer-events-none z-20"
+          className="absolute -top-8 left-1/2 -translate-x-1/2 pointer-events-none z-25"
         >
           <div style={{ transform: facing === 'left' ? 'scaleX(-1)' : undefined }}>
-            <AnimatePresence>
-              {isMoodVisible && currentMood && (
-                <motion.div
-                  key={`mood-${currentMood}-${moodPulseKey}`}
-                  initial={{ opacity: 0, y: 4, scale: 0.65 }}
-                  animate={
-                    currentMood === 'angry'
-                      ? { opacity: [0, 1, 1, 0], x: [-2, 2, -2, 2, 0], y: [2, -6, -8, -10], scale: [0.7, 1.15, 1.05, 0.9] }
-                      : currentMood === 'sweat'
-                      ? { opacity: [0, 1, 1, 0], y: [-5, 0, 2, 4], scale: [0.75, 1.08, 1, 0.85] }
-                      : currentMood === 'question'
-                      ? { opacity: [0, 1, 1, 0], y: [2, -6, -8, -10], rotate: [-6, 6, -3, 0], scale: [0.7, 1.1, 1, 0.9] }
-                      : { opacity: [0, 1, 1, 0], y: [3, -7, -11, -15], scale: [0.7, 1.15, 1.05, 0.9] }
-                  }
-                  exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.18 } }}
-                  transition={{ duration: 2.1, ease: 'easeOut' }}
-                  title={
-                    currentMood === 'heart'
-                      ? 'Happy & Well-Fed'
-                      : currentMood === 'angry'
-                      ? 'Hungry or Upset!'
-                      : currentMood === 'sweat'
-                      ? 'Needs Food or Attention'
-                      : 'Curious / Peckish'
-                  }
-                >
-                  <PixelMoodIcon mood={currentMood} />
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {activeNeed ? (
+              <motion.div
+                key={`need-${activeNeed}`}
+                initial={{ opacity: 0, y: 3, scale: 0.8 }}
+                animate={
+                  activeNeed === 'fly'
+                    ? { opacity: 1, y: [0, -3, 0, -2, 0], x: [-2, 2, -2, 1, 0], scale: 1 }
+                    : activeNeed === 'sweat'
+                    ? { opacity: 1, y: [-1, 2, -1], scale: 1 }
+                    : { opacity: 1, y: [0, -3, 0], scale: 1 }
+                }
+                transition={{
+                  opacity: { duration: 0.18 },
+                  scale: { duration: 0.18 },
+                  y: { repeat: Infinity, duration: activeNeed === 'fly' ? 0.65 : 1.5, ease: 'easeInOut' },
+                  x: activeNeed === 'fly' ? { repeat: Infinity, duration: 0.45, ease: 'easeInOut' } : undefined,
+                }}
+                title={NEED_TOOLTIPS[activeNeed]}
+                className={`relative flex items-center justify-center rounded-lg border-2 px-1.5 py-1 shadow-md ${
+                  activeNeed === 'evo'
+                    ? 'bg-amber-100 border-amber-700'
+                    : activeNeed === 'needle' || activeNeed === 'bandaid'
+                    ? 'bg-rose-50 border-rose-900'
+                    : 'bg-[#fffbeb] border-slate-900'
+                }`}
+              >
+                <PixelMoodIcon mood={activeNeed} />
+                <span
+                  aria-hidden="true"
+                  className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 border-r-2 border-b-2 ${
+                    activeNeed === 'evo'
+                      ? 'bg-amber-100 border-amber-700'
+                      : activeNeed === 'needle' || activeNeed === 'bandaid'
+                      ? 'bg-rose-50 border-rose-900'
+                      : 'bg-[#fffbeb] border-slate-900'
+                  }`}
+                />
+              </motion.div>
+            ) : (
+              <AnimatePresence>
+                {isMoodVisible && ambientMood && (
+                  <motion.div
+                    key={`mood-${ambientMood}-${moodPulseKey}`}
+                    initial={{ opacity: 0, y: 4, scale: 0.65 }}
+                    animate={
+                      ambientMood === 'sweat'
+                        ? { opacity: [0, 1, 1, 0], y: [-5, 0, 2, 4], scale: [0.75, 1.08, 1, 0.85] }
+                        : ambientMood === 'question'
+                        ? { opacity: [0, 1, 1, 0], y: [2, -6, -8, -10], rotate: [-6, 6, -3, 0], scale: [0.7, 1.1, 1, 0.9] }
+                        : { opacity: [0, 1, 1, 0], y: [3, -7, -11, -15], scale: [0.7, 1.15, 1.05, 0.9] }
+                    }
+                    exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.18 } }}
+                    transition={{ duration: 2.1, ease: 'easeOut' }}
+                    title={NEED_TOOLTIPS[ambientMood]}
+                  >
+                    <PixelMoodIcon mood={ambientMood} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            )}
           </div>
         </div>
 
@@ -1058,17 +1516,21 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                   transformOrigin: 'bottom center',
                 }}
               >
-                <PixelSpriteCanvas
+                <PixelSpriteFrame
                   sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
                   frame={currentFrame}
-                  canvasW={canvasW}
-                  canvasH={canvasH}
-                  drawX={drawX}
-                  drawY={drawY}
-                  displayW={canvasW * pixelScale}
-                  displayH={canvasH * pixelScale}
+                  frameDisplayW={unscaledFrameW * pixelScale}
+                  frameDisplayH={unscaledFrameH * pixelScale}
+                  frameLeftPx={(curPlacement.fx - minX) * pixelScale + minX * pixelScale}
+                  frameTopPx={(curPlacement.fy - minY) * pixelScale + minY * pixelScale}
+                  fallbackCanvasW={canvasW}
+                  fallbackCanvasH={canvasH}
+                  fallbackDrawX={drawX}
+                  fallbackDrawY={drawY}
+                  fallbackDisplayW={canvasW * pixelScale}
+                  fallbackDisplayH={canvasH * pixelScale}
                   filter={spriteFilter}
-                  style={{
+                  fallbackStyle={{
                     position: 'absolute',
                     left: `${minX * pixelScale}px`,
                     top: `${minY * pixelScale}px`,
@@ -1156,15 +1618,19 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                 transformOrigin: 'bottom center',
               }}
             >
-              <PixelSpriteCanvas
+              <PixelSpriteFrame
                 sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
                 frame={currentFrame}
-                canvasW={maxFrameW}
-                canvasH={maxFrameH}
-                drawX={drawX}
-                drawY={drawY}
-                displayW={displayW}
-                displayH={displayH}
+                frameDisplayW={curFrameW * pixelScale}
+                frameDisplayH={curFrameH * pixelScale}
+                frameLeftPx={drawX * pixelScale}
+                frameTopPx={drawY * pixelScale}
+                fallbackCanvasW={maxFrameW}
+                fallbackCanvasH={maxFrameH}
+                fallbackDrawX={drawX}
+                fallbackDrawY={drawY}
+                fallbackDisplayW={displayW}
+                fallbackDisplayH={displayH}
                 filter={spriteFilter}
               />
             </motion.div>

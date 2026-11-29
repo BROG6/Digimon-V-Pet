@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { DigimonSpecies } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { sound } from '../utils/audio';
-import confetti from 'canvas-confetti';
+import { PixelConfettiBurst } from './PixelConfettiBurst';
 import { Sparkles, Zap, Award, Flame } from 'lucide-react';
 
 interface EvolutionModalProps {
@@ -37,14 +37,6 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
     const t2 = setTimeout(() => {
       setPhase('reveal');
       sound.playVictory();
-      try {
-        confetti({
-          particleCount: 120,
-          spread: 90,
-          origin: { y: 0.5 },
-          colors: [newSpecies.colorTheme || '#38bdf8', '#fbbf24', '#ffffff'],
-        });
-      } catch (e) {}
     }, 3800);
 
     return () => {
@@ -118,7 +110,7 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
 
             {/* Pulsing Energy Sphere */}
             <div className="relative w-44 h-44 rounded-full bg-gradient-to-tr from-cyan-500 via-white to-amber-300 animate-spin flex items-center justify-center shadow-[0_0_80px_rgba(56,189,248,0.8)]">
-              <Sparkles className="w-16 h-16 text-slate-950 animate-ping" />
+              <Sparkles className="w-16 h-16 text-slate-950 animate-pulse" />
             </div>
           </motion.div>
         )}
@@ -128,8 +120,9 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({
           <motion.div
             initial={{ scale: 0.7, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            className="flex flex-col items-center"
+            className="relative flex flex-col items-center"
           >
+            <PixelConfettiBurst colors={[newSpecies.colorTheme || '#38bdf8', '#fbbf24', '#ffffff']} />
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500/20 border border-amber-400/40 rounded-full text-amber-300 font-pixel text-[11px] mb-2">
               <Award className="w-3.5 h-3.5" />
               <span>EVOLUTION SUCCESSFUL!</span>

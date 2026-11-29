@@ -53,7 +53,7 @@ import {
 } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
-import confetti from 'canvas-confetti';
+import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
   AlertTriangle,
   Compass,
@@ -828,9 +828,6 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     if (opponentFighter.currentHp <= 0) {
       completionReportedRef.current = true;
       sound.playVictory();
-      try {
-        confetti({ particleCount: 95, spread: 75, origin: { y: 0.6 } });
-      } catch {}
 
       const prevCleared = clearedMap[selectedZone.id] ?? 0;
       const isFirstClearOfWave = activeWave.waveNumber > prevCleared;
@@ -2066,7 +2063,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
           {/* VIEW 4: VICTORY & SPOILS */}
           {view === 'victory' && lastResult && activeWave && (
-            <div className="py-6 flex flex-col items-center text-center">
+            <div className="relative overflow-hidden py-6 flex flex-col items-center text-center">
+              <PixelConfettiBurst />
               <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center mb-3">
                 <Trophy className="w-9 h-9 text-amber-300" />
               </div>

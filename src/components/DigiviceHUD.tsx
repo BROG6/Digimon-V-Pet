@@ -957,13 +957,18 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           scale={0.92}
                           hunger={pet.hunger}
                           happiness={pet.happiness}
+                          energy={pet.energy}
+                          poopCount={pet.poopCount}
+                          isSick={pet.isSick}
+                          isSleepy={isBedtime}
+                          isInjured={currentHp <= Math.round(rpgStats.maxHp * 0.45)}
+                          canEvolve={canEvolve}
                           showMoodIndicator={
                             !pet.isDead &&
                             !pet.isFrozen &&
                             pet.stage !== 'egg' &&
                             !pet.isSleeping &&
-                            !pet.lightsOff &&
-                            !pet.isSick
+                            !pet.lightsOff
                           }
                         />
                       </div>

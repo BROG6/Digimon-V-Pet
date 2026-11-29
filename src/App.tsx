@@ -121,7 +121,7 @@ import {
   getRoomWeatherSpec,
   normalizeRoomWeather,
 } from './utils/roomWeather';
-import confetti from 'canvas-confetti';
+import { PixelConfettiBurst } from './components/PixelConfettiBurst';
 import { sound, triggerHaptic } from './utils/audio';
 import { battleSoundLibrary, BATTLE_SFX_CHANGED_EVENT } from './utils/battleSoundLibrary';
 import { 
@@ -316,6 +316,15 @@ export default function App() {
   const [isFloatOverlayActive, setIsFloatOverlayActive] = useState<boolean>(false);
   const [overlayPermGranted, setOverlayPermGranted] = useState<boolean>(() => !Capacitor.isNativePlatform());
   const [holdFloatHiddenForBattle, setHoldFloatHiddenForBattle] = useState<boolean>(false);
+  const [celebrationBurst, setCelebrationBurst] = useState<{ key: number; colors?: string[] } | null>(null);
+
+  const triggerCelebrationBurst = (colors?: string[]) => {
+    const key = Date.now();
+    setCelebrationBurst({ key, colors });
+    window.setTimeout(() => {
+      setCelebrationBurst((cur) => (cur?.key === key ? null : cur));
+    }, 1550);
+  };
 
   useEffect(() => {
     const syncGridFlag = () => setIsGridCustom(hasCustomRowRatios(getSavedGridPreset()));
@@ -808,14 +817,7 @@ export default function App() {
         const baby1 = DIGIMON_DATABASE[baby1Id];
         const now = Date.now();
         sound.playVictory();
-        try {
-          confetti({
-            particleCount: 90,
-            spread: 75,
-            origin: { y: 0.55 },
-            colors: [currentEgg.crestColor, '#ffffff', '#fbbf24'],
-          });
-        } catch {}
+        triggerCelebrationBurst([currentEgg.crestColor, '#ffffff', '#fbbf24']);
 
         setPet((prev) => ({
           ...prev,
@@ -1519,14 +1521,7 @@ export default function App() {
   const triggerRankUpCelebration = (newRank: number, newTitle: string) => {
     sound.playVictory();
     triggerHaptic('success');
-    try {
-      confetti({
-        particleCount: 75,
-        spread: 70,
-        origin: { y: 0.55 },
-        colors: ['#fbbf24', '#38bdf8', '#c084fc', '#ffffff'],
-      });
-    } catch {}
+    triggerCelebrationBurst(['#fbbf24', '#38bdf8', '#c084fc', '#ffffff']);
     showNotification(`🎖️ TAMER RANK UP! Reached Rank ${newRank} (${newTitle}) — New Shop & Room unlocks!`);
   };
 
@@ -2364,7 +2359,7 @@ export default function App() {
           >
             <Download className={`w-3.5 h-3.5 ${Capacitor.isNativePlatform() && hasUpdateAvailable ? 'text-amber-400 animate-bounce' : 'text-cyan-400'}`} />
             {Capacitor.isNativePlatform() && hasUpdateAvailable && (
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full animate-ping" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full animate-pulse" />
             )}
             {Capacitor.isNativePlatform() && hasUpdateAvailable && (
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full border border-slate-950" />
@@ -2384,7 +2379,7 @@ export default function App() {
           >
             {alertsEnabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
             {alertsEnabled && careNeeds.hasAnyNeed && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
             )}
           </button>
 
@@ -3123,7 +3118,7 @@ export default function App() {
                   <Download className="w-5 h-5 text-amber-400 shrink-0" />
                   <span className="truncate">AUTO UPDATER</span>
                   {Capacitor.isNativePlatform() && hasUpdateAvailable && (
-                    <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                    <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
                   )}
                 </button>
 
@@ -3207,7 +3202,7 @@ export default function App() {
             <PixelMeatIcon className="w-5 h-5" />
             <span className="font-pixel text-[8px] mt-0.5">CARE</span>
             {(pet.poopCount > 0 || pet.isSick || pet.hunger <= 25) && (
-              <span className="absolute top-0 right-1 w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+              <span className="absolute top-0 right-1 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
             )}
           </button>
 
@@ -3545,6 +3540,12 @@ export default function App() {
         onOpenUpdates={() => setIsUpdateModalOpen(true)}
         hasUpdateAvailable={Capacitor.isNativePlatform() && hasUpdateAvailable}
       />
+
+      {celebrationBurst && (
+        <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
+          <PixelConfettiBurst key={celebrationBurst.key} colors={celebrationBurst.colors} />
+        </div>
+      )}
 
     </div>
   );

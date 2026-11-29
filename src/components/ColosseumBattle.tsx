@@ -28,7 +28,7 @@ import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
-import confetti from 'canvas-confetti';
+import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
   Swords,
   Shield,
@@ -581,9 +581,6 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     if (opponentFighter.currentHp <= 0) {
       sound.playVictory();
       setMatchState('victory');
-      try {
-        confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
-      } catch {}
     } else if (playerFighter.currentHp <= 0) {
       setMatchState('defeat');
     }
@@ -1525,7 +1522,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
         {/* VICTORY STATE */}
         {matchState === 'victory' && (
-          <div className="py-10 flex flex-col items-center justify-center text-center">
+          <div className="relative overflow-hidden py-10 flex flex-col items-center justify-center text-center">
+            <PixelConfettiBurst />
             <Trophy className="w-16 h-16 text-amber-400 mb-2 animate-bounce" />
             <h4 className="font-chakra font-bold text-white text-3xl">Victory Achieved!</h4>
             <p className="text-slate-300 text-sm mt-1 max-w-sm">

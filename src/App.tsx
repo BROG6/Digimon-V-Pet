@@ -122,6 +122,24 @@ import {
   normalizeRoomWeather,
 } from './utils/roomWeather';
 import { PixelConfettiBurst } from './components/PixelConfettiBurst';
+import { CloudSaveModal, CloudSyncStatus, GoogleGLogo } from './components/CloudSaveModal';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { auth } from './firebase';
+import {
+  areSavesEquivalent,
+  CloudSaveSnapshot,
+  ensureUserProfileDoc,
+  formatCloudErrorMessage,
+  getLastSyncedMeta,
+  hydrateCloudPetToLocal,
+  isStarterUntouchedPet,
+  loadCloudSaveDoc,
+  savePetToCloud,
+  setLastSyncedMeta,
+  signInWithGoogleAccount,
+  signOutGoogleAccount,
+  subscribeToCloudSave,
+} from './utils/cloudSave';
 import { sound, triggerHaptic } from './utils/audio';
 import { battleSoundLibrary, BATTLE_SFX_CHANGED_EVENT } from './utils/battleSoundLibrary';
 import { 
@@ -156,7 +174,8 @@ import {
   Sun,
   Backpack,
   Award,
-  Settings
+  Settings,
+  Cloud
 } from 'lucide-react';
 
 const STORAGE_KEY = 'digipet_vpet_save_v1';
@@ -311,12 +330,35 @@ export default function App() {
   const [isGridCustom, setIsGridCustom] = useState<boolean>(() => hasCustomRowRatios(getSavedGridPreset()));
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isCloudModalOpen, setIsCloudModalOpen] = useState<boolean>(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [cloudSnapshot, setCloudSnapshot] = useState<CloudSaveSnapshot | null>(null);
+  const [cloudHasConflict, setCloudHasConflict] = useState<boolean>(false);
+  const [cloudSyncListenerReady, setCloudSyncListenerReady] = useState<boolean>(false);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(() => {
+    const meta = getLastSyncedMeta();
+    return meta.clientUpdatedAt > 0 ? meta.clientUpdatedAt : null;
+  });
   const [updateManifest, setUpdateManifest] = useState<UpdateManifest | null>(null);
   const [hasUpdateAvailable, setHasUpdateAvailable] = useState<boolean>(false);
   const [isFloatOverlayActive, setIsFloatOverlayActive] = useState<boolean>(false);
   const [overlayPermGranted, setOverlayPermGranted] = useState<boolean>(() => !Capacitor.isNativePlatform());
   const [holdFloatHiddenForBattle, setHoldFloatHiddenForBattle] = useState<boolean>(false);
   const [celebrationBurst, setCelebrationBurst] = useState<{ key: number; colors?: string[] } | null>(null);
+
+  const cloudSyncEnabledRef = useRef<boolean>(false);
+  const cloudDocExistsRef = useRef<boolean>(false);
+  const lastWrittenClientAtRef = useRef<number>(0);
+  const lastLocalMutationAtRef = useRef<number>(Date.now());
+  const lastCloudFingerprintRef = useRef<string>('');
+  const dirtyCloudSaveRef = useRef<boolean>(false);
+  const isApplyingCloudRef = useRef<boolean>(false);
+  const petRef = useRef<PetState>(pet);
+  petRef.current = pet;
 
   const triggerCelebrationBurst = (colors?: string[]) => {
     const key = Date.now();
@@ -520,6 +562,347 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(pet));
     } catch (e) {}
   }, [pet]);
+
+  const buildCloudSaveFingerprint = (p: PetState) =>
+    JSON.stringify({
+      eggId: p.eggId,
+      currentSpeciesId: p.currentSpeciesId,
+      stage: p.stage,
+      nickname: p.nickname,
+      playerName: p.playerName,
+      tamerProfile: p.tamerProfile,
+      birthTimestamp: p.birthTimestamp,
+      hunger: Math.round(p.hunger),
+      energy: Math.round(p.energy),
+      happiness: Math.round(p.happiness),
+      discipline: Math.round(p.discipline),
+      weight: p.weight,
+      strength: p.strength,
+      dpPoints: p.dpPoints,
+      effort: p.effort,
+      isSick: p.isSick,
+      isSleeping: p.isSleeping,
+      lightsOff: p.lightsOff,
+      poopCount: p.poopCount,
+      careMistakes: p.careMistakes,
+      battlesWon: p.battlesWon,
+      battlesTotal: p.battlesTotal,
+      lifetimeBattlesWon: p.lifetimeBattlesWon,
+      trainingCount: p.trainingCount,
+      stageBattlesWon: p.stageBattlesWon,
+      stageBattlesTotal: p.stageBattlesTotal,
+      stageTrainingCount: p.stageTrainingCount,
+      equippedSpecialItem: p.equippedSpecialItem,
+      ownedSpecialItems: p.ownedSpecialItems,
+      digiBits: p.digiBits,
+      bigMeatStock: p.bigMeatStock,
+      sirloinStock: p.sirloinStock,
+      mushroomStock: p.mushroomStock,
+      berryStock: p.berryStock,
+      vitaminStock: p.vitaminStock,
+      recoverySmallStock: p.recoverySmallStock,
+      recoveryMediumStock: p.recoveryMediumStock,
+      recoveryLargeStock: p.recoveryLargeStock,
+      recoveryMaxStock: p.recoveryMaxStock,
+      activeRoomTheme: p.activeRoomTheme,
+      roomWeather: p.roomWeather,
+      placedFurniture: p.placedFurniture,
+      evolutionLocked: p.evolutionLocked,
+      isDead: p.isDead,
+      isFrozen: p.isFrozen,
+      adventureClearedWave: p.adventureClearedWave,
+      battleExp: p.battleExp,
+      unlockedSpeciesIds: p.unlockedSpeciesIds,
+      battleStats: p.battleStats,
+      currentHp: p.currentHp,
+      learnedAttackIds: p.learnedAttackIds,
+      equippedAttackIds: p.equippedAttackIds,
+      currentWinStreak: p.currentWinStreak,
+      dayNightPref,
+      alertsEnabled,
+      battleSfxEnabled,
+    });
+
+  const applyCloudSnapshotToDevice = (snap: CloudSaveSnapshot, uid: string) => {
+    isApplyingCloudRef.current = true;
+    const prefs = snap.preferences;
+    if (prefs) {
+      if (prefs.dayNightPref === 'auto' || prefs.dayNightPref === 'day' || prefs.dayNightPref === 'night') {
+        setDayNightPref(prefs.dayNightPref);
+        saveDayNightPref(prefs.dayNightPref);
+        setIsNightMode(resolveNightMode(prefs.dayNightPref));
+      }
+      if (prefs.savedDaytimeTheme) {
+        saveDaytimeTheme(prefs.savedDaytimeTheme);
+      }
+      if (typeof prefs.alertsEnabled === 'boolean') {
+        setAlertsEnabled(prefs.alertsEnabled);
+        setCareAlertsEnabled(prefs.alertsEnabled);
+      }
+      if (typeof prefs.battleSfxEnabled === 'boolean') {
+        setBattleSfxEnabled(prefs.battleSfxEnabled);
+        battleSoundLibrary.setEnabled(prefs.battleSfxEnabled);
+      }
+    }
+    const nextNight = prefs ? resolveNightMode(prefs.dayNightPref) : isNightMode;
+    const hydrated = hydrateCloudPetToLocal(snap.pet, nextNight);
+    lastCloudFingerprintRef.current = buildCloudSaveFingerprint(hydrated);
+    lastWrittenClientAtRef.current = snap.clientUpdatedAt || Date.now();
+    dirtyCloudSaveRef.current = false;
+    setPet(hydrated);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
+    } catch {}
+    const syncTs = snap.serverUpdatedAtMs || snap.clientUpdatedAt || Date.now();
+    setLastCloudSyncAt(syncTs);
+    setLastSyncedMeta(uid, snap.clientUpdatedAt || syncTs);
+    window.setTimeout(() => {
+      isApplyingCloudRef.current = false;
+    }, 300);
+  };
+
+  const performCloudSave = async (uid: string, overridePet?: PetState): Promise<boolean> => {
+    const targetPet = overridePet || petRef.current;
+    const nextClientAt = Math.max(Date.now(), lastWrittenClientAtRef.current + 1);
+    setCloudSyncStatus('syncing');
+    setCloudSyncError(null);
+    try {
+      const res = await savePetToCloud(
+        uid,
+        {
+          clientUpdatedAt: nextClientAt,
+          unlockedSpeciesIds: targetPet.unlockedSpeciesIds || loadUnlockedSpeciesIds(),
+          preferences: {
+            dayNightPref,
+            savedDaytimeTheme: targetPet.activeRoomTheme || 'file-island',
+            alertsEnabled,
+            battleSfxEnabled,
+          },
+          pet: targetPet,
+        },
+        cloudDocExistsRef.current
+      );
+      cloudDocExistsRef.current = true;
+      lastWrittenClientAtRef.current = res.clientUpdatedAt;
+      lastCloudFingerprintRef.current = buildCloudSaveFingerprint(targetPet);
+      dirtyCloudSaveRef.current = false;
+      setLastCloudSyncAt(res.clientUpdatedAt);
+      setCloudSyncStatus('synced');
+      return true;
+    } catch (err) {
+      setCloudSyncStatus('error');
+      setCloudSyncError(formatCloudErrorMessage(err));
+      return false;
+    }
+  };
+
+  // Firebase Google Auth listener & initial cloud sync handshake
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (cancelled) return;
+      setAuthUser(user);
+      setAuthReady(true);
+
+      if (!user) {
+        cloudSyncEnabledRef.current = false;
+        cloudDocExistsRef.current = false;
+        setCloudSyncListenerReady(false);
+        setCloudSnapshot(null);
+        setCloudHasConflict(false);
+        setCloudSyncStatus('idle');
+        setCloudSyncError(null);
+        return;
+      }
+
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        await ensureUserProfileDoc(user);
+        const existingCloud = await loadCloudSaveDoc(user.uid);
+        if (cancelled) return;
+
+        if (!existingCloud.exists || !existingCloud.data) {
+          cloudDocExistsRef.current = false;
+          cloudSyncEnabledRef.current = true;
+          setCloudHasConflict(false);
+          const ok = await performCloudSave(user.uid);
+          if (ok) {
+            showNotification('☁️ Signed in with Google & backed up your Digimon!');
+          }
+          setCloudSyncListenerReady(true);
+        } else {
+          cloudDocExistsRef.current = true;
+          setCloudSnapshot(existingCloud.data);
+          const localPet = petRef.current;
+          const localUnlocked = localPet.unlockedSpeciesIds || [];
+          const syncedMeta = getLastSyncedMeta();
+          const sameDeviceSync =
+            syncedMeta.uid === user.uid &&
+            syncedMeta.clientUpdatedAt >= existingCloud.data.clientUpdatedAt;
+
+          if (isStarterUntouchedPet(localPet, localUnlocked)) {
+            applyCloudSnapshotToDevice(existingCloud.data, user.uid);
+            cloudSyncEnabledRef.current = true;
+            setCloudHasConflict(false);
+            setCloudSyncStatus('synced');
+            setCloudSyncListenerReady(true);
+            showNotification('☁️ Loaded your saved Digimon from Google Cloud!');
+          } else if (areSavesEquivalent(localPet, existingCloud.data.pet) || sameDeviceSync) {
+            cloudSyncEnabledRef.current = true;
+            setCloudHasConflict(false);
+            setCloudSyncStatus('synced');
+            setCloudSyncListenerReady(true);
+            if (!areSavesEquivalent(localPet, existingCloud.data.pet)) {
+              await performCloudSave(user.uid);
+            }
+          } else {
+            cloudSyncEnabledRef.current = false;
+            setCloudHasConflict(true);
+            setCloudSyncStatus('conflict');
+            setCloudSyncListenerReady(true);
+            setIsCloudModalOpen(true);
+          }
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setCloudSyncStatus('error');
+        setCloudSyncError(formatCloudErrorMessage(err));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
+
+  // Live Firestore listener (only attached when authenticated & profile ready)
+  useEffect(() => {
+    if (!authUser || !cloudSyncListenerReady) return;
+    const unsub = subscribeToCloudSave(
+      authUser.uid,
+      (snap, fromPendingWrites) => {
+        if (!snap) return;
+        setCloudSnapshot(snap);
+        cloudDocExistsRef.current = true;
+        if (fromPendingWrites) return;
+        if (
+          cloudSyncEnabledRef.current &&
+          !cloudHasConflict &&
+          snap.clientUpdatedAt > lastWrittenClientAtRef.current &&
+          snap.clientUpdatedAt > lastLocalMutationAtRef.current + 1500 &&
+          !areSavesEquivalent(petRef.current, snap.pet)
+        ) {
+          applyCloudSnapshotToDevice(snap, authUser.uid);
+          setCloudSyncStatus('synced');
+        }
+      },
+      (err) => {
+        setCloudSyncStatus('error');
+        setCloudSyncError(formatCloudErrorMessage(err));
+      }
+    );
+    return () => unsub();
+  }, [authUser, cloudSyncListenerReady, cloudHasConflict]);
+
+  // Debounced Cloud Auto-Save whenever meaningful gameplay state or preferences change
+  useEffect(() => {
+    if (!authUser || !cloudSyncEnabledRef.current || cloudHasConflict || isApplyingCloudRef.current) {
+      return;
+    }
+    const nextFingerprint = buildCloudSaveFingerprint(pet);
+    if (nextFingerprint === lastCloudFingerprintRef.current) {
+      return;
+    }
+    lastLocalMutationAtRef.current = Date.now();
+    dirtyCloudSaveRef.current = true;
+
+    const timer = window.setTimeout(() => {
+      if (authUser && cloudSyncEnabledRef.current && !cloudHasConflict && dirtyCloudSaveRef.current) {
+        void performCloudSave(authUser.uid);
+      }
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [pet, dayNightPref, alertsEnabled, battleSfxEnabled, authUser, cloudHasConflict]);
+
+  // Flush any pending cloud save when the app moves to background
+  useEffect(() => {
+    const onHiddenFlush = () => {
+      if (
+        document.visibilityState === 'hidden' &&
+        authUser &&
+        cloudSyncEnabledRef.current &&
+        !cloudHasConflict &&
+        dirtyCloudSaveRef.current
+      ) {
+        void performCloudSave(authUser.uid);
+      }
+    };
+    document.addEventListener('visibilitychange', onHiddenFlush);
+    return () => document.removeEventListener('visibilitychange', onHiddenFlush);
+  }, [authUser, cloudHasConflict]);
+
+  const handleSignInGoogle = async () => {
+    setIsSigningIn(true);
+    setCloudSyncError(null);
+    try {
+      await signInWithGoogleAccount();
+    } catch (err) {
+      setCloudSyncError(formatCloudErrorMessage(err));
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleSignOutGoogle = async () => {
+    try {
+      if (authUser && cloudSyncEnabledRef.current && !cloudHasConflict && dirtyCloudSaveRef.current) {
+        await performCloudSave(authUser.uid);
+      }
+      await signOutGoogleAccount();
+      showNotification('Signed out of Google Cloud Save (local save kept on device).');
+    } catch (err) {
+      setCloudSyncError(formatCloudErrorMessage(err));
+    }
+  };
+
+  const handleSaveNowToCloud = async () => {
+    if (!authUser) return;
+    const ok = await performCloudSave(authUser.uid);
+    if (ok) {
+      showNotification('☁️ Saved Digimon progress to Google Cloud!');
+    }
+  };
+
+  const handleRestoreFromCloud = async () => {
+    if (!authUser || !cloudSnapshot) return;
+    applyCloudSnapshotToDevice(cloudSnapshot, authUser.uid);
+    setCloudSyncStatus('synced');
+    showNotification('☁️ Restored your Digimon save from Google Cloud!');
+  };
+
+  const handleResolveUseCloud = () => {
+    if (!authUser || !cloudSnapshot) return;
+    applyCloudSnapshotToDevice(cloudSnapshot, authUser.uid);
+    cloudSyncEnabledRef.current = true;
+    setCloudHasConflict(false);
+    setCloudSyncStatus('synced');
+    setIsCloudModalOpen(false);
+    showNotification('☁️ Loaded your Google Cloud save onto this device!');
+  };
+
+  const handleResolveKeepLocal = async () => {
+    if (!authUser) return;
+    cloudSyncEnabledRef.current = true;
+    setCloudHasConflict(false);
+    const ok = await performCloudSave(authUser.uid);
+    if (ok) {
+      setIsCloudModalOpen(false);
+      showNotification('☁️ Saved this device’s Digimon to Google Cloud!');
+    }
+  };
 
   // Stage-accurate Virtual Pet Care Loop (Hunger, Toilet, 10m Care Grace & Death)
   const lastStepEventsRef = useRef<ReturnType<typeof advanceCareState>['events'] | null>(null);
@@ -3170,6 +3553,73 @@ export default function App() {
                   <RotateCcw className="w-5 h-5 text-rose-400 shrink-0" />
                   <span className="truncate">RESET / HATCH</span>
                 </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
+                    setIsCloudModalOpen(true);
+                  }}
+                  className={`col-span-2 p-3 border rounded-2xl flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                    authUser
+                      ? cloudHasConflict
+                        ? 'bg-amber-950/70 hover:bg-amber-900/75 border-amber-400/70 text-amber-200'
+                        : 'bg-slate-800 hover:bg-cyan-950/60 border-cyan-500/45 text-cyan-200'
+                      : 'bg-slate-800 hover:bg-slate-700 border-slate-600/80 text-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {authUser ? (
+                      authUser.photoURL ? (
+                        <img
+                          src={authUser.photoURL}
+                          alt={authUser.displayName || 'Google'}
+                          referrerPolicy="no-referrer"
+                          className="w-6 h-6 rounded-full border border-cyan-400/60 object-cover shrink-0"
+                        />
+                      ) : (
+                        <Cloud className="w-5 h-5 text-cyan-400 shrink-0" />
+                      )
+                    ) : (
+                      <div className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
+                        <GoogleGLogo className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0 text-left">
+                      <div className="truncate">
+                        {authUser ? 'GOOGLE CLOUD SAVE' : 'SIGN IN WITH GOOGLE'}
+                      </div>
+                      <div className="text-[10px] font-normal text-slate-400 truncate">
+                        {authUser
+                          ? authUser.email || authUser.displayName || 'Cloud backup active'
+                          : 'Back up Digimon, DigiDex & Bits to the cloud'}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`font-pixel text-[8px] px-2 py-1 rounded-lg border shrink-0 ${
+                      authUser
+                        ? cloudHasConflict
+                          ? 'bg-amber-950 border-amber-400/60 text-amber-300'
+                          : cloudSyncStatus === 'syncing'
+                          ? 'bg-amber-950/80 border-amber-500/50 text-amber-300'
+                          : cloudSyncStatus === 'error'
+                          ? 'bg-rose-950/80 border-rose-500/50 text-rose-300'
+                          : 'bg-emerald-950/80 border-emerald-500/45 text-emerald-300'
+                        : 'bg-cyan-950/80 border-cyan-500/45 text-cyan-300'
+                    }`}
+                  >
+                    {authUser
+                      ? cloudHasConflict
+                        ? 'RESOLVE'
+                        : cloudSyncStatus === 'syncing'
+                        ? 'SYNCING'
+                        : cloudSyncStatus === 'error'
+                        ? 'ISSUE'
+                        : 'SYNCED'
+                      : 'LOGIN'}
+                  </span>
+                </button>
               </div>
             </motion.div>
           </>
@@ -3539,6 +3989,29 @@ export default function App() {
         onToggleExtraTopPad={toggleExtraTopPad}
         onOpenUpdates={() => setIsUpdateModalOpen(true)}
         hasUpdateAvailable={Capacitor.isNativePlatform() && hasUpdateAvailable}
+        cloudUser={authUser}
+        cloudSyncStatus={cloudSyncStatus}
+        onOpenCloudSave={() => setIsCloudModalOpen(true)}
+      />
+
+      <CloudSaveModal
+        isOpen={isCloudModalOpen}
+        onClose={() => setIsCloudModalOpen(false)}
+        user={authUser}
+        authReady={authReady}
+        isSigningIn={isSigningIn}
+        syncStatus={cloudSyncStatus}
+        syncError={cloudSyncError}
+        lastSyncedAt={lastCloudSyncAt}
+        localPet={pet}
+        cloudSnapshot={cloudSnapshot}
+        hasConflict={cloudHasConflict}
+        onSignInGoogle={handleSignInGoogle}
+        onSignOutGoogle={handleSignOutGoogle}
+        onSaveNowToCloud={handleSaveNowToCloud}
+        onRestoreFromCloud={handleRestoreFromCloud}
+        onResolveUseCloud={handleResolveUseCloud}
+        onResolveKeepLocal={handleResolveKeepLocal}
       />
 
       {celebrationBurst && (

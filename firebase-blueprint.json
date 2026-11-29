@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private Google account profile for a DigiPet player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name.",
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google profile avatar URL.",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "createdAt", "updatedAt"]
+    },
+    "PetCloudSave": {
+      "title": "PetCloudSave",
+      "description": "Cloud save snapshot storing the player's Digimon partner state, DigiDex unlocks, and preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the save owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Save schema version (1..10)."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch milliseconds timestamp when this snapshot was captured."
+        },
+        "unlockedSpeciesIds": {
+          "type": "array",
+          "description": "List of unlocked Digimon species IDs in the DigiDex (max 300)."
+        },
+        "preferences": {
+          "type": "object",
+          "description": "Device-syncable Digivice preferences (dayNightPref, savedDaytimeTheme, alertsEnabled, battleSfxEnabled)."
+        },
+        "pet": {
+          "type": "object",
+          "description": "Complete structured PetState object (native Firestore map, never JSON-stringified)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cloud save was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cloud save was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "schemaVersion",
+        "clientUpdatedAt",
+        "unlockedSpeciesIds",
+        "preferences",
+        "pet",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user account document (PII isolated to owner only)."
+    },
+    "/users/{userId}/saves/{saveId}": {
+      "schema": {
+        "$ref": "#/entities/PetCloudSave"
+      },
+      "description": "Player's Digimon partner cloud save document (primary doc ID: main)."
+    }
+  }
+}

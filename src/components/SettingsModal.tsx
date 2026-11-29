@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bell,
   BellOff,
+  Cloud,
   Download,
   Moon,
   Settings,
@@ -14,11 +15,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { ATTACK_ELEMENT_META } from '../data/battleTechniques';
 import { AttackElement } from '../types/digimon';
 import { sound } from '../utils/audio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import { DayNightPreference } from '../utils/dayNightCycle';
+import { CloudSyncStatus, GoogleGLogo } from './CloudSaveModal';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -36,6 +39,9 @@ interface SettingsModalProps {
   onToggleExtraTopPad: () => void;
   onOpenUpdates: () => void;
   hasUpdateAvailable?: boolean;
+  cloudUser?: User | null;
+  cloudSyncStatus?: CloudSyncStatus;
+  onOpenCloudSave?: () => void;
 }
 
 const PREVIEW_ELEMENTS: AttackElement[] = [
@@ -67,6 +73,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleExtraTopPad,
   onOpenUpdates,
   hasUpdateAvailable = false,
+  cloudUser = null,
+  cloudSyncStatus = 'idle',
+  onOpenCloudSave,
 }) => {
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
 
@@ -104,6 +113,73 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+          {/* Google Account & Cloud Save Section */}
+          {onOpenCloudSave && (
+            <section className="rounded-2xl bg-slate-950/75 border border-cyan-500/35 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-pixel text-[10px] text-cyan-300 flex items-center gap-1.5">
+                  <Cloud className="w-3.5 h-3.5 text-cyan-400" />
+                  GOOGLE CLOUD SAVE
+                </span>
+                {cloudUser && (
+                  <span
+                    className={`text-[9px] font-pixel px-2 py-0.5 rounded-md border ${
+                      cloudSyncStatus === 'error'
+                        ? 'bg-rose-950/80 border-rose-500/40 text-rose-300'
+                        : cloudSyncStatus === 'syncing'
+                        ? 'bg-amber-950/80 border-amber-500/40 text-amber-300'
+                        : 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300'
+                    }`}
+                  >
+                    {cloudSyncStatus === 'syncing'
+                      ? 'SYNCING'
+                      : cloudSyncStatus === 'error'
+                      ? 'ISSUE'
+                      : 'SYNCED'}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  onClose();
+                  onOpenCloudSave();
+                }}
+                className="w-full flex items-center justify-between gap-3 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 px-3 py-2.5 text-left transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {cloudUser?.photoURL ? (
+                    <img
+                      src={cloudUser.photoURL}
+                      alt={cloudUser.displayName || 'Google avatar'}
+                      referrerPolicy="no-referrer"
+                      className="w-7 h-7 rounded-full border border-cyan-400/60 shrink-0 object-cover"
+                    />
+                  ) : (
+                    <div className="w-7 h-7 rounded-full bg-white flex items-center justify-center shrink-0">
+                      <GoogleGLogo className="w-4 h-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-chakra font-bold text-sm text-slate-100 truncate">
+                      {cloudUser ? cloudUser.displayName || 'Google Tamer' : 'Sign in with Google'}
+                    </div>
+                    <div className="text-[11px] font-chakra text-slate-400 truncate">
+                      {cloudUser
+                        ? cloudUser.email || 'Auto cloud backup enabled'
+                        : 'Back up Digimon, DigiDex & Bits across devices'}
+                    </div>
+                  </div>
+                </div>
+                <span className="font-pixel text-[9px] px-2 py-1 rounded-lg bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 shrink-0">
+                  {cloudUser ? 'MANAGE' : 'LOGIN'}
+                </span>
+              </button>
+            </section>
+          )}
+
           {/* Audio & Battle Sound Library Section */}
           <section className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-3">
             <div className="flex items-center justify-between">

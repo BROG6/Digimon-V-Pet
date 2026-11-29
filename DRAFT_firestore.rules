@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.photoURL is string && data.photoURL.size() <= 512
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Preferences map
+    function isValidPreferences(prefs) {
+      return prefs is map
+        && prefs.keys().hasAll(['dayNightPref', 'savedDaytimeTheme', 'alertsEnabled', 'battleSfxEnabled'])
+        && prefs.keys().hasOnly(['dayNightPref', 'savedDaytimeTheme', 'alertsEnabled', 'battleSfxEnabled'])
+        && prefs.dayNightPref in ['auto', 'day', 'night']
+        && prefs.savedDaytimeTheme is string && prefs.savedDaytimeTheme.size() <= 64
+        && prefs.alertsEnabled is bool
+        && prefs.battleSfxEnabled is bool;
+    }
+
+    // Validation Blueprint: PetState map (strict allowlist + core types & bounds)
+    function isValidPetPayload(pet) {
+      return pet is map
+        && pet.keys().hasAll([
+          'eggId', 'currentSpeciesId', 'stage', 'nickname', 'birthTimestamp',
+          'hunger', 'energy', 'happiness', 'discipline', 'weight', 'strength',
+          'dpPoints', 'isSick', 'isSleeping', 'lightsOff', 'poopCount',
+          'careMistakes', 'battlesWon', 'battlesTotal', 'trainingCount',
+          'digiBits', 'bigMeatStock', 'vitaminStock', 'activeRoomTheme',
+          'placedFurniture', 'lastCareCheck'
+        ])
+        && pet.keys().hasOnly([
+          'eggId', 'currentSpeciesId', 'stage', 'nickname', 'playerName', 'tamerProfile',
+          'birthTimestamp', 'hunger', 'energy', 'happiness', 'discipline', 'weight',
+          'strength', 'dpPoints', 'effort', 'isSick', 'isSleeping', 'lightsOff',
+          'poopCount', 'careMistakes', 'battlesWon', 'battlesTotal', 'lifetimeBattlesWon',
+          'trainingCount', 'stageBattlesWon', 'stageBattlesTotal', 'stageTrainingCount',
+          'equippedSpecialItem', 'ownedSpecialItems', 'digiBits', 'bigMeatStock',
+          'sirloinStock', 'mushroomStock', 'berryStock', 'vitaminStock', 'activeRoomTheme',
+          'roomWeather', 'lastWeatherHappinessAt', 'placedFurniture', 'lastCareCheck',
+          'stageEnteredAt', 'evoGoalMetAt', 'evolutionLocked', 'isDead', 'diedAt',
+          'deathReason', 'sickSince', 'neglectTicks', 'lastHungerDropAt', 'lastPoopAt',
+          'lastEnergyRegenAt', 'lastHpRegenAt', 'careCallStartedAt', 'sleepCallStartedAt',
+          'isFrozen', 'frozenAt', 'adventureClearedWave', 'battleExp', 'unlockedSpeciesIds',
+          'battleStats', 'currentHp', 'recoverySmallStock', 'recoveryMediumStock',
+          'recoveryLargeStock', 'recoveryMaxStock', 'learnedAttackIds', 'equippedAttackIds',
+          'battleHistory', 'currentWinStreak'
+        ])
+        && pet.eggId is string && pet.eggId.size() >= 1 && pet.eggId.size() <= 64
+        && pet.currentSpeciesId is string && pet.currentSpeciesId.size() >= 1 && pet.currentSpeciesId.size() <= 64
+        && pet.stage in ['egg', 'fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
+        && pet.nickname is string && pet.nickname.size() <= 40
+        && (!('playerName' in pet) || (pet.playerName is string && pet.playerName.size() <= 40))
+        && pet.activeRoomTheme is string && pet.activeRoomTheme.size() >= 1 && pet.activeRoomTheme.size() <= 64
+        && (!('roomWeather' in pet) || pet.roomWeather in ['sunny', 'rainy', 'snowy'])
+        && (!('deathReason' in pet) || (pet.deathReason is string && pet.deathReason.size() <= 200))
+        && pet.birthTimestamp is int && pet.birthTimestamp >= 0
+        && pet.lastCareCheck is int && pet.lastCareCheck >= 0
+        && pet.hunger is number && pet.hunger >= 0 && pet.hunger <= 100
+        && pet.energy is number && pet.energy >= 0 && pet.energy <= 100
+        && pet.happiness is number && pet.happiness >= 0 && pet.happiness <= 100
+        && pet.discipline is number && pet.discipline >= 0 && pet.discipline <= 100
+        && pet.weight is number && pet.weight >= 0 && pet.weight <= 9999
+        && pet.strength is number && pet.strength >= 0
+        && pet.dpPoints is number && pet.dpPoints >= 0
+        && pet.digiBits is number && pet.digiBits >= 0
+        && pet.poopCount is int && pet.poopCount >= 0 && pet.poopCount <= 10
+        && pet.isSick is bool
+        && pet.isSleeping is bool
+        && pet.lightsOff is bool
+        && pet.placedFurniture is list && pet.placedFurniture.size() <= 60
+        && (!('ownedSpecialItems' in pet) || (pet.ownedSpecialItems is list && pet.ownedSpecialItems.size() <= 16))
+        && (!('unlockedSpeciesIds' in pet) || (pet.unlockedSpeciesIds is list && pet.unlockedSpeciesIds.size() <= 300))
+        && (!('learnedAttackIds' in pet) || (pet.learnedAttackIds is list && pet.learnedAttackIds.size() <= 150))
+        && (!('equippedAttackIds' in pet) || (pet.equippedAttackIds is list && pet.equippedAttackIds.size() <= 8))
+        && (!('battleHistory' in pet) || (pet.battleHistory is list && pet.battleHistory.size() <= 15));
+    }
+
+    // Validation Blueprint: PetCloudSave
+    function isValidUserSave(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'schemaVersion', 'clientUpdatedAt',
+          'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'schemaVersion', 'clientUpdatedAt',
+          'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 10
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && data.unlockedSpeciesIds is list
+        && data.unlockedSpeciesIds.size() <= 300
+        && (data.unlockedSpeciesIds.size() == 0 || data.unlockedSpeciesIds[0] is string)
+        && isValidPreferences(data.preferences)
+        && isValidPetPayload(data.pet)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private User Profile (PII strictly restricted to verified owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      // Player Cloud Save Snapshot (Master Gate verifies parent UserProfile exists and matches UID)
+      match /saves/{saveId} {
+        allow get: if isValidId(userId)
+          && isValidId(saveId)
+          && saveId == 'main'
+          && isOwner(userId)
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(saveId)
+          && saveId == 'main'
+          && isOwner(userId)
+          && isValidUserSave(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow update: if isValidId(userId)
+          && isValidId(saveId)
+          && saveId == 'main'
+          && isOwner(userId)
+          && isValidUserSave(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'schemaVersion', 'clientUpdatedAt', 'unlockedSpeciesIds', 'preferences', 'pet', 'updatedAt'
+          ])
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow delete: if false;
+      }
+    }
+  }
+}

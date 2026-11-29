@@ -8,7 +8,8 @@ import './index.css';
 
 const isAuthBridgeMode =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('authBridge') === '1';
+  (window.location.pathname.startsWith('/auth-bridge') ||
+    new URLSearchParams(window.location.search).get('authBridge') === '1');
 
 if (!isAuthBridgeMode && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (Capacitor.isNativePlatform() || import.meta.env.DEV) {

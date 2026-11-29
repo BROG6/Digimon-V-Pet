@@ -546,6 +546,10 @@ VOICE & ROLEPLAY GUIDELINES:
     });
   } else {
     app.use(express.static(path.join(__dirname, 'dist')));
+    app.get('/auth-bridge', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+    });
     app.get('*', (_req, res) => {
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });

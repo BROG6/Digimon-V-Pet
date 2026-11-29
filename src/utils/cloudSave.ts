@@ -368,35 +368,41 @@ async function resolveAuthBridgeOrigin(): Promise<string> {
     } catch {}
   }
 
-  for (const fallback of [CLOUD_RUN_PUBLIC_URL, DEFAULT_SHARED_URL, DEFAULT_PRODUCTION_URL]) {
-    if (fallback && !candidates.includes(fallback)) {
-      candidates.push(fallback);
+  // Prefer live/updated hosts that genuinely respond with { bridge: true }.
+  // Never blindly fall back to an older deployment that lacks /api/auth-bridge/ping.
+  for (const host of [CLOUD_RUN_PUBLIC_URL, DEFAULT_SHARED_URL, DEFAULT_PRODUCTION_URL]) {
+    if (host && !candidates.includes(host)) {
+      candidates.push(host);
     }
   }
 
-  for (const origin of candidates) {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 2500);
-    try {
-      const res = await fetch(`${origin}/api/auth-bridge/ping`, {
-        method: 'GET',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json && json.ok && json.bridge) {
-          return origin;
+  const probeResults = await Promise.all(
+    candidates.map(async (origin) => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 1800);
+      try {
+        const res = await fetch(`${origin}/api/auth-bridge/ping`, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const json = await res.json().catch(() => null);
+          if (json && json.ok && json.bridge) {
+            return origin;
+          }
         }
+      } catch {
+        // Host unavailable or stale
+      } finally {
+        window.clearTimeout(timer);
       }
-    } catch {
-      // Try next host
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }
+      return null;
+    })
+  );
 
-  return candidates[0] || DEFAULT_PRODUCTION_URL;
+  const verifiedHost = probeResults.find((origin): origin is string => Boolean(origin));
+  return verifiedHost || DEFAULT_PRODUCTION_URL;
 }
 
 function parseCallbackHash(callbackUrl: string): {
@@ -444,7 +450,7 @@ async function signInViaNativeAndroidBridge(): Promise<User> {
 
   const state = generateRandomStateHex();
   const bridgeOrigin = await resolveAuthBridgeOrigin();
-  const bridgeUrl = `${bridgeOrigin}/?authBridge=1&mode=android&state=${encodeURIComponent(state)}`;
+  const bridgeUrl = `${bridgeOrigin}/auth-bridge?authBridge=1&mode=android&state=${encodeURIComponent(state)}`;
 
   const payload = await new Promise<{ idToken?: string; accessToken?: string }>((resolve, reject) => {
     let settled = false;
@@ -569,7 +575,7 @@ async function signInViaNativeAndroidBridge(): Promise<User> {
 async function signInViaLocalhostPopupBridge(): Promise<User> {
   const state = generateRandomStateHex();
   const bridgeOrigin = await resolveAuthBridgeOrigin();
-  const bridgeUrl = `${bridgeOrigin}/?authBridge=1&mode=popup&state=${encodeURIComponent(state)}&origin=${encodeURIComponent(window.location.origin)}`;
+  const bridgeUrl = `${bridgeOrigin}/auth-bridge?authBridge=1&mode=popup&state=${encodeURIComponent(state)}&origin=${encodeURIComponent(window.location.origin)}`;
 
   const popup = window.open(bridgeUrl, 'digipet_google_auth', 'width=480,height=640');
   if (!popup) {

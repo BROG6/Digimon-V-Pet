@@ -33,6 +33,7 @@ interface CloudSaveModalProps {
   cloudSnapshot: CloudSaveSnapshot | null;
   hasConflict: boolean;
   onSignInGoogle: () => void;
+  onCancelSignIn?: () => void;
   onSignOutGoogle: () => void;
   onSaveNowToCloud: () => void;
   onRestoreFromCloud: () => void;
@@ -107,6 +108,7 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
   cloudSnapshot,
   hasConflict,
   onSignInGoogle,
+  onCancelSignIn,
   onSignOutGoogle,
   onSaveNowToCloud,
   onRestoreFromCloud,
@@ -189,7 +191,7 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
                 {isSigningIn ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin text-slate-700" />
-                    <span>Signing in with Google...</span>
+                    <span>Waiting for Google Sign-In...</span>
                   </>
                 ) : (
                   <>
@@ -198,6 +200,24 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
                   </>
                 )}
               </button>
+
+              {isSigningIn && (
+                <div className="rounded-2xl bg-cyan-950/40 border border-cyan-500/35 p-3 text-center space-y-2">
+                  <p className="text-[11px] font-chakra text-cyan-200/90">
+                    Finish signing in inside your browser window, then return to DigiPet to link your Cloud Save.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onCancelSignIn?.();
+                    }}
+                    className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-chakra font-semibold cursor-pointer"
+                  >
+                    Cancel Sign-In
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

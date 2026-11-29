@@ -18,6 +18,7 @@ import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -25,8 +26,30 @@ import java.net.URL;
 public class AppUpdatePlugin extends Plugin {
     private static final String DEFAULT_HOST = "https://ais-dev-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app";
 
+    private static volatile String pendingAuthCallbackUrl = null;
+    private static WeakReference<AppUpdatePlugin> activeInstance = null;
+
     private volatile File pendingApkFile = null;
     private volatile boolean waitingForInstallPermission = false;
+
+    @Override
+    public void load() {
+        super.load();
+        activeInstance = new WeakReference<>(this);
+    }
+
+    public static void notifyAuthCallback(String url) {
+        if (url == null || url.isEmpty()) return;
+        pendingAuthCallbackUrl = url;
+        AppUpdatePlugin instance = activeInstance != null ? activeInstance.get() : null;
+        if (instance != null) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                JSObject ret = new JSObject();
+                ret.put("url", url);
+                instance.notifyListeners("authCallback", ret);
+            });
+        }
+    }
 
     private static String rewriteLocalhost(String rawUrl) {
         if (rawUrl == null) return DEFAULT_HOST;
@@ -482,6 +505,15 @@ public class AppUpdatePlugin extends Plugin {
                 }
             }
         }).start();
+    }
+
+    @PluginMethod
+    public void consumeAuthCallback(PluginCall call) {
+        String url = pendingAuthCallbackUrl;
+        pendingAuthCallbackUrl = null;
+        JSObject ret = new JSObject();
+        ret.put("url", url != null ? url : "");
+        call.resolve(ret);
     }
 
     @PluginMethod

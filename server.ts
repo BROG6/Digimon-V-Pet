@@ -41,6 +41,75 @@ async function startServer() {
     next();
   });
 
+  // Ephemeral single-use handoff store for native Android Google Sign-In bridge (5-min TTL)
+  interface AuthBridgeEntry {
+    idToken?: string;
+    accessToken?: string;
+    error?: string;
+    expiresAt: number;
+  }
+  const authBridgeStore = new Map<string, AuthBridgeEntry>();
+  const AUTH_BRIDGE_STATE_RE = /^[a-f0-9-]{16,128}$/i;
+  const pruneAuthBridgeStore = () => {
+    const now = Date.now();
+    for (const [k, v] of authBridgeStore.entries()) {
+      if (v.expiresAt <= now) {
+        authBridgeStore.delete(k);
+      }
+    }
+    if (authBridgeStore.size > 250) {
+      const oldestKey = authBridgeStore.keys().next().value;
+      if (oldestKey) authBridgeStore.delete(oldestKey);
+    }
+  };
+
+  app.get('/api/auth-bridge/ping', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, bridge: true });
+  });
+
+  app.post('/api/auth-bridge/complete', (req, res) => {
+    pruneAuthBridgeStore();
+    const { state, idToken, accessToken, error } = req.body || {};
+    if (typeof state !== 'string' || !AUTH_BRIDGE_STATE_RE.test(state)) {
+      return res.status(400).json({ ok: false, error: 'Invalid auth bridge state' });
+    }
+    const cleanIdToken = typeof idToken === 'string' && idToken.length <= 8192 ? idToken : undefined;
+    const cleanAccessToken = typeof accessToken === 'string' && accessToken.length <= 8192 ? accessToken : undefined;
+    const cleanError = typeof error === 'string' ? error.slice(0, 300) : undefined;
+    if (!cleanIdToken && !cleanAccessToken && !cleanError) {
+      return res.status(400).json({ ok: false, error: 'Missing credential payload' });
+    }
+    authBridgeStore.set(state, {
+      idToken: cleanIdToken,
+      accessToken: cleanAccessToken,
+      error: cleanError,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/auth-bridge/poll', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    pruneAuthBridgeStore();
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    if (!AUTH_BRIDGE_STATE_RE.test(state)) {
+      return res.status(400).json({ ok: false, error: 'Invalid auth bridge state' });
+    }
+    const entry = authBridgeStore.get(state);
+    if (!entry) {
+      return res.json({ ok: true, pending: true });
+    }
+    authBridgeStore.delete(state);
+    return res.json({
+      ok: true,
+      pending: false,
+      idToken: entry.idToken || null,
+      accessToken: entry.accessToken || null,
+      error: entry.error || null,
+    });
+  });
+
 function readGradleVersion(): { versionName: string; versionCode: number } {
   try {
     const gradlePath = path.join(__dirname, 'android', 'app', 'build.gradle');

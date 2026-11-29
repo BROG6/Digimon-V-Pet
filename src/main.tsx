@@ -2,10 +2,15 @@ import '@vitejs/plugin-react/preamble';
 import {createRoot} from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import App from './App.tsx';
+import { AuthBridgePage } from './components/AuthBridgePage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+const isAuthBridgeMode =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('authBridge') === '1';
+
+if (!isAuthBridgeMode && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (Capacitor.isNativePlatform() || import.meta.env.DEV) {
     const hadController = !!navigator.serviceWorker.controller;
     Promise.all([
@@ -32,6 +37,6 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
-    <App />
+    {isAuthBridgeMode ? <AuthBridgePage /> : <App />}
   </ErrorBoundary>
 );

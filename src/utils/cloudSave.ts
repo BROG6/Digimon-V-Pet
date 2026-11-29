@@ -1,8 +1,20 @@
 import {
   User,
+  GoogleAuthProvider,
+  getRedirectResult,
+  signInWithCredential,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from 'firebase/auth';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import {
+  AppUpdatePlugin,
+  CLOUD_RUN_PUBLIC_URL,
+  DEFAULT_PRODUCTION_URL,
+  DEFAULT_SHARED_URL,
+  getCustomUpdateUrl,
+} from './appUpdater';
 import {
   doc,
   getDoc,
@@ -305,6 +317,12 @@ export function formatCloudErrorMessage(err: unknown): string {
   if (raw.includes('Quota exceeded')) {
     return 'Cloud save daily free-tier quota reached. Your progress remains safely saved locally and cloud quota resets tomorrow.';
   }
+  if (raw.includes('auth/bridge-cancelled')) {
+    return 'Google sign-in was cancelled.';
+  }
+  if (raw.includes('auth/bridge-timeout')) {
+    return 'Google sign-in timed out before returning from Chrome. Please tap Continue with Google again.';
+  }
   if (raw.includes('auth/popup-closed-by-user')) {
     return 'Google sign-in popup was closed before completing login.';
   }
@@ -313,6 +331,9 @@ export function formatCloudErrorMessage(err: unknown): string {
   }
   if (raw.includes('auth/cancelled-popup-request')) {
     return 'Previous sign-in request was cancelled. Please tap Sign in with Google again.';
+  }
+  if (raw.includes('auth/unauthorized-domain') || raw.includes('auth/bad-request')) {
+    return 'This app origin is not authorized for direct Google popup login. Please update your app or open from the main DigiPet URL.';
   }
   if (raw.includes('auth/network-request-failed')) {
     return 'Network unavailable. Check your internet connection and try again.';
@@ -323,12 +344,320 @@ export function formatCloudErrorMessage(err: unknown): string {
   return 'Unable to reach Google Cloud Save right now. Your progress is still saved on this device.';
 }
 
-export async function signInWithGoogleAccount(): Promise<User> {
-  const cred = await signInWithPopup(auth, googleProvider);
-  return cred.user;
+function generateRandomStateHex(): string {
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function resolveAuthBridgeOrigin(): Promise<string> {
+  const candidates: string[] = [];
+  const custom = getCustomUpdateUrl();
+  if (custom && /^https?:\/\//i.test(custom)) {
+    try {
+      const parsed = new URL(custom);
+      if (!parsed.hostname.includes('localhost') && !parsed.hostname.includes('127.0.0.1')) {
+        candidates.push(parsed.origin);
+      }
+    } catch {}
+  }
+
+  for (const fallback of [CLOUD_RUN_PUBLIC_URL, DEFAULT_SHARED_URL, DEFAULT_PRODUCTION_URL]) {
+    if (fallback && !candidates.includes(fallback)) {
+      candidates.push(fallback);
+    }
+  }
+
+  for (const origin of candidates) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await fetch(`${origin}/api/auth-bridge/ping`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json && json.ok && json.bridge) {
+          return origin;
+        }
+      }
+    } catch {
+      // Try next host
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  return candidates[0] || DEFAULT_PRODUCTION_URL;
+}
+
+function parseCallbackHash(callbackUrl: string): {
+  state?: string;
+  idToken?: string;
+  accessToken?: string;
+  error?: string;
+} | null {
+  if (!callbackUrl || !callbackUrl.includes('auth-callback')) return null;
+  try {
+    const hashIdx = callbackUrl.indexOf('#');
+    const queryIdx = callbackUrl.indexOf('?');
+    const rawParams =
+      hashIdx !== -1
+        ? callbackUrl.slice(hashIdx + 1)
+        : queryIdx !== -1
+        ? callbackUrl.slice(queryIdx + 1)
+        : '';
+    const params = new URLSearchParams(rawParams);
+    return {
+      state: params.get('state') || undefined,
+      idToken: params.get('idToken') || undefined,
+      accessToken: params.get('accessToken') || undefined,
+      error: params.get('error') || undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+let activeNativeCancel: (() => void) | null = null;
+
+export function cancelPendingGoogleSignIn(): void {
+  if (activeNativeCancel) {
+    activeNativeCancel();
+    activeNativeCancel = null;
+  }
+}
+
+async function signInViaNativeAndroidBridge(): Promise<User> {
+  if (activeNativeCancel) {
+    activeNativeCancel();
+    activeNativeCancel = null;
+  }
+
+  const state = generateRandomStateHex();
+  const bridgeOrigin = await resolveAuthBridgeOrigin();
+  const bridgeUrl = `${bridgeOrigin}/?authBridge=1&mode=android&state=${encodeURIComponent(state)}`;
+
+  const payload = await new Promise<{ idToken?: string; accessToken?: string }>((resolve, reject) => {
+    let settled = false;
+    let listener: PluginListenerHandle | null = null;
+    let pollTimer: number | null = null;
+    let timeoutTimer: number | null = null;
+
+    const cleanup = () => {
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      if (timeoutTimer !== null) window.clearTimeout(timeoutTimer);
+      document.removeEventListener('visibilitychange', onResumeCheck);
+      window.removeEventListener('focus', onResumeCheck);
+      if (listener) {
+        void listener.remove().catch(() => {});
+        listener = null;
+      }
+      if (activeNativeCancel === cancelFn) {
+        activeNativeCancel = null;
+      }
+    };
+
+    const finishResolve = (idToken?: string, accessToken?: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ idToken, accessToken });
+    };
+
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const cancelFn = () => finishReject(new Error('auth/bridge-cancelled'));
+    activeNativeCancel = cancelFn;
+
+    const handleCallbackUrl = (url: string) => {
+      const parsed = parseCallbackHash(url);
+      if (!parsed) return;
+      if (parsed.state && parsed.state !== state) return;
+      if (parsed.error) {
+        finishReject(new Error(parsed.error));
+        return;
+      }
+      if (parsed.idToken || parsed.accessToken) {
+        finishResolve(parsed.idToken, parsed.accessToken);
+      }
+    };
+
+    const checkPendingAndPoll = async () => {
+      if (settled) return;
+      try {
+        const pending = await AppUpdatePlugin.consumeAuthCallback();
+        if (pending?.url) {
+          handleCallbackUrl(pending.url);
+          if (settled) return;
+        }
+      } catch {}
+
+      try {
+        const res = await fetch(
+          `${bridgeOrigin}/api/auth-bridge/poll?state=${encodeURIComponent(state)}`,
+          { method: 'GET', cache: 'no-store' }
+        );
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && data.ok && data.pending === false) {
+            if (data.error) {
+              finishReject(new Error(String(data.error)));
+              return;
+            }
+            if (data.idToken || data.accessToken) {
+              finishResolve(data.idToken || undefined, data.accessToken || undefined);
+            }
+          }
+        }
+      } catch {}
+    };
+
+    const onResumeCheck = () => {
+      if (document.visibilityState === 'visible') {
+        void checkPendingAndPoll();
+      }
+    };
+
+    void (async () => {
+      try {
+        listener = await AppUpdatePlugin.addListener('authCallback', (evt) => {
+          if (evt?.url) {
+            handleCallbackUrl(evt.url);
+          }
+        });
+      } catch {}
+
+      document.addEventListener('visibilitychange', onResumeCheck);
+      window.addEventListener('focus', onResumeCheck);
+      pollTimer = window.setInterval(() => {
+        void checkPendingAndPoll();
+      }, 1800);
+      timeoutTimer = window.setTimeout(() => {
+        finishReject(new Error('auth/bridge-timeout'));
+      }, 180000);
+
+      try {
+        await AppUpdatePlugin.openExternalUrl({ url: bridgeUrl });
+      } catch (err) {
+        finishReject(err instanceof Error ? err : new Error(String(err)));
+      }
+    })();
+  });
+
+  const credential = GoogleAuthProvider.credential(
+    payload.idToken || null,
+    payload.accessToken || null
+  );
+  const userCred = await signInWithCredential(auth, credential);
+  return userCred.user;
+}
+
+async function signInViaLocalhostPopupBridge(): Promise<User> {
+  const state = generateRandomStateHex();
+  const bridgeOrigin = await resolveAuthBridgeOrigin();
+  const bridgeUrl = `${bridgeOrigin}/?authBridge=1&mode=popup&state=${encodeURIComponent(state)}&origin=${encodeURIComponent(window.location.origin)}`;
+
+  const popup = window.open(bridgeUrl, 'digipet_google_auth', 'width=480,height=640');
+  if (!popup) {
+    throw new Error('auth/popup-blocked');
+  }
+
+  const payload = await new Promise<{ idToken?: string; accessToken?: string }>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      window.clearInterval(closedPoll);
+      window.clearTimeout(timeoutTimer);
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== bridgeOrigin) return;
+      const msg = event.data;
+      if (!msg || msg.type !== 'digipet_auth_bridge' || msg.state !== state) return;
+      settled = true;
+      cleanup();
+      resolve({ idToken: msg.idToken || undefined, accessToken: msg.accessToken || undefined });
+    };
+
+    const closedPoll = window.setInterval(() => {
+      if (popup.closed && !settled) {
+        settled = true;
+        cleanup();
+        reject(new Error('auth/popup-closed-by-user'));
+      }
+    }, 500);
+
+    const timeoutTimer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(new Error('auth/bridge-timeout'));
+      }
+    }, 180000);
+
+    window.addEventListener('message', onMessage);
+  });
+
+  const credential = GoogleAuthProvider.credential(
+    payload.idToken || null,
+    payload.accessToken || null
+  );
+  const userCred = await signInWithCredential(auth, credential);
+  return userCred.user;
+}
+
+export async function consumeWebRedirectSignIn(): Promise<User | null> {
+  if (Capacitor.isNativePlatform()) return null;
+  try {
+    const res = await getRedirectResult(auth);
+    return res?.user || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function signInWithGoogleAccount(): Promise<User | null> {
+  if (Capacitor.isNativePlatform()) {
+    return await signInViaNativeAndroidBridge();
+  }
+
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    return await signInViaLocalhostPopupBridge();
+  }
+
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    return cred.user;
+  } catch (err: unknown) {
+    const raw = err instanceof Error ? err.message : String(err);
+    if (
+      raw.includes('auth/popup-blocked') ||
+      raw.includes('auth/operation-not-supported-in-this-environment')
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function signOutGoogleAccount(): Promise<void> {
+  cancelPendingGoogleSignIn();
   await signOut(auth);
 }
 

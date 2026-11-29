@@ -48,10 +48,15 @@ export interface AppUpdatePluginInterface {
   }>;
   httpPost(options: { url: string; body: string }): Promise<{ ok: boolean; status: number; data: string }>;
   openExternalUrl(options: { url: string }): Promise<{ success: boolean }>;
+  consumeAuthCallback(): Promise<{ url: string }>;
   reloadWebAssets(): Promise<{ success: boolean }>;
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (data: DownloadProgressEvent) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'authCallback',
+    listenerFunc: (data: { url: string }) => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -73,6 +78,8 @@ export const DEFAULT_PRODUCTION_URL =
     : 'https://ais-dev-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app';
 export const DEFAULT_SHARED_URL =
   'https://ais-pre-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app';
+export const CLOUD_RUN_PUBLIC_URL =
+  'https://digipet-virtual-screen-overlay-companion-168215951375.asia-east1.run.app';
 export const DEFAULT_GITHUB_REPO = 'BROG6/Digimon-V-Pet';
 
 // Authoritative version read from android/app/build.gradle at Vite build/dev time

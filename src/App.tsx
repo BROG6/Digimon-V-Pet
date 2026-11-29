@@ -127,7 +127,9 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './firebase';
 import {
   areSavesEquivalent,
+  cancelPendingGoogleSignIn,
   CloudSaveSnapshot,
+  consumeWebRedirectSignIn,
   ensureUserProfileDoc,
   formatCloudErrorMessage,
   getLastSyncedMeta,
@@ -699,6 +701,7 @@ export default function App() {
   // Firebase Google Auth listener & initial cloud sync handshake
   useEffect(() => {
     let cancelled = false;
+    void consumeWebRedirectSignIn();
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (cancelled) return;
       setAuthUser(user);
@@ -854,6 +857,11 @@ export default function App() {
     } finally {
       setIsSigningIn(false);
     }
+  };
+
+  const handleCancelSignInGoogle = () => {
+    cancelPendingGoogleSignIn();
+    setIsSigningIn(false);
   };
 
   const handleSignOutGoogle = async () => {
@@ -3996,7 +4004,10 @@ export default function App() {
 
       <CloudSaveModal
         isOpen={isCloudModalOpen}
-        onClose={() => setIsCloudModalOpen(false)}
+        onClose={() => {
+          if (isSigningIn) handleCancelSignInGoogle();
+          setIsCloudModalOpen(false);
+        }}
         user={authUser}
         authReady={authReady}
         isSigningIn={isSigningIn}
@@ -4007,6 +4018,7 @@ export default function App() {
         cloudSnapshot={cloudSnapshot}
         hasConflict={cloudHasConflict}
         onSignInGoogle={handleSignInGoogle}
+        onCancelSignIn={handleCancelSignInGoogle}
         onSignOutGoogle={handleSignOutGoogle}
         onSaveNowToCloud={handleSaveNowToCloud}
         onRestoreFromCloud={handleRestoreFromCloud}

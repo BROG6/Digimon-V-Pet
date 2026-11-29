@@ -123,6 +123,7 @@ import {
 } from './utils/roomWeather';
 import { PixelConfettiBurst } from './components/PixelConfettiBurst';
 import { CloudSaveModal, CloudSyncStatus, GoogleGLogo } from './components/CloudSaveModal';
+import { extractTamerProfileFacts } from './utils/digimonPersonality';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './firebase';
 import {
@@ -1303,7 +1304,9 @@ export default function App() {
         }
 
         const care = await consumeNativeOverlayCareActions();
-        if (care.meatUsed > 0 || care.vitUsed > 0 || care.praiseCount > 0) {
+        const hasCareDelta = care.meatUsed > 0 || care.vitUsed > 0 || care.praiseCount > 0;
+        const hasChatMsgs = care.pendingUserMessages && care.pendingUserMessages.length > 0;
+        if (hasCareDelta || hasChatMsgs) {
           const now = Date.now();
           setPet((prev) => {
             if (prev.stage === 'egg' || prev.isDead) return prev;
@@ -1313,6 +1316,15 @@ export default function App() {
             const curedSick = usedVit > 0;
             const nextHunger = Math.min(100, prev.hunger + usedMeat * 25);
             const nextEnergy = Math.min(100, prev.energy + usedVit * 20);
+            let nextTamerProfile = prev.tamerProfile;
+            if (hasChatMsgs) {
+              for (const msg of care.pendingUserMessages) {
+                const updatedProfile = extractTamerProfileFacts(msg, nextTamerProfile);
+                if (updatedProfile) {
+                  nextTamerProfile = updatedProfile;
+                }
+              }
+            }
             return {
               ...prev,
               bigMeatStock: prev.bigMeatStock - usedMeat,
@@ -1332,6 +1344,7 @@ export default function App() {
                   ? undefined
                   : prev.careCallStartedAt,
               happiness: Math.min(100, prev.happiness + usedMeat * 10 + usedVit * 20 + praises * 15),
+              tamerProfile: nextTamerProfile,
             };
           });
         }
@@ -1442,7 +1455,36 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [holdFloatHiddenForBattle, pet.currentSpeciesId, pet.playerName, pet.stage, pet.hunger, pet.happiness, pet.bigMeatStock, pet.vitaminStock, pet.lastHungerDropAt, pet.isSleeping, pet.lightsOff, pet.isFrozen, pet.evoGoalMetAt, pet.stageEnteredAt, pet.evolutionLocked, pet.isDead]);
+  }, [
+    holdFloatHiddenForBattle,
+    pet.currentSpeciesId,
+    pet.playerName,
+    pet.stage,
+    pet.hunger,
+    pet.happiness,
+    pet.energy,
+    pet.poopCount,
+    pet.isSick,
+    pet.sleepCallStartedAt,
+    pet.currentHp,
+    pet.strength,
+    pet.weight,
+    pet.battlesWon,
+    pet.battlesTotal,
+    pet.careMistakes,
+    pet.tamerProfile,
+    evolutionCheck.can,
+    pet.bigMeatStock,
+    pet.vitaminStock,
+    pet.lastHungerDropAt,
+    pet.isSleeping,
+    pet.lightsOff,
+    pet.isFrozen,
+    pet.evoGoalMetAt,
+    pet.stageEnteredAt,
+    pet.evolutionLocked,
+    pet.isDead,
+  ]);
 
   const requireAliveAndHatched = (): boolean => {
     if (pet.isDead) {

@@ -87,7 +87,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "0f91946c21b614e53df9372f8800f6da"
   }, {
     "url": "index.html",
-    "revision": "7d64b392cd30ac687dc1143af8282732"
+    "revision": "73cd4a5ce4f9520c60dd93aeef711ddb"
   }, {
     "url": "favicon.ico",
     "revision": "e5f0b7b8e60c9d5775a98f3991047ef0"
@@ -107,10 +107,10 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/koromon_transparent.png",
     "revision": null
   }, {
-    "url": "assets/index-L4Gzr99d.js",
+    "url": "assets/index-D3nqkB04.js",
     "revision": null
   }, {
-    "url": "assets/index-BWLMQi-p.css",
+    "url": "assets/index-CxymI1as.css",
     "revision": null
   }, {
     "url": "assets/greymon_transparent.png",
@@ -911,6 +911,27 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/digidestined/aegiochusmon.png",
     "revision": null
   }, {
+    "url": "assets/aistudio/Screenshot_20261130-055645_Chrome_0ad7d126.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261127-155640_Chrome_1_a7aa5c20.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261127-141903_ea5ec759.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261127-104517_ASUS_Launcher_ba5288e5.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261126-092029_912aa174.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261126-085353_Chrome_3f5b58db.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261125-214754_Chrome_8f560c3e.jpg",
+    "revision": null
+  }, {
     "url": "assets/aistudio/Motimon_5cc21ee4.png",
     "revision": null
   }, {
@@ -1116,6 +1137,8 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "3003cc16dc82b53a3d482e945b85b578"
   }], {});
   workbox.cleanupOutdatedCaches();
-  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html")));
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
+    denylist: [/^\/api\//, /^\/auth-bridge/]
+  }));
 
 }));

@@ -12,8 +12,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -44,7 +48,17 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.app.NotificationCompat;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -80,6 +94,18 @@ public class FloatingPetService extends Service {
     private WindowManager.LayoutParams bubbleParams;
     private boolean bubbleVisible = false;
     private int bubbleSpriteHeightDp = 58;
+
+    // Dedicated non-touchable Digimon World Needs / Ambient Mood pixel speech bubble window
+    private FrameLayout needsBubbleContainer;
+    private NeedsBubbleView needsBubbleView;
+    private WindowManager.LayoutParams needsBubbleParams;
+    private boolean needsBubbleVisible = false;
+    private String currentActiveNeed = "";
+    private final List<String> activeNeedsList = new ArrayList<>();
+    private int needCycleIndex = 0;
+    private boolean ambientMoodPulseActive = false;
+    private String currentAmbientMood = "";
+    private long nextAmbientPulseAtMs = 0L;
 
     // Bottom drag-to-close dismiss drop target
     private LinearLayout dismissContainer;
@@ -117,14 +143,44 @@ public class FloatingPetService extends Service {
             hideNativeBubble();
         }
     };
+    private final Runnable needCycleRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isRunning || activeNeedsList.size() <= 1) return;
+            needCycleIndex = (needCycleIndex + 1) % activeNeedsList.size();
+            refreshNeedsBubblePresentation();
+            physicsHandler.postDelayed(this, 2600L);
+        }
+    };
+    private final Runnable hideAmbientMoodRunnable = new Runnable() {
+        @Override
+        public void run() {
+            ambientMoodPulseActive = false;
+            refreshNeedsBubblePresentation();
+        }
+    };
+    private final Runnable triggerAmbientMoodRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isRunning || !activeNeedsList.isEmpty()) return;
+            String ambient = computeAmbientMoodKind();
+            if (ambient.isEmpty()) return;
+            currentAmbientMood = ambient;
+            ambientMoodPulseActive = true;
+            refreshNeedsBubblePresentation();
+            physicsHandler.removeCallbacks(hideAmbientMoodRunnable);
+            physicsHandler.postDelayed(hideAmbientMoodRunnable, 2200L);
+            long repeatMs = "sweat".equals(ambient) ? 16000L : 22000L;
+            nextAmbientPulseAtMs = System.currentTimeMillis() + repeatMs;
+            physicsHandler.postDelayed(this, repeatMs);
+        }
+    };
     private final Runnable singleTapRunnable = new Runnable() {
         @Override
         public void run() {
             tapCount = 0;
             lastTapUpMs = 0L;
-            if (webView != null) {
-                webView.evaluateJavascript("window.onPetTapped && window.onPetTapped();", null);
-            }
+            onNativePetTapped();
         }
     };
     private final Runnable doubleTapRunnable = new Runnable() {
@@ -175,6 +231,17 @@ public class FloatingPetService extends Service {
     private int pendingPreviewRowIndex = -1;
     private int petHunger = 80;
     private int petHappiness = 80;
+    private int petEnergy = 80;
+    private int petPoopCount = 0;
+    private boolean isPetSick = false;
+    private boolean isPetSleepy = false;
+    private boolean isPetInjured = false;
+    private boolean isCanEvolve = false;
+    private int petStrength = 50;
+    private int petWeight = 20;
+    private int petBattlesWon = 0;
+    private int petBattlesTotal = 0;
+    private int petCareMistakes = 0;
     private int petBigMeatStock = 0;
     private int petVitaminStock = 0;
     private String petStage = "rookie";
@@ -184,7 +251,25 @@ public class FloatingPetService extends Service {
     private long lastHungerClockStepMs = 0L;
     private boolean isPetSleeping = false;
     private String currentSpeciesName = "Digimon";
+    private String currentSpeciesId = "agumon";
+    private String currentAttribute = "Free";
+    private String currentSpeciesType = "Digital Monster";
+    private String currentDescription = "";
+    private String currentSignatureMove = "";
+    private String currentCrestName = "";
+    private String currentTamerName = "";
+    private String currentPlayerName = "";
+    private String currentTamerProfileJson = "";
+    private String talkEndpointsJson = "[]";
     private String currentQuotesJson = "[]";
+    private volatile long activeChatRequestId = 0L;
+
+    private static final String DEFAULT_CLOUD_RUN_TALK_URL =
+        "https://digipet-virtual-screen-overlay-companion-168215951375.asia-east1.run.app/api/digimon/talk";
+    private static final String DEFAULT_SHARED_TALK_URL =
+        "https://ais-pre-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app/api/digimon/talk";
+    private static final String DEFAULT_DEV_TALK_URL =
+        "https://ais-dev-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app/api/digimon/talk";
 
     // In-place Evolution Tracking
     private String loadedSpeciesKey = "";
@@ -349,6 +434,21 @@ public class FloatingPetService extends Service {
         SharedPreferences.Editor ed = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE).edit();
         ed.putBoolean("overlayShouldRun", true);
         if (intent.hasExtra("speciesName")) ed.putString("savedSpeciesName", intent.getStringExtra("speciesName"));
+        if (intent.hasExtra("speciesId")) ed.putString("savedSpeciesId", intent.getStringExtra("speciesId"));
+        if (intent.hasExtra("attribute")) ed.putString("savedAttribute", intent.getStringExtra("attribute"));
+        if (intent.hasExtra("speciesType")) ed.putString("savedSpeciesType", intent.getStringExtra("speciesType"));
+        if (intent.hasExtra("description")) ed.putString("savedDescription", intent.getStringExtra("description"));
+        if (intent.hasExtra("signatureMove")) ed.putString("savedSignatureMove", intent.getStringExtra("signatureMove"));
+        if (intent.hasExtra("crestName")) ed.putString("savedCrestName", intent.getStringExtra("crestName"));
+        if (intent.hasExtra("tamerName")) ed.putString("savedTamerName", intent.getStringExtra("tamerName"));
+        if (intent.hasExtra("playerName")) ed.putString("savedPlayerName", intent.getStringExtra("playerName"));
+        if (intent.hasExtra("tamerProfileJson")) ed.putString("savedTamerProfileJson", intent.getStringExtra("tamerProfileJson"));
+        if (intent.hasExtra("talkEndpointsJson")) ed.putString("savedTalkEndpointsJson", intent.getStringExtra("talkEndpointsJson"));
+        if (intent.hasExtra("strength")) ed.putInt("savedStrength", intent.getIntExtra("strength", 50));
+        if (intent.hasExtra("weight")) ed.putInt("savedWeight", intent.getIntExtra("weight", 20));
+        if (intent.hasExtra("battlesWon")) ed.putInt("savedBattlesWon", intent.getIntExtra("battlesWon", 0));
+        if (intent.hasExtra("battlesTotal")) ed.putInt("savedBattlesTotal", intent.getIntExtra("battlesTotal", 0));
+        if (intent.hasExtra("careMistakes")) ed.putInt("savedCareMistakes", intent.getIntExtra("careMistakes", 0));
         if (intent.hasExtra("spriteUrl")) ed.putString("savedSpriteUrl", intent.getStringExtra("spriteUrl"));
         if (intent.hasExtra("sheetWidth")) ed.putInt("savedSheetWidth", intent.getIntExtra("sheetWidth", 200));
         if (intent.hasExtra("sheetHeight")) ed.putInt("savedSheetHeight", intent.getIntExtra("sheetHeight", 200));
@@ -512,6 +612,21 @@ public class FloatingPetService extends Service {
             isFlyingPet = syncPrefs.getBoolean("savedIsFlying", isFlyingPet);
             isPetSleeping = syncPrefs.getBoolean("savedIsSleeping", isPetSleeping);
             currentSpeciesName = syncPrefs.getString("savedSpeciesName", currentSpeciesName);
+            currentSpeciesId = syncPrefs.getString("savedSpeciesId", currentSpeciesId);
+            currentAttribute = syncPrefs.getString("savedAttribute", currentAttribute);
+            currentSpeciesType = syncPrefs.getString("savedSpeciesType", currentSpeciesType);
+            currentDescription = syncPrefs.getString("savedDescription", currentDescription);
+            currentSignatureMove = syncPrefs.getString("savedSignatureMove", currentSignatureMove);
+            currentCrestName = syncPrefs.getString("savedCrestName", currentCrestName);
+            currentTamerName = syncPrefs.getString("savedTamerName", currentTamerName);
+            currentPlayerName = syncPrefs.getString("savedPlayerName", currentPlayerName);
+            currentTamerProfileJson = syncPrefs.getString("savedTamerProfileJson", currentTamerProfileJson);
+            talkEndpointsJson = syncPrefs.getString("savedTalkEndpointsJson", talkEndpointsJson);
+            petStrength = syncPrefs.getInt("savedStrength", petStrength);
+            petWeight = syncPrefs.getInt("savedWeight", petWeight);
+            petBattlesWon = syncPrefs.getInt("savedBattlesWon", petBattlesWon);
+            petBattlesTotal = syncPrefs.getInt("savedBattlesTotal", petBattlesTotal);
+            petCareMistakes = syncPrefs.getInt("savedCareMistakes", petCareMistakes);
             currentQuotesJson = syncPrefs.getString("savedQuotesJson", currentQuotesJson);
             String savedTrigger = syncPrefs.getString("savedNextEvoTriggerMsStr", "0");
             try {
@@ -540,6 +655,12 @@ public class FloatingPetService extends Service {
             int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
             petHunger = syncPrefs.getInt("lastKnownHunger", petHunger);
             petHappiness = syncPrefs.getInt("lastKnownHappiness", petHappiness);
+            petEnergy = syncPrefs.getInt("lastKnownEnergy", petEnergy);
+            petPoopCount = syncPrefs.getInt("lastKnownPoopCount", petPoopCount);
+            isPetSick = syncPrefs.getBoolean("lastKnownIsSick", isPetSick);
+            isPetSleepy = syncPrefs.getBoolean("lastKnownIsSleepy", isPetSleepy);
+            isPetInjured = syncPrefs.getBoolean("lastKnownIsInjured", isPetInjured);
+            isCanEvolve = syncPrefs.getBoolean("lastKnownCanEvolve", isCanEvolve);
             petBigMeatStock = Math.max(0, syncPrefs.getInt("lastKnownMeatStock", petBigMeatStock) - pendingMeat);
             petVitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", petVitaminStock) - pendingVit);
             petStage = syncPrefs.getString("petStage", petStage);
@@ -551,6 +672,7 @@ public class FloatingPetService extends Service {
             }
             advanceOverlayHungerClock(nowMs);
             updateHudStatsText();
+            refreshNeedsBubbleState();
             refreshScreenMetrics();
             return;
         }
@@ -575,6 +697,18 @@ public class FloatingPetService extends Service {
         pendingPreviewRowIndex = intent.getIntExtra("previewRowIndex", -1);
         petHunger = intent.getIntExtra("hunger", syncPrefs.getInt("lastKnownHunger", 80));
         petHappiness = intent.getIntExtra("happiness", syncPrefs.getInt("lastKnownHappiness", 80));
+        petEnergy = intent.getIntExtra("energy", syncPrefs.getInt("lastKnownEnergy", 80));
+        petPoopCount = intent.getIntExtra("poopCount", syncPrefs.getInt("lastKnownPoopCount", 0));
+        isPetSick = intent.getBooleanExtra("isSick", syncPrefs.getBoolean("lastKnownIsSick", false));
+        isPetSleepy = intent.getBooleanExtra("isSleepy", syncPrefs.getBoolean("lastKnownIsSleepy", false));
+        isPetInjured = intent.getBooleanExtra("isInjured", syncPrefs.getBoolean("lastKnownIsInjured", false));
+        isCanEvolve = intent.getBooleanExtra("canEvolve", syncPrefs.getBoolean("lastKnownCanEvolve", false));
+        petStrength = intent.getIntExtra("strength", syncPrefs.getInt("savedStrength", 50));
+        petWeight = intent.getIntExtra("weight", syncPrefs.getInt("savedWeight", 20));
+        petBattlesWon = intent.getIntExtra("battlesWon", syncPrefs.getInt("savedBattlesWon", 0));
+        petBattlesTotal = intent.getIntExtra("battlesTotal", syncPrefs.getInt("savedBattlesTotal", 0));
+        petCareMistakes = intent.getIntExtra("careMistakes", syncPrefs.getInt("savedCareMistakes", 0));
+
         if (intent.hasExtra("bigMeatStock")) {
             petBigMeatStock = Math.max(0, intent.getIntExtra("bigMeatStock", petBigMeatStock) - pendingMeat);
         } else {
@@ -591,6 +725,10 @@ public class FloatingPetService extends Service {
                 incAnchor = lastOverlayMeatAtMs;
             }
         }
+        if (pendingVit > 0) {
+            isPetSick = false;
+            petEnergy = Math.min(100, petEnergy + pendingVit * 20);
+        }
         if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0) {
             petHappiness = Math.min(100, petHappiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15);
         }
@@ -598,6 +736,26 @@ public class FloatingPetService extends Service {
 
         String sName = intent.getStringExtra("speciesName");
         if (sName != null && !sName.isEmpty()) currentSpeciesName = sName;
+        if (intent.hasExtra("speciesId")) {
+            String sid = intent.getStringExtra("speciesId");
+            if (sid != null && !sid.isEmpty()) currentSpeciesId = sid;
+        }
+        if (intent.hasExtra("attribute")) currentAttribute = nonNull(intent.getStringExtra("attribute"), currentAttribute);
+        if (intent.hasExtra("speciesType")) currentSpeciesType = nonNull(intent.getStringExtra("speciesType"), currentSpeciesType);
+        if (intent.hasExtra("description")) currentDescription = nonNull(intent.getStringExtra("description"), "");
+        if (intent.hasExtra("signatureMove")) currentSignatureMove = nonNull(intent.getStringExtra("signatureMove"), "");
+        if (intent.hasExtra("crestName")) currentCrestName = nonNull(intent.getStringExtra("crestName"), "");
+        if (intent.hasExtra("tamerName")) currentTamerName = nonNull(intent.getStringExtra("tamerName"), "");
+        if (intent.hasExtra("playerName")) currentPlayerName = nonNull(intent.getStringExtra("playerName"), "");
+        if (intent.hasExtra("tamerProfileJson")) {
+            String incProf = intent.getStringExtra("tamerProfileJson");
+            if (incProf != null) currentTamerProfileJson = incProf;
+        }
+        if (intent.hasExtra("talkEndpointsJson")) {
+            String incEndpoints = intent.getStringExtra("talkEndpointsJson");
+            if (incEndpoints != null && !incEndpoints.isEmpty()) talkEndpointsJson = incEndpoints;
+        }
+
         String qJson = intent.getStringExtra("quotesJson");
         if (qJson != null && !qJson.isEmpty()) currentQuotesJson = qJson;
         if (lastOffScreenAtMs == 0L) {
@@ -605,6 +763,7 @@ public class FloatingPetService extends Service {
         }
         advanceOverlayHungerClock(nowMs);
         updateHudStatsText();
+        refreshNeedsBubbleState();
         if (hudVisible) {
             updateCareHudPositions();
         }
@@ -645,6 +804,10 @@ public class FloatingPetService extends Service {
             }
         }
         refreshScreenMetrics();
+    }
+
+    private String nonNull(String val, String fallback) {
+        return val != null ? val : fallback;
     }
 
     private void refreshScreenMetrics() {
@@ -877,6 +1040,7 @@ public class FloatingPetService extends Service {
                             setHudVisible(false);
                             setChatBarVisible(false);
                             hideNativeBubble();
+                            hideNeedsBubbleWindow();
                             markOverlayShouldRun(false);
                             stopForegroundCompat();
                             stopSelf();
@@ -932,10 +1096,12 @@ public class FloatingPetService extends Service {
         floatingView = rootLayout;
         windowManager.addView(floatingView, params);
         setupBubbleOverlay(layoutType);
+        setupNeedsBubbleOverlay(layoutType);
         setupCareHudOverlay(layoutType);
         setupChatBarOverlay(layoutType);
         setupDismissOverlay(layoutType);
         scheduleTopOffsetCalibration();
+        refreshNeedsBubbleState();
     }
 
     private void openMainApp() {
@@ -1073,8 +1239,9 @@ public class FloatingPetService extends Service {
         bubbleTextView.setEllipsize(null);
         bubbleTextView.setLineSpacing(dpToPx(1), 1.15f);
         bubbleTextView.setPadding(dpToPx(10), dpToPx(6), dpToPx(10), dpToPx(6));
-        int maxBubbleW = Math.min(dpToPx(236), Math.max(dpToPx(160), screenW - dpToPx(28)));
+        int maxBubbleW = Math.min(dpToPx(276), Math.max(dpToPx(180), screenW - dpToPx(24)));
         bubbleTextView.setMaxWidth(maxBubbleW);
+        bubbleTextView.setMaxLines(12);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             bubbleTextView.setElevation(dpToPx(4));
         }
@@ -1114,15 +1281,16 @@ public class FloatingPetService extends Service {
         if (spriteHeightDp > 16 && spriteHeightDp < 140) {
             bubbleSpriteHeightDp = spriteHeightDp;
         }
-        int maxBubbleW = Math.min(dpToPx(236), Math.max(dpToPx(160), screenW - dpToPx(28)));
+        int maxBubbleW = Math.min(dpToPx(276), Math.max(dpToPx(180), screenW - dpToPx(24)));
         bubbleTextView.setMaxWidth(maxBubbleW);
         bubbleTextView.setText(text.trim());
         bubbleVisible = true;
         bubbleContainer.setVisibility(View.VISIBLE);
+        refreshNeedsBubblePresentation();
         updateBubblePosition();
 
         physicsHandler.removeCallbacks(hideBubbleRunnable);
-        long safeDuration = Math.max(2400L, Math.min(9000L, durationMs));
+        long safeDuration = Math.max(2400L, Math.min(14000L, durationMs));
         physicsHandler.postDelayed(hideBubbleRunnable, safeDuration);
     }
 
@@ -1131,6 +1299,7 @@ public class FloatingPetService extends Service {
         if (bubbleContainer != null) {
             bubbleContainer.setVisibility(View.GONE);
         }
+        refreshNeedsBubblePresentation();
     }
 
     private void updateBubblePosition() {
@@ -1138,8 +1307,8 @@ public class FloatingPetService extends Service {
             return;
         }
         try {
-            int maxWSpec = View.MeasureSpec.makeMeasureSpec(Math.max(dpToPx(160), screenW - dpToPx(16)), View.MeasureSpec.AT_MOST);
-            int maxHSpec = View.MeasureSpec.makeMeasureSpec(Math.max(dpToPx(120), screenH / 2), View.MeasureSpec.AT_MOST);
+            int maxWSpec = View.MeasureSpec.makeMeasureSpec(Math.max(dpToPx(180), screenW - dpToPx(16)), View.MeasureSpec.AT_MOST);
+            int maxHSpec = View.MeasureSpec.makeMeasureSpec(Math.max(dpToPx(140), screenH / 2), View.MeasureSpec.AT_MOST);
             bubbleContainer.measure(maxWSpec, maxHSpec);
             int bw = Math.max(dpToPx(48), bubbleContainer.getMeasuredWidth());
             int bh = Math.max(dpToPx(28), bubbleContainer.getMeasuredHeight());
@@ -1175,6 +1344,372 @@ public class FloatingPetService extends Service {
             }
         } catch (Exception ignored) {
             // Safe guard during shutdown
+        }
+    }
+
+    private void setupNeedsBubbleOverlay(int layoutType) {
+        if (windowManager == null || needsBubbleContainer != null) return;
+
+        needsBubbleContainer = new FrameLayout(this);
+        needsBubbleContainer.setBackgroundColor(Color.TRANSPARENT);
+        needsBubbleContainer.setVisibility(View.GONE);
+        int pad = dpToPx(4);
+        needsBubbleContainer.setPadding(pad, pad, pad, pad);
+
+        needsBubbleView = new NeedsBubbleView(this);
+        needsBubbleContainer.addView(needsBubbleView, new FrameLayout.LayoutParams(
+            dpToPx(34),
+            dpToPx(34)
+        ));
+
+        needsBubbleParams = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        );
+        needsBubbleParams.gravity = Gravity.TOP | Gravity.START;
+        needsBubbleParams.x = 0;
+        needsBubbleParams.y = 0;
+
+        try {
+            windowManager.addView(needsBubbleContainer, needsBubbleParams);
+        } catch (Exception ignored) {
+            needsBubbleContainer = null;
+        }
+    }
+
+    private void hideNeedsBubbleWindow() {
+        needsBubbleVisible = false;
+        if (needsBubbleContainer != null) {
+            needsBubbleContainer.setVisibility(View.GONE);
+        }
+    }
+
+    private String computeAmbientMoodKind() {
+        if (isPetSleeping || isPetFrozen || "egg".equals(petStage)) return "";
+        if (petHunger <= 40 || petHappiness <= 45) return "sweat";
+        if (petHunger < 70 || petHappiness < 70) return "question";
+        return "heart";
+    }
+
+    private void refreshNeedsBubbleState() {
+        List<String> next = new ArrayList<>();
+        boolean suppressedByState = isPetSleeping || isPetFrozen || "egg".equals(petStage);
+        if (!suppressedByState) {
+            if (isPetSick) next.add("needle");
+            if (isPetInjured) next.add("bandaid");
+            if (petPoopCount > 0) next.add("poop");
+            if (petHunger <= 25) next.add("meat");
+            if (petEnergy <= 25) next.add("sweat");
+            if (isPetSleepy) next.add("zzz");
+            if (petHappiness <= 20) next.add("fly");
+            if (isCanEvolve) next.add("evo");
+        }
+
+        boolean changed = !next.equals(activeNeedsList);
+        activeNeedsList.clear();
+        activeNeedsList.addAll(next);
+
+        if (changed) {
+            needCycleIndex = 0;
+            physicsHandler.removeCallbacks(needCycleRunnable);
+            if (activeNeedsList.size() > 1) {
+                physicsHandler.postDelayed(needCycleRunnable, 2600L);
+            }
+        }
+
+        if (!activeNeedsList.isEmpty()) {
+            ambientMoodPulseActive = false;
+            nextAmbientPulseAtMs = 0L;
+            physicsHandler.removeCallbacks(triggerAmbientMoodRunnable);
+            physicsHandler.removeCallbacks(hideAmbientMoodRunnable);
+        } else if (!suppressedByState) {
+            long nowMs = System.currentTimeMillis();
+            if (nextAmbientPulseAtMs <= 0L || nextAmbientPulseAtMs < nowMs - 30000L) {
+                physicsHandler.removeCallbacks(triggerAmbientMoodRunnable);
+                physicsHandler.postDelayed(triggerAmbientMoodRunnable, 3500L);
+                nextAmbientPulseAtMs = nowMs + 3500L;
+            }
+        } else {
+            ambientMoodPulseActive = false;
+            nextAmbientPulseAtMs = 0L;
+            physicsHandler.removeCallbacks(triggerAmbientMoodRunnable);
+            physicsHandler.removeCallbacks(hideAmbientMoodRunnable);
+        }
+
+        refreshNeedsBubblePresentation();
+    }
+
+    private void refreshNeedsBubblePresentation() {
+        if (needsBubbleContainer == null || needsBubbleView == null) return;
+        boolean hiddenState =
+            offScreenPhase == OffScreenPhase.HIDDEN ||
+            isDepartingForBattle ||
+            isPetSleeping ||
+            isPetFrozen ||
+            "egg".equals(petStage) ||
+            bubbleVisible ||
+            hudVisible;
+
+        if (hiddenState) {
+            needsBubbleVisible = false;
+            needsBubbleContainer.setVisibility(View.GONE);
+            return;
+        }
+
+        String kind = "";
+        boolean isUrgentNeed = false;
+        if (!activeNeedsList.isEmpty()) {
+            kind = activeNeedsList.get(needCycleIndex % activeNeedsList.size());
+            isUrgentNeed = true;
+        } else if (ambientMoodPulseActive && !currentAmbientMood.isEmpty()) {
+            kind = currentAmbientMood;
+        }
+
+        if (kind.isEmpty()) {
+            needsBubbleVisible = false;
+            needsBubbleContainer.setVisibility(View.GONE);
+            return;
+        }
+
+        currentActiveNeed = kind;
+        needsBubbleView.setNeedKind(kind, isUrgentNeed);
+        needsBubbleVisible = true;
+        needsBubbleContainer.setVisibility(View.VISIBLE);
+        updateNeedsBubblePosition();
+    }
+
+    private void updateNeedsBubblePosition() {
+        if (!needsBubbleVisible || needsBubbleContainer == null || needsBubbleParams == null || params == null || windowManager == null) {
+            return;
+        }
+        try {
+            int spec = View.MeasureSpec.makeMeasureSpec(dpToPx(64), View.MeasureSpec.AT_MOST);
+            needsBubbleContainer.measure(spec, spec);
+            int bw = Math.max(dpToPx(34), needsBubbleContainer.getMeasuredWidth());
+            int bh = Math.max(dpToPx(34), needsBubbleContainer.getMeasuredHeight());
+
+            int bx = Math.round(params.x + (viewW - bw) * 0.5f);
+            int minBx = dpToPx(6);
+            int maxBx = Math.max(minBx, screenW - bw - dpToPx(6));
+            bx = Math.max(minBx, Math.min(maxBx, bx));
+
+            int spriteTopInWindow = Math.max(dpToPx(4), viewH - dpToPx(12 + bubbleSpriteHeightDp));
+            int spriteTopY = params.y + spriteTopInWindow;
+            int by = spriteTopY - bh - dpToPx(2);
+            if (by < dpToPx(8)) {
+                by = params.y + viewH - dpToPx(2);
+                int maxBy = Math.max(dpToPx(8), screenH - bh - dpToPx(16) - topSystemOffsetPx);
+                if (by > maxBy) by = maxBy;
+            }
+
+            if (needsBubbleParams.x != bx || needsBubbleParams.y != by) {
+                needsBubbleParams.x = bx;
+                needsBubbleParams.y = by;
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || needsBubbleContainer.isAttachedToWindow()) {
+                    windowManager.updateViewLayout(needsBubbleContainer, needsBubbleParams);
+                }
+            }
+        } catch (Exception ignored) {
+            // Safe guard
+        }
+    }
+
+    private static class NeedsBubbleView extends View {
+        private final Paint paint = new Paint();
+        private final Paint strokePaint = new Paint();
+        private final Path tailPath = new Path();
+        private final RectF bubbleRect = new RectF();
+        private String needKind = "";
+        private boolean isBubbleBox = true;
+
+        public NeedsBubbleView(Context context) {
+            super(context);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setAntiAlias(false);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setAntiAlias(true);
+        }
+
+        public void setNeedKind(String kind, boolean urgentNeedBubble) {
+            String safeKind = kind != null ? kind : "";
+            boolean showBox = urgentNeedBubble;
+            if (!safeKind.equals(this.needKind) || showBox != this.isBubbleBox) {
+                this.needKind = safeKind;
+                this.isBubbleBox = showBox;
+                invalidate();
+            }
+        }
+
+        private void px(Canvas c, float x0, float y0, float ps, int x, int y, int w, int h, int color) {
+            paint.setColor(color);
+            c.drawRect(
+                x0 + x * ps,
+                y0 + y * ps,
+                x0 + (x + w) * ps,
+                y0 + (y + h) * ps,
+                paint
+            );
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (needKind.isEmpty()) return;
+
+            float w = getWidth();
+            float h = getHeight();
+            float density = getResources().getDisplayMetrics().density;
+
+            if (isBubbleBox) {
+                int bgColor = 0xFFFFFBEB;
+                int borderColor = 0xFF0F172A;
+                if ("evo".equals(needKind)) {
+                    bgColor = 0xFFFEF3C7;
+                    borderColor = 0xFFB45309;
+                } else if ("needle".equals(needKind) || "bandaid".equals(needKind)) {
+                    bgColor = 0xFFFEF2F2;
+                    borderColor = 0xFF881337;
+                }
+
+                float tailH = 4.5f * density;
+                float strokeW = Math.max(1.5f, 1.8f * density);
+                float pad = strokeW * 0.5f + 1f;
+                bubbleRect.set(pad, pad, w - pad, h - tailH - pad);
+                float radius = 6f * density;
+
+                paint.setAntiAlias(true);
+                paint.setColor(bgColor);
+                canvas.drawRoundRect(bubbleRect, radius, radius, paint);
+
+                strokePaint.setColor(borderColor);
+                strokePaint.setStrokeWidth(strokeW);
+                canvas.drawRoundRect(bubbleRect, radius, radius, strokePaint);
+
+                float cx = w * 0.5f;
+                float tailTop = bubbleRect.bottom - strokeW * 0.4f;
+                float tailHalf = 4f * density;
+                tailPath.reset();
+                tailPath.moveTo(cx - tailHalf, tailTop);
+                tailPath.lineTo(cx, h - 1f);
+                tailPath.lineTo(cx + tailHalf, tailTop);
+                tailPath.close();
+                paint.setColor(bgColor);
+                canvas.drawPath(tailPath, paint);
+
+                tailPath.reset();
+                tailPath.moveTo(cx - tailHalf, tailTop + strokeW * 0.25f);
+                tailPath.lineTo(cx, h - 1f);
+                tailPath.lineTo(cx + tailHalf, tailTop + strokeW * 0.25f);
+                canvas.drawPath(tailPath, strokePaint);
+                paint.setAntiAlias(false);
+            }
+
+            float iconSize = isBubbleBox ? Math.min(w, h) * 0.56f : Math.min(w, h) * 0.68f;
+            float ps = iconSize / 16f;
+            float x0 = (w - iconSize) * 0.5f;
+            float y0 = isBubbleBox ? (bubbleRect.centerY() - iconSize * 0.5f) : ((h - iconSize) * 0.5f);
+
+            if ("meat".equals(needKind)) {
+                px(canvas, x0, y0, ps, 2, 5, 2, 5, 0xFFFEF3C7);
+                px(canvas, x0, y0, ps, 1, 4, 2, 2, 0xFFFDE68A);
+                px(canvas, x0, y0, ps, 1, 9, 2, 2, 0xFFFDE68A);
+                px(canvas, x0, y0, ps, 4, 3, 9, 9, 0xFF9A3412);
+                px(canvas, x0, y0, ps, 5, 4, 8, 7, 0xFFDC2626);
+                px(canvas, x0, y0, ps, 11, 5, 3, 5, 0xFFEA580C);
+                px(canvas, x0, y0, ps, 6, 5, 3, 2, 0xFFFCA5A5);
+                px(canvas, x0, y0, ps, 6, 8, 2, 2, 0xFFFEF3C7);
+            } else if ("poop".equals(needKind)) {
+                px(canvas, x0, y0, ps, 7, 2, 2, 2, 0xFF78350F);
+                px(canvas, x0, y0, ps, 5, 4, 6, 3, 0xFF92400E);
+                px(canvas, x0, y0, ps, 6, 4, 2, 1, 0xFFD97706);
+                px(canvas, x0, y0, ps, 3, 7, 10, 3, 0xFF78350F);
+                px(canvas, x0, y0, ps, 4, 7, 3, 1, 0xFFB45309);
+                px(canvas, x0, y0, ps, 2, 10, 12, 4, 0xFF451A03);
+                px(canvas, x0, y0, ps, 3, 10, 10, 2, 0xFF92400E);
+                px(canvas, x0, y0, ps, 5, 10, 1, 2, 0xFF0F172A);
+                px(canvas, x0, y0, ps, 10, 10, 1, 2, 0xFF0F172A);
+            } else if ("zzz".equals(needKind)) {
+                px(canvas, x0, y0, ps, 2, 8, 5, 1, 0xFF0284C7);
+                px(canvas, x0, y0, ps, 5, 9, 2, 1, 0xFF0284C7);
+                px(canvas, x0, y0, ps, 4, 10, 2, 1, 0xFF0284C7);
+                px(canvas, x0, y0, ps, 3, 11, 2, 1, 0xFF0284C7);
+                px(canvas, x0, y0, ps, 2, 12, 5, 2, 0xFF0369A1);
+                px(canvas, x0, y0, ps, 7, 4, 4, 1, 0xFF2563EB);
+                px(canvas, x0, y0, ps, 9, 5, 1, 1, 0xFF2563EB);
+                px(canvas, x0, y0, ps, 8, 6, 1, 1, 0xFF2563EB);
+                px(canvas, x0, y0, ps, 7, 7, 4, 1, 0xFF1D4ED8);
+                px(canvas, x0, y0, ps, 11, 1, 3, 1, 0xFF4F46E5);
+                px(canvas, x0, y0, ps, 12, 2, 1, 1, 0xFF4F46E5);
+                px(canvas, x0, y0, ps, 11, 3, 3, 1, 0xFF4338CA);
+            } else if ("bandaid".equals(needKind)) {
+                px(canvas, x0, y0, ps, 2, 5, 12, 6, 0xFF92400E);
+                px(canvas, x0, y0, ps, 3, 6, 10, 4, 0xFFFCD34D);
+                px(canvas, x0, y0, ps, 6, 6, 4, 4, 0xFFFEF3C7);
+                px(canvas, x0, y0, ps, 7, 7, 2, 2, 0xFFEF4444);
+                px(canvas, x0, y0, ps, 4, 7, 1, 1, 0xFFB45309);
+                px(canvas, x0, y0, ps, 4, 9, 1, 1, 0xFFB45309);
+                px(canvas, x0, y0, ps, 11, 7, 1, 1, 0xFFB45309);
+                px(canvas, x0, y0, ps, 11, 9, 1, 1, 0xFFB45309);
+            } else if ("needle".equals(needKind)) {
+                px(canvas, x0, y0, ps, 1, 13, 2, 2, 0xFF64748B);
+                px(canvas, x0, y0, ps, 3, 11, 2, 2, 0xFF94A3B8);
+                px(canvas, x0, y0, ps, 5, 7, 5, 5, 0xFF0F172A);
+                px(canvas, x0, y0, ps, 6, 8, 3, 3, 0xFFE2E8F0);
+                px(canvas, x0, y0, ps, 6, 9, 2, 2, 0xFF22C55E);
+                px(canvas, x0, y0, ps, 10, 4, 2, 3, 0xFFCBD5E1);
+                px(canvas, x0, y0, ps, 11, 2, 3, 3, 0xFFEF4444);
+                px(canvas, x0, y0, ps, 9, 6, 3, 1, 0xFF475569);
+            } else if ("evo".equals(needKind)) {
+                px(canvas, x0, y0, ps, 3, 2, 2, 3, 0xFF1E293B);
+                px(canvas, x0, y0, ps, 11, 2, 2, 3, 0xFF1E293B);
+                px(canvas, x0, y0, ps, 4, 4, 8, 7, 0xFF0F172A);
+                px(canvas, x0, y0, ps, 5, 6, 2, 2, 0xFFFBBF24);
+                px(canvas, x0, y0, ps, 9, 6, 2, 2, 0xFFFBBF24);
+                px(canvas, x0, y0, ps, 3, 11, 10, 3, 0xFF0F172A);
+                px(canvas, x0, y0, ps, 1, 5, 2, 2, 0xFFF59E0B);
+                px(canvas, x0, y0, ps, 13, 5, 2, 2, 0xFFF59E0B);
+            } else if ("fly".equals(needKind)) {
+                px(canvas, x0, y0, ps, 2, 3, 4, 3, 0xFFCBD5E1);
+                px(canvas, x0, y0, ps, 10, 3, 4, 3, 0xFFCBD5E1);
+                px(canvas, x0, y0, ps, 3, 4, 2, 1, 0xFFFFFFFF);
+                px(canvas, x0, y0, ps, 11, 4, 2, 1, 0xFFFFFFFF);
+                px(canvas, x0, y0, ps, 6, 5, 4, 6, 0xFF0F172A);
+                px(canvas, x0, y0, ps, 7, 6, 2, 2, 0xFFEF4444);
+                px(canvas, x0, y0, ps, 4, 9, 2, 2, 0xFF334155);
+                px(canvas, x0, y0, ps, 10, 9, 2, 2, 0xFF334155);
+                px(canvas, x0, y0, ps, 1, 10, 2, 1, 0xFF64748B);
+                px(canvas, x0, y0, ps, 13, 10, 2, 1, 0xFF64748B);
+            } else if ("heart".equals(needKind)) {
+                px(canvas, x0, y0, ps, 2, 2, 4, 2, 0xFF9F1239);
+                px(canvas, x0, y0, ps, 10, 2, 4, 2, 0xFF9F1239);
+                px(canvas, x0, y0, ps, 1, 4, 14, 4, 0xFFF43F5E);
+                px(canvas, x0, y0, ps, 3, 3, 3, 2, 0xFFFB7185);
+                px(canvas, x0, y0, ps, 10, 3, 3, 2, 0xFFFB7185);
+                px(canvas, x0, y0, ps, 3, 4, 2, 2, 0xFFFFE4E6);
+                px(canvas, x0, y0, ps, 2, 8, 12, 2, 0xFFE11D48);
+                px(canvas, x0, y0, ps, 4, 10, 8, 2, 0xFFE11D48);
+                px(canvas, x0, y0, ps, 6, 12, 4, 2, 0xFFBE123C);
+                px(canvas, x0, y0, ps, 7, 14, 2, 1, 0xFF9F1239);
+            } else if ("sweat".equals(needKind)) {
+                px(canvas, x0, y0, ps, 7, 1, 2, 2, 0xFF0369A1);
+                px(canvas, x0, y0, ps, 6, 3, 4, 2, 0xFF38BDF8);
+                px(canvas, x0, y0, ps, 5, 5, 6, 3, 0xFF38BDF8);
+                px(canvas, x0, y0, ps, 4, 8, 8, 4, 0xFF0EA5E9);
+                px(canvas, x0, y0, ps, 5, 12, 6, 2, 0xFF0284C7);
+                px(canvas, x0, y0, ps, 6, 14, 4, 1, 0xFF0369A1);
+                px(canvas, x0, y0, ps, 6, 6, 2, 3, 0xFFE0F2FE);
+            } else {
+                px(canvas, x0, y0, ps, 2, 1, 12, 14, 0xE00F172A);
+                px(canvas, x0, y0, ps, 5, 3, 6, 2, 0xFFFBBF24);
+                px(canvas, x0, y0, ps, 9, 5, 2, 2, 0xFFFBBF24);
+                px(canvas, x0, y0, ps, 7, 7, 2, 3, 0xFFFDE047);
+                px(canvas, x0, y0, ps, 7, 11, 2, 2, 0xFFFDE047);
+            }
         }
     }
 
@@ -1425,6 +1960,7 @@ public class FloatingPetService extends Service {
             if (bubbleVisible) {
                 updateBubblePosition();
             }
+            refreshNeedsBubblePresentation();
             if (webView != null) {
                 webView.evaluateJavascript("window.setPetMoodSuppressed && window.setPetMoodSuppressed(true);", null);
             }
@@ -1435,6 +1971,7 @@ public class FloatingPetService extends Service {
             if (bubbleVisible) {
                 updateBubblePosition();
             }
+            refreshNeedsBubblePresentation();
             if (webView != null) {
                 webView.evaluateJavascript("window.setPetMoodSuppressed && window.setPetMoodSuppressed(false);", null);
             }
@@ -1528,6 +2065,8 @@ public class FloatingPetService extends Service {
         }
         editor.putInt("lastKnownHunger", petHunger);
         editor.putInt("lastKnownHappiness", petHappiness);
+        editor.putInt("lastKnownEnergy", petEnergy);
+        editor.putBoolean("lastKnownIsSick", isPetSick);
         editor.putInt("lastKnownMeatStock", petBigMeatStock);
         editor.putInt("lastKnownVitStock", petVitaminStock);
         editor.putLong("lastHungerDropAtMs", lastHungerDropAtMs);
@@ -1535,7 +2074,10 @@ public class FloatingPetService extends Service {
     }
 
     private void triggerHudHopFeedback(String msg) {
-        showNativeBubble(msg, 2800, bubbleSpriteHeightDp);
+        int dur = msg != null
+            ? Math.max(3200, Math.min(13000, 2600 + msg.length() * 48))
+            : 3200;
+        showNativeBubble(msg, dur, bubbleSpriteHeightDp);
         if (webView != null) {
             webView.evaluateJavascript(
                 "(function(){var p=document.getElementById('petWrap');if(p){p.classList.remove('hopping');void p.offsetWidth;p.classList.add('hopping');}})();",
@@ -1567,6 +2109,7 @@ public class FloatingPetService extends Service {
         recordCareSyncDelta(1, 0, 0, nowMs);
         OverlayPlugin.rescheduleHungerAlarmsFromOverlay(this, petHunger, hungerHeartMs, lastHungerDropAtMs);
         updateHudStatsText();
+        refreshNeedsBubbleState();
         triggerHudHopFeedback("Yum!! Big Meat hits the spot! (+25 Hunger)");
     }
 
@@ -1585,10 +2128,13 @@ public class FloatingPetService extends Service {
             return;
         }
         petVitaminStock--;
+        isPetSick = false;
+        petEnergy = Math.min(100, petEnergy + 20);
         petHappiness = Math.min(100, petHappiness + 20);
         recordCareSyncDelta(0, 1, 0, 0L);
         updateHudStatsText();
-        triggerHudHopFeedback("Vitamin boost! Feeling energized! (+Happy)");
+        refreshNeedsBubbleState();
+        triggerHudHopFeedback("Vitamin boost! Feeling energized! (+Energy & Happy)");
     }
 
     private void onHudPraiseClicked() {
@@ -1604,7 +2150,11 @@ public class FloatingPetService extends Service {
         petHappiness = Math.min(100, petHappiness + 15);
         recordCareSyncDelta(0, 0, 1, 0L);
         updateHudStatsText();
-        triggerHudHopFeedback("Yay! Thanks for praising me, Tamer! ♥");
+        refreshNeedsBubbleState();
+        String caller = (currentPlayerName != null && !currentPlayerName.trim().isEmpty())
+            ? currentPlayerName.trim()
+            : "Tamer";
+        triggerHudHopFeedback("Yay! Thanks for praising me, " + caller + "! ♥");
     }
 
     private void onHudChatClicked() {
@@ -1763,48 +2313,428 @@ public class FloatingPetService extends Service {
         }
     }
 
+    private void onNativePetTapped() {
+        String speech = pickContextualTapSpeech();
+        if (isPetSleeping) {
+            showNativeBubble(speech, 2800, bubbleSpriteHeightDp);
+            return;
+        }
+        triggerHudHopFeedback(speech);
+    }
+
+    private String pickContextualTapSpeech() {
+        String caller = (currentPlayerName != null && !currentPlayerName.trim().isEmpty())
+            ? currentPlayerName.trim()
+            : "Tamer";
+        if (isPetFrozen) {
+            return "❄️ Cold Mode (Paused) — staying fresh for " + caller + "!";
+        }
+        if (isPetSleeping) {
+            return "Zzz... dreaming peacefully with " + caller + "... 💤";
+        }
+        if (isPetSick) {
+            return "Ugh... feeling sick, " + caller + "! Please give me a Vitamin! 💊";
+        }
+        if (isPetInjured) {
+            return "Ouch! My battle HP is low, " + caller + "... need healing! 🩹";
+        }
+        if (petPoopCount > 0) {
+            return "Whoa, " + caller + "! Please clean up that poop in the Digivice! 💩";
+        }
+        if (petHunger <= 25) {
+            return "Tummy's growling so loud, " + caller + "! Got any Big Meat? 🍖";
+        }
+        if (petEnergy <= 25) {
+            return "*panting* Low on energy, " + caller + "... need rest soon! 💧";
+        }
+        if (isCanEvolve) {
+            return "✨ I'm glowing! Ready to Digivolve in the Digivice, " + caller + "!";
+        }
+        try {
+            JSONArray arr = new JSONArray(currentQuotesJson);
+            if (arr.length() > 0) {
+                return arr.optString(random.nextInt(arr.length()), "Exploring your home screen with you, " + caller + "!");
+            }
+        } catch (Exception ignored) {
+            // Fallback below
+        }
+        return "Hey " + caller + "! Exploring your home screen with you!";
+    }
+
     private void submitNativeChat() {
         if (chatEditText == null) return;
         String input = chatEditText.getText() != null ? chatEditText.getText().toString().trim() : "";
         setChatBarVisible(false);
         if (input.isEmpty()) return;
 
-        String reply = buildNativeChatReply(input);
-        triggerHudHopFeedback(reply);
+        if (isPetFrozen) {
+            triggerHudHopFeedback("❄️ Cold Mode (Paused) — unfreeze me in the Digivice to chat!");
+            return;
+        }
+
+        recordPendingUserChatAndFacts(input);
+        final long reqId = ++activeChatRequestId;
+        showNativeBubble("💭 " + currentSpeciesName + " is thinking...", 15000, bubbleSpriteHeightDp);
+
+        final String requestPayloadJson = buildTalkRequestBodyJson(input);
+        final List<String> candidates = resolveNativeTalkEndpoints();
+        final String speciesKeyForHistory = (currentSpeciesId != null && !currentSpeciesId.isEmpty())
+            ? currentSpeciesId
+            : currentSpeciesName;
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String aiReply = null;
+                for (String urlStr : candidates) {
+                    String candidateReply = postTalkRequest(urlStr, requestPayloadJson);
+                    if (candidateReply != null && !candidateReply.trim().isEmpty()) {
+                        aiReply = candidateReply.trim();
+                        break;
+                    }
+                }
+
+                final boolean isAiSuccess = aiReply != null;
+                final String finalReply = isAiSuccess ? aiReply : buildRichOfflineChatReply(input);
+                if (isAiSuccess) {
+                    appendNativeChatHistory(speciesKeyForHistory, input, finalReply);
+                }
+
+                physicsHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isRunning || reqId != activeChatRequestId) {
+                            return;
+                        }
+                        if (isAiSuccess && !isPetSleeping) {
+                            triggerHudHopFeedback(finalReply);
+                        } else {
+                            int dur = Math.max(3600, Math.min(13000, 2800 + finalReply.length() * 52));
+                            showNativeBubble(finalReply, dur, bubbleSpriteHeightDp);
+                        }
+                    }
+                });
+            }
+        }).start();
     }
 
-    private String buildNativeChatReply(String userText) {
+    private void recordPendingUserChatAndFacts(String userText) {
+        try {
+            SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+            String existingPending = prefs.getString("pendingUserChatJson", "[]");
+            JSONArray pendingArr = new JSONArray(existingPending != null && !existingPending.isEmpty() ? existingPending : "[]");
+            pendingArr.put(userText);
+            while (pendingArr.length() > 16) {
+                pendingArr.remove(0);
+            }
+
+            // Update local tamerProfile JSON immediately so multi-turn floating chat remembers new facts right away
+            if (!userText.endsWith("?")) {
+                JSONObject profObj = (currentTamerProfileJson != null && !currentTamerProfileJson.isEmpty())
+                    ? new JSONObject(currentTamerProfileJson)
+                    : new JSONObject();
+                boolean changed = false;
+
+                Matcher foodM = Pattern.compile("(?:my favorite food is|favorite snack is|i love eating|i really love|craving)\\s+([a-zA-Z0-9\\s'-]{2,28})", Pattern.CASE_INSENSITIVE).matcher(userText);
+                if (foodM.find()) {
+                    String val = foodM.group(1).replaceAll("[.!,]+$", "").trim();
+                    if (val.length() >= 2) {
+                        profObj.put("favoriteFood", val);
+                        changed = true;
+                    }
+                }
+                Matcher colorM = Pattern.compile("(?:my favorite color is|i love the color)\\s+([a-zA-Z\\s-]{2,20})", Pattern.CASE_INSENSITIVE).matcher(userText);
+                if (colorM.find()) {
+                    String val = colorM.group(1).replaceAll("[.!,]+$", "").trim();
+                    if (!val.isEmpty()) {
+                        profObj.put("favoriteColor", val);
+                        changed = true;
+                    }
+                }
+                Matcher hobbyM = Pattern.compile("(?:i like to|i love to|my hobby is|my hobbies are|i enjoy)\\s+([a-zA-Z0-9\\s,'-]{3,36})", Pattern.CASE_INSENSITIVE).matcher(userText);
+                if (hobbyM.find()) {
+                    String val = hobbyM.group(1).replaceAll("[.!]+$", "").trim();
+                    if (!val.isEmpty()) {
+                        JSONArray hobbies = profObj.optJSONArray("hobbies");
+                        if (hobbies == null) hobbies = new JSONArray();
+                        boolean dup = false;
+                        for (int i = 0; i < hobbies.length(); i++) {
+                            if (val.equalsIgnoreCase(hobbies.optString(i))) {
+                                dup = true;
+                                break;
+                            }
+                        }
+                        if (!dup) {
+                            JSONArray updatedHobbies = new JSONArray();
+                            updatedHobbies.put(val);
+                            for (int i = 0; i < Math.min(3, hobbies.length()); i++) {
+                                updatedHobbies.put(hobbies.optString(i));
+                            }
+                            profObj.put("hobbies", updatedHobbies);
+                            changed = true;
+                        }
+                    }
+                }
+                Matcher moodM = Pattern.compile("(?:today i feel|i'm feeling|i feel|my day (?:is|was))\\s+([a-zA-Z0-9\\s'-]{3,28})", Pattern.CASE_INSENSITIVE).matcher(userText);
+                if (moodM.find()) {
+                    String val = moodM.group(1).replaceAll("[.!,]+$", "").trim();
+                    if (!val.isEmpty()) {
+                        profObj.put("moodNote", val);
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    currentTamerProfileJson = profObj.toString();
+                }
+            }
+
+            prefs.edit()
+                .putString("pendingUserChatJson", pendingArr.toString())
+                .putString("savedTamerProfileJson", currentTamerProfileJson != null ? currentTamerProfileJson : "")
+                .apply();
+        } catch (Exception ignored) {
+            // Safe guard
+        }
+    }
+
+    private List<String> resolveNativeTalkEndpoints() {
+        List<String> list = new ArrayList<>();
+        if (talkEndpointsJson != null && !talkEndpointsJson.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(talkEndpointsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    String u = arr.optString(i, "").trim();
+                    if ((u.startsWith("https://") || u.startsWith("http://")) && !u.contains("localhost") && !u.contains("127.0.0.1") && !list.contains(u)) {
+                        list.add(u);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        String[] fallbacks = new String[] { DEFAULT_CLOUD_RUN_TALK_URL, DEFAULT_SHARED_TALK_URL, DEFAULT_DEV_TALK_URL };
+        for (String fb : fallbacks) {
+            if (!list.contains(fb)) {
+                list.add(fb);
+            }
+        }
+        return list;
+    }
+
+    private String buildTalkRequestBodyJson(String userInput) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("speciesName", currentSpeciesName);
+            body.put("speciesId", currentSpeciesId);
+            body.put("stage", petStage);
+            body.put("attribute", currentAttribute);
+            body.put("type", currentSpeciesType);
+            body.put("description", currentDescription);
+            body.put("signatureMove", currentSignatureMove);
+            body.put("crestName", currentCrestName);
+            body.put("tamerName", currentTamerName);
+
+            String cleanPlayer = currentPlayerName != null ? currentPlayerName.trim() : "";
+            if (!cleanPlayer.isEmpty()) {
+                body.put("playerName", cleanPlayer);
+            }
+            if (currentTamerProfileJson != null && !currentTamerProfileJson.isEmpty()) {
+                try {
+                    body.put("tamerProfile", new JSONObject(currentTamerProfileJson));
+                } catch (Exception ignored) {}
+            }
+
+            body.put("hunger", petHunger);
+            body.put("happiness", petHappiness);
+            body.put("energy", petEnergy);
+            body.put("strength", petStrength);
+            body.put("weight", petWeight);
+            body.put("isSick", isPetSick);
+            body.put("poopCount", petPoopCount);
+            body.put("battlesWon", petBattlesWon);
+            body.put("battlesTotal", petBattlesTotal);
+            body.put("careMistakes", petCareMistakes);
+
+            StringBuilder ctxNotes = new StringBuilder();
+            ctxNotes.append("Currently roaming as a floating companion on the user's Android screen.");
+            if (isPetSleeping) ctxNotes.append(" Currently asleep and dreaming gently.");
+            if (isPetInjured) ctxNotes.append(" Injured with low battle HP.");
+            if (isPetSleepy && !isPetSleeping) ctxNotes.append(" Feeling sleepy (bedtime).");
+            if (isCanEvolve) ctxNotes.append(" Glowing and ready to Digivolve!");
+            body.put("actionContext", ctxNotes.toString());
+
+            body.put("userMessage", userInput);
+
+            JSONArray historyArr = new JSONArray();
+            if (!cleanPlayer.isEmpty()) {
+                JSONObject h1 = new JSONObject();
+                h1.put("role", "user");
+                h1.put("text", "My name is " + cleanPlayer + ". Remember to address me directly by " + cleanPlayer + ".");
+                historyArr.put(h1);
+
+                JSONObject h2 = new JSONObject();
+                h2.put("role", "model");
+                h2.put("text", "Got it, " + cleanPlayer + "! I will always call you " + cleanPlayer + ".");
+                historyArr.put(h2);
+            }
+
+            String speciesKey = (currentSpeciesId != null && !currentSpeciesId.isEmpty()) ? currentSpeciesId : currentSpeciesName;
+            SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+            String rawHist = prefs.getString("overlayChatHistory_" + speciesKey, "[]");
+            try {
+                JSONArray savedHist = new JSONArray(rawHist != null && !rawHist.isEmpty() ? rawHist : "[]");
+                int startIdx = Math.max(0, savedHist.length() - 8);
+                for (int i = startIdx; i < savedHist.length(); i++) {
+                    JSONObject turn = savedHist.optJSONObject(i);
+                    if (turn != null && !turn.optString("text", "").isEmpty()) {
+                        historyArr.put(turn);
+                    }
+                }
+            } catch (Exception ignored) {}
+
+            body.put("history", historyArr);
+            return body.toString();
+        } catch (Exception e) {
+            return "{\"speciesName\":\"" + currentSpeciesName + "\",\"userMessage\":" + JSONObject.quote(userInput) + "}";
+        }
+    }
+
+    private void appendNativeChatHistory(String speciesKey, String userText, String modelReply) {
+        try {
+            SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+            String rawHist = prefs.getString("overlayChatHistory_" + speciesKey, "[]");
+            JSONArray arr = new JSONArray(rawHist != null && !rawHist.isEmpty() ? rawHist : "[]");
+
+            JSONObject uTurn = new JSONObject();
+            uTurn.put("role", "user");
+            uTurn.put("text", userText);
+            arr.put(uTurn);
+
+            JSONObject mTurn = new JSONObject();
+            mTurn.put("role", "model");
+            mTurn.put("text", modelReply);
+            arr.put(mTurn);
+
+            while (arr.length() > 16) {
+                arr.remove(0);
+            }
+            prefs.edit().putString("overlayChatHistory_" + speciesKey, arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private String postTalkRequest(String targetUrl, String bodyJson) {
+        HttpURLConnection conn = null;
+        try {
+            String currentUrl = targetUrl;
+            int redirects = 0;
+            int code = 0;
+            while (redirects <= 2) {
+                URL url = new URL(currentUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setRequestProperty("User-Agent", "DigiPet-Android/1.2");
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(24000);
+                conn.setDoOutput(true);
+                byte[] outBytes = (bodyJson != null ? bodyJson : "{}").getBytes("UTF-8");
+                conn.setFixedLengthStreamingMode(outBytes.length);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(outBytes);
+                    os.flush();
+                }
+
+                code = conn.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String location = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    boolean isAuthRedirect = location == null
+                        || location.contains("cookie_check")
+                        || location.contains("accounts.google.com")
+                        || location.contains("ServiceLogin");
+                    if (!isAuthRedirect && (code == 307 || code == 308) && redirects < 2) {
+                        currentUrl = location.startsWith("http")
+                            ? location
+                            : new URL(new URL(currentUrl), location).toString();
+                        redirects++;
+                        continue;
+                    }
+                    return null;
+                }
+                break;
+            }
+
+            if (conn == null || code < 200 || code >= 300) {
+                return null;
+            }
+
+            String contentType = conn.getContentType();
+            if (contentType != null && contentType.toLowerCase().contains("text/html")) {
+                return null;
+            }
+
+            InputStream stream = conn.getInputStream();
+            if (stream == null) return null;
+            StringBuilder sb = new StringBuilder();
+            BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line);
+            }
+            reader.close();
+
+            String raw = sb.toString().trim();
+            if (raw.isEmpty() || raw.startsWith("<")) return null;
+            JSONObject obj = new JSONObject(raw);
+            String text = obj.optString("text", "").trim();
+            return text.isEmpty() ? null : text;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private String buildRichOfflineChatReply(String userText) {
+        String caller = (currentPlayerName != null && !currentPlayerName.trim().isEmpty())
+            ? currentPlayerName.trim()
+            : "Tamer";
         if (isPetSleeping) {
-            return "Zzz... " + currentSpeciesName + " heard you in a dream...";
+            return "Zzz... heard you in my dream, " + caller + "... 💤";
         }
         String lower = userText.toLowerCase();
         if (lower.contains("meat") || lower.contains("food") || lower.contains("hungry") || lower.contains("eat")) {
-            if (petHunger < 50) return "Yes please!! My tummy is rumbling! 🍖";
-            return "I could always go for a Big Meat snack, Tamer!";
+            if (petHunger < 45) return "My tummy is roaring, " + caller + "! Some Big Meat would be amazing! 🍖";
+            return "Always ready for a Digi-snack with you, " + caller + "! 😋";
         }
-        if (lower.contains("love") || lower.contains("good") || lower.contains("cute") || lower.contains("praise")) {
-            return "Hehe! Being your partner is the best, Tamer! ♥";
-        }
-        if (lower.contains("battle") || lower.contains("fight") || lower.contains("train") || lower.contains("attack")) {
-            return "Ready anytime! Triple-tap me to jump into the Arena!";
+        if (lower.contains("attack") || lower.contains("move") || lower.contains("battle") || lower.contains("fight")) {
+            if (currentSignatureMove != null && !currentSignatureMove.isEmpty()) {
+                return "My " + currentSignatureMove + " is charged up, " + caller + "! Triple-tap me for battle! ⚔️";
+            }
+            return "Ready to battle anytime, " + caller + "! Triple-tap me to enter the Colosseum! ⚔️";
         }
         if (lower.contains("how are") || lower.contains("feeling") || lower.contains("status")) {
-            if (petHunger < 40) return "A little hungry... could use some Meat! 🍖";
-            if (petHappiness < 45) return "Could use a vitamin or some praise, Tamer!";
-            return "Feeling awesome right here on your home screen! ★";
-        }
-        if (lower.contains("hello") || lower.contains("hi") || lower.contains("hey")) {
-            return "Hey Tamer! Exploring your home screen with you!";
+            if (isPetSick) return "Feeling pretty dizzy, " + caller + "... could really use a Vitamin! 💊";
+            if (isPetInjured) return "A bit banged up from battle, " + caller + " — need some healing! 🩹";
+            if (petPoopCount > 0) return "Need a toilet flush back in the Digivice, " + caller + "! 💩";
+            if (petHunger < 40) return "Getting hungry out here on screen, " + caller + "! 🍖";
+            if (petEnergy < 30) return "Feeling tired, " + caller + "... might need a rest soon! 💧";
+            return "Feeling great right here on your screen, " + caller + "! ★";
         }
         try {
             JSONArray arr = new JSONArray(currentQuotesJson);
             if (arr.length() > 0) {
-                return arr.optString(random.nextInt(arr.length()), "I'm right here with you, Tamer!");
+                return arr.optString(random.nextInt(arr.length()), "I'm right here with you, " + caller + "!");
             }
         } catch (Exception ignored) {
             // Fallback
         }
-        return "Roger that, Tamer! Let's keep growing stronger together!";
+        return "Right by your side, " + caller + "! (Offline mode — check network for full AI chat) ✨";
     }
 
     private void snapGroundedToNearestRow() {
@@ -1952,6 +2882,7 @@ public class FloatingPetService extends Service {
                 .apply();
             if (changed) {
                 updateHudStatsText();
+                refreshNeedsBubbleState();
             }
         }
     }
@@ -1980,6 +2911,19 @@ public class FloatingPetService extends Service {
                     .apply();
             }
 
+            currentSpeciesName = targetName;
+            if (!targetSpeciesId.isEmpty()) currentSpeciesId = targetSpeciesId;
+            currentAttribute = obj.optString("attribute", currentAttribute);
+            currentSpeciesType = obj.optString("speciesType", currentSpeciesType);
+            currentDescription = obj.optString("description", currentDescription);
+            currentSignatureMove = obj.optString("signatureMove", currentSignatureMove);
+            currentCrestName = obj.optString("crestName", currentCrestName);
+            currentTamerName = obj.optString("tamerName", currentTamerName);
+            String evolvedQuotes = obj.optString("quotesJson", "");
+            if (!evolvedQuotes.isEmpty()) {
+                currentQuotesJson = evolvedQuotes;
+            }
+
             isFlyingPet = nextFlying;
             if (nextStage != null && !nextStage.isEmpty()) {
                 petStage = nextStage;
@@ -1988,10 +2932,12 @@ public class FloatingPetService extends Service {
                 hungerHeartMs = nextHeartMs;
             }
             petHappiness = 100;
+            isCanEvolve = false;
             lastHungerDropAtMs = nowMs;
             lastJsAnimMode = "";
             loadedSpeciesKey = targetName + "|" + spriteUrl;
             updateHudStatsText();
+            refreshNeedsBubbleState();
 
             loadWebViewFromFields(
                 spriteUrl,
@@ -2202,6 +3148,15 @@ public class FloatingPetService extends Service {
                 break;
             }
         }
+
+        if (needsBubbleVisible && needsBubbleView != null) {
+            float bobY = (float) (Math.sin(nowMs * 0.0044) * dpToPx(2));
+            float buzzX = "fly".equals(currentActiveNeed)
+                ? (float) (Math.sin(nowMs * 0.015) * dpToPx(2))
+                : 0f;
+            needsBubbleView.setTranslationX(buzzX);
+            needsBubbleView.setTranslationY(bobY);
+        }
     }
 
     private void onActionCycleComplete(long nowMs) {
@@ -2374,6 +3329,7 @@ public class FloatingPetService extends Service {
                     if (isDepartingForBattle) {
                         isDepartingForBattle = false;
                         hideNativeBubble();
+                        hideNeedsBubbleWindow();
                         if (floatingView != null) {
                             floatingView.setAlpha(0f);
                             floatingView.setVisibility(View.GONE);
@@ -2480,6 +3436,7 @@ public class FloatingPetService extends Service {
             setHudVisible(false);
             setChatBarVisible(false);
             hideNativeBubble();
+            hideNeedsBubbleWindow();
             setDismissTargetVisible(false, false);
             floatingView.setAlpha(0f);
             floatingView.setVisibility(View.VISIBLE);
@@ -2488,6 +3445,7 @@ public class FloatingPetService extends Service {
             params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             floatingView.setAlpha(1f);
             floatingView.setVisibility(View.VISIBLE);
+            refreshNeedsBubblePresentation();
         }
         safeUpdateWindowLayout();
     }
@@ -2507,6 +3465,9 @@ public class FloatingPetService extends Service {
             }
             if (bubbleVisible) {
                 updateBubblePosition();
+            }
+            if (needsBubbleVisible) {
+                updateNeedsBubblePosition();
             }
             if (hudVisible) {
                 updateCareHudPositions();
@@ -2924,35 +3885,9 @@ public class FloatingPetService extends Service {
 
             "var moodPulseTimer = null;" +
             "var moodHideTimer = null;" +
-            "function computeOverlayMoodIcon() {" +
-            "  if (isSleeping || moodSuppressed) return null;" +
-            "  if (moodHappiness <= 30) return { icon: '💢', intervalMs: 16000 };" +
-            "  if (moodHunger <= 35) return { icon: '💧', intervalMs: 16000 };" +
-            "  if (moodHunger <= 60 && moodHappiness <= 60) return { icon: '❓', intervalMs: 22000 };" +
-            "  if (moodHappiness >= 75 && moodHunger >= 60) return { icon: '❤️', intervalMs: 22000 };" +
-            "  return null;" +
-            "}" +
-            "function triggerMoodPulse() {" +
-            "  if (moodPulseTimer) { clearTimeout(moodPulseTimer); moodPulseTimer = null; }" +
-            "  if (moodHideTimer) { clearTimeout(moodHideTimer); moodHideTimer = null; }" +
-            "  var spec = computeOverlayMoodIcon();" +
-            "  if (!spec || !moodBadge || !moodInner) {" +
-            "    if (moodBadge) moodBadge.classList.remove('show');" +
-            "    return;" +
-            "  }" +
-            "  moodInner.textContent = spec.icon;" +
-            "  moodInner.style.transform = facingRight ? 'scaleX(1)' : 'scaleX(-1)';" +
-            "  moodBadge.classList.remove('show');" +
-            "  void moodBadge.offsetWidth;" +
-            "  moodBadge.classList.add('show');" +
-            "  moodHideTimer = setTimeout(function() { if (moodBadge) moodBadge.classList.remove('show'); }, 2200);" +
-            "  moodPulseTimer = setTimeout(triggerMoodPulse, spec.intervalMs);" +
-            "}" +
+            "function triggerMoodPulse() {}" +
             "function scheduleMoodLoop() {" +
-            "  if (moodPulseTimer) { clearTimeout(moodPulseTimer); moodPulseTimer = null; }" +
-            "  var spec = computeOverlayMoodIcon();" +
-            "  if (!spec) { if (moodBadge) moodBadge.classList.remove('show'); return; }" +
-            "  moodPulseTimer = setTimeout(triggerMoodPulse, 3500);" +
+            "  if (moodBadge) moodBadge.classList.remove('show');" +
             "}" +
             "window.setPetMood = function(h, hap, slp) {" +
             "  if (typeof h === 'number') moodHunger = h;" +
@@ -2962,8 +3897,7 @@ public class FloatingPetService extends Service {
             "};" +
             "window.setPetMoodSuppressed = function(sup) {" +
             "  moodSuppressed = !!sup;" +
-            "  if (moodSuppressed && moodBadge) moodBadge.classList.remove('show');" +
-            "  scheduleMoodLoop();" +
+            "  if (moodBadge) moodBadge.classList.remove('show');" +
             "};" +
 
             "setInterval(function() {" +
@@ -3083,6 +4017,14 @@ public class FloatingPetService extends Service {
                 // safe ignore
             }
             bubbleContainer = null;
+        }
+        if (needsBubbleContainer != null && windowManager != null) {
+            try {
+                windowManager.removeView(needsBubbleContainer);
+            } catch (Exception ignored) {
+                // safe ignore
+            }
+            needsBubbleContainer = null;
         }
         if (floatingView != null && windowManager != null) {
             try {

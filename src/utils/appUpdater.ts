@@ -203,6 +203,7 @@ export function resolveTalkEndpointCandidates(): string[] {
     pushUnique('/api/digimon/talk');
     pushUnique(resolveFullUrl('/api/digimon/talk'));
   } else {
+    pushUnique(`${CLOUD_RUN_PUBLIC_URL}/api/digimon/talk`);
     pushUnique(`${DEFAULT_SHARED_URL}/api/digimon/talk`);
     pushUnique(resolveFullUrl('/api/digimon/talk'));
     pushUnique(`${DEFAULT_PRODUCTION_URL}/api/digimon/talk`);

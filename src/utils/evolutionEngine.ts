@@ -6,13 +6,14 @@ import {
   SpecialItemId,
   WeightClass,
 } from '../types/digimon';
-import { DIGIMON_DATABASE, EGG_LINE_MATRIX, HELLOPET_QUOTES, SPECIAL_ITEMS } from '../data/digidex';
+import { DIGI_EGGS, DIGIMON_DATABASE, EGG_LINE_MATRIX, HELLOPET_QUOTES, SPECIAL_ITEMS } from '../data/digidex';
 import { getEffectiveSpriteConfig } from './customSpriteManager';
 import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getPersonalityProfile, personalizeQuoteForPlayer } from './digimonPersonality';
 import { getGridRowRatios, GridLayoutPresetId, isFlyingSpecies } from './petOverlayEngine';
 import { OverlayLaunchParams } from './nativeOverlay';
-import { getStageHungerHeartMs } from './carePacing';
+import { getEffectivePetCurrentHp, getStageHungerHeartMs, isWithinSleepWindow } from './carePacing';
+import { resolveTalkEndpointCandidates } from './appUpdater';
 import {
   getBaseBattleStatsForSpecies,
   getEffectiveBattleStats,
@@ -1191,6 +1192,10 @@ function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, pl
   return {
     speciesId,
     speciesName: species?.name || 'Digimon',
+    attribute: species?.attribute || 'Free',
+    speciesType: species?.type || 'Digital Monster',
+    description: species?.description || '',
+    signatureMove: species?.signatureMove?.name || '',
     spriteUrl: conf?.sheetPath || '/assets/digidestined/agumon.png',
     sheetWidth: conf?.sheetWidth || 200,
     sheetHeight: conf?.sheetHeight || 200,
@@ -1221,6 +1226,18 @@ export function buildNativeOverlayPayload(params: {
   const { pet, species, presetId, previewRowIndex, nowMs = Date.now(), evolvedMessage } = params;
   const base = buildSpeciesOverlayVisualFields(species, pet.playerName);
   const timing = computeNaturalEvoTiming(pet, species, nowMs);
+  const eggInfo = DIGI_EGGS.find((e) => e.id === pet.eggId) || DIGI_EGGS[0];
+  const rpgStats = getEffectiveBattleStats(pet, species);
+  const currentHp = getEffectivePetCurrentHp(pet, rpgStats.maxHp);
+  const isInjured = currentHp <= Math.round(rpgStats.maxHp * 0.45);
+  const isSleepy = Boolean(
+    (pet.sleepCallStartedAt || isWithinSleepWindow(pet.stage, new Date(nowMs))) &&
+      !pet.lightsOff &&
+      !pet.isSleeping
+  );
+  const canEvolve = Boolean(
+    timing.readyToEvolve && pet.stage !== 'egg' && !pet.isDead && !pet.evolutionLocked
+  );
 
   let nextEvoTriggerMsStr = '0';
   let nextEvoPayloadJson = '';
@@ -1241,6 +1258,8 @@ export function buildNativeOverlayPayload(params: {
     nextEvoPayloadJson = JSON.stringify({
       ...nextVisuals,
       stage: nextSpecies.stage,
+      crestName: eggInfo?.crestName || '',
+      tamerName: eggInfo?.tamerName || '',
       hungerHeartMs: getStageHungerHeartMs(nextSpecies.stage),
       evolvedMessage: `Digivolved into ${nextSpecies.name}!`,
     });
@@ -1251,6 +1270,16 @@ export function buildNativeOverlayPayload(params: {
 
   return {
     speciesName: base.speciesName,
+    speciesId: base.speciesId,
+    attribute: base.attribute,
+    speciesType: base.speciesType,
+    description: base.description,
+    signatureMove: base.signatureMove,
+    crestName: eggInfo?.crestName || '',
+    tamerName: eggInfo?.tamerName || '',
+    playerName: (pet.playerName || '').trim(),
+    tamerProfileJson: pet.tamerProfile ? JSON.stringify(pet.tamerProfile) : '',
+    talkEndpointsJson: JSON.stringify(resolveTalkEndpointCandidates()),
     spriteUrl: base.spriteUrl,
     sheetWidth: base.sheetWidth,
     sheetHeight: base.sheetHeight,
@@ -1272,6 +1301,17 @@ export function buildNativeOverlayPayload(params: {
     previewRowIndex: typeof previewRowIndex === 'number' ? previewRowIndex : -1,
     hunger: Math.max(0, Math.min(100, Math.round(Number(pet.hunger) || 0))),
     happiness: Math.max(0, Math.min(100, Math.round(Number(pet.happiness) || 0))),
+    energy: Math.max(0, Math.min(100, Math.round(Number(pet.energy) ?? 80))),
+    poopCount: Math.max(0, Math.round(Number(pet.poopCount) || 0)),
+    isSick: Boolean(pet.isSick),
+    isSleepy,
+    isInjured,
+    canEvolve,
+    strength: Math.max(0, Math.round(Number(pet.strength) || 0)),
+    weight: Math.max(1, Math.round(Number(pet.weight) || 20)),
+    battlesWon: Math.max(0, Math.round(Number(pet.battlesWon) || 0)),
+    battlesTotal: Math.max(0, Math.round(Number(pet.battlesTotal) || 0)),
+    careMistakes: Math.max(0, Math.round(Number(pet.careMistakes) || 0)),
     bigMeatStock: Math.max(0, Math.round(Number(pet.bigMeatStock) || 0)),
     vitaminStock: Math.max(0, Math.round(Number(pet.vitaminStock) || 0)),
     stage: pet.stage,

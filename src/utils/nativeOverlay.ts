@@ -23,6 +23,17 @@ export interface OverlayLaunchParams {
   previewRowIndex?: number;
   hunger?: number;
   happiness?: number;
+  energy?: number;
+  poopCount?: number;
+  isSick?: boolean;
+  isSleepy?: boolean;
+  isInjured?: boolean;
+  canEvolve?: boolean;
+  strength?: number;
+  weight?: number;
+  battlesWon?: number;
+  battlesTotal?: number;
+  careMistakes?: number;
   bigMeatStock?: number;
   vitaminStock?: number;
   stage?: string;
@@ -32,6 +43,16 @@ export interface OverlayLaunchParams {
   evolvedMessage?: string;
   nextEvoTriggerMsStr?: string;
   nextEvoPayloadJson?: string;
+  speciesId?: string;
+  attribute?: string;
+  speciesType?: string;
+  description?: string;
+  signatureMove?: string;
+  crestName?: string;
+  tamerName?: string;
+  playerName?: string;
+  tamerProfileJson?: string;
+  talkEndpointsJson?: string;
 }
 
 export interface OverlayPluginInterface {
@@ -51,6 +72,7 @@ export interface OverlayPluginInterface {
     vitUsed: number;
     praiseCount: number;
     lastMeatAtMs?: number;
+    pendingUserMessagesJson?: string;
   }>;
   enterPip(): Promise<{ success: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
@@ -208,19 +230,30 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   vitUsed: number;
   praiseCount: number;
   lastMeatAtMs: number;
+  pendingUserMessages: string[];
 }> {
   if (!Capacitor.isNativePlatform()) {
-    return { meatUsed: 0, vitUsed: 0, praiseCount: 0, lastMeatAtMs: 0 };
+    return { meatUsed: 0, vitUsed: 0, praiseCount: 0, lastMeatAtMs: 0, pendingUserMessages: [] };
   }
   try {
     const res = await OverlayPlugin.consumePendingCareActions();
+    let pendingUserMessages: string[] = [];
+    if (res?.pendingUserMessagesJson) {
+      try {
+        const parsed = JSON.parse(res.pendingUserMessagesJson);
+        if (Array.isArray(parsed)) {
+          pendingUserMessages = parsed.filter((m): m is string => typeof m === 'string' && m.trim().length > 0);
+        }
+      } catch {}
+    }
     return {
       meatUsed: typeof res?.meatUsed === 'number' ? res.meatUsed : 0,
       vitUsed: typeof res?.vitUsed === 'number' ? res.vitUsed : 0,
       praiseCount: typeof res?.praiseCount === 'number' ? res.praiseCount : 0,
       lastMeatAtMs: typeof res?.lastMeatAtMs === 'number' ? res.lastMeatAtMs : 0,
+      pendingUserMessages,
     };
   } catch {
-    return { meatUsed: 0, vitUsed: 0, praiseCount: 0, lastMeatAtMs: 0 };
+    return { meatUsed: 0, vitUsed: 0, praiseCount: 0, lastMeatAtMs: 0, pendingUserMessages: [] };
   }
 }

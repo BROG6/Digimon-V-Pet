@@ -191,6 +191,17 @@ public class OverlayPlugin extends Plugin {
         Integer previewRowIndex = call.getInt("previewRowIndex", -1);
         int hunger = readIntOption(call, "hunger", 75);
         int happiness = readIntOption(call, "happiness", 80);
+        int energy = readIntOption(call, "energy", 80);
+        int poopCount = readIntOption(call, "poopCount", 0);
+        boolean isSick = Boolean.TRUE.equals(call.getBoolean("isSick", false));
+        boolean isSleepy = Boolean.TRUE.equals(call.getBoolean("isSleepy", false));
+        boolean isInjured = Boolean.TRUE.equals(call.getBoolean("isInjured", false));
+        boolean canEvolve = Boolean.TRUE.equals(call.getBoolean("canEvolve", false));
+        int strength = readIntOption(call, "strength", 50);
+        int weight = readIntOption(call, "weight", 20);
+        int battlesWon = readIntOption(call, "battlesWon", 0);
+        int battlesTotal = readIntOption(call, "battlesTotal", 0);
+        int careMistakes = readIntOption(call, "careMistakes", 0);
         int bigMeatStock = readIntOption(call, "bigMeatStock", -1);
         int vitaminStock = readIntOption(call, "vitaminStock", -1);
         String stage = call.getString("stage", "rookie");
@@ -203,6 +214,16 @@ public class OverlayPlugin extends Plugin {
         String evolvedMessage = call.getString("evolvedMessage", "");
         String nextEvoTriggerMsStr = call.getString("nextEvoTriggerMsStr", "0");
         String nextEvoPayloadJson = call.getString("nextEvoPayloadJson", "");
+        String speciesId = call.getString("speciesId", "");
+        String attribute = call.getString("attribute", "Free");
+        String speciesType = call.getString("speciesType", "Digital Monster");
+        String description = call.getString("description", "");
+        String signatureMove = call.getString("signatureMove", "");
+        String crestName = call.getString("crestName", "");
+        String tamerName = call.getString("tamerName", "");
+        String playerName = call.getString("playerName", "");
+        String tamerProfileJson = call.getString("tamerProfileJson", "");
+        String talkEndpointsJson = call.getString("talkEndpointsJson", "[]");
 
         android.content.SharedPreferences syncPrefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
@@ -226,6 +247,10 @@ public class OverlayPlugin extends Plugin {
                 lastHungerDropAtMs = lastOverlayMeatAtMs;
             }
         }
+        if (pendingVit > 0) {
+            isSick = false;
+            energy = Math.min(100, energy + pendingVit * 20);
+        }
         if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0) {
             happiness = Math.min(100, happiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15);
         }
@@ -233,6 +258,12 @@ public class OverlayPlugin extends Plugin {
         syncPrefs.edit()
             .putInt("lastKnownHunger", hunger)
             .putInt("lastKnownHappiness", happiness)
+            .putInt("lastKnownEnergy", energy)
+            .putInt("lastKnownPoopCount", poopCount)
+            .putBoolean("lastKnownIsSick", isSick)
+            .putBoolean("lastKnownIsSleepy", isSleepy)
+            .putBoolean("lastKnownIsInjured", isInjured)
+            .putBoolean("lastKnownCanEvolve", canEvolve)
             .putInt("lastKnownMeatStock", bigMeatStock)
             .putInt("lastKnownVitStock", vitaminStock)
             .putString("petStage", stage != null ? stage : "rookie")
@@ -243,6 +274,16 @@ public class OverlayPlugin extends Plugin {
 
         Intent serviceIntent = new Intent(ctx, FloatingPetService.class);
         serviceIntent.putExtra("speciesName", speciesName);
+        serviceIntent.putExtra("speciesId", speciesId != null ? speciesId : "");
+        serviceIntent.putExtra("attribute", attribute != null ? attribute : "Free");
+        serviceIntent.putExtra("speciesType", speciesType != null ? speciesType : "Digital Monster");
+        serviceIntent.putExtra("description", description != null ? description : "");
+        serviceIntent.putExtra("signatureMove", signatureMove != null ? signatureMove : "");
+        serviceIntent.putExtra("crestName", crestName != null ? crestName : "");
+        serviceIntent.putExtra("tamerName", tamerName != null ? tamerName : "");
+        serviceIntent.putExtra("playerName", playerName != null ? playerName : "");
+        serviceIntent.putExtra("tamerProfileJson", tamerProfileJson != null ? tamerProfileJson : "");
+        serviceIntent.putExtra("talkEndpointsJson", talkEndpointsJson != null ? talkEndpointsJson : "[]");
         serviceIntent.putExtra("spriteUrl", spriteUrl);
         serviceIntent.putExtra("sheetWidth", sheetWidth);
         serviceIntent.putExtra("sheetHeight", sheetHeight);
@@ -264,6 +305,17 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("previewRowIndex", previewRowIndex != null ? previewRowIndex : -1);
         serviceIntent.putExtra("hunger", hunger);
         serviceIntent.putExtra("happiness", happiness);
+        serviceIntent.putExtra("energy", energy);
+        serviceIntent.putExtra("poopCount", poopCount);
+        serviceIntent.putExtra("isSick", isSick);
+        serviceIntent.putExtra("isSleepy", isSleepy);
+        serviceIntent.putExtra("isInjured", isInjured);
+        serviceIntent.putExtra("canEvolve", canEvolve);
+        serviceIntent.putExtra("strength", strength);
+        serviceIntent.putExtra("weight", weight);
+        serviceIntent.putExtra("battlesWon", battlesWon);
+        serviceIntent.putExtra("battlesTotal", battlesTotal);
+        serviceIntent.putExtra("careMistakes", careMistakes);
         serviceIntent.putExtra("bigMeatStock", bigMeatStock);
         serviceIntent.putExtra("vitaminStock", vitaminStock);
         serviceIntent.putExtra("stage", stage != null ? stage : "rookie");
@@ -371,12 +423,15 @@ public class OverlayPlugin extends Plugin {
         int vitUsed = prefs.getInt("pendingVitUsed", 0);
         int praiseCount = prefs.getInt("pendingPraiseCount", 0);
         long lastMeatAtMs = prefs.getLong("lastOverlayMeatAtMs", 0L);
-        if (meatUsed != 0 || vitUsed != 0 || praiseCount != 0 || lastMeatAtMs != 0L) {
+        String pendingUserChatJson = prefs.getString("pendingUserChatJson", "");
+        boolean hasChat = pendingUserChatJson != null && !pendingUserChatJson.isEmpty();
+        if (meatUsed != 0 || vitUsed != 0 || praiseCount != 0 || lastMeatAtMs != 0L || hasChat) {
             prefs.edit()
                 .remove("pendingMeatUsed")
                 .remove("pendingVitUsed")
                 .remove("pendingPraiseCount")
                 .remove("lastOverlayMeatAtMs")
+                .remove("pendingUserChatJson")
                 .apply();
         }
         JSObject ret = new JSObject();
@@ -384,6 +439,7 @@ public class OverlayPlugin extends Plugin {
         ret.put("vitUsed", vitUsed);
         ret.put("praiseCount", praiseCount);
         ret.put("lastMeatAtMs", lastMeatAtMs);
+        ret.put("pendingUserMessagesJson", hasChat ? pendingUserChatJson : "[]");
         call.resolve(ret);
     }
 

@@ -25,7 +25,11 @@ import {
   Unsubscribe,
   Timestamp,
 } from 'firebase/firestore';
-import { DIGIMON_DATABASE } from '../data/digidex';
+import {
+  DIGIMON_DATABASE,
+  resolveUnlockedSpeciesIds,
+  resolveValidSpeciesId,
+} from '../data/digidex';
 import { PetState, DigimonStage, RoomWeatherTheme } from '../types/digimon';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
 import { loadUnlockedSpeciesIds, saveUnlockedSpeciesIds } from './evolutionEngine';
@@ -113,13 +117,12 @@ function clampStr(val: unknown, maxLen: number, fallback: string = ''): string {
 }
 
 export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[]): PetState {
-  const cleanedUnlocked = Array.from(
-    new Set(
-      [...(unlockedSpeciesIds || []), ...(pet.unlockedSpeciesIds || [])]
-        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-        .map((id) => id.trim().slice(0, 64))
-    )
-  ).slice(0, 300);
+  const cleanedUnlocked = resolveUnlockedSpeciesIds([
+    ...(unlockedSpeciesIds || []),
+    ...(pet.unlockedSpeciesIds || []),
+  ])
+    .map((id) => id.slice(0, 64))
+    .slice(0, 300);
 
   const stage: DigimonStage = VALID_STAGES.includes(pet.stage) ? pet.stage : 'egg';
   const weather: RoomWeatherTheme = VALID_WEATHERS.includes(pet.roomWeather as RoomWeatherTheme)
@@ -129,7 +132,7 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
   const sanitized: PetState = {
     ...stripUndefinedDeep(pet),
     eggId: clampStr(pet.eggId, 64, 'egg-courage') || 'egg-courage',
-    currentSpeciesId: clampStr(pet.currentSpeciesId, 64, 'botamon') || 'botamon',
+    currentSpeciesId: resolveValidSpeciesId(clampStr(pet.currentSpeciesId, 64, 'botamon')),
     stage,
     nickname: clampStr(pet.nickname, 40, ''),
     playerName: typeof pet.playerName === 'string' ? clampStr(pet.playerName, 40, '') : '',
@@ -190,10 +193,8 @@ export function sanitizePreferencesForCloud(prefs: CloudPreferences): CloudPrefe
 }
 
 export function hydrateCloudPetToLocal(rawPet: Partial<PetState>, isNightMode: boolean): PetState {
-  const validSpeciesId =
-    rawPet.currentSpeciesId && DIGIMON_DATABASE[rawPet.currentSpeciesId]
-      ? rawPet.currentSpeciesId
-      : 'botamon';
+  const validSpeciesId = resolveValidSpeciesId(rawPet.currentSpeciesId);
+  const resolvedSpecies = DIGIMON_DATABASE[validSpeciesId];
   const seedUnlocked = [
     ...(Array.isArray(rawPet.unlockedSpeciesIds) ? rawPet.unlockedSpeciesIds : []),
     ...(rawPet.stage && rawPet.stage !== 'egg' ? [validSpeciesId] : []),
@@ -259,7 +260,11 @@ export function hydrateCloudPetToLocal(rawPet: Partial<PetState>, isNightMode: b
     stageEnteredAt: rawPet.stageEnteredAt || now,
     lastHungerDropAt: rawPet.lastHungerDropAt || rawPet.lastCareCheck || now,
     lastPoopAt: rawPet.lastPoopAt || rawPet.lastCareCheck || now,
-    stage: rawPet.stage && VALID_STAGES.includes(rawPet.stage) ? rawPet.stage : 'egg',
+    stage:
+      rawPet.stage === 'egg'
+        ? 'egg'
+        : resolvedSpecies?.stage ||
+          (rawPet.stage && VALID_STAGES.includes(rawPet.stage) ? rawPet.stage : 'egg'),
     currentSpeciesId: validSpeciesId,
     unlockedSpeciesIds,
   };

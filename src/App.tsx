@@ -14,7 +14,14 @@ import {
   TamerBondProfile,
   RoomWeatherTheme
 } from './types/digimon';
-import { DIGI_EGGS, DIGIMON_DATABASE, FURNITURE_SHOP, ROOM_THEMES, SPECIAL_ITEMS } from './data/digidex';
+import {
+  DIGI_EGGS,
+  DIGIMON_DATABASE,
+  FURNITURE_SHOP,
+  resolveValidSpeciesId,
+  ROOM_THEMES,
+  SPECIAL_ITEMS,
+} from './data/digidex';
 import {
   calculateTrainingOutcome,
   getEffectiveBattleStats,
@@ -194,7 +201,8 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        const validSpeciesId = DIGIMON_DATABASE[parsed.currentSpeciesId] ? parsed.currentSpeciesId : 'botamon';
+        const validSpeciesId = resolveValidSpeciesId(parsed.currentSpeciesId);
+        const resolvedSpecies = DIGIMON_DATABASE[validSpeciesId];
         const seedUnlocked = [
           ...(Array.isArray(parsed.unlockedSpeciesIds) ? parsed.unlockedSpeciesIds : []),
           ...(parsed.stage && parsed.stage !== 'egg' ? [validSpeciesId] : []),
@@ -225,6 +233,7 @@ export default function App() {
           recoveryLargeStock: 0,
           recoveryMaxStock: 0,
           ...parsed,
+          stage: parsed.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || parsed.stage),
           currentHp: typeof parsed.currentHp === 'number' ? Math.max(0, Math.round(parsed.currentHp)) : undefined,
           lastHpRegenAt: parsed.lastHpRegenAt || parsed.lastCareCheck || Date.now(),
           lifetimeBattlesWon: Math.max(parsed.lifetimeBattlesWon ?? 0, parsed.battlesWon ?? 0),
@@ -3977,7 +3986,8 @@ export default function App() {
             const saved = localStorage.getItem(STORAGE_KEY);
             if (saved) {
               const parsed = JSON.parse(saved);
-              const validSpeciesId = DIGIMON_DATABASE[parsed.currentSpeciesId] ? parsed.currentSpeciesId : 'botamon';
+              const validSpeciesId = resolveValidSpeciesId(parsed.currentSpeciesId);
+              const resolvedSpecies = DIGIMON_DATABASE[validSpeciesId];
               const restoredUnlocked = saveUnlockedSpeciesIds(
                 loadUnlockedSpeciesIds([
                   ...(Array.isArray(parsed.unlockedSpeciesIds) ? parsed.unlockedSpeciesIds : []),
@@ -4007,6 +4017,7 @@ export default function App() {
                 recoveryLargeStock: 0,
                 recoveryMaxStock: 0,
                 ...parsed,
+                stage: parsed.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || parsed.stage),
                 currentHp: typeof parsed.currentHp === 'number' ? Math.max(0, Math.round(parsed.currentHp)) : undefined,
                 lastHpRegenAt: parsed.lastHpRegenAt || parsed.lastCareCheck || Date.now(),
                 lifetimeBattlesWon: Math.max(parsed.lifetimeBattlesWon ?? 0, parsed.battlesWon ?? 0),
@@ -4018,7 +4029,7 @@ export default function App() {
                 currentSpeciesId: validSpeciesId,
                 unlockedSpeciesIds: restoredUnlocked,
               });
-              showNotification(`Restored ${parsed.nickname?.trim() || DIGIMON_DATABASE[parsed.currentSpeciesId]?.name || 'Digimon'} save successfully!`);
+              showNotification(`Restored ${parsed.nickname?.trim() || resolvedSpecies?.name || 'Digimon'} save successfully!`);
             }
           } catch {}
         }}

@@ -14,6 +14,116 @@ export const DIGIMON_DATABASE: Record<string, DigimonSpecies> = {
   ...MATRIX_SPECIES,
 };
 
+/**
+ * Legacy species ID migration map for saves created before mismatched sprite aliases
+ * were replaced with authentic real-sprite Digimon.
+ */
+export const LEGACY_SPECIES_ID_MAP: Record<string, string> = {
+  skullgreymon: 'blackwargreymon',
+  gaioumon: 'blackwargreymon',
+  darcmon: 'sistermonciel',
+  witchmon: 'sistermonnoir',
+  floramon: 'lalamon',
+  vegiemon: 'redvegiemon',
+  dagomon: 'divermon',
+  whamon: 'marinbullmon',
+  reppamon: 'unimon',
+  kudamon: 'salamon',
+  tyilinmon: 'aegiochusmon',
+  sleipmon: 'apollomon',
+  gankoomon: 'apollomon',
+  beelzebumon: 'malomyotismon',
+  belphemon: 'malomyotismon',
+  bastemon: 'dianamon',
+  ophanimon: 'minervamon',
+  titamon: 'apocalymon',
+  alphamon: 'gallantmon',
+  dorumon: 'gekkomon',
+  dorugamon: 'jazardmon',
+  dorugoramon: 'jazarichmon',
+  cyberdramon: 'jazarichmon',
+  monodramon: 'lavorvomon',
+  strikedramon: 'lavogaritamon',
+  ryudamon: 'zubamon',
+  ginryumon: 'zubaeagermon',
+  hisyaryumon: 'duramon',
+  igamon: 'espimon',
+  ninjamon: 'hoverespimon',
+  musyamon: 'skullknightmon',
+  penmon: 'pristimon',
+  falcomon: 'hawkmon',
+  soundbirdmon: 'chiropmon',
+  goblimon: 'madleomon',
+  fugamon: 'madleomon',
+  ogremon: 'tuskmon',
+  spinomon: 'tuskmon',
+  drimogemon: 'ludomon',
+  nanimon: 'yakiimon',
+  cyclonemon: 'monochromon',
+  cannondramon: 'gigadramon',
+  ultimatebrachiomon: 'machinedramon',
+  chikurimon: 'kokuwamon',
+  extyranomon: 'warumonzaemon',
+  turuiemon: 'pristimon',
+  wendigomon: 'porcupamon',
+  antylamon: 'kyukimon',
+  cherubimonvice: 'warumonzaemon',
+  cherubimonvirtue: 'monzaemon',
+  ulforceveedramon: 'imperialdramondragonmode',
+  justimon: 'hiandromon',
+  owryumon: 'durandamon',
+  ravmon: 'valkyrimon',
+  leviamon: 'metalseadramon',
+  jewelbeemon: 'hudiemon',
+  banchostingmon: 'stingmon',
+  veedramon: 'exveemon',
+  aeroveedramon: 'wingdramon',
+  neondevimon: 'devimon',
+  lilithmon: 'ladydevimon',
+  karatenmon: 'garudamon',
+  crossmon: 'phoenixmon',
+  skullmeramon: 'bluemeramon',
+  deathmeramon: 'bluemeramon',
+  ebemon: 'datamon',
+  fangmon: 'garurumon',
+  dobermon: 'garurumon',
+  youkomonrookie: 'youkomon',
+  shamamon: 'mushroomon',
+  muchomon: 'biyomon',
+  kunemon: 'wormmon',
+  dokunemon: 'wormmon',
+  toyagumon: 'agumon',
+  lopmon: 'terriermon',
+  vermillimon: 'triceramon',
+};
+
+export function resolveValidSpeciesId(id?: string | null, fallback = 'botamon'): string {
+  const raw = typeof id === 'string' ? id.trim() : '';
+  if (!raw) return fallback;
+  if (DIGIMON_DATABASE[raw]) return raw;
+  const mapped = LEGACY_SPECIES_ID_MAP[raw.toLowerCase()];
+  if (mapped && DIGIMON_DATABASE[mapped]) return mapped;
+  return fallback;
+}
+
+export function resolveUnlockedSpeciesIds(ids: unknown[]): string[] {
+  if (!Array.isArray(ids)) return [];
+  const out = new Set<string>();
+  for (const raw of ids) {
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    const trimmed = raw.trim();
+    if (DIGIMON_DATABASE[trimmed]) {
+      out.add(trimmed);
+    } else {
+      const mapped = LEGACY_SPECIES_ID_MAP[trimmed.toLowerCase()];
+      if (mapped && DIGIMON_DATABASE[mapped]) {
+        out.add(mapped);
+      }
+    }
+  }
+  return Array.from(out);
+}
+
 export const FURNITURE_SHOP: FurnitureItem[] = [
   {
     id: 'meat-grill',

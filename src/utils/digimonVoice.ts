@@ -722,11 +722,15 @@ export const DIGIMON_VOICE_PROFILES: Record<string, PartialVoiceOverride> = {
       cueWaveform: 'sine',
     },
   },
-  ophanimon: {
-    voiceLabel: 'Emerald Seraphic Grace',
-    persona: { tone: 'merciful, regal, luminous warmth', energy: 'calm' },
-    speech: { pitch: 1.05, rate: 0.92, timbrePreference: 'bright' },
-    audioFx: { preset: 'celestial-reverb', echoWetMix: 0.29, cueBaseHz: 410, cueWaveform: 'sine' },
+  minervamon: {
+    voiceLabel: 'Olympian Sovereign Grace',
+    persona: {
+      tone: 'bold, noble, sharp-witted warrior goddess',
+      energy: 'spirited',
+      catchphrases: ['Strike Roll!', 'Witness Olympia!'],
+    },
+    speech: { pitch: 1.07, rate: 0.96, timbrePreference: 'bright' },
+    audioFx: { preset: 'celestial-reverb', echoWetMix: 0.25, cueBaseHz: 420, cueWaveform: 'triangle' },
   },
   magnadramon: {
     voiceLabel: 'Celestial Dragon Chorus',
@@ -785,11 +789,33 @@ export const DIGIMON_VOICE_PROFILES: Record<string, PartialVoiceOverride> = {
     speech: { pitch: 0.85, rate: 0.95, timbrePreference: 'deep' },
     audioFx: { preset: 'celestial-reverb', echoWetMix: 0.22, cueBaseHz: 240, cueWaveform: 'triangle' },
   },
-  beelzebumon: {
-    voiceLabel: 'Lone Gunslinger Grit',
-    persona: { tone: 'cool, rebellious, fierce protective edge', energy: 'calm' },
-    speech: { pitch: 0.8, rate: 0.95, timbrePreference: 'deep' },
-    audioFx: { preset: 'shadow-echo', echoWetMix: 0.2, cueBaseHz: 185, cueWaveform: 'sawtooth' },
+  malomyotismon: {
+    voiceLabel: 'Abyssal Demon Lord',
+    persona: {
+      tone: 'commanding, theatrical, menacing lord of darkness',
+      energy: 'calm',
+      catchphrases: ['Pandemonium Flame!', 'Bow before the abyss!'],
+    },
+    speech: { pitch: 0.74, rate: 0.89, timbrePreference: 'deep' },
+    audioFx: { preset: 'shadow-echo', echoDelaySec: 0.12, echoWetMix: 0.26, cueBaseHz: 160, cueWaveform: 'sawtooth' },
+  },
+  apollomon: {
+    voiceLabel: 'Solar Lion Sovereign',
+    persona: { tone: 'blazing, noble, radiant Olympus XII champion', energy: 'spirited' },
+    speech: { pitch: 0.81, rate: 0.94, timbrePreference: 'deep' },
+    audioFx: { preset: 'deep-rumble', echoWetMix: 0.2, cueBaseHz: 195 },
+  },
+  dianamon: {
+    voiceLabel: 'Lunar Goddess Whisper',
+    persona: { tone: 'serene, cool, mystic crescent elegance', energy: 'calm' },
+    speech: { pitch: 1.09, rate: 0.92, timbrePreference: 'bright' },
+    audioFx: { preset: 'celestial-reverb', echoWetMix: 0.26, cueBaseHz: 425, cueWaveform: 'sine' },
+  },
+  apocalymon: {
+    voiceLabel: 'Void Resonance',
+    persona: { tone: 'eerie, vast, echoing cyber abyss', energy: 'calm' },
+    speech: { pitch: 0.7, rate: 0.88, timbrePreference: 'deep' },
+    audioFx: { preset: 'shadow-echo', echoDelaySec: 0.14, echoWetMix: 0.3, cueBaseHz: 145, cueWaveform: 'sawtooth' },
   },
   imperialdramondragonmode: {
     voiceLabel: 'Ancient Sky Sovereign',
@@ -1213,10 +1239,10 @@ export const DIGIMON_BATTLE_CRIES: Record<string, Partial<BattleCrySet>> = {
     cast: ['Seven Heavens!', 'Radiant judgment!'],
     critical: ['Hope stands eternal!'],
   },
-  ophanimon: {
-    lunge: ['Javelin strike!', 'Yield!'],
-    cast: ["Eden's Javelin!", "Mercy's light!"],
-    critical: ['Light endures!'],
+  minervamon: {
+    lunge: ['Olympia slash!', 'Yield!'],
+    cast: ['Strike Roll!', 'Sovereign blade!'],
+    critical: ['Still standing!'],
   },
   magnadramon: {
     lunge: ['Dragon rush!', 'Soar!'],
@@ -1253,10 +1279,25 @@ export const DIGIMON_BATTLE_CRIES: Record<string, Partial<BattleCrySet>> = {
     cast: ['Lightning Joust!', 'On my honor!'],
     critical: ['A knight never yields!'],
   },
-  beelzebumon: {
-    lunge: ['Double Impact!', 'Too slow!'],
-    cast: ['Darkness Claw!', 'Full blast!'],
-    critical: ['Getting serious now!'],
+  malomyotismon: {
+    lunge: ['Crimson swipe!', 'Kneel!'],
+    cast: ['Pandemonium Flame!', 'Darkness consumes!'],
+    critical: ['You cannot extinguish the night!'],
+  },
+  apollomon: {
+    lunge: ['Solar charge!', 'Blaze!'],
+    cast: ['Solblaster!', 'Feel the sun!'],
+    critical: ['The sun still burns!'],
+  },
+  dianamon: {
+    lunge: ['Lunar cut!', 'Silent night.'],
+    cast: ['Crescent Haken!', 'Freeze!'],
+    critical: ['Moonlight endures!'],
+  },
+  apocalymon: {
+    lunge: ['Shadow grasp!', 'Despair!'],
+    cast: ['Darkness Zone!', 'Nothing remains!'],
+    critical: ['Abyssal core holding!'],
   },
   imperialdramondragonmode: {
     lunge: ['Dragon surge!', 'Roar!'],
@@ -1515,14 +1556,20 @@ const FEMALE_OR_BRIGHT_SPECIES = new Set([
   'patamon',
   'biyomon',
   'palmon',
+  'lalamon',
   'salamon',
   'wormmon',
   'gatomon',
+  'sistermonciel',
+  'sistermonnoir',
   'birdramon',
   'togemon',
   'angewomon',
+  'hudiemon',
   'lillymon',
-  'ophanimon',
+  'minervamon',
+  'dianamon',
+  'skadimon',
   'magnadramon',
   'rosemon',
   'sakuyamon',
@@ -1544,6 +1591,7 @@ const FIERCE_WARRIOR_SPECIES = new Set([
   'metalgarurumon',
   'herculeskabuterimon',
   'gallantmon',
+  'apollomon',
   'imperialdramonfightermode',
 ]);
 
@@ -1551,8 +1599,9 @@ const DEEP_SHADOW_OR_SOVEREIGN_SPECIES = new Set([
   'blackagumon',
   'devimon',
   'myotismon',
+  'malomyotismon',
+  'apocalymon',
   'blackwargreymon',
-  'beelzebumon',
   'vikemon',
   'seraphimon',
   'imperialdramondragonmode',

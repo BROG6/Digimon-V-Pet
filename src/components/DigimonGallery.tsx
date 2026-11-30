@@ -1941,6 +1941,7 @@ export const DigimonGallery: React.FC<DigimonGalleryProps> = ({
                             left: `-${currentFrame.x * 2.4}px`,
                             top: `-${currentFrame.y * 2.4}px`,
                             imageRendering: 'pixelated',
+                            filter: activeSpecies?.spriteFilter || undefined,
                           }}
                         />
                       </div>
@@ -2543,7 +2544,7 @@ export const DigimonGallery: React.FC<DigimonGalleryProps> = ({
                                     filter:
                                       backgroundTheme === 'lcd'
                                         ? 'grayscale(100%) contrast(160%) brightness(0.65)'
-                                        : undefined,
+                                        : activeSpecies?.spriteFilter || undefined,
                                   }}
                                 />
                               </div>

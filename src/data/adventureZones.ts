@@ -127,7 +127,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
       {
         waveNumber: 1,
         title: 'Canopy Edge Ambush',
-        speciesId: 'floramon',
+        speciesId: 'lalamon',
         stageLabel: 'Rookie',
         statMultiplier: 0.62,
         strengthReward: 4,
@@ -136,7 +136,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
         bitsReward: 35,
         meatDrop: 1,
         vitaminDrop: 0,
-        bossFlavor: 'A wild Floramon Rustles through the fern undergrowth.',
+        bossFlavor: 'A wild Lalamon rustles through the fern undergrowth.',
       },
       {
         waveNumber: 2,
@@ -206,7 +206,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
         bitsReward: 240,
         meatDrop: 3,
         vitaminDrop: 2,
-        bossFlavor: 'Forest Sovereign HerakleKabuterimon unleashes golden horn lightning!',
+        bossFlavor: 'Forest Sovereign HerculesKabuterimon unleashes golden horn lightning!',
       },
     ],
   },
@@ -324,7 +324,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
       {
         waveNumber: 1,
         title: 'Powder Drift Crossing',
-        speciesId: 'penmon',
+        speciesId: 'pristimon',
         stageLabel: 'Rookie',
         statMultiplier: 0.92,
         strengthReward: 5,
@@ -333,7 +333,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
         bitsReward: 45,
         meatDrop: 1,
         vitaminDrop: 0,
-        bossFlavor: 'A sliding Penmon intercepts your trail on slick permafrost.',
+        bossFlavor: 'A nimble Pristimon intercepts your trail across the snowy ridge.',
       },
       {
         waveNumber: 2,
@@ -423,7 +423,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
       {
         waveNumber: 1,
         title: 'Gale Step Terrace',
-        speciesId: 'muchomon',
+        speciesId: 'biyomon',
         stageLabel: 'Rookie',
         statMultiplier: 0.96,
         strengthReward: 6,
@@ -432,7 +432,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
         bitsReward: 50,
         meatDrop: 1,
         vitaminDrop: 1,
-        bossFlavor: 'A vibrant Muchomon rides the updraft to ambush travelers.',
+        bossFlavor: 'A spirited Biyomon rides the updraft to ambush travelers.',
       },
       {
         waveNumber: 2,
@@ -502,7 +502,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
         bitsReward: 310,
         meatDrop: 4,
         vitaminDrop: 3,
-        bossFlavor: 'Holy bird Hououmon spreads four radiant wings across the sky!',
+        bossFlavor: 'Holy bird Phoenixmon spreads four radiant wings across the sky!',
       },
     ],
   },
@@ -757,7 +757,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
         bitsReward: 108,
         meatDrop: 2,
         vitaminDrop: 2,
-        bossFlavor: 'PicoDevimon cackles before flinging venomous Demi Darts.',
+        bossFlavor: 'DemiDevimon cackles before flinging venomous Demi Darts.',
       },
       {
         waveNumber: 4,
@@ -790,7 +790,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
       {
         waveNumber: 6,
         title: 'Apex Abyssal Altar',
-        speciesId: 'beelzebumon',
+        speciesId: 'malomyotismon',
         stageLabel: 'Mega',
         statMultiplier: 2.48,
         strengthReward: 35,
@@ -799,7 +799,7 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
         bitsReward: 450,
         meatDrop: 5,
         vitaminDrop: 4,
-        bossFlavor: 'Demon Lord Beelzebumon draws twin shotguns for Double Impact!',
+        bossFlavor: 'Demon Lord MaloMyotismon unleashes Pandemonium Flame from the abyssal altar!',
       },
     ],
   },

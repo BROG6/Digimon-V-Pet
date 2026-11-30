@@ -6,7 +6,15 @@ import {
   SpecialItemId,
   WeightClass,
 } from '../types/digimon';
-import { DIGI_EGGS, DIGIMON_DATABASE, EGG_LINE_MATRIX, HELLOPET_QUOTES, SPECIAL_ITEMS } from '../data/digidex';
+import {
+  DIGI_EGGS,
+  DIGIMON_DATABASE,
+  EGG_LINE_MATRIX,
+  HELLOPET_QUOTES,
+  resolveUnlockedSpeciesIds,
+  resolveValidSpeciesId,
+  SPECIAL_ITEMS,
+} from '../data/digidex';
 import { getEffectiveSpriteConfig } from './customSpriteManager';
 import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getPersonalityProfile, personalizeQuoteForPlayer } from './digimonPersonality';
@@ -69,24 +77,20 @@ export function loadUnlockedSpeciesIds(seedIds: string[] = []): string[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        for (const id of parsed) {
-          if (typeof id === 'string' && id.trim()) {
-            merged.add(id.trim());
-          }
+        for (const valid of resolveUnlockedSpeciesIds(parsed)) {
+          merged.add(valid);
         }
       }
     }
   } catch {}
-  for (const id of seedIds) {
-    if (typeof id === 'string' && id.trim()) {
-      merged.add(id.trim());
-    }
+  for (const valid of resolveUnlockedSpeciesIds(seedIds)) {
+    merged.add(valid);
   }
   return Array.from(merged);
 }
 
 export function saveUnlockedSpeciesIds(ids: string[]): string[] {
-  const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.trim())));
+  const unique = resolveUnlockedSpeciesIds(ids);
   try {
     localStorage.setItem(UNLOCKED_SPECIES_STORAGE_KEY, JSON.stringify(unique));
   } catch {}
@@ -94,9 +98,10 @@ export function saveUnlockedSpeciesIds(ids: string[]): string[] {
 }
 
 export function recordUnlockedSpeciesId(speciesId: string, existing: string[] = []): string[] {
+  const validId = resolveValidSpeciesId(speciesId, '');
   const current = loadUnlockedSpeciesIds(existing);
-  if (speciesId && !current.includes(speciesId)) {
-    current.push(speciesId);
+  if (validId && !current.includes(validId)) {
+    current.push(validId);
   }
   return saveUnlockedSpeciesIds(current);
 }

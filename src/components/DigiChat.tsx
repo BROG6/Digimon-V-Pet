@@ -3,6 +3,7 @@ import { PetState, DigimonSpecies } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { DigimonChatTurn, fetchDigimonAiDialogue } from '../utils/digimonPersonality';
 import { sound } from '../utils/audio';
+import { unlockVoiceAudio } from '../utils/digimonVoice';
 import { MessageSquare, Heart, Send, X, Sparkles } from 'lucide-react';
 
 interface DigiChatProps {
@@ -119,7 +120,8 @@ export const DigiChat: React.FC<DigiChatProps> = ({
     const cleanText = newPostText.trim();
     if (!cleanText || isReplying) return;
 
-    sound.playAlert();
+    unlockVoiceAudio();
+    sound.playButton();
     const authorName =
       activePlayerName ||
       `${pet.nickname?.trim() || speciesName}'s Tamer`;
@@ -195,6 +197,7 @@ export const DigiChat: React.FC<DigiChatProps> = ({
         };
         setPosts((prev) => [replyPost, ...prev]);
         setChatHistory((prev) => [...prev, { role: 'model', text: result.text }]);
+        sound.playAlert();
       }
     } finally {
       setIsReplying(false);

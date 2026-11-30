@@ -443,12 +443,13 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
         : `${playerContextPrefix}${userPrompt}`;
 
       let lastErr: any = null;
-      const modelsToTry: Array<{ model: string; thinkingLevel: ThinkingLevel }> = [
-        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-        { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+      const modelsToTry: Array<{ model: string; thinkingLevel: ThinkingLevel; timeoutMs: number }> = [
+        { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 11000 },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 11000 },
+        { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 12000 },
       ];
       for (let attempt = 0; attempt < modelsToTry.length; attempt++) {
-        const { model: modelName, thinkingLevel } = modelsToTry[attempt];
+        const { model: modelName, thinkingLevel, timeoutMs } = modelsToTry[attempt];
         try {
           const response = await Promise.race([
             ai.models.generateContent({
@@ -462,7 +463,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
               },
             }),
             new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Gemini API request timed out after 15s (${modelName})`)), 15000)
+              setTimeout(() => reject(new Error(`Gemini API request timed out after ${timeoutMs / 1000}s (${modelName})`)), timeoutMs)
             ),
           ]);
 
@@ -648,7 +649,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
               },
             }),
             new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Gemini TTS request timed out after 15s')), 15000)
+              setTimeout(() => reject(new Error('Gemini TTS request timed out after 10s')), 10000)
             ),
           ]);
           if (response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {
@@ -659,6 +660,10 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
         } catch (err: any) {
           lastTtsError = err;
           console.warn(`Gemini TTS attempt (${variant.label}) failed:`, err?.message || err);
+          const status = err?.status || err?.code;
+          if (status === 503 || status === 429) {
+            await new Promise((r) => setTimeout(r, 350));
+          }
         }
       }
 

@@ -241,6 +241,9 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
     isSick: pet.isSick,
   };
 
+  const onUpdateTamerProfileRef = useRef(onUpdateTamerProfile);
+  onUpdateTamerProfileRef.current = onUpdateTamerProfile;
+
   // Sync profile + refresh greeting smoothly on open, species switch, or evolution
   useEffect(() => {
     if (!isOpen) return;
@@ -274,6 +277,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
       return;
     }
 
+    let createdGreeting: string | null = null;
     setMessages((prev) => {
       if (prev.length > 0) return prev;
       const opener = pickDigimonTalkGreeting(snap.currentSpeciesId, {
@@ -283,15 +287,19 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         happiness: snap.happiness,
         isSick: snap.isSick,
       });
-      if (opener.askedQuestion && onUpdateTamerProfile) {
-        onUpdateTamerProfile({
+      createdGreeting = opener.text;
+      if (opener.askedQuestion && onUpdateTamerProfileRef.current) {
+        onUpdateTamerProfileRef.current({
           ...(snap.tamerProfile || {}),
           lastQuestionAskedAt: Date.now(),
         });
       }
       return [{ role: 'model', text: opener.text }];
     });
-  }, [isOpen, partnerKey, onUpdateTamerProfile, stopAllVoiceActivity, speakWithProfile]);
+    if (createdGreeting && autoSpeakRef.current && !sound.getMuted()) {
+      speakWithProfile(createdGreeting, voiceProfileRef.current, false);
+    }
+  }, [isOpen, partnerKey, stopAllVoiceActivity, speakWithProfile]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -413,8 +421,13 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
           } else {
             sound.playAlert();
           }
-        } else if (result.error) {
-          setConnectionError(result.error);
+        } else {
+          if (result.error) {
+            setConnectionError(result.error);
+          }
+          if (!sound.getMuted()) {
+            sound.playAlert();
+          }
           if (continuousModeRef.current) {
             setContinuousMode(false);
           }
@@ -422,6 +435,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
       } catch {
         if (activeSeq === requestSeqRef.current && isOpenRef.current) {
           setConnectionError('Could not reach Digi-Network right now.');
+          if (!sound.getMuted()) sound.playAlert();
           setContinuousMode(false);
         }
       } finally {
@@ -995,7 +1009,10 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
             <button
               key={i}
               type="button"
-              onClick={() => handleSend(prompt, false)}
+              onClick={() => {
+                unlockVoiceAudio();
+                handleSend(prompt, false);
+              }}
               disabled={isThinking}
               className="text-[10px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition-all cursor-pointer disabled:opacity-40"
             >
@@ -1008,6 +1025,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            unlockVoiceAudio();
             handleSend(inputText, false);
           }}
           className="flex items-center gap-1.5 sm:gap-2"
@@ -1050,6 +1068,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
 
           <button
             type="submit"
+            onPointerDown={() => unlockVoiceAudio()}
             disabled={!inputText.trim() || isThinking}
             aria-label="Send message"
             className="min-w-[44px] min-h-[44px] px-3.5 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950 font-bold rounded-xl cursor-pointer disabled:opacity-40 transition-all active:scale-95 flex items-center justify-center gap-1 shrink-0"

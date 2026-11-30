@@ -53,7 +53,7 @@ class SoundEngine {
   private trackSource(source: AudioScheduledSourceNode, gain?: GainNode) {
     const entry = { source, gain };
     this.activeNodes.add(entry);
-    source.onended = () => {
+    const cleanup = () => {
       this.activeNodes.delete(entry);
       try {
         source.disconnect();
@@ -64,6 +64,11 @@ class SoundEngine {
         } catch {}
       }
     };
+    if (typeof source.addEventListener === 'function') {
+      source.addEventListener('ended', cleanup, { once: true });
+    } else {
+      source.onended = cleanup;
+    }
   }
 
   public trackExternalNode(source: AudioScheduledSourceNode, gain?: GainNode) {
@@ -151,12 +156,17 @@ class SoundEngine {
           this.alertAudio = new Audio('/assets/audio/digivice_beep_clean.ogg');
           this.alertAudio.volume = 0.85;
         }
-        this.alertAudio.currentTime = 0;
-        const p = this.alertAudio.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => this.playSynthAlert());
+        const canOgg =
+          typeof this.alertAudio.canPlayType === 'function' &&
+          this.alertAudio.canPlayType('audio/ogg; codecs="vorbis"') !== '';
+        if (canOgg) {
+          this.alertAudio.currentTime = 0;
+          const p = this.alertAudio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => this.playSynthAlert());
+          }
+          return;
         }
-        return;
       } catch {}
     }
     this.playSynthAlert();

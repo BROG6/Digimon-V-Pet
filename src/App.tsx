@@ -48,6 +48,7 @@ import { PwaInstallModal } from './components/PwaInstallModal';
 import { NativePipOverlay } from './components/NativePipOverlay';
 import { DigiChat } from './components/DigiChat';
 import { DigimonTalkModal } from './components/DigimonTalkModal';
+import { unlockVoiceAudio } from './utils/digimonVoice';
 import { DigimonGallery } from './components/DigimonGallery';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { GridAlignmentModal } from './components/GridAlignmentModal';
@@ -3281,6 +3282,7 @@ export default function App() {
             onClick={() => {
               if (!requireAliveAndHatched()) return;
               sound.playButton();
+              unlockVoiceAudio();
               triggerHaptic('light');
               setIsTalkModalOpen(true);
             }}

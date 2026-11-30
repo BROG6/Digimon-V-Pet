@@ -1671,12 +1671,53 @@ function base64ToUint8Array(b64: string): Uint8Array {
   return bytes;
 }
 
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+function resumeAudioContextWithTimeout(ctx: AudioContext, timeoutMs = 350): Promise<void> {
+  if (ctx.state === 'running') return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    try {
+      ctx
+        .resume()
+        .then(() => {
+          window.clearTimeout(timer);
+          finish();
+        })
+        .catch(() => {
+          window.clearTimeout(timer);
+          finish();
+        });
+    } catch {
+      window.clearTimeout(timer);
+      finish();
+    }
+  });
+}
+
 export function unlockVoiceAudio(): void {
   if (sound.getMuted()) return;
   const ctx = sound.getAudioContext();
-  if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+  if (ctx) {
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    try {
+      const silentBuf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = silentBuf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {}
   }
+  digimonVoice.primeHtmlAudio();
 }
 
 function pickBestBrowserVoice(
@@ -1723,9 +1764,38 @@ class DigimonVoicePlaybackController {
   private activeTimers = new Set<number>();
   private activeAbortController: AbortController | null = null;
   private activeHtmlAudio: { audio: HTMLAudioElement; objectUrl?: string } | null = null;
+  private primedHtmlAudio: HTMLAudioElement | null = null;
+  private htmlAudioPrimed = false;
   private stateListeners = new Set<(speaking: boolean) => void>();
   private ttsCache = new Map<string, CachedTtsAudio>();
   private inflightPrewarm = new Map<string, Promise<CachedTtsAudio | null>>();
+
+  public primeHtmlAudio(): void {
+    if (typeof Audio === 'undefined' || sound.getMuted()) return;
+    try {
+      if (!this.primedHtmlAudio) {
+        this.primedHtmlAudio = new Audio();
+        this.primedHtmlAudio.preload = 'auto';
+      }
+      if (!this.htmlAudioPrimed && !this.activeHtmlAudio) {
+        const el = this.primedHtmlAudio;
+        el.volume = 0.01;
+        el.src = SILENT_WAV_DATA_URI;
+        const p = el.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            this.htmlAudioPrimed = true;
+            if (!this.activeHtmlAudio) {
+              try {
+                el.pause();
+                el.currentTime = 0;
+              } catch {}
+            }
+          }).catch(() => {});
+        }
+      }
+    } catch {}
+  }
 
   public subscribe(listener: (speaking: boolean) => void): () => void {
     this.stateListeners.add(listener);
@@ -1767,16 +1837,24 @@ class DigimonVoicePlaybackController {
     this.activeAudioNodes.clear();
 
     if (this.activeHtmlAudio) {
+      const { audio, objectUrl } = this.activeHtmlAudio;
+      this.activeHtmlAudio = null;
       try {
-        this.activeHtmlAudio.audio.pause();
-        this.activeHtmlAudio.audio.src = '';
+        audio.onended = null;
+        audio.onerror = null;
+        audio.pause();
+        if (audio !== this.primedHtmlAudio) {
+          audio.src = '';
+        } else {
+          audio.removeAttribute('src');
+          audio.load();
+        }
       } catch {}
-      if (this.activeHtmlAudio.objectUrl) {
+      if (objectUrl) {
         try {
-          URL.revokeObjectURL(this.activeHtmlAudio.objectUrl);
+          URL.revokeObjectURL(objectUrl);
         } catch {}
       }
-      this.activeHtmlAudio = null;
     }
   }
 
@@ -1853,52 +1931,58 @@ class DigimonVoicePlaybackController {
       return null;
     }
 
-    for (const url of candidates) {
-      if (externalSignal?.aborted) return null;
-      const controller = new AbortController();
-      const timeoutMs = battleMode ? 3500 : 12000;
-      const timer = window.setTimeout(() => {
-        try {
-          controller.abort();
-        } catch {}
-      }, timeoutMs);
-
-      const abortRelay = () => {
-        try {
-          controller.abort();
-        } catch {}
-      };
-      externalSignal?.addEventListener('abort', abortRelay, { once: true });
-
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: bodyJson,
-          signal: controller.signal,
-        });
-        window.clearTimeout(timer);
-        externalSignal?.removeEventListener('abort', abortRelay);
+    const maxAttempts = battleMode ? 1 : 2;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      for (const url of candidates) {
         if (externalSignal?.aborted) return null;
+        const controller = new AbortController();
+        const timeoutMs = battleMode ? 4500 : 20000;
+        const timer = window.setTimeout(() => {
+          try {
+            controller.abort();
+          } catch {}
+        }, timeoutMs);
 
-        if (!res.ok) {
-          if (res.status === 401 || res.status === 403 || res.status === 404) continue;
-          return null;
+        const abortRelay = () => {
+          try {
+            controller.abort();
+          } catch {}
+        };
+        externalSignal?.addEventListener('abort', abortRelay, { once: true });
+
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: bodyJson,
+            signal: controller.signal,
+          });
+          window.clearTimeout(timer);
+          externalSignal?.removeEventListener('abort', abortRelay);
+          if (externalSignal?.aborted) return null;
+
+          if (!res.ok) {
+            if (res.status === 401 || res.status === 403 || res.status === 404) continue;
+            break;
+          }
+          const data = await res.json();
+          if (data?.success && typeof data.audioBase64 === 'string' && data.audioBase64) {
+            const entry: CachedTtsAudio = {
+              audioBase64: data.audioBase64,
+              mimeType: data.mimeType || 'audio/wav',
+            };
+            this.cachePut(cacheKey, entry);
+            return entry;
+          }
+          break;
+        } catch {
+          window.clearTimeout(timer);
+          externalSignal?.removeEventListener('abort', abortRelay);
+          if (externalSignal?.aborted) return null;
         }
-        const data = await res.json();
-        if (data?.success && typeof data.audioBase64 === 'string' && data.audioBase64) {
-          const entry: CachedTtsAudio = {
-            audioBase64: data.audioBase64,
-            mimeType: data.mimeType || 'audio/wav',
-          };
-          this.cachePut(cacheKey, entry);
-          return entry;
-        }
-        return null;
-      } catch {
-        window.clearTimeout(timer);
-        externalSignal?.removeEventListener('abort', abortRelay);
-        if (externalSignal?.aborted) return null;
+      }
+      if (attempt < maxAttempts - 1 && !externalSignal?.aborted) {
+        await new Promise((r) => setTimeout(r, 300));
       }
     }
     return null;
@@ -1916,6 +2000,37 @@ class DigimonVoicePlaybackController {
     });
     this.inflightPrewarm.set(cacheKey, p);
     await p;
+  }
+
+  private playGentleVoiceChime(profile: DigimonVoiceProfile): boolean {
+    if (sound.getMuted()) return false;
+    const ctx = sound.getAudioContext();
+    if (!ctx || ctx.state !== 'running') {
+      sound.playAlert();
+      return true;
+    }
+    try {
+      const now = ctx.currentTime;
+      const baseHz = Math.max(220, Math.min(760, profile.audioFx.cueBaseHz || 440));
+      const notes = [baseHz, baseHz * 1.25];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = profile.audioFx.cueWaveform || 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+        gain.gain.setValueAtTime(0.08, now + idx * 0.085);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.085 + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        sound.trackExternalNode(osc, gain);
+        osc.start(now + idx * 0.085);
+        osc.stop(now + idx * 0.085 + 0.15);
+      });
+      return true;
+    } catch {
+      sound.playAlert();
+      return true;
+    }
   }
 
   private async playDecodedWavClip(
@@ -1936,98 +2051,120 @@ class DigimonVoicePlaybackController {
     if (ctx) {
       try {
         if (ctx.state === 'suspended') {
-          await ctx.resume();
+          await resumeAudioContextWithTimeout(ctx, 350);
         }
         if (this.epoch !== currentEpoch || sound.getMuted()) return false;
 
-        const wavCopy = new Uint8Array(bytes).buffer;
-        const audioBuffer = await ctx.decodeAudioData(wavCopy);
-        if (this.epoch !== currentEpoch || sound.getMuted()) return false;
+        // Only play via Web Audio when the context is genuinely running;
+        // otherwise fall through to HTMLAudioElement / browser TTS instead of playing silently.
+        if (ctx.state === 'running') {
+          const wavCopy = new Uint8Array(bytes).buffer;
+          const audioBuffer = await ctx.decodeAudioData(wavCopy);
+          if (this.epoch !== currentEpoch || sound.getMuted()) return false;
 
-        const now = ctx.currentTime;
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-        source.playbackRate.setValueAtTime(rateTuning, now);
+          const now = ctx.currentTime;
+          const source = ctx.createBufferSource();
+          source.buffer = audioBuffer;
+          source.playbackRate.setValueAtTime(rateTuning, now);
 
-        // Clean, intelligible vocal shaping so real speech stays crisp
-        const lowShelf = ctx.createBiquadFilter();
-        lowShelf.type = 'lowshelf';
-        lowShelf.frequency.setValueAtTime(220, now);
-        lowShelf.gain.setValueAtTime(
-          profile.speech.timbrePreference === 'deep'
-            ? Math.min(3, profile.audioFx.lowGainDb * 0.45)
-            : 0.5,
-          now
-        );
+          // Clean, intelligible vocal shaping so real speech stays crisp
+          const lowShelf = ctx.createBiquadFilter();
+          lowShelf.type = 'lowshelf';
+          lowShelf.frequency.setValueAtTime(220, now);
+          lowShelf.gain.setValueAtTime(
+            profile.speech.timbrePreference === 'deep'
+              ? Math.min(3, profile.audioFx.lowGainDb * 0.45)
+              : 0.5,
+            now
+          );
 
-        const presence = ctx.createBiquadFilter();
-        presence.type = 'peaking';
-        presence.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 2100 : 2800, now);
-        presence.Q.setValueAtTime(0.9, now);
-        presence.gain.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 3.0 : 1.5, now);
+          const presence = ctx.createBiquadFilter();
+          presence.type = 'peaking';
+          presence.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 2100 : 2800, now);
+          presence.Q.setValueAtTime(0.9, now);
+          presence.gain.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 3.0 : 1.5, now);
 
-        const lowpass = ctx.createBiquadFilter();
-        lowpass.type = 'lowpass';
-        lowpass.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 7600 : 11500, now);
+          const lowpass = ctx.createBiquadFilter();
+          lowpass.type = 'lowpass';
+          lowpass.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 7600 : 11500, now);
 
-        const masterGain = ctx.createGain();
-        masterGain.gain.setValueAtTime(Math.max(0.5, Math.min(1.05, profile.speech.volume)), now);
+          const masterGain = ctx.createGain();
+          masterGain.gain.setValueAtTime(Math.max(0.5, Math.min(1.05, profile.speech.volume)), now);
 
-        source.connect(lowShelf);
-        lowShelf.connect(presence);
-        presence.connect(lowpass);
-        lowpass.connect(masterGain);
+          source.connect(lowShelf);
+          lowShelf.connect(presence);
+          presence.connect(lowpass);
+          lowpass.connect(masterGain);
 
-        const nodes: AudioNode[] = [lowShelf, presence, lowpass, masterGain];
-        if (
-          (profile.audioFx.preset === 'celestial-reverb' || profile.audioFx.preset === 'shadow-echo') &&
-          profile.audioFx.echoWetMix > 0.08
-        ) {
-          const delay = ctx.createDelay(0.4);
-          delay.delayTime.setValueAtTime(Math.min(0.085, profile.audioFx.echoDelaySec), now);
-          const wet = ctx.createGain();
-          wet.gain.setValueAtTime(0.09, now);
-          lowpass.connect(delay);
-          delay.connect(wet);
-          wet.connect(masterGain);
-          nodes.push(delay, wet);
+          const nodes: AudioNode[] = [lowShelf, presence, lowpass, masterGain];
+          if (
+            (profile.audioFx.preset === 'celestial-reverb' || profile.audioFx.preset === 'shadow-echo') &&
+            profile.audioFx.echoWetMix > 0.08
+          ) {
+            const delay = ctx.createDelay(0.4);
+            delay.delayTime.setValueAtTime(Math.min(0.085, profile.audioFx.echoDelaySec), now);
+            const wet = ctx.createGain();
+            wet.gain.setValueAtTime(0.09, now);
+            lowpass.connect(delay);
+            delay.connect(wet);
+            wet.connect(masterGain);
+            nodes.push(delay, wet);
+          }
+
+          masterGain.connect(ctx.destination);
+          nodes.forEach((n) => this.activeAudioNodes.add(n));
+          this.activeOscillators.add(source);
+          sound.trackExternalNode(source, masterGain);
+
+          let settled = false;
+          const cleanupAndFinish = () => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(safetyTimer);
+            this.activeTimers.delete(safetyTimer);
+            this.activeOscillators.delete(source);
+            nodes.forEach((n) => {
+              this.activeAudioNodes.delete(n);
+              try {
+                n.disconnect();
+              } catch {}
+            });
+            onDone();
+          };
+
+          const expectedMs = Math.max(800, Math.ceil((audioBuffer.duration * 1000) / rateTuning) + 1200);
+          const safetyTimer = window.setTimeout(cleanupAndFinish, expectedMs);
+          this.activeTimers.add(safetyTimer);
+
+          source.addEventListener('ended', cleanupAndFinish, { once: true });
+          source.start(now);
+          return true;
         }
-
-        masterGain.connect(ctx.destination);
-        nodes.forEach((n) => this.activeAudioNodes.add(n));
-        this.activeOscillators.add(source);
-        sound.trackExternalNode(source, masterGain);
-
-        source.onended = () => {
-          this.activeOscillators.delete(source);
-          nodes.forEach((n) => {
-            this.activeAudioNodes.delete(n);
-            try {
-              n.disconnect();
-            } catch {}
-          });
-          onDone();
-        };
-
-        source.start(now);
-        return true;
       } catch {
         // Fall through to HTMLAudioElement playback
       }
     }
 
-    // HTMLAudioElement fallback
+    // HTMLAudioElement fallback (prefers pre-unlocked element so mobile/WebView autoplay succeeds)
     try {
       const blob = new Blob([new Uint8Array(bytes)], {
         type: entry.mimeType || 'audio/wav',
       });
       const objectUrl = URL.createObjectURL(blob);
-      const audio = new Audio(objectUrl);
+      const audio = this.primedHtmlAudio || new Audio();
+      audio.src = objectUrl;
       audio.playbackRate = rateTuning;
-      audio.volume = Math.max(0.2, Math.min(1, profile.speech.volume));
+      audio.volume = Math.max(0.25, Math.min(1, profile.speech.volume));
       this.activeHtmlAudio = { audio, objectUrl };
 
+      let settled = false;
       const cleanupAudio = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(safetyTimer);
+        this.activeTimers.delete(safetyTimer);
+        audio.onended = null;
+        audio.onerror = null;
         if (this.activeHtmlAudio?.audio === audio) {
           this.activeHtmlAudio = null;
         }
@@ -2035,6 +2172,12 @@ class DigimonVoicePlaybackController {
           URL.revokeObjectURL(objectUrl);
         } catch {}
       };
+
+      const safetyTimer = window.setTimeout(() => {
+        cleanupAudio();
+        onDone();
+      }, 28000);
+      this.activeTimers.add(safetyTimer);
 
       audio.onended = () => {
         cleanupAudio();
@@ -2048,6 +2191,15 @@ class DigimonVoicePlaybackController {
       await audio.play();
       return true;
     } catch {
+      if (this.activeHtmlAudio) {
+        const leftoverUrl = this.activeHtmlAudio.objectUrl;
+        this.activeHtmlAudio = null;
+        if (leftoverUrl) {
+          try {
+            URL.revokeObjectURL(leftoverUrl);
+          } catch {}
+        }
+      }
       return false;
     }
   }
@@ -2060,6 +2212,9 @@ class DigimonVoicePlaybackController {
     onDone: () => void
   ): void {
     if (!isSpeechSynthesisSupported()) {
+      if (!battleMode) {
+        this.playGentleVoiceChime(profile);
+      }
       onDone();
       return;
     }
@@ -2069,6 +2224,8 @@ class DigimonVoicePlaybackController {
       onDone();
       return;
     }
+
+    let anyChunkStarted = false;
 
     const runWithVoices = () => {
       if (this.epoch !== currentEpoch || sound.getMuted()) {
@@ -2085,6 +2242,9 @@ class DigimonVoicePlaybackController {
           return;
         }
         if (chunkIdx >= chunks.length) {
+          if (!anyChunkStarted && !battleMode) {
+            this.playGentleVoiceChime(profile);
+          }
           onDone();
           return;
         }
@@ -2107,7 +2267,7 @@ class DigimonVoicePlaybackController {
           const estWords = Math.max(2, chunkText.split(/\s+/).length);
           const safetyMs = battleMode
             ? 2400
-            : Math.min(16000, Math.max(4000, Math.round((estWords / 1.8) * 1000) + 2200));
+            : Math.min(16000, Math.max(3600, Math.round((estWords / 1.8) * 1000) + 2000));
           let settled = false;
 
           const safetyTimer = window.setTimeout(() => {
@@ -2119,7 +2279,12 @@ class DigimonVoicePlaybackController {
           }, safetyMs);
           this.activeTimers.add(safetyTimer);
 
+          utterance.onstart = () => {
+            anyChunkStarted = true;
+          };
+
           utterance.onend = () => {
+            anyChunkStarted = true;
             window.clearTimeout(safetyTimer);
             this.activeTimers.delete(safetyTimer);
             if (settled || this.epoch !== currentEpoch) return;
@@ -2135,13 +2300,25 @@ class DigimonVoicePlaybackController {
             speakNextChunk();
           };
 
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch {}
           window.speechSynthesis.speak(utterance);
         } catch {
+          if (!anyChunkStarted && !battleMode) {
+            this.playGentleVoiceChime(profile);
+          }
           onDone();
         }
       };
 
-      speakNextChunk();
+      const startTimer = window.setTimeout(() => {
+        this.activeTimers.delete(startTimer);
+        speakNextChunk();
+      }, 35);
+      this.activeTimers.add(startTimer);
     };
 
     if (window.speechSynthesis.getVoices().length > 0) {

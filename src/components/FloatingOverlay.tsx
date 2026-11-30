@@ -23,6 +23,7 @@ import {
   X
 } from 'lucide-react';
 import { fetchDigimonAiDialogue, getContextualQuote, DigimonChatTurn } from '../utils/digimonPersonality';
+import { digimonVoice, resolveDigimonVoiceProfile, unlockVoiceAudio } from '../utils/digimonVoice';
 import {
   OverlayPetState,
   GridLayoutPresetId,
@@ -651,12 +652,22 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
     updateBubblePlacement();
     if (customMessage) {
+      unlockVoiceAudio();
       setSpeechBubble('💭 ...');
       setIsAiThinking(true);
       sound.playButton();
 
       const priorHistory = chatHistory.slice(-8);
       setChatHistory((prev) => [...prev, { role: 'user', text: customMessage }]);
+
+      const profile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species);
+      const canAutoSpeak = (() => {
+        try {
+          return localStorage.getItem('digipet_voice_autospeak') !== 'false';
+        } catch {
+          return true;
+        }
+      })();
 
       try {
         const result = await fetchDigimonAiDialogue({
@@ -683,12 +694,18 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           careMistakes: pet.careMistakes,
           userMessage: customMessage,
           history: priorHistory,
+          voicePersona: profile.persona,
+          voiceMode: canAutoSpeak && !sound.getMuted(),
         });
 
         setChatHistory((prev) => [...prev, { role: 'model', text: result.text }]);
         updateBubblePlacement();
         setSpeechBubble(result.text);
-        sound.playAlert();
+        if (result.source === 'ai' && canAutoSpeak && !sound.getMuted()) {
+          digimonVoice.speak(result.text, profile);
+        } else {
+          sound.playAlert();
+        }
         setCurrentAction('happy');
         setTimeout(() => {
           setCurrentAction(pet.isSick ? 'sick' : 'idle');
@@ -710,6 +727,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         });
         updateBubblePlacement();
         setSpeechBubble(fallback);
+        sound.playAlert();
       } finally {
         setIsAiThinking(false);
       }
@@ -1217,6 +1235,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               <button
                 onClick={() => {
                   setIsMenuOpen(false);
+                  unlockVoiceAudio();
                   setIsChatInputOpen(true);
                   sound.playButton();
                 }}
@@ -1345,6 +1364,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               />
               <button
                 type="submit"
+                onPointerDown={() => unlockVoiceAudio()}
                 disabled={!chatInputText.trim() || isAiThinking}
                 className="p-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950 rounded-xl cursor-pointer disabled:opacity-40 transition-all active:scale-95 shadow-md shadow-cyan-500/20 flex items-center justify-center"
               >

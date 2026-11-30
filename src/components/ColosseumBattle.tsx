@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { PetState, DigimonSpecies, BattleFighter, BattleLogEntry, BattleMove } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
@@ -28,6 +28,13 @@ import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
+import {
+  BATTLE_VOICE_CRIES_CHANGED_EVENT,
+  digimonVoice,
+  isBattleVoiceCriesEnabled,
+  playDigimonBattleCry,
+  toggleBattleVoiceCriesEnabled,
+} from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
   Swords,
@@ -38,6 +45,8 @@ import {
   X,
   Trophy,
   Compass,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
 interface ColosseumBattleProps {
@@ -249,10 +258,34 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const [activeVfx, setActiveVfx] = useState<ActiveBattleVfx | null>(null);
   const [arenaShake, setArenaShake] = useState<boolean>(false);
   const [damagePopups, setDamagePopups] = useState<{ id: number; target: 'player' | 'opponent'; text: string; color: string }[]>([]);
+  const [battleVoiceEnabled, setBattleVoiceEnabled] = useState<boolean>(() => isBattleVoiceCriesEnabled());
+
+  const prevPlayerHpRef = useRef<number>(0);
+  const prevOpponentHpRef = useRef<number>(0);
+  const playerCriticalSpokenRef = useRef<boolean>(false);
+  const opponentCriticalSpokenRef = useRef<boolean>(false);
+  const criticalCryTimerRef = useRef<number | null>(null);
 
   const effectiveStats = getEffectiveBattleStats(pet, species);
   const persistentMaxHp = effectiveStats.maxHp;
   const persistentCurrentHp = getEffectivePetCurrentHp(pet, persistentMaxHp);
+
+  const clearPendingCriticalCry = () => {
+    if (criticalCryTimerRef.current !== null) {
+      window.clearTimeout(criticalCryTimerRef.current);
+      criticalCryTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const syncVoicePref = () => setBattleVoiceEnabled(isBattleVoiceCriesEnabled());
+    window.addEventListener(BATTLE_VOICE_CRIES_CHANGED_EVENT, syncVoicePref);
+    return () => {
+      window.removeEventListener(BATTLE_VOICE_CRIES_CHANGED_EVENT, syncVoicePref);
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
+    };
+  }, []);
 
   const triggerAttackVfx = (
     attacker: 'player' | 'opponent',
@@ -286,6 +319,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
       setMatchState('lobby');
       setPlayerFighter(null);
       setOpponentFighter(null);
@@ -300,6 +335,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setActiveVfx(null);
       setArenaShake(false);
       setDamagePopups([]);
+      playerCriticalSpokenRef.current = false;
+      opponentCriticalSpokenRef.current = false;
+    } else {
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
     }
   }, [isOpen]);
 
@@ -379,6 +419,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       COLOSSEUM_ARENAS[Math.floor(Math.random() * COLOSSEUM_ARENAS.length)];
     setArenaTheme(chosenArena);
 
+    prevPlayerHpRef.current = player.currentHp;
+    prevOpponentHpRef.current = opponent.currentHp;
+    playerCriticalSpokenRef.current = false;
+    opponentCriticalSpokenRef.current = false;
+
     setPlayerFighter(player);
     setOpponentFighter(opponent);
     setBattleLogs([
@@ -444,6 +489,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           isCrit: crit.isCrit,
           isSuperEffective: typeMult > 1,
           isResisted: typeMult < 1,
+        });
+        playDigimonBattleCry({
+          speciesId: opponentFighter.speciesId,
+          stage: opponentFighter.stage,
+          species: oppSpecies,
+          kind: oppSpec.motion === 'melee' ? 'lunge' : 'cast',
+          moveName: opponentFighter.signatureMove.name,
+          isSignatureOrSpecial: true,
+          actor: 'opponent',
         });
         triggerHaptic('heavy');
         setOpponentActionAnim(oppSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
@@ -515,6 +569,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           isSuperEffective: typeMult > 1,
           isResisted: typeMult < 1,
         });
+        playDigimonBattleCry({
+          speciesId: opponentFighter.speciesId,
+          stage: opponentFighter.stage,
+          species: oppSpecies,
+          kind: atkSpec.motion === 'melee' ? 'lunge' : 'cast',
+          actor: 'opponent',
+        });
         triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
         setOpponentActionAnim(atkSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
         setOpponentEffect(atkSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
@@ -576,14 +637,73 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   }, [isPlayerTurn, matchState, opponentFighter, playerFighter, isDefending]);
 
   useEffect(() => {
-    if (matchState !== 'battling' || !playerFighter || !opponentFighter) return;
+    if (matchState !== 'battling' || !playerFighter || !opponentFighter) {
+      clearPendingCriticalCry();
+      return;
+    }
 
     if (opponentFighter.currentHp <= 0) {
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
       sound.playVictory();
       setMatchState('victory');
+      return;
     } else if (playerFighter.currentHp <= 0) {
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
       setMatchState('defeat');
+      return;
     }
+
+    const playerCritThreshold = Math.max(1, Math.round(playerFighter.maxHp * 0.3));
+    const playerHealResetThreshold = Math.round(playerFighter.maxHp * 0.4);
+    if (playerFighter.currentHp > playerHealResetThreshold) {
+      playerCriticalSpokenRef.current = false;
+    } else if (
+      playerFighter.currentHp <= playerCritThreshold &&
+      playerFighter.currentHp < prevPlayerHpRef.current &&
+      !playerCriticalSpokenRef.current
+    ) {
+      playerCriticalSpokenRef.current = true;
+      const delayMs = digimonVoice.isSpeaking() ? 260 : 60;
+      clearPendingCriticalCry();
+      criticalCryTimerRef.current = window.setTimeout(() => {
+        criticalCryTimerRef.current = null;
+        playDigimonBattleCry({
+          speciesId: playerFighter.speciesId,
+          stage: playerFighter.stage,
+          species,
+          kind: 'critical',
+          actor: 'player',
+        });
+      }, delayMs);
+    }
+
+    const oppCritThreshold = Math.max(1, Math.round(opponentFighter.maxHp * 0.3));
+    const oppSpecies = DIGIMON_DATABASE[opponentFighter.speciesId];
+    if (
+      opponentFighter.currentHp <= oppCritThreshold &&
+      opponentFighter.currentHp < prevOpponentHpRef.current &&
+      !opponentCriticalSpokenRef.current
+    ) {
+      opponentCriticalSpokenRef.current = true;
+      if (criticalCryTimerRef.current === null) {
+        const delayMs = digimonVoice.isSpeaking() ? 260 : 60;
+        criticalCryTimerRef.current = window.setTimeout(() => {
+          criticalCryTimerRef.current = null;
+          playDigimonBattleCry({
+            speciesId: opponentFighter.speciesId,
+            stage: opponentFighter.stage,
+            species: oppSpecies,
+            kind: 'critical',
+            actor: 'opponent',
+          });
+        }, delayMs);
+      }
+    }
+
+    prevPlayerHpRef.current = playerFighter.currentHp;
+    prevOpponentHpRef.current = opponentFighter.currentHp;
   }, [playerFighter?.currentHp, opponentFighter?.currentHp, matchState]);
 
   const handlePlayerAttack = () => {
@@ -606,6 +726,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isCrit: crit.isCrit,
       isSuperEffective: typeMult > 1,
       isResisted: typeMult < 1,
+    });
+    playDigimonBattleCry({
+      speciesId: playerFighter.speciesId,
+      stage: playerFighter.stage,
+      species,
+      kind: 'lunge',
+      actor: 'player',
     });
     triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
     setPlayerActionAnim('attack_melee');
@@ -690,6 +817,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isSuperEffective: typeMult > 1,
       isResisted: typeMult < 1,
     });
+    playDigimonBattleCry({
+      speciesId: playerFighter.speciesId,
+      stage: playerFighter.stage,
+      species,
+      kind: moveSpec.motion === 'melee' ? 'lunge' : 'cast',
+      moveName: playerFighter.signatureMove.name,
+      isSignatureOrSpecial: true,
+      actor: 'player',
+    });
     triggerHaptic('heavy');
     setPlayerActionAnim(moveSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
     setPlayerEffect(moveSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
@@ -771,6 +907,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isCrit: crit.isCrit,
       isSuperEffective: typeMult > 1,
       isResisted: typeMult < 1,
+    });
+    playDigimonBattleCry({
+      speciesId: playerFighter.speciesId,
+      stage: playerFighter.stage,
+      species,
+      kind: moveSpec.motion === 'melee' ? 'lunge' : 'cast',
+      moveName: move.name,
+      isSignatureOrSpecial: true,
+      actor: 'player',
     });
     triggerHaptic('heavy');
     setPlayerActionAnim(moveSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
@@ -1000,6 +1145,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   };
 
   const handleCloseModal = () => {
+    clearPendingCriticalCry();
+    digimonVoice.stopSpeaking();
     if (matchState === 'victory') {
       handleClaimVictory();
       return;
@@ -1032,13 +1179,32 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={handleCloseModal}
-            className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
-            aria-label="Close Colosseum"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                const next = toggleBattleVoiceCriesEnabled();
+                setBattleVoiceEnabled(next);
+              }}
+              className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                battleVoiceEnabled
+                  ? 'bg-indigo-500/15 border-indigo-400/35 text-indigo-200 hover:bg-indigo-500/25'
+                  : 'bg-slate-800/70 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+              title={battleVoiceEnabled ? 'Mute Battle Voice Cries' : 'Enable Battle Voice Cries'}
+              aria-label={battleVoiceEnabled ? 'Mute Battle Voice Cries' : 'Enable Battle Voice Cries'}
+            >
+              {battleVoiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={handleCloseModal}
+              className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Close Colosseum"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* LOBBY STATE */}

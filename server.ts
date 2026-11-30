@@ -314,6 +314,8 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
         userMessage,
         actionContext,
         history = [],
+        voicePersona = null,
+        voiceMode = false,
       } = req.body || {};
 
       if (!ai) {
@@ -332,6 +334,22 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
         }
         if (tamerProfile.favoriteColor) memoryParts.push(`Favorite color: ${String(tamerProfile.favoriteColor)}`);
         if (tamerProfile.moodNote) memoryParts.push(`Recent mood/day note: ${String(tamerProfile.moodNote)}`);
+      }
+
+      const personaLines: string[] = [];
+      if (voicePersona && typeof voicePersona === 'object') {
+        if (voicePersona.tone) personaLines.push(`- Vocal Tone & Temperament: ${String(voicePersona.tone).slice(0, 140)}`);
+        if (voicePersona.energy) personaLines.push(`- Energy Level: ${String(voicePersona.energy).slice(0, 40)}`);
+        if (voicePersona.speechStyle) personaLines.push(`- Cadence & Speech Style: ${String(voicePersona.speechStyle).slice(0, 180)}`);
+        if (Array.isArray(voicePersona.catchphrases) && voicePersona.catchphrases.length > 0) {
+          const phrases = voicePersona.catchphrases
+            .map((p: unknown) => String(p || '').trim())
+            .filter(Boolean)
+            .slice(0, 4);
+          if (phrases.length > 0) {
+            personaLines.push(`- Signature Expressions / Catchphrases (sprinkle naturally when fitting): ${phrases.join(' | ')}`);
+          }
+        }
       }
 
       const systemInstruction = `You are ${speciesName}, a living Digimon virtual pet companion bonded with your human partner${cleanPlayerName ? `, ${cleanPlayerName},` : ' (Tamer)'} on their device.
@@ -357,7 +375,7 @@ ${actionContext ? `- Recent Event: ${actionContext}` : ''}
 
 VOICE & ROLEPLAY GUIDELINES:
 - Stay 100% in character as ${speciesName} — match your stage's maturity (Fresh/In-Training are cute, bubbly, and curious; Rookies are spunky and loyal; Champions/Ultimates/Megas sound heroic, fierce, noble, or wise depending on species).
-- Show rich, lively personality: share small quirks, Digital World stories, favorite snacks, dreams about evolving, or honest feelings rather than sounding generic.
+${personaLines.length > 0 ? `${personaLines.join('\n')}\n` : ''}- Show rich, lively personality: share small quirks, Digital World stories, favorite snacks, dreams about evolving, or honest feelings rather than sounding generic.
 - Specifically honor iconic Digimon personalities:
   * Botamon/Koromon/Punimon/Tsunomon/baby forms: adorable, playful, curious, bubbly noises, loves snacks and naps.
   * Agumon/Greymon/MetalGreymon/WarGreymon: brave, loyal, enthusiastic, loves Big Meat and heroic battles.
@@ -367,8 +385,8 @@ VOICE & ROLEPLAY GUIDELINES:
   * Palmon/Biyomon/Gatomon/Gomamon/Veemon/Guilmon/Renamon: match their signature anime personality!
 - ACTUALLY ANSWER ${cleanPlayerName || 'the Tamer'}'s question or comment directly and warmly! Naturally weave in things you remember about them when relevant without forcing it.
 - TWO-WAY CURIOSITY (BALANCED, NOT ANNOYING): Roughly 1 in every 3–4 messages (and NEVER if your immediately previous reply already ended with a question), feel free to either share a brief personal tidbit about yourself OR ask one warm, casual question to get to know ${cleanPlayerName || 'your partner'} better (their favorite food, hobbies, how their day went, etc.). Keep it light, never pushy or repetitive.
-- Length: 1 to 3 concise, natural sentences (roughly 15–50 words). Punchy, expressive, and fun to read in a chat bubble.
-- Use 1–2 fitting emojis.
+- Length: 1 to 3 concise, natural sentences (roughly 15–50 words). Punchy, expressive, and fun to ${voiceMode ? 'hear spoken aloud and read in a chat bubble' : 'read in a chat bubble'}.
+${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversational to speak aloud cleanly; avoid asterisk stage directions like *smiles* or long lists; use at most 1 fitting emoji at the end.' : '- Use 1–2 fitting emojis.'}
 - Never say you are an AI, chatbot, or language model.`;
 
       const cleanHistory = Array.isArray(history)

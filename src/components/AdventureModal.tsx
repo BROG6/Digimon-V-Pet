@@ -53,6 +53,13 @@ import {
 } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
+import {
+  BATTLE_VOICE_CRIES_CHANGED_EVENT,
+  digimonVoice,
+  isBattleVoiceCriesEnabled,
+  playDigimonBattleCry,
+  toggleBattleVoiceCriesEnabled,
+} from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
   AlertTriangle,
@@ -65,6 +72,8 @@ import {
   Sparkles,
   Swords,
   Trophy,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
@@ -398,6 +407,30 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const [vitaminsUsed, setVitaminsUsed] = useState<number>(0);
   const [lastResult, setLastResult] = useState<AdventureBattleResult | null>(null);
   const completionReportedRef = useRef<boolean>(false);
+  const [battleVoiceEnabled, setBattleVoiceEnabled] = useState<boolean>(() => isBattleVoiceCriesEnabled());
+
+  const prevPlayerHpRef = useRef<number>(0);
+  const prevOpponentHpRef = useRef<number>(0);
+  const playerCriticalSpokenRef = useRef<boolean>(false);
+  const opponentCriticalSpokenRef = useRef<boolean>(false);
+  const criticalCryTimerRef = useRef<number | null>(null);
+
+  const clearPendingCriticalCry = () => {
+    if (criticalCryTimerRef.current !== null) {
+      window.clearTimeout(criticalCryTimerRef.current);
+      criticalCryTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const syncVoicePref = () => setBattleVoiceEnabled(isBattleVoiceCriesEnabled());
+    window.addEventListener(BATTLE_VOICE_CRIES_CHANGED_EVENT, syncVoicePref);
+    return () => {
+      window.removeEventListener(BATTLE_VOICE_CRIES_CHANGED_EVENT, syncVoicePref);
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
+    };
+  }, []);
 
   const clearedMap = pet.adventureClearedWave || {};
   const selectedZone: AdventureZone = useMemo(
@@ -435,6 +468,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   // Reset modal view & roll fresh element-matched waves when opened
   useEffect(() => {
     if (isOpen) {
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
       setView('zones');
       setZoneWavesMap(generateAllRandomizedZoneWaves());
       setActiveWave(null);
@@ -458,6 +493,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       setWalkDiscoveryBanner(null);
       walkLootRef.current = [];
       completionReportedRef.current = false;
+      playerCriticalSpokenRef.current = false;
+      opponentCriticalSpokenRef.current = false;
+    } else {
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
     }
   }, [isOpen]);
 
@@ -554,6 +594,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     };
 
     completionReportedRef.current = false;
+    clearPendingCriticalCry();
+    prevPlayerHpRef.current = player.currentHp;
+    prevOpponentHpRef.current = opponent.currentHp;
+    playerCriticalSpokenRef.current = false;
+    opponentCriticalSpokenRef.current = false;
     setSelectedZoneId(zone.id);
     setActiveWave(wave);
     setPlayerFighter(player);
@@ -685,6 +730,15 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           isSuperEffective: typeMult > 1,
           isResisted: typeMult < 1,
         });
+        playDigimonBattleCry({
+          speciesId: opponentFighter.speciesId,
+          stage: opponentFighter.stage,
+          species: oppSpecies,
+          kind: oppSpec.motion === 'melee' ? 'lunge' : 'cast',
+          moveName: opponentFighter.signatureMove.name,
+          isSignatureOrSpecial: true,
+          actor: 'opponent',
+        });
         triggerHaptic('heavy');
         setOpponentActionAnim(oppSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
         setOpponentEffect(oppSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
@@ -755,6 +809,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           isSuperEffective: typeMult > 1,
           isResisted: typeMult < 1,
         });
+        playDigimonBattleCry({
+          speciesId: opponentFighter.speciesId,
+          stage: opponentFighter.stage,
+          species: oppSpecies,
+          kind: atkSpec.motion === 'melee' ? 'lunge' : 'cast',
+          actor: 'opponent',
+        });
         triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
         setOpponentActionAnim(atkSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
         setOpponentEffect(atkSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
@@ -817,16 +878,24 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     return () => clearTimeout(timer);
   }, [isPlayerTurn, view, opponentFighter, playerFighter, isDefending, activeWave, pet.stage]);
 
-  // Detect Battle Completion & Immediately Persist Rewards
+  // Detect Battle Completion & Critical HP Battle Cries
   useEffect(() => {
-    if (view !== 'battling' || !playerFighter || !opponentFighter || !activeWave) return;
-    if (completionReportedRef.current) return;
+    if (view !== 'battling' || !playerFighter || !opponentFighter || !activeWave) {
+      clearPendingCriticalCry();
+      return;
+    }
+    if (completionReportedRef.current) {
+      clearPendingCriticalCry();
+      return;
+    }
 
     const walkMushrooms = walkLootRef.current.filter((f) => f === 'mushroom').length;
     const walkBerries = walkLootRef.current.filter((f) => f === 'berry').length;
 
     if (opponentFighter.currentHp <= 0) {
       completionReportedRef.current = true;
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
       sound.playVictory();
 
       const prevCleared = clearedMap[selectedZone.id] ?? 0;
@@ -874,8 +943,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       setLastResult(result);
       onAdventureComplete(result);
       setView('victory');
+      return;
     } else if (playerFighter.currentHp <= 0) {
       completionReportedRef.current = true;
+      clearPendingCriticalCry();
+      digimonVoice.stopSpeaking();
       const result: AdventureBattleResult = {
         zoneId: selectedZone.id,
         waveNumber: activeWave.waveNumber,
@@ -902,7 +974,58 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       setLastResult(result);
       onAdventureComplete(result);
       setView('defeat');
+      return;
     }
+
+    const playerCritThreshold = Math.max(1, Math.round(playerFighter.maxHp * 0.3));
+    const playerHealResetThreshold = Math.round(playerFighter.maxHp * 0.4);
+    if (playerFighter.currentHp > playerHealResetThreshold) {
+      playerCriticalSpokenRef.current = false;
+    } else if (
+      playerFighter.currentHp <= playerCritThreshold &&
+      playerFighter.currentHp < prevPlayerHpRef.current &&
+      !playerCriticalSpokenRef.current
+    ) {
+      playerCriticalSpokenRef.current = true;
+      const delayMs = digimonVoice.isSpeaking() ? 260 : 60;
+      clearPendingCriticalCry();
+      criticalCryTimerRef.current = window.setTimeout(() => {
+        criticalCryTimerRef.current = null;
+        playDigimonBattleCry({
+          speciesId: playerFighter.speciesId,
+          stage: playerFighter.stage,
+          species,
+          kind: 'critical',
+          actor: 'player',
+        });
+      }, delayMs);
+    }
+
+    const oppCritThreshold = Math.max(1, Math.round(opponentFighter.maxHp * 0.3));
+    const oppSpecies = DIGIMON_DATABASE[opponentFighter.speciesId];
+    if (
+      opponentFighter.currentHp <= oppCritThreshold &&
+      opponentFighter.currentHp < prevOpponentHpRef.current &&
+      !opponentCriticalSpokenRef.current
+    ) {
+      opponentCriticalSpokenRef.current = true;
+      if (criticalCryTimerRef.current === null) {
+        const delayMs = digimonVoice.isSpeaking() ? 260 : 60;
+        criticalCryTimerRef.current = window.setTimeout(() => {
+          criticalCryTimerRef.current = null;
+          playDigimonBattleCry({
+            speciesId: opponentFighter.speciesId,
+            stage: opponentFighter.stage,
+            species: oppSpecies,
+            kind: 'critical',
+            actor: 'opponent',
+          });
+        }, delayMs);
+      }
+    }
+
+    prevPlayerHpRef.current = playerFighter.currentHp;
+    prevOpponentHpRef.current = opponentFighter.currentHp;
   }, [
     playerFighter?.currentHp,
     opponentFighter?.currentHp,
@@ -938,6 +1061,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       isCrit: crit.isCrit,
       isSuperEffective: typeMult > 1,
       isResisted: typeMult < 1,
+    });
+    playDigimonBattleCry({
+      speciesId: playerFighter.speciesId,
+      stage: playerFighter.stage,
+      species,
+      kind: 'lunge',
+      actor: 'player',
     });
     triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
     setPlayerActionAnim('attack_melee');
@@ -1023,6 +1153,15 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       isSuperEffective: typeMult > 1,
       isResisted: typeMult < 1,
     });
+    playDigimonBattleCry({
+      speciesId: playerFighter.speciesId,
+      stage: playerFighter.stage,
+      species,
+      kind: moveSpec.motion === 'melee' ? 'lunge' : 'cast',
+      moveName: playerFighter.signatureMove.name,
+      isSignatureOrSpecial: true,
+      actor: 'player',
+    });
     triggerHaptic('heavy');
     setPlayerActionAnim(moveSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
     setPlayerEffect(moveSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
@@ -1105,6 +1244,15 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       isCrit: crit.isCrit,
       isSuperEffective: typeMult > 1,
       isResisted: typeMult < 1,
+    });
+    playDigimonBattleCry({
+      speciesId: playerFighter.speciesId,
+      stage: playerFighter.stage,
+      species,
+      kind: moveSpec.motion === 'melee' ? 'lunge' : 'cast',
+      moveName: move.name,
+      isSignatureOrSpecial: true,
+      actor: 'player',
     });
     triggerHaptic('heavy');
     setPlayerActionAnim(moveSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
@@ -1345,6 +1493,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   if (!isOpen) return null;
 
   const handleCloseModal = () => {
+    clearPendingCriticalCry();
+    digimonVoice.stopSpeaking();
     sound.playButton();
     if (view === 'battling' && playerFighter) {
       onSyncHp?.(Math.max(0, playerFighter.currentHp));
@@ -1404,13 +1554,32 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={handleCloseModal}
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
-            aria-label="Close Adventure Mode"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                const next = toggleBattleVoiceCriesEnabled();
+                setBattleVoiceEnabled(next);
+              }}
+              className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                battleVoiceEnabled
+                  ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/25'
+                  : 'bg-slate-800/80 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+              title={battleVoiceEnabled ? 'Mute Battle Voice Cries' : 'Enable Battle Voice Cries'}
+              aria-label={battleVoiceEnabled ? 'Mute Battle Voice Cries' : 'Enable Battle Voice Cries'}
+            >
+              {battleVoiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={handleCloseModal}
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Close Adventure Mode"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Egg Guard Warning */}

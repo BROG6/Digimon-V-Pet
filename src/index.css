@@ -406,6 +406,124 @@
   animation: roomFloatBob 3.8s ease-in-out infinite;
 }
 
+/* ==========================================================================
+   DIGIMON FEED & PET SUBTLE SPRITE CSS ANIMATIONS
+   ========================================================================== */
+@keyframes spriteFeedChomp {
+  0%, 100% {
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+  28% {
+    transform: translateY(1px) scaleX(1.055) scaleY(0.94);
+  }
+  58% {
+    transform: translateY(-2.5px) scaleX(0.97) scaleY(1.045);
+  }
+  82% {
+    transform: translateY(0.5px) scaleX(1.02) scaleY(0.985);
+  }
+}
+
+@keyframes spritePetAffection {
+  0%, 100% {
+    transform: translateY(0) scaleX(1) scaleY(1) rotate(0deg);
+  }
+  20% {
+    transform: translateY(1.5px) scaleX(1.055) scaleY(0.94) rotate(-2.5deg);
+  }
+  48% {
+    transform: translateY(-5px) scaleX(0.96) scaleY(1.055) rotate(2.5deg);
+  }
+  74% {
+    transform: translateY(-1px) scaleX(1.025) scaleY(0.98) rotate(-1.2deg);
+  }
+}
+
+@keyframes spriteFeedAura {
+  0%, 100% {
+    transform: scale(0.9);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.72;
+  }
+}
+
+@keyframes spritePetAura {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.8;
+  }
+}
+
+@keyframes spritePetSparkleFloat {
+  0% {
+    transform: translateY(4px) scale(0.55) rotate(0deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-14px) scale(1.05) rotate(22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes voiceEqPulse {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.sprite-anim-feed {
+  animation: spriteFeedChomp 0.44s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.sprite-anim-pet {
+  animation: spritePetAffection 0.78s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.sprite-feed-aura {
+  animation: spriteFeedAura 0.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.sprite-pet-aura {
+  animation: spritePetAura 0.85s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.sprite-pet-sparkle-l {
+  animation: spritePetSparkleFloat 1.05s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.sprite-pet-sparkle-r {
+  animation: spritePetSparkleFloat 1.05s ease-out 0.38s infinite;
+  will-change: transform, opacity;
+}
+
+.voice-eq-bar {
+  animation: voiceEqPulse 0.68s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .room-theme-wipe-enter {
     animation: roomThemeFadeOut 0.2s reverse ease-out forwards;
@@ -414,7 +532,15 @@
   .room-gentle-sway,
   .room-wave-slide,
   .room-slow-drift,
-  .room-float-bob {
+  .room-float-bob,
+  .sprite-anim-feed,
+  .sprite-anim-pet,
+  .sprite-feed-aura,
+  .sprite-pet-aura,
+  .sprite-pet-sparkle-l,
+  .sprite-pet-sparkle-r,
+  .voice-eq-bar {
     animation: none;
   }
 }
+

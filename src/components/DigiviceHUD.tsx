@@ -47,6 +47,7 @@ interface DigiviceHUDProps {
   isNightTime?: boolean;
   isFloatingActive?: boolean;
   externalAction?: { pose: DigimonPose | 'flushing'; nonce: number; eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' } | null;
+  onPetDigimon?: () => void;
 }
 
 // Authentic Bandai 1997 / Digimon Color Toy Shell Colorways (Original Photo & Releases)
@@ -174,6 +175,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   isNightTime = false,
   isFloatingActive = false,
   externalAction,
+  onPetDigimon,
 }) => {
   const [shellIndex, setShellIndex] = useState<number>(0);
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
@@ -969,6 +971,16 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                             pet.stage !== 'egg' &&
                             !pet.isSleeping &&
                             !pet.lightsOff
+                          }
+                          onClick={
+                            !pet.isDead &&
+                            !pet.isFrozen &&
+                            pet.stage !== 'egg' &&
+                            !pet.isSleeping &&
+                            !pet.lightsOff &&
+                            onPetDigimon
+                              ? onPetDigimon
+                              : undefined
                           }
                         />
                       </div>

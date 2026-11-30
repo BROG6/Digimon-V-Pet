@@ -8,7 +8,8 @@ import { Capacitor } from '@capacitor/core';
 import { AppUpdatePlugin, resolveTalkEndpointCandidates } from './appUpdater';
 import { DIGIMON_DATABASE } from '../data/digidex';
 
-import { TamerBondProfile } from '../types/digimon';
+import { DigimonStage, TamerBondProfile } from '../types/digimon';
+import { DigimonVoicePersona, resolveDigimonVoiceProfile } from './digimonVoice';
 
 export interface DigimonPersonalityProfile {
   name: string;
@@ -843,12 +844,16 @@ export interface DigimonTalkParams {
   userMessage?: string;
   actionContext?: string;
   history?: DigimonChatTurn[];
+  voicePersona?: DigimonVoicePersona;
+  voiceMode?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface DigimonTalkResult {
   text: string;
   source: 'ai' | 'offline';
   error?: string;
+  aborted?: boolean;
 }
 
 function parseTalkPayload(rawText: string): { data: any; parseError?: string } {
@@ -879,16 +884,31 @@ function parseTalkPayload(rawText: string): { data: any; parseError?: string } {
 export async function fetchDigimonAiDialogue(params: DigimonTalkParams): Promise<DigimonTalkResult> {
   const candidates = resolveTalkEndpointCandidates();
   const dbMon = params.speciesId ? DIGIMON_DATABASE[params.speciesId] : undefined;
+  const resolvedProfile = resolveDigimonVoiceProfile(
+    params.speciesId,
+    (params.stage as DigimonStage) || dbMon?.stage,
+    dbMon
+  );
 
-  const payload: DigimonTalkParams = {
-    ...params,
+  const { signal: externalSignal, ...serializableParams } = params;
+  const payload = {
+    ...serializableParams,
     attribute: params.attribute || dbMon?.attribute,
     type: params.type || dbMon?.type,
     description: params.description || dbMon?.description,
     signatureMove: params.signatureMove || dbMon?.signatureMove?.name,
     playerName: params.playerName?.trim() || undefined,
+    voicePersona: params.voicePersona || resolvedProfile.persona,
   };
   const bodyJson = JSON.stringify(payload);
+
+  if (externalSignal?.aborted) {
+    return {
+      text: '',
+      source: 'offline',
+      aborted: true,
+    };
+  }
 
   const handleParsedResponse = (
     ok: boolean,
@@ -957,8 +977,21 @@ export async function fetchDigimonAiDialogue(params: DigimonTalkParams): Promise
   // Web path (or fallback ONLY if native plugin wasn't available in older APKs)
   if (!Capacitor.isNativePlatform() || !nativePluginHandled) {
     for (const url of candidates) {
+      if (externalSignal?.aborted) {
+        return { text: '', source: 'offline', aborted: true };
+      }
+
       const controller = new AbortController();
+      let timedOut = false;
+      const onExternalAbort = () => {
+        try {
+          controller.abort();
+        } catch {}
+      };
+      externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+
       const timeoutId = setTimeout(() => {
+        timedOut = true;
         try {
           controller.abort();
         } catch {}
@@ -976,6 +1009,7 @@ export async function fetchDigimonAiDialogue(params: DigimonTalkParams): Promise
         });
 
         clearTimeout(timeoutId);
+        externalSignal?.removeEventListener('abort', onExternalAbort);
         const rawText = await res.text();
         const { data, parseError } = parseTalkPayload(rawText);
 
@@ -994,6 +1028,10 @@ export async function fetchDigimonAiDialogue(params: DigimonTalkParams): Promise
         return handleParsedResponse(false, res.status, data, parseError);
       } catch (err: any) {
         clearTimeout(timeoutId);
+        externalSignal?.removeEventListener('abort', onExternalAbort);
+        if (externalSignal?.aborted && !timedOut) {
+          return { text: '', source: 'offline', aborted: true };
+        }
         console.warn(`Gemini AI talk request failed (${url}):`, err);
         if (!Capacitor.isNativePlatform()) {
           lastErrorReason =

@@ -1772,7 +1772,7 @@ export default function App() {
 
   const handlePetDigimon = () => {
     if (!requireAliveAndHatched()) return;
-    sound.playButton();
+    sound.playHappy();
     setHudAction({ pose: 'happy', nonce: Date.now() + Math.random() });
     setPet((prev) => ({
       ...prev,
@@ -3241,6 +3241,7 @@ export default function App() {
           isNightTime={isNightMode}
           isFloatingActive={isFloatOverlayActive || holdFloatHiddenForBattle}
           externalAction={hudAction}
+          onPetDigimon={handlePetDigimon}
         />
 
         {/* Quick Care Actions Ribbon */}

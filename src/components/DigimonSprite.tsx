@@ -1337,13 +1337,27 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
         )}
 
         {activePose === 'happy' && (
-          <motion.div
-            animate={{ y: [0, -20], opacity: [1, 0] }}
-            transition={{ repeat: Infinity, duration: 0.9 }}
-            className="absolute -top-7 left-1/2 -translate-x-1/2 text-rose-500 text-lg pointer-events-none z-20"
-          >
-            ❤️
-          </motion.div>
+          <>
+            <motion.div
+              animate={{ y: [0, -20], opacity: [1, 0] }}
+              transition={{ repeat: Infinity, duration: 0.9 }}
+              className="absolute -top-7 left-1/2 -translate-x-1/2 text-rose-500 text-lg pointer-events-none z-20"
+            >
+              ❤️
+            </motion.div>
+            <span
+              aria-hidden="true"
+              className="sprite-pet-sparkle-l absolute -left-2 top-1 text-[10px] text-amber-300 pointer-events-none z-20 drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]"
+            >
+              ✦
+            </span>
+            <span
+              aria-hidden="true"
+              className="sprite-pet-sparkle-r absolute -right-2 top-2 text-[10px] text-rose-300 pointer-events-none z-20 drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]"
+            >
+              ✦
+            </span>
+          </>
         )}
 
         {/* Digimon World Needs Bubble (Persistent + Cycling) OR Periodic Ambient Mood Badge */}
@@ -1496,6 +1510,12 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             const spriteFilter = lcdMode
               ? 'grayscale(100%) contrast(150%) brightness(0.65)'
               : species.spriteFilter || undefined;
+            const spriteInteractionCss =
+              activePose === 'eating'
+                ? 'sprite-anim-feed'
+                : activePose === 'happy'
+                ? 'sprite-anim-pet'
+                : '';
 
             return (
               <motion.div
@@ -1516,26 +1536,48 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                   transformOrigin: 'bottom center',
                 }}
               >
-                <PixelSpriteFrame
-                  sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
-                  frame={currentFrame}
-                  frameDisplayW={unscaledFrameW * pixelScale}
-                  frameDisplayH={unscaledFrameH * pixelScale}
-                  frameLeftPx={(curPlacement.fx - minX) * pixelScale + minX * pixelScale}
-                  frameTopPx={(curPlacement.fy - minY) * pixelScale + minY * pixelScale}
-                  fallbackCanvasW={canvasW}
-                  fallbackCanvasH={canvasH}
-                  fallbackDrawX={drawX}
-                  fallbackDrawY={drawY}
-                  fallbackDisplayW={canvasW * pixelScale}
-                  fallbackDisplayH={canvasH * pixelScale}
-                  filter={spriteFilter}
-                  fallbackStyle={{
-                    position: 'absolute',
-                    left: `${minX * pixelScale}px`,
-                    top: `${minY * pixelScale}px`,
-                  }}
-                />
+                {activePose === 'eating' && !lcdMode && (
+                  <div
+                    aria-hidden="true"
+                    className="sprite-feed-aura absolute -inset-1.5 rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(251,191,36,0.34) 0%, rgba(251,191,36,0) 70%)',
+                    }}
+                  />
+                )}
+                {activePose === 'happy' && !lcdMode && (
+                  <div
+                    aria-hidden="true"
+                    className="sprite-pet-aura absolute -inset-2 rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(251,113,133,0.34) 0%, rgba(251,191,36,0.14) 45%, rgba(251,113,133,0) 72%)',
+                    }}
+                  />
+                )}
+                <div className={`relative w-full h-full ${spriteInteractionCss}`}>
+                  <PixelSpriteFrame
+                    sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
+                    frame={currentFrame}
+                    frameDisplayW={unscaledFrameW * pixelScale}
+                    frameDisplayH={unscaledFrameH * pixelScale}
+                    frameLeftPx={(curPlacement.fx - minX) * pixelScale + minX * pixelScale}
+                    frameTopPx={(curPlacement.fy - minY) * pixelScale + minY * pixelScale}
+                    fallbackCanvasW={canvasW}
+                    fallbackCanvasH={canvasH}
+                    fallbackDrawX={drawX}
+                    fallbackDrawY={drawY}
+                    fallbackDisplayW={canvasW * pixelScale}
+                    fallbackDisplayH={canvasH * pixelScale}
+                    filter={spriteFilter}
+                    fallbackStyle={{
+                      position: 'absolute',
+                      left: `${minX * pixelScale}px`,
+                      top: `${minY * pixelScale}px`,
+                    }}
+                  />
+                </div>
               </motion.div>
             );
           }
@@ -1560,6 +1602,13 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           const spriteFilter = lcdMode
             ? 'grayscale(100%) contrast(150%) brightness(0.65)'
             : species.spriteFilter || undefined;
+
+          const legacyInteractionCss =
+            activePose === 'eating'
+              ? 'sprite-anim-feed'
+              : activePose === 'happy'
+              ? 'sprite-anim-pet'
+              : '';
 
           return (
             <motion.div
@@ -1618,21 +1667,43 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                 transformOrigin: 'bottom center',
               }}
             >
-              <PixelSpriteFrame
-                sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
-                frame={currentFrame}
-                frameDisplayW={curFrameW * pixelScale}
-                frameDisplayH={curFrameH * pixelScale}
-                frameLeftPx={drawX * pixelScale}
-                frameTopPx={drawY * pixelScale}
-                fallbackCanvasW={maxFrameW}
-                fallbackCanvasH={maxFrameH}
-                fallbackDrawX={drawX}
-                fallbackDrawY={drawY}
-                fallbackDisplayW={displayW}
-                fallbackDisplayH={displayH}
-                filter={spriteFilter}
-              />
+              {activePose === 'eating' && !lcdMode && (
+                <div
+                  aria-hidden="true"
+                  className="sprite-feed-aura absolute -inset-1.5 rounded-full pointer-events-none"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(251,191,36,0.34) 0%, rgba(251,191,36,0) 70%)',
+                  }}
+                />
+              )}
+              {activePose === 'happy' && !lcdMode && (
+                <div
+                  aria-hidden="true"
+                  className="sprite-pet-aura absolute -inset-2 rounded-full pointer-events-none"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(251,113,133,0.34) 0%, rgba(251,191,36,0.14) 45%, rgba(251,113,133,0) 72%)',
+                  }}
+                />
+              )}
+              <div className={`relative w-full h-full ${legacyInteractionCss}`}>
+                <PixelSpriteFrame
+                  sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
+                  frame={currentFrame}
+                  frameDisplayW={curFrameW * pixelScale}
+                  frameDisplayH={curFrameH * pixelScale}
+                  frameLeftPx={drawX * pixelScale}
+                  frameTopPx={drawY * pixelScale}
+                  fallbackCanvasW={maxFrameW}
+                  fallbackCanvasH={maxFrameH}
+                  fallbackDrawX={drawX}
+                  fallbackDrawY={drawY}
+                  fallbackDisplayW={displayW}
+                  fallbackDisplayH={displayH}
+                  filter={spriteFilter}
+                />
+              </div>
             </motion.div>
           );
         })()}
@@ -1674,7 +1745,13 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             : { duration: 0.3 }
         }
         style={{ transformOrigin: 'bottom center' }}
-        className="relative flex items-center justify-center"
+        className={`relative flex items-center justify-center ${
+          activePose === 'eating'
+            ? 'sprite-anim-feed'
+            : activePose === 'happy'
+            ? 'sprite-anim-pet'
+            : ''
+        }`}
       >
         <svg viewBox="0 0 110 100" className="w-20 h-20 overflow-visible pixel-art">
           <ellipse cx="55" cy="56" rx="24" ry="22" fill={fallbackColor} stroke="#0f172a" strokeWidth="3.5" />

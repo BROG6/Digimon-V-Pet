@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, TamerBondProfile } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
@@ -8,10 +8,33 @@ import {
   pickDigimonTalkGreeting,
   DigimonChatTurn,
 } from '../utils/digimonPersonality';
+import {
+  digimonVoice,
+  DigimonVoiceProfile,
+  isSpeechRecognitionSupported,
+  resolveDigimonVoiceProfile,
+  SpeechRecognitionHandle,
+  startVoiceRecognition,
+} from '../utils/digimonVoice';
 import { getCustomUpdateUrl, setCustomUpdateUrl } from '../utils/appUpdater';
 import { sound } from '../utils/audio';
 import { Capacitor } from '@capacitor/core';
-import { Sparkles, Send, X, MessageSquare, User, Check, Pencil, Globe } from 'lucide-react';
+import {
+  Sparkles,
+  Send,
+  X,
+  MessageSquare,
+  User,
+  Check,
+  Pencil,
+  Globe,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Radio,
+  Square,
+} from 'lucide-react';
 
 interface DigimonTalkModalProps {
   pet: PetState;
@@ -23,6 +46,23 @@ interface DigimonTalkModalProps {
   onUpdateTamerProfile?: (profile: TamerBondProfile) => void;
 }
 
+type VoiceStatus = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+interface TalkMessage extends DigimonChatTurn {
+  viaVoice?: boolean;
+}
+
+const VOICE_AUTOSPEAK_KEY = 'digipet_voice_autospeak';
+
+function readInitialAutoSpeak(): boolean {
+  try {
+    const raw = localStorage.getItem(VOICE_AUTOSPEAK_KEY);
+    if (raw === 'false') return false;
+    if (raw === 'true') return true;
+  } catch {}
+  return !sound.getMuted();
+}
+
 export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   pet,
   species,
@@ -32,54 +72,231 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   onUpdatePlayerName,
   onUpdateTamerProfile,
 }) => {
-  const [messages, setMessages] = useState<DigimonChatTurn[]>([]);
+  const [messages, setMessages] = useState<TalkMessage[]>([]);
   const [inputText, setInputText] = useState<string>('');
   const [isThinking, setIsThinking] = useState<boolean>(false);
+  const [isListening, setIsListening] = useState<boolean>(false);
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [interimTranscript, setInterimTranscript] = useState<string>('');
+  const [autoSpeak, setAutoSpeak] = useState<boolean>(() => readInitialAutoSpeak());
+  const [isMasterMuted, setIsMasterMuted] = useState<boolean>(() => sound.getMuted());
+  const [continuousMode, setContinuousMode] = useState<boolean>(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [micHardBlocked, setMicHardBlocked] = useState<boolean>(false);
   const [moodAction, setMoodAction] = useState<'idle' | 'happy'>('idle');
   const [isEditingName, setIsEditingName] = useState<boolean>(false);
   const [draftName, setDraftName] = useState<string>(pet.playerName || '');
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [showServerConfig, setShowServerConfig] = useState<boolean>(false);
   const [serverUrlDraft, setServerUrlDraft] = useState<string>(() => getCustomUpdateUrl());
+
   const scrollRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionHandle | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef<number>(0);
+  const continuousResumeTimerRef = useRef<number | null>(null);
+  const pointerDownAtRef = useRef<number>(0);
+  const pointerHeldSubmitRef = useRef<boolean>(false);
+  const lastPartnerKeyRef = useRef<string>('');
+
+  const isOpenRef = useRef<boolean>(isOpen);
+  isOpenRef.current = isOpen;
+  const autoSpeakRef = useRef<boolean>(autoSpeak);
+  autoSpeakRef.current = autoSpeak;
+  const continuousModeRef = useRef<boolean>(continuousMode);
+  continuousModeRef.current = continuousMode;
+  const isThinkingRef = useRef<boolean>(isThinking);
+  isThinkingRef.current = isThinking;
+
+  const speechRecSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+
+  const voiceProfile: DigimonVoiceProfile = useMemo(
+    () => resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species),
+    [pet.currentSpeciesId, pet.stage, species]
+  );
+  const voiceProfileRef = useRef<DigimonVoiceProfile>(voiceProfile);
+  voiceProfileRef.current = voiceProfile;
+
+  const speciesName = species?.name || pet.nickname || 'Digimon';
+  const savedPlayerName = (pet.playerName || '').trim();
+  const partnerKey = `${pet.currentSpeciesId || 'none'}:${pet.stage}`;
+
+  const clearContinuousTimer = useCallback(() => {
+    if (continuousResumeTimerRef.current !== null) {
+      window.clearTimeout(continuousResumeTimerRef.current);
+      continuousResumeTimerRef.current = null;
+    }
+  }, []);
+
+  const stopAllVoiceActivity = useCallback(
+    (abortInFlight = true) => {
+      clearContinuousTimer();
+      if (recognitionRef.current) {
+        recognitionRef.current.abort();
+        recognitionRef.current = null;
+      }
+      setIsListening(false);
+      setInterimTranscript('');
+      digimonVoice.stopSpeaking();
+      setIsSpeaking(false);
+
+      if (abortInFlight) {
+        requestSeqRef.current += 1;
+        if (abortControllerRef.current) {
+          try {
+            abortControllerRef.current.abort();
+          } catch {}
+          abortControllerRef.current = null;
+        }
+        setIsThinking(false);
+      }
+    },
+    [clearContinuousTimer]
+  );
+
+  // Keep local speaking indicator synchronized with controller
+  useEffect(() => {
+    return digimonVoice.subscribe((speaking) => {
+      setIsSpeaking(speaking);
+    });
+  }, []);
+
+  // Stop speech if global sound gets muted and keep header icon reactive
+  useEffect(() => {
+    setIsMasterMuted(sound.getMuted());
+    const handleMasterSoundChanged = (evt: Event) => {
+      const muted = Boolean((evt as CustomEvent<{ muted?: boolean }>)?.detail?.muted);
+      setIsMasterMuted(muted);
+      if (muted) {
+        clearContinuousTimer();
+        digimonVoice.stopSpeaking();
+        setIsSpeaking(false);
+      }
+    };
+    window.addEventListener('digipet-master-sound-changed', handleMasterSoundChanged);
+    return () => {
+      window.removeEventListener('digipet-master-sound-changed', handleMasterSoundChanged);
+    };
+  }, [clearContinuousTimer]);
+
+  // Cancel all speech/recognition/fetches whenever modal closes or unmounts
+  useEffect(() => {
+    if (!isOpen) {
+      stopAllVoiceActivity(true);
+    }
+  }, [isOpen, stopAllVoiceActivity]);
 
   useEffect(() => {
-    if (isOpen) {
-      const saved = pet.playerName || '';
-      setDraftName(saved);
-      setIsEditingName(!saved.trim());
-      setConnectionError(null);
-      setServerUrlDraft(getCustomUpdateUrl());
-      setMessages((prev) => {
-        if (prev.length > 0) return prev;
-        const opener = pickDigimonTalkGreeting(pet.currentSpeciesId, {
-          playerName: saved,
-          tamerProfile: pet.tamerProfile,
-          hunger: pet.hunger,
-          happiness: pet.happiness,
-          isSick: pet.isSick,
-        });
-        if (opener.askedQuestion && onUpdateTamerProfile) {
-          onUpdateTamerProfile({
-            ...(pet.tamerProfile || {}),
-            lastQuestionAskedAt: Date.now(),
-          });
-        }
-        return [{ role: 'model', text: opener.text }];
+    return () => {
+      stopAllVoiceActivity(true);
+    };
+  }, [stopAllVoiceActivity]);
+
+  const speakWithProfile = useCallback(
+    (text: string, profile: DigimonVoiceProfile, allowContinuousResume: boolean) => {
+      if (!isOpenRef.current || sound.getMuted()) return;
+      digimonVoice.speak(text, profile, {
+        onEnd: () => {
+          if (
+            allowContinuousResume &&
+            isOpenRef.current &&
+            continuousModeRef.current &&
+            !isThinkingRef.current &&
+            !sound.getMuted()
+          ) {
+            clearContinuousTimer();
+            continuousResumeTimerRef.current = window.setTimeout(() => {
+              continuousResumeTimerRef.current = null;
+              if (
+                isOpenRef.current &&
+                continuousModeRef.current &&
+                !isThinkingRef.current &&
+                !digimonVoice.isSpeaking()
+              ) {
+                beginListeningRef.current();
+              }
+            }, 340);
+          }
+        },
       });
+    },
+    [clearContinuousTimer]
+  );
+
+  const latestPetContextRef = useRef({
+    playerName: pet.playerName,
+    currentSpeciesId: pet.currentSpeciesId,
+    tamerProfile: pet.tamerProfile,
+    hunger: pet.hunger,
+    happiness: pet.happiness,
+    isSick: pet.isSick,
+  });
+  latestPetContextRef.current = {
+    playerName: pet.playerName,
+    currentSpeciesId: pet.currentSpeciesId,
+    tamerProfile: pet.tamerProfile,
+    hunger: pet.hunger,
+    happiness: pet.happiness,
+    isSick: pet.isSick,
+  };
+
+  // Sync profile + refresh greeting smoothly on open, species switch, or evolution
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const snap = latestPetContextRef.current;
+    const saved = snap.playerName || '';
+    setDraftName(saved);
+    setIsEditingName(!saved.trim());
+    setConnectionError(null);
+    setVoiceError(null);
+    setServerUrlDraft(getCustomUpdateUrl());
+
+    const prevKey = lastPartnerKeyRef.current;
+    const partnerChanged = prevKey !== '' && prevKey !== partnerKey;
+    lastPartnerKeyRef.current = partnerKey;
+
+    if (partnerChanged) {
+      // Stop any stale voice/fetch from the previous form and welcome in the new voice profile
+      stopAllVoiceActivity(true);
+      const opener = pickDigimonTalkGreeting(snap.currentSpeciesId, {
+        playerName: saved,
+        tamerProfile: snap.tamerProfile,
+        hunger: snap.hunger,
+        happiness: snap.happiness,
+        isSick: snap.isSick,
+      });
+      setMessages([{ role: 'model', text: opener.text }]);
+      if (autoSpeakRef.current && !sound.getMuted()) {
+        speakWithProfile(opener.text, voiceProfileRef.current, false);
+      }
+      return;
     }
-  }, [isOpen, pet.playerName, pet.currentSpeciesId]);
+
+    setMessages((prev) => {
+      if (prev.length > 0) return prev;
+      const opener = pickDigimonTalkGreeting(snap.currentSpeciesId, {
+        playerName: saved,
+        tamerProfile: snap.tamerProfile,
+        hunger: snap.hunger,
+        happiness: snap.happiness,
+        isSick: snap.isSick,
+      });
+      if (opener.askedQuestion && onUpdateTamerProfile) {
+        onUpdateTamerProfile({
+          ...(snap.tamerProfile || {}),
+          lastQuestionAskedAt: Date.now(),
+        });
+      }
+      return [{ role: 'model', text: opener.text }];
+    });
+  }, [isOpen, partnerKey, onUpdateTamerProfile, stopAllVoiceActivity, speakWithProfile]);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, isThinking]);
-
-  if (!isOpen) return null;
-
-  const speciesName = species?.name || pet.nickname || 'Digimon';
-  const savedPlayerName = (pet.playerName || '').trim();
+  }, [messages, isThinking, interimTranscript]);
 
   const commitName = (raw: string): string => {
     const clean = raw.trim();
@@ -92,129 +309,415 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
     return clean;
   };
 
-  const handleSend = async (rawText: string) => {
-    const clean = rawText.trim();
-    if (!clean || isThinking) return;
+  const handleSend = useCallback(
+    async (rawText: string, viaVoice = false) => {
+      const clean = rawText.trim();
+      if (!clean || isThinkingRef.current) return;
 
-    const activePlayerName =
-      isEditingName && draftName.trim() ? commitName(draftName) : savedPlayerName || draftName.trim();
+      clearContinuousTimer();
+      digimonVoice.stopSpeaking();
 
-    sound.playButton();
-    const userTurn: DigimonChatTurn = { role: 'user', text: clean };
-    const nextHistory = [...messages, userTurn];
-    setMessages(nextHistory);
-    setInputText('');
-    setIsThinking(true);
+      const activePlayerName =
+        isEditingName && draftName.trim()
+          ? commitName(draftName)
+          : savedPlayerName || draftName.trim();
 
-    const trimmedHistory = messages.slice(-8);
-    const contextualHistory: DigimonChatTurn[] = activePlayerName
-      ? [
-          {
-            role: 'user',
-            text: `My name is ${activePlayerName}. Remember to address me directly by ${activePlayerName}.`,
-          },
-          {
-            role: 'model',
-            text: `Got it, ${activePlayerName}! I will always call you ${activePlayerName}.`,
-          },
-          ...trimmedHistory,
-        ]
-      : trimmedHistory;
+      if (!viaVoice) {
+        sound.playButton();
+      }
 
-    const extractedProfile = extractTamerProfileFacts(clean, pet.tamerProfile);
-    const activeTamerProfile = extractedProfile || pet.tamerProfile;
-    if (extractedProfile && onUpdateTamerProfile) {
-      onUpdateTamerProfile(extractedProfile);
+      const activeSeq = ++requestSeqRef.current;
+      if (abortControllerRef.current) {
+        try {
+          abortControllerRef.current.abort();
+        } catch {}
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      const userTurn: TalkMessage = { role: 'user', text: clean, viaVoice };
+      setMessages((prev) => [...prev, userTurn]);
+      if (!viaVoice) setInputText('');
+      setVoiceError(null);
+      setIsThinking(true);
+
+      const currentHistorySnapshot = messages.slice(-8).map(({ role, text }) => ({ role, text }));
+      const contextualHistory: DigimonChatTurn[] = activePlayerName
+        ? [
+            {
+              role: 'user',
+              text: `My name is ${activePlayerName}. Remember to address me directly by ${activePlayerName}.`,
+            },
+            {
+              role: 'model',
+              text: `Got it, ${activePlayerName}! I will always call you ${activePlayerName}.`,
+            },
+            ...currentHistorySnapshot,
+          ]
+        : currentHistorySnapshot;
+
+      const extractedProfile = extractTamerProfileFacts(clean, pet.tamerProfile);
+      const activeTamerProfile = extractedProfile || pet.tamerProfile;
+      if (extractedProfile && onUpdateTamerProfile) {
+        onUpdateTamerProfile(extractedProfile);
+      }
+
+      try {
+        const result = await fetchDigimonAiDialogue({
+          speciesName,
+          speciesId: pet.currentSpeciesId,
+          stage: pet.stage,
+          attribute: species?.attribute,
+          type: species?.type,
+          description: species?.description,
+          signatureMove: species?.signatureMove?.name,
+          crestName: egg?.crestName,
+          tamerName: egg?.tamerName,
+          playerName: activePlayerName || undefined,
+          tamerProfile: activeTamerProfile,
+          hunger: pet.hunger,
+          happiness: pet.happiness,
+          energy: pet.energy,
+          strength: pet.strength,
+          weight: pet.weight,
+          isSick: pet.isSick,
+          poopCount: pet.poopCount,
+          battlesWon: pet.battlesWon,
+          battlesTotal: pet.battlesTotal,
+          careMistakes: pet.careMistakes,
+          userMessage: clean,
+          history: contextualHistory,
+          voicePersona: voiceProfileRef.current.persona,
+          voiceMode: viaVoice || autoSpeakRef.current,
+          signal: controller.signal,
+        });
+
+        if (result.aborted || activeSeq !== requestSeqRef.current || !isOpenRef.current) {
+          return;
+        }
+
+        setMessages((prev) => [...prev, { role: 'model', text: result.text }]);
+        if (result.source === 'ai') {
+          setConnectionError(null);
+          setMoodAction('happy');
+          window.setTimeout(() => setMoodAction('idle'), 1500);
+
+          if ((autoSpeakRef.current || viaVoice) && !sound.getMuted()) {
+            speakWithProfile(
+              result.text,
+              voiceProfileRef.current,
+              continuousModeRef.current
+            );
+          } else {
+            sound.playAlert();
+          }
+        } else if (result.error) {
+          setConnectionError(result.error);
+          if (continuousModeRef.current) {
+            setContinuousMode(false);
+          }
+        }
+      } catch {
+        if (activeSeq === requestSeqRef.current && isOpenRef.current) {
+          setConnectionError('Could not reach Digi-Network right now.');
+          setContinuousMode(false);
+        }
+      } finally {
+        if (activeSeq === requestSeqRef.current) {
+          abortControllerRef.current = null;
+          setIsThinking(false);
+        }
+      }
+    },
+    [
+      clearContinuousTimer,
+      draftName,
+      egg?.crestName,
+      egg?.tamerName,
+      isEditingName,
+      messages,
+      onUpdateTamerProfile,
+      pet.battlesTotal,
+      pet.battlesWon,
+      pet.careMistakes,
+      pet.currentSpeciesId,
+      pet.energy,
+      pet.happiness,
+      pet.hunger,
+      pet.isSick,
+      pet.poopCount,
+      pet.stage,
+      pet.strength,
+      pet.tamerProfile,
+      pet.weight,
+      savedPlayerName,
+      speakWithProfile,
+      species?.attribute,
+      species?.description,
+      species?.signatureMove?.name,
+      species?.type,
+      speciesName,
+    ]
+  );
+
+  const handleSendRef = useRef(handleSend);
+  handleSendRef.current = handleSend;
+
+  const beginListening = useCallback(() => {
+    if (!isOpenRef.current || isThinkingRef.current || micHardBlocked) return;
+
+    clearContinuousTimer();
+    digimonVoice.stopSpeaking();
+
+    if (recognitionRef.current) {
+      recognitionRef.current.abort();
+      recognitionRef.current = null;
     }
 
-    try {
-      const result = await fetchDigimonAiDialogue({
-        speciesName,
-        speciesId: pet.currentSpeciesId,
-        stage: pet.stage,
-        attribute: species?.attribute,
-        type: species?.type,
-        description: species?.description,
-        signatureMove: species?.signatureMove?.name,
-        crestName: egg?.crestName,
-        tamerName: egg?.tamerName,
-        playerName: activePlayerName || undefined,
-        tamerProfile: activeTamerProfile,
-        hunger: pet.hunger,
-        happiness: pet.happiness,
-        energy: pet.energy,
-        strength: pet.strength,
-        weight: pet.weight,
-        isSick: pet.isSick,
-        poopCount: pet.poopCount,
-        battlesWon: pet.battlesWon,
-        battlesTotal: pet.battlesTotal,
-        careMistakes: pet.careMistakes,
-        userMessage: clean,
-        history: contextualHistory,
-      });
+    if (!speechRecSupported) {
+      setMicHardBlocked(true);
+      setContinuousMode(false);
+      setVoiceError('Speech recognition is unavailable in this browser. Use text chat below!');
+      return;
+    }
 
-      setMessages((prev) => [...prev, { role: 'model', text: result.text }]);
-      if (result.source === 'ai') {
-        setConnectionError(null);
-        sound.playAlert();
-        setMoodAction('happy');
-        setTimeout(() => setMoodAction('idle'), 1400);
-      } else if (result.error) {
-        setConnectionError(result.error);
+    setVoiceError(null);
+    setInterimTranscript('');
+    setIsListening(true);
+
+    const handle = startVoiceRecognition({
+      onInterim: (text) => {
+        if (isOpenRef.current) setInterimTranscript(text);
+      },
+      onFinal: (finalText) => {
+        if (!isOpenRef.current) return;
+        setInterimTranscript('');
+        setIsListening(false);
+        recognitionRef.current = null;
+        if (finalText.trim()) {
+          handleSendRef.current(finalText, true);
+        }
+      },
+      onError: (friendlyReason, isHardBlock) => {
+        if (!isOpenRef.current) return;
+        setVoiceError(friendlyReason);
+        if (isHardBlock) {
+          setMicHardBlocked(true);
+          setContinuousMode(false);
+        }
+      },
+      onEnd: () => {
+        if (!isOpenRef.current) return;
+        setIsListening(false);
+        setInterimTranscript('');
+        recognitionRef.current = null;
+      },
+    });
+
+    if (handle) {
+      recognitionRef.current = handle;
+    } else {
+      setIsListening(false);
+    }
+  }, [clearContinuousTimer, micHardBlocked, speechRecSupported]);
+
+  const beginListeningRef = useRef(beginListening);
+  beginListeningRef.current = beginListening;
+
+  const stopListening = useCallback((submitPartial: boolean) => {
+    if (!recognitionRef.current) {
+      setIsListening(false);
+      return;
+    }
+    if (submitPartial) {
+      recognitionRef.current.stop();
+    } else {
+      recognitionRef.current.abort();
+      recognitionRef.current = null;
+      setIsListening(false);
+      setInterimTranscript('');
+    }
+  }, []);
+
+  const toggleAutoSpeak = () => {
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    try {
+      localStorage.setItem(VOICE_AUTOSPEAK_KEY, String(next));
+    } catch {}
+    if (next) {
+      if (sound.getMuted()) {
+        sound.setMuted(false);
       }
-    } finally {
-      setIsThinking(false);
+      sound.playButton();
+    } else {
+      clearContinuousTimer();
+      digimonVoice.stopSpeaking();
+      setIsSpeaking(false);
     }
   };
 
+  const toggleContinuousMode = () => {
+    sound.playButton();
+    if (!speechRecSupported || micHardBlocked) {
+      setVoiceError('Hands-free voice requires microphone access. You can type below anytime.');
+      return;
+    }
+    const next = !continuousMode;
+    setContinuousMode(next);
+    if (next) {
+      if (!autoSpeak) {
+        setAutoSpeak(true);
+        try {
+          localStorage.setItem(VOICE_AUTOSPEAK_KEY, 'true');
+        } catch {}
+      }
+      if (sound.getMuted()) sound.setMuted(false);
+      if (!isListening && !isThinking && !isSpeaking) {
+        beginListening();
+      }
+    } else {
+      clearContinuousTimer();
+      if (isListening) {
+        stopListening(true);
+      }
+    }
+  };
+
+  const handleMicPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (isThinking) return;
+    e.preventDefault();
+    pointerDownAtRef.current = Date.now();
+    pointerHeldSubmitRef.current = false;
+
+    if (isListening) {
+      // Tapping while already listening stops and submits immediately
+      stopListening(true);
+      return;
+    }
+
+    pointerHeldSubmitRef.current = true;
+    beginListening();
+  };
+
+  const handleMicPointerUp = () => {
+    if (!pointerHeldSubmitRef.current) return;
+    pointerHeldSubmitRef.current = false;
+    const heldMs = Date.now() - pointerDownAtRef.current;
+    // If held intentionally (>= 380ms), finish push-to-talk cleanly on release;
+    // quick taps stay open until natural pause or second tap.
+    if (heldMs >= 380 && isListening) {
+      stopListening(true);
+    }
+  };
+
+  const handleClose = () => {
+    setContinuousMode(false);
+    stopAllVoiceActivity(true);
+    onClose();
+  };
+
+  if (!isOpen) return null;
+
+  const voiceStatus: VoiceStatus = isListening
+    ? 'listening'
+    : isThinking
+    ? 'thinking'
+    : isSpeaking
+    ? 'speaking'
+    : 'idle';
+
+  const statusToneClasses =
+    voiceStatus === 'listening'
+      ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-200'
+      : voiceStatus === 'speaking'
+      ? 'bg-cyan-950/70 border-cyan-400/50 text-cyan-200'
+      : voiceStatus === 'thinking'
+      ? 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+      : 'bg-slate-950/80 border-slate-800 text-slate-300';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal">
+    <div
+      onClick={handleClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal"
+    >
       <motion.div
         initial={{ scale: 0.94, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        className="relative w-full max-w-md bg-slate-900 border-2 border-cyan-500/60 rounded-3xl p-4 shadow-2xl flex flex-col max-h-[88vh]"
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-md bg-slate-900 border-2 border-cyan-500/60 rounded-3xl p-3.5 sm:p-4 shadow-2xl flex flex-col max-h-[90vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+        <div className="flex items-center justify-between pb-2.5 border-b border-slate-800 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0">
               <MessageSquare className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="font-chakra font-bold text-white text-base flex items-center gap-1.5">
-                <span>TALK TO {speciesName.toUpperCase()}</span>
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <div className="min-w-0">
+              <h3 className="font-chakra font-bold text-white text-sm sm:text-base flex items-center gap-1.5 truncate">
+                <span className="truncate">TALK TO {speciesName.toUpperCase()}</span>
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               </h3>
-              <p className="text-[11px] text-slate-400">
-                {pet.stage.toUpperCase()} • {species?.type || 'Digital Monster'}
+              <p className="text-[11px] text-slate-400 truncate">
+                {pet.stage.toUpperCase()} · {voiceProfile.voiceLabel}
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleAutoSpeak}
+              aria-label={autoSpeak && !isMasterMuted ? 'Mute voice replies' : 'Unmute auto-speak voice replies'}
+              title={autoSpeak && !isMasterMuted ? 'Auto-speak ON (tap to mute)' : 'Voice muted (tap to unmute)'}
+              className={`min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-chakra font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                autoSpeak && !isMasterMuted
+                  ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/30'
+                  : 'bg-slate-800/90 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+            >
+              {autoSpeak && !isMasterMuted ? (
+                <>
+                  <Volume2 className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Voice</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Muted</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Close talk dialog"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Live Partner Preview */}
-        <div className="mt-3 py-2.5 px-3 bg-gradient-to-b from-sky-950/50 to-slate-950 border border-slate-800 rounded-2xl flex items-center gap-3">
-          <div className="shrink-0 flex items-center justify-center min-w-[64px]">
+        <div className="mt-2.5 py-2 px-3 bg-gradient-to-b from-sky-950/50 to-slate-950 border border-slate-800 rounded-2xl flex items-center gap-3">
+          <div className="shrink-0 flex items-center justify-center min-w-[60px]">
             <DigimonSprite
               species={species}
               egg={pet.stage === 'egg' ? egg : undefined}
               action={pet.isSick ? 'sick' : moodAction}
-              scale={0.85}
+              scale={0.82}
+              showMoodIndicator={false}
             />
           </div>
           <div className="flex-1 min-w-0 text-xs text-slate-300">
-            <div className="font-chakra font-bold text-cyan-300 text-xs mb-0.5">
-              {speciesName} is listening{savedPlayerName ? `, ${savedPlayerName}` : ''}!
+            <div className="font-chakra font-bold text-cyan-300 text-xs mb-0.5 truncate">
+              {speciesName} is with you{savedPlayerName ? `, ${savedPlayerName}` : ''}!
             </div>
             <p className="text-[11px] text-slate-400 leading-snug line-clamp-2">
-              {species?.description || `Your ${pet.stage} companion is ready to chat about adventures, training, or anything on your mind.`}
+              {species?.description ||
+                `Your ${pet.stage} companion is ready to chat about adventures, training, or anything on your mind.`}
             </p>
             {pet.tamerProfile?.recentFacts && pet.tamerProfile.recentFacts.length > 0 && (
               <div className="mt-1 text-[10px] text-cyan-200/80 truncate">
@@ -224,8 +727,111 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
           </div>
         </div>
 
+        {/* Voice Status & Hands-Free Bar */}
+        <div
+          className={`mt-2 px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${statusToneClasses}`}
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {voiceStatus === 'listening' && (
+              <>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
+                <span className="text-xs font-chakra font-bold truncate">
+                  {interimTranscript ? `“${interimTranscript}”` : 'Listening... speak now'}
+                </span>
+              </>
+            )}
+            {voiceStatus === 'thinking' && (
+              <>
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-spin shrink-0" />
+                <span className="text-xs font-chakra font-bold truncate">
+                  {speciesName} is thinking...
+                </span>
+              </>
+            )}
+            {voiceStatus === 'speaking' && (
+              <>
+                <div className="flex items-end gap-0.5 h-3.5 shrink-0" aria-hidden="true">
+                  <span className="voice-eq-bar w-1 h-3 bg-cyan-300 rounded-full" />
+                  <span
+                    className="voice-eq-bar w-1 h-3.5 bg-cyan-400 rounded-full"
+                    style={{ animationDelay: '0.15s' }}
+                  />
+                  <span
+                    className="voice-eq-bar w-1 h-2.5 bg-cyan-300 rounded-full"
+                    style={{ animationDelay: '0.3s' }}
+                  />
+                </div>
+                <span className="text-xs font-chakra font-bold truncate">
+                  {speciesName} is speaking...
+                </span>
+              </>
+            )}
+            {voiceStatus === 'idle' && (
+              <>
+                <Mic className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="text-[11px] font-chakra truncate">
+                  {speechRecSupported && !micHardBlocked
+                    ? continuousMode
+                      ? 'Hands-free active · tap mic to speak'
+                      : 'Hold or tap mic to talk · or type below'
+                    : 'Type to chat · voice playback ready'}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {voiceStatus === 'speaking' && (
+              <button
+                type="button"
+                onClick={() => {
+                  digimonVoice.stopSpeaking();
+                  clearContinuousTimer();
+                }}
+                aria-label="Stop speaking"
+                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-200 text-[11px] font-chakra font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Square className="w-3 h-3 fill-current" />
+                <span>Stop</span>
+              </button>
+            )}
+
+            {speechRecSupported && !micHardBlocked && (
+              <button
+                type="button"
+                onClick={toggleContinuousMode}
+                aria-pressed={continuousMode}
+                className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-[11px] font-chakra font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                  continuousMode
+                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100'
+                    : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+                title="Automatically listen again after your Digimon finishes replying"
+              >
+                <Radio className="w-3 h-3 shrink-0" />
+                <span>Hands-free</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Graceful Mic / Speech Fallback Notice */}
+        {voiceError && (
+          <div className="mt-2 px-3 py-1.5 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex items-center justify-between gap-2">
+            <span>{voiceError}</span>
+            <button
+              type="button"
+              onClick={() => setVoiceError(null)}
+              aria-label="Dismiss notice"
+              className="p-1 text-amber-300 hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Player / Tamer Name Bar */}
-        <div className="my-2.5 px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2">
+        <div className="my-2 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-300 shrink-0">
             <User className="w-3.5 h-3.5 text-amber-400" />
             <span className="font-pixel text-[9px] text-amber-300">YOUR NAME:</span>
@@ -245,7 +851,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 maxLength={20}
-                placeholder={`Enter your name...`}
+                placeholder="Enter your name..."
                 className="flex-1 min-w-0 bg-slate-900 border border-amber-500/40 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
               />
               <button
@@ -280,12 +886,12 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         {/* Conversation Thread */}
         <div
           ref={scrollRef}
-          className="flex-1 min-h-[170px] max-h-[300px] overflow-y-auto space-y-2.5 pr-1 mb-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl p-3"
+          className="flex-1 min-h-[145px] max-h-[260px] overflow-y-auto space-y-2.5 pr-1 mb-2.5 bg-slate-950/70 border border-slate-800/80 rounded-2xl p-3"
         >
           {messages.length === 0 && !isThinking && (
             <div className="text-center text-slate-500 text-xs py-7 px-2">
               Say hello to <span className="text-cyan-300 font-bold">{speciesName}</span>
-              {savedPlayerName ? `, ${savedPlayerName}` : ''} or tap a quick prompt below!
+              {savedPlayerName ? `, ${savedPlayerName}` : ''} or tap the mic below!
             </div>
           )}
 
@@ -295,13 +901,30 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               <div
-                className={`max-w-[84%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                className={`max-w-[86%] rounded-2xl px-3 py-2 text-xs leading-relaxed flex items-start gap-2 ${
                   msg.role === 'user'
                     ? 'bg-cyan-600 text-white rounded-br-sm'
                     : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-sm'
                 }`}
               >
-                {msg.text}
+                {msg.role === 'user' && msg.viaVoice && (
+                  <Mic className="w-3 h-3 mt-0.5 text-cyan-100 shrink-0" aria-hidden="true" />
+                )}
+                <span className="flex-1">{msg.text}</span>
+                {msg.role === 'model' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (sound.getMuted()) sound.setMuted(false);
+                      speakWithProfile(msg.text, voiceProfile, false);
+                    }}
+                    aria-label={`Play ${speciesName} reply aloud`}
+                    title="Speak this reply"
+                    className="p-1 -mr-1 -mt-0.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-700/60 cursor-pointer shrink-0"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -318,7 +941,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
 
         {/* Native APK Server URL Helper (shown only if connection failed on native device) */}
         {connectionError && Capacitor.isNativePlatform() && (
-          <div className="mb-2.5 p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] space-y-2">
+          <div className="mb-2 p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] space-y-2">
             <div className="flex items-center justify-between gap-2 text-amber-200">
               <span className="truncate">Need a public Server URL for mobile AI Chat</span>
               <button
@@ -357,16 +980,17 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         )}
 
         {/* Quick Prompts */}
-        <div className="flex flex-wrap gap-1.5 mb-2.5">
+        <div className="flex flex-wrap gap-1.5 mb-2">
           {[
             'How are you feeling today?',
-            'Tell me something about yourself!',
-            'Ask me a question about myself!',
-            'Got any training advice?',
+            'Tell me about yourself!',
+            'Ask me a question!',
+            'Any training advice?',
           ].map((prompt, i) => (
             <button
               key={i}
-              onClick={() => handleSend(prompt)}
+              type="button"
+              onClick={() => handleSend(prompt, false)}
               disabled={isThinking}
               className="text-[10px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition-all cursor-pointer disabled:opacity-40"
             >
@@ -375,32 +999,61 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
           ))}
         </div>
 
-        {/* Input Form */}
+        {/* Input Form + Push-to-Talk Voice Button */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleSend(inputText);
+            handleSend(inputText, false);
           }}
-          className="flex items-center gap-2"
+          className="flex items-center gap-1.5 sm:gap-2"
         >
+          <button
+            type="button"
+            disabled={isThinking || micHardBlocked || !speechRecSupported}
+            onPointerDown={handleMicPointerDown}
+            onPointerUp={handleMicPointerUp}
+            onPointerCancel={handleMicPointerUp}
+            onContextMenu={(e) => e.preventDefault()}
+            aria-label={isListening ? 'Stop listening and send' : 'Hold or tap to talk'}
+            title={
+              !speechRecSupported || micHardBlocked
+                ? 'Voice input unavailable — type to chat'
+                : isListening
+                ? 'Listening... tap to send now'
+                : 'Hold to talk (or tap for auto-stop)'
+            }
+            className={`min-w-[44px] min-h-[44px] px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 shrink-0 touch-none select-none cursor-pointer transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
+              isListening
+                ? 'bg-emerald-500 text-slate-950 ring-2 ring-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.55)]'
+                : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40'
+            }`}
+          >
+            {micHardBlocked || !speechRecSupported ? (
+              <MicOff className="w-4 h-4" />
+            ) : (
+              <Mic className={`w-4 h-4 ${isListening ? 'animate-pulse' : ''}`} />
+            )}
+          </button>
+
           <input
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder={`Ask ${speciesName} anything...`}
-            className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400 placeholder:text-slate-500"
+            placeholder={isListening ? 'Listening...' : `Ask ${speciesName} anything...`}
+            className="flex-1 min-w-0 min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400 placeholder:text-slate-500"
           />
+
           <button
             type="submit"
             disabled={!inputText.trim() || isThinking}
-            className="px-3.5 py-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950 font-bold rounded-xl cursor-pointer disabled:opacity-40 transition-all active:scale-95 flex items-center gap-1"
+            aria-label="Send message"
+            className="min-w-[44px] min-h-[44px] px-3.5 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-slate-950 font-bold rounded-xl cursor-pointer disabled:opacity-40 transition-all active:scale-95 flex items-center justify-center gap-1 shrink-0"
           >
-            <Send className="w-3.5 h-3.5" />
-            <span className="text-xs font-pixel">SEND</span>
+            <Send className="w-4 h-4" />
+            <span className="hidden sm:inline text-xs font-pixel">SEND</span>
           </button>
         </form>
       </motion.div>
     </div>
   );
 };
-

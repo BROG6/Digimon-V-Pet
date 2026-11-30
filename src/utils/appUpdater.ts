@@ -176,12 +176,8 @@ export function resolveFullUrl(pathOrUrl: string): string {
   return `${base}${cleanPath}`;
 }
 
-/**
- * Returns ordered candidate URLs for the `/api/digimon/talk` endpoint.
- * Web builds use the current origin first; native APKs try custom server URL,
- * public shared URL, and production Cloud Run host.
- */
-export function resolveTalkEndpointCandidates(): string[] {
+function resolveApiEndpointCandidates(apiPath: string): string[] {
+  const cleanPath = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
   const candidates: string[] = [];
   const pushUnique = (u: string) => {
     if (u && !candidates.includes(u)) {
@@ -194,22 +190,38 @@ export function resolveTalkEndpointCandidates(): string[] {
     try {
       const parsed = new URL(custom);
       if (!parsed.hostname.includes('localhost') && !parsed.hostname.includes('127.0.0.1')) {
-        pushUnique(`${parsed.origin}/api/digimon/talk`);
+        pushUnique(`${parsed.origin}${cleanPath}`);
       }
     } catch {}
   }
 
   if (!Capacitor.isNativePlatform()) {
-    pushUnique('/api/digimon/talk');
-    pushUnique(resolveFullUrl('/api/digimon/talk'));
+    pushUnique(cleanPath);
+    pushUnique(resolveFullUrl(cleanPath));
   } else {
-    pushUnique(`${CLOUD_RUN_PUBLIC_URL}/api/digimon/talk`);
-    pushUnique(`${DEFAULT_SHARED_URL}/api/digimon/talk`);
-    pushUnique(resolveFullUrl('/api/digimon/talk'));
-    pushUnique(`${DEFAULT_PRODUCTION_URL}/api/digimon/talk`);
+    pushUnique(`${CLOUD_RUN_PUBLIC_URL}${cleanPath}`);
+    pushUnique(`${DEFAULT_SHARED_URL}${cleanPath}`);
+    pushUnique(resolveFullUrl(cleanPath));
+    pushUnique(`${DEFAULT_PRODUCTION_URL}${cleanPath}`);
   }
 
   return candidates;
+}
+
+/**
+ * Returns ordered candidate URLs for the `/api/digimon/talk` endpoint.
+ * Web builds use the current origin first; native APKs try custom server URL,
+ * public shared URL, and production Cloud Run host.
+ */
+export function resolveTalkEndpointCandidates(): string[] {
+  return resolveApiEndpointCandidates('/api/digimon/talk');
+}
+
+/**
+ * Returns ordered candidate URLs for the `/api/digimon/speak` neural TTS endpoint.
+ */
+export function resolveSpeakEndpointCandidates(): string[] {
+  return resolveApiEndpointCandidates('/api/digimon/speak');
 }
 
 export async function getLocalAppInfo(): Promise<AppInfo> {

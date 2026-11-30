@@ -58,7 +58,9 @@ import {
   digimonVoice,
   isBattleVoiceCriesEnabled,
   playDigimonBattleCry,
+  prewarmDigimonBattleCries,
   toggleBattleVoiceCriesEnabled,
+  unlockVoiceAudio,
 } from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
@@ -603,6 +605,12 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setActiveWave(wave);
     setPlayerFighter(player);
     setOpponentFighter(opponent);
+    prewarmDigimonBattleCries({
+      speciesId: player.speciesId,
+      stage: player.stage,
+      species,
+      moveName: player.signatureMove.name,
+    });
     setIsPlayerTurn(true);
     setIsDefending(false);
     setIsCharged(false);
@@ -633,6 +641,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       return;
     }
 
+    unlockVoiceAudio();
     sound.playButton();
     triggerHaptic('medium');
 

@@ -525,6 +525,180 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
     }
   });
 
+  // In-memory LRU cache for short TTS clips & battle cries (max 120 entries)
+  const ttsAudioCache = new Map<string, { audioBase64: string; mimeType: string }>();
+  const ALLOWED_TTS_VOICES = new Set(['Puck', 'Zephyr', 'Kore', 'Fenrir', 'Charon']);
+
+  const ttsClients = {
+    v1beta: process.env.GEMINI_API_KEY
+      ? new GoogleGenAI({
+          apiKey: process.env.GEMINI_API_KEY,
+          apiVersion: 'v1beta',
+          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        })
+      : null,
+    v1alpha: process.env.GEMINI_API_KEY
+      ? new GoogleGenAI({
+          apiKey: process.env.GEMINI_API_KEY,
+          apiVersion: 'v1alpha',
+          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        })
+      : null,
+  };
+  let preferredTtsVariantLabel: string | null = null;
+
+  // API: Neural Text-to-Speech for Digimon Voice Chat & Battle Cries
+  app.post('/api/digimon/speak', async (req, res) => {
+    try {
+      if (!ai) {
+        return res.status(503).json({
+          success: false,
+          error: 'GEMINI_API_KEY is not configured on the server. Please check Settings > Secrets.',
+        });
+      }
+
+      const { text, voiceName, style } = req.body || {};
+      const cleanText = String(text || '')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/[`_~]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 500);
+
+      if (!cleanText) {
+        return res.status(400).json({ success: false, error: 'Missing text to speak.' });
+      }
+
+      const safeVoiceName =
+        typeof voiceName === 'string' && ALLOWED_TTS_VOICES.has(voiceName) ? voiceName : 'Puck';
+      const safeStyle =
+        typeof style === 'string' && style.trim()
+          ? style.trim().slice(0, 220)
+          : 'Expressive, animated companion character voice, clear and warm';
+
+      const cacheKey = `${safeVoiceName}|${safeStyle}|${cleanText}`;
+      const cached = ttsAudioCache.get(cacheKey);
+      if (cached) {
+        // Refresh LRU order
+        ttsAudioCache.delete(cacheKey);
+        ttsAudioCache.set(cacheKey, cached);
+        return res.json({
+          success: true,
+          audioBase64: cached.audioBase64,
+          mimeType: cached.mimeType,
+          cached: true,
+        });
+      }
+
+      const allVariants: Array<{
+        label: string;
+        client: GoogleGenAI;
+        useSpeechMetadata: boolean;
+      }> = [
+        ...(ttsClients.v1beta
+          ? [{ label: 'v1beta', client: ttsClients.v1beta, useSpeechMetadata: true }]
+          : []),
+        ...(ttsClients.v1alpha
+          ? [{ label: 'v1alpha', client: ttsClients.v1alpha, useSpeechMetadata: true }]
+          : []),
+        { label: 'default', client: ai, useSpeechMetadata: true },
+        ...(ttsClients.v1beta
+          ? [{ label: 'v1beta-prompt-style', client: ttsClients.v1beta, useSpeechMetadata: false }]
+          : []),
+      ];
+
+      const orderedVariants = preferredTtsVariantLabel
+        ? [
+            ...allVariants.filter((v) => v.label === preferredTtsVariantLabel),
+            ...allVariants.filter((v) => v.label !== preferredTtsVariantLabel),
+          ]
+        : allVariants;
+
+      let response: any = null;
+      let usedVariantLabel: string | undefined;
+      let lastTtsError: any = null;
+      for (const variant of orderedVariants) {
+        try {
+          const partPayload = variant.useSpeechMetadata
+            ? {
+                text: cleanText,
+                speechMetadata: { style: safeStyle },
+              }
+            : {
+                text: `Speak with this delivery (${safeStyle}): ${cleanText}`,
+              };
+
+          response = await Promise.race([
+            variant.client.models.generateContent({
+              model: 'gemini-3.8-flash-lite-tts',
+              contents: [
+                {
+                  role: 'user',
+                  parts: [partPayload],
+                },
+              ],
+              config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: safeVoiceName },
+                  },
+                },
+              },
+            }),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('Gemini TTS request timed out after 15s')), 15000)
+            ),
+          ]);
+          if (response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {
+            preferredTtsVariantLabel = variant.label;
+            usedVariantLabel = variant.label;
+            break;
+          }
+        } catch (err: any) {
+          lastTtsError = err;
+          console.warn(`Gemini TTS attempt (${variant.label}) failed:`, err?.message || err);
+        }
+      }
+
+      if (!response && lastTtsError) {
+        throw lastTtsError;
+      }
+
+      const part = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      const base64Audio = part?.data;
+      const mimeType = part?.mimeType || 'audio/wav';
+
+      if (!base64Audio) {
+        return res.status(502).json({
+          success: false,
+          error: 'No audio returned from speech synthesizer.',
+        });
+      }
+
+      if (ttsAudioCache.size >= 120) {
+        const oldest = ttsAudioCache.keys().next().value;
+        if (oldest) ttsAudioCache.delete(oldest);
+      }
+      ttsAudioCache.set(cacheKey, { audioBase64: base64Audio, mimeType });
+
+      return res.json({
+        success: true,
+        audioBase64: base64Audio,
+        mimeType,
+        variant: usedVariantLabel,
+      });
+    } catch (err: any) {
+      console.warn('Gemini TTS generation error:', err);
+      const errStatus = typeof err?.status === 'number' ? err.status : 502;
+      return res.status(errStatus).json({
+        success: false,
+        error: err?.message || 'Unable to synthesize Digimon voice right now.',
+      });
+    }
+  });
+
   // Setup Vite middleware in development
   if (process.env.NODE_ENV !== 'production') {
     app.get('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {

@@ -15,6 +15,7 @@ import {
   resolveDigimonVoiceProfile,
   SpeechRecognitionHandle,
   startVoiceRecognition,
+  unlockVoiceAudio,
 } from '../utils/digimonVoice';
 import { getCustomUpdateUrl, setCustomUpdateUrl } from '../utils/appUpdater';
 import { sound } from '../utils/audio';
@@ -316,6 +317,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
 
       clearContinuousTimer();
       digimonVoice.stopSpeaking();
+      unlockVoiceAudio();
 
       const activePlayerName =
         isEditingName && draftName.trim()
@@ -549,6 +551,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
       if (sound.getMuted()) {
         sound.setMuted(false);
       }
+      unlockVoiceAudio();
       sound.playButton();
     } else {
       clearContinuousTimer();
@@ -587,6 +590,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   const handleMicPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (isThinking) return;
     e.preventDefault();
+    unlockVoiceAudio();
     pointerDownAtRef.current = Date.now();
     pointerHeldSubmitRef.current = false;
 
@@ -916,6 +920,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
                     type="button"
                     onClick={() => {
                       if (sound.getMuted()) sound.setMuted(false);
+                      unlockVoiceAudio();
                       speakWithProfile(msg.text, voiceProfile, false);
                     }}
                     aria-label={`Play ${speciesName} reply aloud`}

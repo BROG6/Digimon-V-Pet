@@ -4,7 +4,9 @@
  * and Web Audio API vocal-character filters with clean queuing & cancellation.
  */
 
+import { Capacitor } from '@capacitor/core';
 import { DigimonSpecies, DigimonStage } from '../types/digimon';
+import { AppUpdatePlugin, resolveSpeakEndpointCandidates } from './appUpdater';
 import { sound } from './audio';
 
 export type VoiceEnergyLevel = 'calm' | 'warm' | 'spirited' | 'explosive';
@@ -1408,12 +1410,49 @@ export function playDigimonBattleCry(opts: PlayBattleCryOptions): void {
 
   digimonVoice.speak(line, battleProfile, {
     battleMode: true,
-    skipFilterCueWhenTtsAvailable: opts.kind !== 'critical',
     onEnd: () => {
       if (activeBattleCryStartedAt === now) {
         activeBattleCryPriority = -1;
       }
     },
+  });
+}
+
+export function prewarmDigimonBattleCries(opts: {
+  speciesId?: string;
+  stage?: DigimonStage;
+  species?: DigimonSpecies;
+  moveName?: string;
+}): void {
+  if (sound.getMuted() || !isBattleVoiceCriesEnabled()) return;
+  const profile = resolveDigimonVoiceProfile(opts.speciesId, opts.stage, opts.species);
+  const lines = [
+    resolveBattleCryLine({
+      speciesId: opts.speciesId,
+      stage: opts.stage,
+      species: opts.species,
+      kind: 'lunge',
+      actorKey: `player:${opts.speciesId || 'digimon'}`,
+    }),
+    resolveBattleCryLine({
+      speciesId: opts.speciesId,
+      stage: opts.stage,
+      species: opts.species,
+      kind: 'cast',
+      moveName: opts.moveName || opts.species?.signatureMove?.name,
+      isSignatureOrSpecial: true,
+      actorKey: `player:${opts.speciesId || 'digimon'}`,
+    }),
+    resolveBattleCryLine({
+      speciesId: opts.speciesId,
+      stage: opts.stage,
+      species: opts.species,
+      kind: 'critical',
+      actorKey: `player:${opts.speciesId || 'digimon'}`,
+    }),
+  ];
+  Array.from(new Set(lines)).forEach((line) => {
+    void digimonVoice.prewarmPhrase(line, profile);
   });
 }
 
@@ -1468,6 +1507,129 @@ export function isSpeechSynthesisSupported(): boolean {
   );
 }
 
+export type GeminiPrebuiltVoiceName = 'Puck' | 'Zephyr' | 'Kore' | 'Fenrir' | 'Charon';
+
+const FEMALE_OR_BRIGHT_SPECIES = new Set([
+  'nyaromon',
+  'tokomon',
+  'patamon',
+  'biyomon',
+  'palmon',
+  'salamon',
+  'wormmon',
+  'gatomon',
+  'birdramon',
+  'togemon',
+  'angewomon',
+  'lillymon',
+  'ophanimon',
+  'magnadramon',
+  'rosemon',
+  'sakuyamon',
+  'phoenixmon',
+]);
+
+const FIERCE_WARRIOR_SPECIES = new Set([
+  'guilmon',
+  'greymon',
+  'garurumon',
+  'kabuterimon',
+  'ikkakumon',
+  'leomon',
+  'flamedramon',
+  'metalgreymon',
+  'weregarurumon',
+  'zudomon',
+  'wargreymon',
+  'metalgarurumon',
+  'herculeskabuterimon',
+  'gallantmon',
+  'imperialdramonfightermode',
+]);
+
+const DEEP_SHADOW_OR_SOVEREIGN_SPECIES = new Set([
+  'blackagumon',
+  'devimon',
+  'myotismon',
+  'blackwargreymon',
+  'beelzebumon',
+  'vikemon',
+  'seraphimon',
+  'imperialdramondragonmode',
+  'diablomon',
+]);
+
+const COMPOSED_NEUTRAL_SPECIES = new Set([
+  'tentomon',
+  'renamon',
+  'taomon',
+  'angemon',
+  'magnaangemon',
+  'magnamon',
+]);
+
+export function resolveNeuralTtsParams(
+  profile: DigimonVoiceProfile,
+  battleMode = false
+): { voiceName: GeminiPrebuiltVoiceName; style: string } {
+  const key = profile.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  let voiceName: GeminiPrebuiltVoiceName = 'Puck';
+  if (DEEP_SHADOW_OR_SOVEREIGN_SPECIES.has(key) || profile.audioFx.preset === 'shadow-echo') {
+    voiceName = 'Charon';
+  } else if (FIERCE_WARRIOR_SPECIES.has(key)) {
+    voiceName = 'Fenrir';
+  } else if (FEMALE_OR_BRIGHT_SPECIES.has(key)) {
+    voiceName = 'Zephyr';
+  } else if (COMPOSED_NEUTRAL_SPECIES.has(key)) {
+    voiceName = 'Kore';
+  } else if (profile.stage === 'mega' || profile.stage === 'ultimate') {
+    voiceName = profile.speech.timbrePreference === 'bright' ? 'Zephyr' : 'Fenrir';
+  } else if (profile.stage === 'champion') {
+    voiceName = profile.speech.timbrePreference === 'bright' ? 'Zephyr' : 'Fenrir';
+  } else if (profile.speech.timbrePreference === 'bright') {
+    voiceName = profile.persona.energy === 'explosive' ? 'Puck' : 'Zephyr';
+  } else if (profile.speech.timbrePreference === 'deep') {
+    voiceName = 'Fenrir';
+  }
+
+  const stageLabel =
+    profile.stage === 'fresh' || profile.stage === 'in-training'
+      ? 'cute baby creature'
+      : profile.stage === 'rookie'
+      ? 'spirited young monster companion'
+      : profile.stage === 'champion'
+      ? 'confident guardian warrior'
+      : profile.stage === 'ultimate'
+      ? 'seasoned powerhouse fighter'
+      : 'noble legendary guardian';
+
+  const deliveryHint = battleMode
+    ? 'Deliver as a crisp, punchy, high-energy anime battle cry.'
+    : 'Speak naturally, warmly, and clearly in character.';
+
+  const style = `In-character ${stageLabel} voice (${profile.persona.tone}; energy: ${profile.persona.energy}). ${deliveryHint}`;
+  return { voiceName, style };
+}
+
+function base64ToUint8Array(b64: string): Uint8Array {
+  const binary = window.atob(b64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function unlockVoiceAudio(): void {
+  if (sound.getMuted()) return;
+  const ctx = sound.getAudioContext();
+  if (ctx && ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+}
+
 function pickBestBrowserVoice(
   voices: SpeechSynthesisVoice[],
   profile: DigimonVoiceProfile
@@ -1499,13 +1661,22 @@ function pickBestBrowserVoice(
   return best;
 }
 
+interface CachedTtsAudio {
+  audioBase64: string;
+  mimeType: string;
+}
+
 class DigimonVoicePlaybackController {
   private epoch = 0;
   private speaking = false;
   private activeOscillators = new Set<AudioScheduledSourceNode>();
   private activeAudioNodes = new Set<AudioNode>();
   private activeTimers = new Set<number>();
+  private activeAbortController: AbortController | null = null;
+  private activeHtmlAudio: { audio: HTMLAudioElement; objectUrl?: string } | null = null;
   private stateListeners = new Set<(speaking: boolean) => void>();
+  private ttsCache = new Map<string, CachedTtsAudio>();
+  private inflightPrewarm = new Map<string, Promise<CachedTtsAudio | null>>();
 
   public subscribe(listener: (speaking: boolean) => void): () => void {
     this.stateListeners.add(listener);
@@ -1545,10 +1716,29 @@ class DigimonVoicePlaybackController {
       } catch {}
     });
     this.activeAudioNodes.clear();
+
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.audio.pause();
+        this.activeHtmlAudio.audio.src = '';
+      } catch {}
+      if (this.activeHtmlAudio.objectUrl) {
+        try {
+          URL.revokeObjectURL(this.activeHtmlAudio.objectUrl);
+        } catch {}
+      }
+      this.activeHtmlAudio = null;
+    }
   }
 
   public stopSpeaking() {
     this.epoch += 1;
+    if (this.activeAbortController) {
+      try {
+        this.activeAbortController.abort();
+      } catch {}
+      this.activeAbortController = null;
+    }
     this.activeTimers.forEach((t) => window.clearTimeout(t));
     this.activeTimers.clear();
     this.clearAllWebAudioNodes();
@@ -1561,129 +1751,382 @@ class DigimonVoicePlaybackController {
     this.setSpeaking(false);
   }
 
-  /**
-   * Plays a shaped Web Audio vocal-character signature cue through per-Digimon BiquadFilters & Delay.
-   * When speechSynthesis is unavailable, plays a slightly longer 4-syllable melodic Digi-Vox cadence.
-   */
-  public playVocalFilterCue(
+  private cachePut(key: string, entry: CachedTtsAudio) {
+    if (this.ttsCache.size >= 55) {
+      const oldest = this.ttsCache.keys().next().value;
+      if (oldest) this.ttsCache.delete(oldest);
+    }
+    this.ttsCache.set(key, entry);
+  }
+
+  private async fetchNeuralTtsAudio(
+    text: string,
     profile: DigimonVoiceProfile,
-    fallbackMode = false
-  ): number {
-    if (sound.getMuted()) return 0;
-    const ctx = sound.getAudioContext();
-    if (!ctx) return 0;
-
-    const fx = profile.audioFx;
-    const now = ctx.currentTime;
-
-    const masterGain = ctx.createGain();
-    const lowShelf = ctx.createBiquadFilter();
-    lowShelf.type = 'lowshelf';
-    lowShelf.frequency.setValueAtTime(280, now);
-    lowShelf.gain.setValueAtTime(fx.lowGainDb, now);
-
-    const formant = ctx.createBiquadFilter();
-    formant.type = fx.preset === 'digital-radio' ? 'bandpass' : 'peaking';
-    formant.frequency.setValueAtTime(fx.bandpassHz, now);
-    formant.Q.setValueAtTime(fx.bandpassQ, now);
-    if (formant.type === 'peaking') {
-      formant.gain.setValueAtTime(4.5, now);
+    battleMode: boolean,
+    externalSignal?: AbortSignal
+  ): Promise<CachedTtsAudio | null> {
+    const { voiceName, style } = resolveNeuralTtsParams(profile, battleMode);
+    const cacheKey = `${voiceName}|${style}|${text}`;
+    const existing = this.ttsCache.get(cacheKey);
+    if (existing) {
+      this.ttsCache.delete(cacheKey);
+      this.ttsCache.set(cacheKey, existing);
+      return existing;
     }
 
-    const lowpass = ctx.createBiquadFilter();
-    lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(fx.lowpassHz, now);
+    const bodyJson = JSON.stringify({ text, voiceName, style });
+    const candidates = resolveSpeakEndpointCandidates();
 
-    const dryGain = ctx.createGain();
-    dryGain.gain.setValueAtTime(1.0, now);
-
-    lowShelf.connect(formant);
-    formant.connect(lowpass);
-    lowpass.connect(dryGain);
-    dryGain.connect(masterGain);
-
-    const nodesToTrack: AudioNode[] = [masterGain, lowShelf, formant, lowpass, dryGain];
-
-    if (fx.echoWetMix > 0.02 && fx.echoDelaySec > 0.01) {
-      const delay = ctx.createDelay(0.5);
-      delay.delayTime.setValueAtTime(fx.echoDelaySec, now);
-      const fb = ctx.createGain();
-      fb.gain.setValueAtTime(Math.min(0.42, fx.echoFeedback), now);
-      const wet = ctx.createGain();
-      wet.gain.setValueAtTime(fx.echoWetMix, now);
-
-      lowpass.connect(delay);
-      delay.connect(fb);
-      fb.connect(delay);
-      delay.connect(wet);
-      wet.connect(masterGain);
-
-      nodesToTrack.push(delay, fb, wet);
-    }
-
-    masterGain.connect(ctx.destination);
-    nodesToTrack.forEach((n) => this.activeAudioNodes.add(n));
-
-    const syllables = fallbackMode
-      ? [1, 1.18, 0.94, 1.12]
-      : profile.stage === 'fresh' || profile.stage === 'in-training'
-      ? [1, 1.24]
-      : [1, 1.12];
-
-    const stepSec = fallbackMode ? 0.14 : 0.075;
-    const noteGain = fallbackMode ? 0.11 : 0.055;
-    const totalDurMs = Math.round((syllables.length * stepSec + fx.echoDelaySec + 0.18) * 1000);
-
-    syllables.forEach((ratio, idx) => {
-      const t0 = now + idx * stepSec;
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      osc.type = fx.cueWaveform;
-      osc.frequency.setValueAtTime(Math.max(95, fx.cueBaseHz * ratio), t0);
-      osc.frequency.exponentialRampToValueAtTime(
-        Math.max(85, fx.cueBaseHz * ratio * (idx % 2 === 0 ? 1.07 : 0.94)),
-        t0 + stepSec * 0.9
-      );
-
-      env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(noteGain, t0 + 0.015);
-      env.gain.exponentialRampToValueAtTime(0.0001, t0 + stepSec + 0.03);
-
-      osc.connect(env);
-      env.connect(lowShelf);
-
-      this.activeOscillators.add(osc);
-      this.activeAudioNodes.add(env);
-      sound.trackExternalNode(osc, env);
-
-      osc.onended = () => {
-        this.activeOscillators.delete(osc);
+    if (Capacitor.isNativePlatform()) {
+      for (const url of candidates) {
+        if (externalSignal?.aborted) return null;
         try {
-          osc.disconnect();
-          env.disconnect();
+          const nativeRes = await AppUpdatePlugin.httpPost({ url, body: bodyJson });
+          if (externalSignal?.aborted) return null;
+          if (nativeRes?.ok && nativeRes?.data) {
+            const parsed = JSON.parse(nativeRes.data);
+            if (parsed?.success && typeof parsed.audioBase64 === 'string' && parsed.audioBase64) {
+              const entry: CachedTtsAudio = {
+                audioBase64: parsed.audioBase64,
+                mimeType: parsed.mimeType || 'audio/wav',
+              };
+              this.cachePut(cacheKey, entry);
+              return entry;
+            }
+          }
+          const status = Number(nativeRes?.status || 502);
+          if (status === 401 || status === 403 || status === 404) continue;
+          break;
+        } catch {
+          // try next candidate
+        }
+      }
+      return null;
+    }
+
+    for (const url of candidates) {
+      if (externalSignal?.aborted) return null;
+      const controller = new AbortController();
+      const timeoutMs = battleMode ? 3500 : 12000;
+      const timer = window.setTimeout(() => {
+        try {
+          controller.abort();
+        } catch {}
+      }, timeoutMs);
+
+      const abortRelay = () => {
+        try {
+          controller.abort();
+        } catch {}
+      };
+      externalSignal?.addEventListener('abort', abortRelay, { once: true });
+
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: bodyJson,
+          signal: controller.signal,
+        });
+        window.clearTimeout(timer);
+        externalSignal?.removeEventListener('abort', abortRelay);
+        if (externalSignal?.aborted) return null;
+
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403 || res.status === 404) continue;
+          return null;
+        }
+        const data = await res.json();
+        if (data?.success && typeof data.audioBase64 === 'string' && data.audioBase64) {
+          const entry: CachedTtsAudio = {
+            audioBase64: data.audioBase64,
+            mimeType: data.mimeType || 'audio/wav',
+          };
+          this.cachePut(cacheKey, entry);
+          return entry;
+        }
+        return null;
+      } catch {
+        window.clearTimeout(timer);
+        externalSignal?.removeEventListener('abort', abortRelay);
+        if (externalSignal?.aborted) return null;
+      }
+    }
+    return null;
+  }
+
+  public async prewarmPhrase(text: string, profile: DigimonVoiceProfile): Promise<void> {
+    const cleanSpeech = sanitizeTextForSpeech(text);
+    if (!cleanSpeech) return;
+    const { voiceName, style } = resolveNeuralTtsParams(profile, true);
+    const cacheKey = `${voiceName}|${style}|${cleanSpeech}`;
+    if (this.ttsCache.has(cacheKey) || this.inflightPrewarm.has(cacheKey)) return;
+
+    const p = this.fetchNeuralTtsAudio(cleanSpeech, profile, true).finally(() => {
+      this.inflightPrewarm.delete(cacheKey);
+    });
+    this.inflightPrewarm.set(cacheKey, p);
+    await p;
+  }
+
+  private async playDecodedWavClip(
+    entry: CachedTtsAudio,
+    profile: DigimonVoiceProfile,
+    currentEpoch: number,
+    battleMode: boolean,
+    onDone: () => void
+  ): Promise<boolean> {
+    if (this.epoch !== currentEpoch || sound.getMuted()) return false;
+    const bytes = base64ToUint8Array(entry.audioBase64);
+    const ctx = sound.getAudioContext();
+    const rateTuning = Math.max(
+      0.92,
+      Math.min(1.09, 1 + (profile.speech.rate - 1) * 0.35 + (battleMode ? 0.03 : 0))
+    );
+
+    if (ctx) {
+      try {
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+        if (this.epoch !== currentEpoch || sound.getMuted()) return false;
+
+        const wavCopy = new Uint8Array(bytes).buffer;
+        const audioBuffer = await ctx.decodeAudioData(wavCopy);
+        if (this.epoch !== currentEpoch || sound.getMuted()) return false;
+
+        const now = ctx.currentTime;
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.playbackRate.setValueAtTime(rateTuning, now);
+
+        // Clean, intelligible vocal shaping so real speech stays crisp
+        const lowShelf = ctx.createBiquadFilter();
+        lowShelf.type = 'lowshelf';
+        lowShelf.frequency.setValueAtTime(220, now);
+        lowShelf.gain.setValueAtTime(
+          profile.speech.timbrePreference === 'deep'
+            ? Math.min(3, profile.audioFx.lowGainDb * 0.45)
+            : 0.5,
+          now
+        );
+
+        const presence = ctx.createBiquadFilter();
+        presence.type = 'peaking';
+        presence.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 2100 : 2800, now);
+        presence.Q.setValueAtTime(0.9, now);
+        presence.gain.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 3.0 : 1.5, now);
+
+        const lowpass = ctx.createBiquadFilter();
+        lowpass.type = 'lowpass';
+        lowpass.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 7600 : 11500, now);
+
+        const masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(Math.max(0.5, Math.min(1.05, profile.speech.volume)), now);
+
+        source.connect(lowShelf);
+        lowShelf.connect(presence);
+        presence.connect(lowpass);
+        lowpass.connect(masterGain);
+
+        const nodes: AudioNode[] = [lowShelf, presence, lowpass, masterGain];
+        if (
+          (profile.audioFx.preset === 'celestial-reverb' || profile.audioFx.preset === 'shadow-echo') &&
+          profile.audioFx.echoWetMix > 0.08
+        ) {
+          const delay = ctx.createDelay(0.4);
+          delay.delayTime.setValueAtTime(Math.min(0.085, profile.audioFx.echoDelaySec), now);
+          const wet = ctx.createGain();
+          wet.gain.setValueAtTime(0.09, now);
+          lowpass.connect(delay);
+          delay.connect(wet);
+          wet.connect(masterGain);
+          nodes.push(delay, wet);
+        }
+
+        masterGain.connect(ctx.destination);
+        nodes.forEach((n) => this.activeAudioNodes.add(n));
+        this.activeOscillators.add(source);
+        sound.trackExternalNode(source, masterGain);
+
+        source.onended = () => {
+          this.activeOscillators.delete(source);
+          nodes.forEach((n) => {
+            this.activeAudioNodes.delete(n);
+            try {
+              n.disconnect();
+            } catch {}
+          });
+          onDone();
+        };
+
+        source.start(now);
+        return true;
+      } catch {
+        // Fall through to HTMLAudioElement playback
+      }
+    }
+
+    // HTMLAudioElement fallback
+    try {
+      const blob = new Blob([new Uint8Array(bytes)], {
+        type: entry.mimeType || 'audio/wav',
+      });
+      const objectUrl = URL.createObjectURL(blob);
+      const audio = new Audio(objectUrl);
+      audio.playbackRate = rateTuning;
+      audio.volume = Math.max(0.2, Math.min(1, profile.speech.volume));
+      this.activeHtmlAudio = { audio, objectUrl };
+
+      const cleanupAudio = () => {
+        if (this.activeHtmlAudio?.audio === audio) {
+          this.activeHtmlAudio = null;
+        }
+        try {
+          URL.revokeObjectURL(objectUrl);
         } catch {}
       };
 
-      osc.start(t0);
-      osc.stop(t0 + stepSec + 0.04);
-    });
+      audio.onended = () => {
+        cleanupAudio();
+        onDone();
+      };
+      audio.onerror = () => {
+        cleanupAudio();
+        onDone();
+      };
 
-    const cleanupTimer = window.setTimeout(() => {
-      this.activeTimers.delete(cleanupTimer);
-      nodesToTrack.forEach((n) => {
-        this.activeAudioNodes.delete(n);
+      await audio.play();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private speakViaBrowserTts(
+    cleanSpeech: string,
+    profile: DigimonVoiceProfile,
+    currentEpoch: number,
+    battleMode: boolean,
+    onDone: () => void
+  ): void {
+    if (!isSpeechSynthesisSupported()) {
+      onDone();
+      return;
+    }
+
+    const chunks = splitSpeechChunks(cleanSpeech);
+    if (chunks.length === 0) {
+      onDone();
+      return;
+    }
+
+    const runWithVoices = () => {
+      if (this.epoch !== currentEpoch || sound.getMuted()) {
+        onDone();
+        return;
+      }
+      const voices = window.speechSynthesis.getVoices();
+      const chosenVoice = pickBestBrowserVoice(voices, profile);
+
+      let chunkIdx = 0;
+      const speakNextChunk = () => {
+        if (this.epoch !== currentEpoch || sound.getMuted()) {
+          onDone();
+          return;
+        }
+        if (chunkIdx >= chunks.length) {
+          onDone();
+          return;
+        }
+
+        const chunkText = chunks[chunkIdx];
+        chunkIdx += 1;
+
         try {
-          n.disconnect();
-        } catch {}
-      });
-    }, totalDurMs + 120);
-    this.activeTimers.add(cleanupTimer);
+          const utterance = new SpeechSynthesisUtterance(chunkText);
+          if (chosenVoice) {
+            utterance.voice = chosenVoice;
+            utterance.lang = chosenVoice.lang || 'en-US';
+          } else {
+            utterance.lang = 'en-US';
+          }
+          utterance.pitch = Math.max(0.55, Math.min(1.65, profile.speech.pitch));
+          utterance.rate = Math.max(0.75, Math.min(1.35, profile.speech.rate));
+          utterance.volume = Math.max(0.2, Math.min(1, profile.speech.volume));
 
-    return totalDurMs;
+          const estWords = Math.max(2, chunkText.split(/\s+/).length);
+          const safetyMs = battleMode
+            ? 2400
+            : Math.min(16000, Math.max(4000, Math.round((estWords / 1.8) * 1000) + 2200));
+          let settled = false;
+
+          const safetyTimer = window.setTimeout(() => {
+            this.activeTimers.delete(safetyTimer);
+            if (!settled) {
+              settled = true;
+              speakNextChunk();
+            }
+          }, safetyMs);
+          this.activeTimers.add(safetyTimer);
+
+          utterance.onend = () => {
+            window.clearTimeout(safetyTimer);
+            this.activeTimers.delete(safetyTimer);
+            if (settled || this.epoch !== currentEpoch) return;
+            settled = true;
+            speakNextChunk();
+          };
+
+          utterance.onerror = () => {
+            window.clearTimeout(safetyTimer);
+            this.activeTimers.delete(safetyTimer);
+            if (settled || this.epoch !== currentEpoch) return;
+            settled = true;
+            speakNextChunk();
+          };
+
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          onDone();
+        }
+      };
+
+      speakNextChunk();
+    };
+
+    if (window.speechSynthesis.getVoices().length > 0) {
+      runWithVoices();
+      return;
+    }
+
+    let started = false;
+    const waitTimer = window.setTimeout(() => {
+      this.activeTimers.delete(waitTimer);
+      if (!started) {
+        started = true;
+        runWithVoices();
+      }
+    }, 250);
+    this.activeTimers.add(waitTimer);
+
+    if (typeof window.speechSynthesis.addEventListener === 'function') {
+      const onVoices = () => {
+        window.speechSynthesis.removeEventListener('voiceschanged', onVoices);
+        window.clearTimeout(waitTimer);
+        this.activeTimers.delete(waitTimer);
+        if (!started) {
+          started = true;
+          runWithVoices();
+        }
+      };
+      window.speechSynthesis.addEventListener('voiceschanged', onVoices, { once: true });
+    }
   }
 
   /**
-   * Speaks a Digimon reply cleanly, cancelling any previous audio/utterance first.
+   * Speaks a Digimon reply cleanly using Gemini neural speech synthesis,
+   * falling back to browser SpeechSynthesis only if the TTS endpoint is unreachable.
    */
   public speak(
     text: string,
@@ -1691,7 +2134,6 @@ class DigimonVoicePlaybackController {
     options?: {
       onStart?: () => void;
       onEnd?: () => void;
-      skipFilterCueWhenTtsAvailable?: boolean;
       battleMode?: boolean;
     }
   ): void {
@@ -1712,104 +2154,56 @@ class DigimonVoicePlaybackController {
       return;
     }
 
+    unlockVoiceAudio();
+
     const currentEpoch = this.epoch;
+    const abortController = new AbortController();
+    this.activeAbortController = abortController;
+    const battleMode = Boolean(options?.battleMode);
+
     this.setSpeaking(true);
     options?.onStart?.();
 
     const finishIfCurrent = () => {
+      if (this.activeAbortController === abortController) {
+        this.activeAbortController = null;
+      }
       if (this.epoch !== currentEpoch) return;
       this.setSpeaking(false);
       options?.onEnd?.();
     };
 
-    if (!isSpeechSynthesisSupported()) {
-      const cueMs = this.playVocalFilterCue(profile, true);
-      const t = window.setTimeout(finishIfCurrent, Math.max(options?.battleMode ? 280 : 420, cueMs));
-      this.activeTimers.add(t);
-      return;
-    }
-
-    if (!options?.skipFilterCueWhenTtsAvailable) {
-      // Play a short subtle Web Audio character timbre cue right at utterance onset
-      this.playVocalFilterCue(profile, false);
-    }
-
-    const chunks = splitSpeechChunks(cleanSpeech);
-    if (chunks.length === 0) {
-      finishIfCurrent();
-      return;
-    }
-
-    const voices = window.speechSynthesis.getVoices();
-    const chosenVoice = pickBestBrowserVoice(voices, profile);
-
-    let chunkIdx = 0;
-    const speakNextChunk = () => {
+    void (async () => {
+      const ttsEntry = await this.fetchNeuralTtsAudio(
+        cleanSpeech,
+        profile,
+        battleMode,
+        abortController.signal
+      );
       if (this.epoch !== currentEpoch || sound.getMuted()) {
         finishIfCurrent();
         return;
       }
-      if (chunkIdx >= chunks.length) {
+
+      if (ttsEntry) {
+        const played = await this.playDecodedWavClip(
+          ttsEntry,
+          profile,
+          currentEpoch,
+          battleMode,
+          finishIfCurrent
+        );
+        if (played) return;
+      }
+
+      if (this.epoch !== currentEpoch || sound.getMuted()) {
         finishIfCurrent();
         return;
       }
 
-      const chunkText = chunks[chunkIdx];
-      chunkIdx += 1;
-
-      try {
-        const utterance = new SpeechSynthesisUtterance(chunkText);
-        if (chosenVoice) {
-          utterance.voice = chosenVoice;
-          utterance.lang = chosenVoice.lang || 'en-US';
-        } else {
-          utterance.lang = 'en-US';
-        }
-        utterance.pitch = Math.max(0.55, Math.min(1.65, profile.speech.pitch));
-        utterance.rate = Math.max(0.75, Math.min(1.35, profile.speech.rate));
-        utterance.volume = Math.max(0.2, Math.min(1, profile.speech.volume));
-
-        // Guard against Android/WebView engines occasionally dropping onend
-        const estWords = Math.max(2, chunkText.split(/\s+/).length);
-        const safetyMs = options?.battleMode
-          ? 2600
-          : Math.min(18000, Math.max(4500, Math.round((estWords / 1.8) * 1000) + 2500));
-        let settled = false;
-
-        const safetyTimer = window.setTimeout(() => {
-          this.activeTimers.delete(safetyTimer);
-          if (!settled) {
-            settled = true;
-            speakNextChunk();
-          }
-        }, safetyMs);
-        this.activeTimers.add(safetyTimer);
-
-        utterance.onend = () => {
-          window.clearTimeout(safetyTimer);
-          this.activeTimers.delete(safetyTimer);
-          if (settled || this.epoch !== currentEpoch) return;
-          settled = true;
-          speakNextChunk();
-        };
-
-        utterance.onerror = () => {
-          window.clearTimeout(safetyTimer);
-          this.activeTimers.delete(safetyTimer);
-          if (settled || this.epoch !== currentEpoch) return;
-          settled = true;
-          speakNextChunk();
-        };
-
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        finishIfCurrent();
-      }
-    };
-
-    // Slight delay lets speechSynthesis.cancel() flush cleanly on Safari/Android Chrome
-    const startDelay = window.setTimeout(speakNextChunk, options?.battleMode ? 15 : 45);
-    this.activeTimers.add(startDelay);
+      // Fallback only if server neural TTS was unreachable or audio failed to play
+      this.speakViaBrowserTts(cleanSpeech, profile, currentEpoch, battleMode, finishIfCurrent);
+    })();
   }
 }
 

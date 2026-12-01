@@ -9,13 +9,21 @@ import {
   DigimonChatTurn,
 } from '../utils/digimonPersonality';
 import {
+  clearDigimonVoiceOverride,
   digimonVoice,
   DigimonVoiceProfile,
   isSpeechRecognitionSupported,
+  isSpeechSynthesisSupported,
+  resolveDigimonVoicePreviewLine,
   resolveDigimonVoiceProfile,
+  setDigimonVoiceOverride,
   SpeechRecognitionHandle,
   startVoiceRecognition,
   unlockVoiceAudio,
+  VOICE_OVERRIDE_CHANGED_EVENT,
+  VOICE_PRESET_TAGS,
+  VOICE_PRESETS,
+  VoicePresetTag,
 } from '../utils/digimonVoice';
 import { getCustomUpdateUrl, setCustomUpdateUrl } from '../utils/appUpdater';
 import { sound } from '../utils/audio';
@@ -35,6 +43,9 @@ import {
   VolumeX,
   Radio,
   Square,
+  SlidersHorizontal,
+  RotateCcw,
+  Play,
 } from 'lucide-react';
 
 interface DigimonTalkModalProps {
@@ -90,6 +101,8 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [showServerConfig, setShowServerConfig] = useState<boolean>(false);
   const [serverUrlDraft, setServerUrlDraft] = useState<string>(() => getCustomUpdateUrl());
+  const [showVoiceTuning, setShowVoiceTuning] = useState<boolean>(false);
+  const [voiceOverrideRev, setVoiceOverrideRev] = useState<number>(0);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionHandle | null>(null);
@@ -110,13 +123,27 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   isThinkingRef.current = isThinking;
 
   const speechRecSupported = useMemo(() => isSpeechRecognitionSupported(), []);
+  const speechSynthSupported = useMemo(() => isSpeechSynthesisSupported(), []);
+  const webAudioSupported = useMemo(() => Boolean(sound.getAudioContext()), []);
+
+  useEffect(() => {
+    const handleOverrideChange = () => {
+      setVoiceOverrideRev((v) => v + 1);
+    };
+    window.addEventListener(VOICE_OVERRIDE_CHANGED_EVENT, handleOverrideChange);
+    return () => {
+      window.removeEventListener(VOICE_OVERRIDE_CHANGED_EVENT, handleOverrideChange);
+    };
+  }, []);
 
   const voiceProfile: DigimonVoiceProfile = useMemo(
     () => resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species),
-    [pet.currentSpeciesId, pet.stage, species]
+    [pet.currentSpeciesId, pet.stage, species, voiceOverrideRev]
   );
   const voiceProfileRef = useRef<DigimonVoiceProfile>(voiceProfile);
   voiceProfileRef.current = voiceProfile;
+  const hasVoiceCustomization =
+    voiceProfile.isCustomPreset || voiceProfile.pitchOffset !== 0 || voiceProfile.rateOffset !== 0;
 
   const speciesName = species?.name || pet.nickname || 'Digimon';
   const savedPlayerName = (pet.playerName || '').trim();
@@ -677,12 +704,31 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               </h3>
               <p className="text-[11px] text-slate-400 truncate">
-                {pet.stage.toUpperCase()} · {voiceProfile.voiceLabel}
+                {pet.stage.toUpperCase()} · {voiceProfile.presetTag} · {voiceProfile.voiceLabel}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                setShowVoiceTuning((v) => !v);
+              }}
+              aria-expanded={showVoiceTuning}
+              aria-label="Toggle voice preset and pitch tuning"
+              title="Voice preset & pitch/rate tuning"
+              className={`min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-chakra font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                showVoiceTuning || hasVoiceCustomization
+                  ? 'bg-violet-500/20 border-violet-400/60 text-violet-200 hover:bg-violet-500/30'
+                  : 'bg-slate-800/90 border-slate-700 text-slate-300 hover:text-white'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Preset</span>
+            </button>
+
             <button
               type="button"
               onClick={toggleAutoSpeak}
@@ -832,6 +878,148 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
             )}
           </div>
         </div>
+
+        {/* Collapsible Voice Preset & Pitch/Rate Fine-Tuning Drawer */}
+        {showVoiceTuning && (
+          <div className="mt-2 p-2.5 rounded-2xl bg-slate-950/95 border border-violet-500/35 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-chakra font-bold text-violet-200 flex items-center gap-1.5">
+                  <span>VOICE PRESET</span>
+                  <span className="px-1.5 py-0.5 rounded bg-violet-500/20 border border-violet-400/40 text-[10px] font-mono text-violet-200">
+                    {voiceProfile.presetTag}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 truncate">
+                  {VOICE_PRESETS[voiceProfile.presetTag].shortDesc}
+                  {voiceProfile.isCustomPreset ? ' · custom override' : ' · auto-matched'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (sound.getMuted()) sound.setMuted(false);
+                    setAutoSpeak(true);
+                    try {
+                      localStorage.setItem(VOICE_AUTOSPEAK_KEY, 'true');
+                    } catch {}
+                    unlockVoiceAudio();
+                    const previewLine = resolveDigimonVoicePreviewLine(speciesName, voiceProfile);
+                    speakWithProfile(previewLine, voiceProfile, false);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer"
+                  title="Preview current voice preset and pitch/rate settings"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Preview</span>
+                </button>
+
+                {hasVoiceCustomization && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      clearDigimonVoiceOverride(pet.currentSpeciesId);
+                      setVoiceOverrideRev((v) => v + 1);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer"
+                    title="Reset preset and pitch/rate sliders to species default"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Auto</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 7 Voice Preset Tags */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {VOICE_PRESET_TAGS.map((tag: VoicePresetTag) => {
+                const cfg = VOICE_PRESETS[tag];
+                const isSelected = voiceProfile.presetTag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      setDigimonVoiceOverride(pet.currentSpeciesId, { presetTag: tag });
+                      setVoiceOverrideRev((v) => v + 1);
+                    }}
+                    title={`${cfg.label}: ${cfg.shortDesc}`}
+                    className={`px-2 py-1.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-violet-500/25 border-violet-400 text-white'
+                        : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                    }`}
+                  >
+                    <div className="text-[10px] font-mono font-bold truncate">{tag}</div>
+                    <div className="text-[9px] text-slate-400 truncate">{cfg.shortDesc}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Pitch & Rate Fine-Tuning */}
+            <div className="grid grid-cols-2 gap-3 pt-0.5">
+              <label className="block text-[10px] text-slate-300">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-chakra font-bold uppercase text-slate-400">Pitch</span>
+                  <span className="font-mono text-cyan-300">
+                    {voiceProfile.speech.pitch.toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-0.25}
+                  max={0.25}
+                  step={0.02}
+                  value={voiceProfile.pitchOffset}
+                  onChange={(e) => {
+                    setDigimonVoiceOverride(pet.currentSpeciesId, {
+                      pitchOffset: Number(e.target.value),
+                    });
+                    setVoiceOverrideRev((v) => v + 1);
+                  }}
+                  aria-label="Adjust voice pitch"
+                  className="w-full accent-violet-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                />
+              </label>
+
+              <label className="block text-[10px] text-slate-300">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-chakra font-bold uppercase text-slate-400">Speed</span>
+                  <span className="font-mono text-cyan-300">
+                    {voiceProfile.speech.rate.toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-0.2}
+                  max={0.2}
+                  step={0.02}
+                  value={voiceProfile.rateOffset}
+                  onChange={(e) => {
+                    setDigimonVoiceOverride(pet.currentSpeciesId, {
+                      rateOffset: Number(e.target.value),
+                    });
+                    setVoiceOverrideRev((v) => v + 1);
+                  }}
+                  aria-label="Adjust speech speed"
+                  className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                />
+              </label>
+            </div>
+
+            {!speechSynthSupported && !webAudioSupported && !Capacitor.isNativePlatform() && (
+              <p className="text-[10px] text-amber-300/90">
+                Speech and audio playback APIs are limited in this browser—text chat remains active.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Graceful Mic / Speech Fallback Notice */}
         {voiceError && (

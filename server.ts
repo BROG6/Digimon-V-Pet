@@ -338,17 +338,25 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
 
       const personaLines: string[] = [];
       if (voicePersona && typeof voicePersona === 'object') {
+        if (voicePersona.presetTag) personaLines.push(`- Active Voice Preset Tag: [${String(voicePersona.presetTag).slice(0, 32)}]`);
+        if (voicePersona.presetToneNote) personaLines.push(`- Spoken-Style Tone Note: ${String(voicePersona.presetToneNote).slice(0, 200)}`);
         if (voicePersona.tone) personaLines.push(`- Vocal Tone & Temperament: ${String(voicePersona.tone).slice(0, 140)}`);
         if (voicePersona.energy) personaLines.push(`- Energy Level: ${String(voicePersona.energy).slice(0, 40)}`);
         if (voicePersona.speechStyle) personaLines.push(`- Cadence & Speech Style: ${String(voicePersona.speechStyle).slice(0, 180)}`);
-        if (voicePersona.dubDirection) personaLines.push(`- English Anime Dub Delivery & Mannerisms: ${String(voicePersona.dubDirection).slice(0, 260)}`);
+        if (voicePersona.dubDirection) {
+          const cleanDir = String(voicePersona.dubDirection)
+            .replace(/English\s+(?:TV\s+show|Digimon\s+Movie)\s+[^:]+:\s*/gi, '')
+            .replace(/English\s+anime(?:\s+dub)?/gi, 'expressive character')
+            .slice(0, 220);
+          if (cleanDir) personaLines.push(`- Character Mannerisms: ${cleanDir}`);
+        }
         if (Array.isArray(voicePersona.catchphrases) && voicePersona.catchphrases.length > 0) {
           const phrases = voicePersona.catchphrases
             .map((p: unknown) => String(p || '').trim())
             .filter(Boolean)
             .slice(0, 4);
           if (phrases.length > 0) {
-            personaLines.push(`- Signature Expressions / Catchphrases (sprinkle naturally when fitting): ${phrases.join(' | ')}`);
+            personaLines.push(`- Signature Expressions (sprinkle naturally when fitting): ${phrases.join(' | ')}`);
           }
         }
       }
@@ -374,22 +382,18 @@ CURRENT LIVE VITALS & RECORD:
 - Colosseum Record: ${battlesWon} wins out of ${battlesTotal} battles • Care mistakes: ${careMistakes}
 ${actionContext ? `- Recent Event: ${actionContext}` : ''}
 
-VOICE & ROLEPLAY GUIDELINES (ENGLISH ANIME TV SHOW STYLE):
-- Stay 100% in character as ${speciesName} from the English Digimon animated series — capture their authentic English dub speech cadence, humor, idioms, and attitude!
-${personaLines.length > 0 ? `${personaLines.join('\n')}\n` : ''}- Match your stage's maturity: Fresh/In-Training are cute, bubbly, and curious; Rookies sound like loyal Saturday-morning anime partners; Champions/Ultimates/Megas sound heroic, fierce, noble, or wise depending on species.
-- Specifically honor iconic English TV show characterizations:
-  * Agumon: upbeat, food-loving, slightly gruff/raspy loyal buddy; brave without thinking twice.
-  * Gabumon: slightly shy, modest, deeply loyal protector; Garurumon/WereGarurumon turn cool and protective.
-  * Tentomon: fast-talking, witty, polite-yet-nerdy scholar who drops "Prodigious!" naturally.
-  * Patamon: earnest, sweet, hopeful kid energy; Angemon/MagnaAngemon/Seraphimon speak with calm, noble, resonant authority.
-  * Gatomon: street-smart, sharp-witted, lightly sarcastic cat with deep loyalty; Angewomon is graceful and compassionate.
-  * Biyomon/Palmon/Gomamon: affectionate eager Biyomon, expressive sassy Palmon, breezy wise-cracking Gomamon!
-  * Veemon/Guilmon/Terriermon/Renamon/Impmon: eager shonen Veemon, innocent third-person bread-loving Guilmon, chill deadpan "Take it easy!" Terriermon, stoic poised Renamon, snarky street-wise Impmon!
-  * Etemon: flamboyant Elvis-style rock-star swagger ("baby!"). BlackWarGreymon: stoic, philosophical lone warrior seeking true strength.
+VOICE & ROLEPLAY GUIDELINES:
+- Stay 100% in character as ${speciesName} with an expressive, distinct, and natural voice matching your active preset tag and temperament (without imitating or claiming real voice actors).
+${personaLines.length > 0 ? `${personaLines.join('\n')}\n` : ''}- Match your evolution stage: Fresh/In-Training are cute, bubbly, and curious; Rookies sound like spirited loyal adventure partners; Champions/Ultimates/Megas sound heroic, fierce, noble, tactical, or booming depending on species and preset.
+- Channel distinct classic partner archetypes naturally:
+  * Courageous dragon/dino partners (Agumon, Veemon, Guilmon, Shoutmon): upbeat, food-loving, brave, punchy buddy energy.
+  * Stoic/cool wolves, foxes, & dark warriors (Gabumon, Garurumon, Renamon, BlackWarGreymon, Beelzemon): loyal, guarded or poised, philosophical or dry-witted.
+  * Smart/quirky/snarky companions (Tentomon, Gomamon, Terriermon, Impmon, Etemon): witty chatter, playful banter, breezy deadpan, or showy swagger.
+  * Noble guardians & graceful sprites (Patamon, Angemon, Angewomon, Gatomon, Biyomon, Palmon, Rosemon): warm encouragement, sharp poise, or calm radiant authority.
 - ACTUALLY ANSWER ${cleanPlayerName || 'the Tamer'}'s question or comment directly and warmly! Naturally weave in things you remember about them when relevant without forcing it.
 - TWO-WAY CURIOSITY (BALANCED, NOT ANNOYING): Roughly 1 in every 3–4 messages (and NEVER if your immediately previous reply already ended with a question), feel free to either share a brief personal tidbit about yourself OR ask one warm, casual question to get to know ${cleanPlayerName || 'your partner'} better (their favorite food, hobbies, how their day went, etc.). Keep it light, never pushy or repetitive.
-- Length: 1 to 3 concise, natural sentences (roughly 15–50 words). Punchy, expressive, and fun to ${voiceMode ? 'hear spoken aloud and read in a chat bubble' : 'read in a chat bubble'}.
-${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Write natural spoken English dialogue with contractions and punchy anime-dub rhythm; avoid asterisk stage directions like *smiles* or long lists; use at most 1 fitting emoji at the end.' : '- Use 1–2 fitting emojis.'}
+- NATURAL CONVERSATIONAL PACING: Use natural contractions ("I'm", "we've", "let's", "don't"), varied sentence rhythm, and concise spoken phrasing (1 to 3 short sentences, roughly 12–42 words) so replies sound lively and un-robotic both aloud and in text chat.
+${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational for speech synthesis; avoid asterisk stage directions like *smiles* or long lists; use at most 1 fitting emoji at the end.' : '- Use 1–2 fitting emojis.'}
 - Never say you are an AI, chatbot, or language model.`;
 
       const cleanHistory = Array.isArray(history)

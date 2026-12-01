@@ -364438,6 +364438,301 @@ function setCustomApkUrl(url) {
 * Manages per-species / per-stage voice profiles, Web Speech API recognition & synthesis,
 * and Web Audio API vocal-character filters with clean queuing & cancellation.
 */
+var VOICE_PRESET_TAGS = [
+	"fem-bright",
+	"fem-warm",
+	"fem-fierce",
+	"masc-energetic",
+	"masc-deep",
+	"beast-raw",
+	"mech-digital"
+];
+var VOICE_PRESETS = {
+	"fem-bright": {
+		tag: "fem-bright",
+		label: "Fem Bright",
+		shortDesc: "Light, energetic, upbeat",
+		spokenStyleNote: "Light, energetic, upbeat feminine voice with bright warmth, quick contractions, and cheerful enthusiasm.",
+		neuralVoiceName: "Zephyr",
+		speech: {
+			pitch: 1.24,
+			rate: 1.05,
+			volume: .94,
+			timbrePreference: "bright",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "bright-spark",
+			lowGainDb: 1.5,
+			bandpassHz: 1650,
+			bandpassQ: .95,
+			lowpassHz: 7200,
+			echoDelaySec: .02,
+			echoFeedback: .05,
+			echoWetMix: .06,
+			cueBaseHz: 560,
+			cueWaveform: "sine"
+		}
+	},
+	"fem-warm": {
+		tag: "fem-warm",
+		label: "Fem Warm",
+		shortDesc: "Smooth, calm, graceful",
+		spokenStyleNote: "Smooth, calm, graceful feminine delivery—gentle warmth, poised phrasing, and relaxed conversational pacing.",
+		neuralVoiceName: "Kore",
+		speech: {
+			pitch: 1.04,
+			rate: .94,
+			volume: .95,
+			timbrePreference: "warm",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "celestial-reverb",
+			lowGainDb: 2.5,
+			bandpassHz: 1300,
+			bandpassQ: .9,
+			lowpassHz: 6800,
+			echoDelaySec: .075,
+			echoFeedback: .14,
+			echoWetMix: .14,
+			cueBaseHz: 460,
+			cueWaveform: "sine"
+		}
+	},
+	"fem-fierce": {
+		tag: "fem-fierce",
+		label: "Fem Fierce",
+		shortDesc: "Confident, sharp, commanding",
+		spokenStyleNote: "Confident, sharp, commanding feminine tone—crisp articulation, witty poise, and bold direct phrasing.",
+		neuralVoiceName: "Kore",
+		speech: {
+			pitch: .98,
+			rate: .98,
+			volume: .97,
+			timbrePreference: "neutral",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "bright-spark",
+			lowGainDb: 2.5,
+			bandpassHz: 1950,
+			bandpassQ: 1.2,
+			lowpassHz: 7600,
+			echoDelaySec: .03,
+			echoFeedback: .07,
+			echoWetMix: .08,
+			cueBaseHz: 390,
+			cueWaveform: "triangle"
+		}
+	},
+	"masc-energetic": {
+		tag: "masc-energetic",
+		label: "Masc Energetic",
+		shortDesc: "Punchy, high-energy, spirited",
+		spokenStyleNote: "Punchy, high-energy, spirited masculine buddy tone—lively expressiveness, casual contractions, and upbeat momentum.",
+		neuralVoiceName: "Puck",
+		speech: {
+			pitch: 1.08,
+			rate: 1.06,
+			volume: .96,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "bright-spark",
+			lowGainDb: 2,
+			bandpassHz: 1500,
+			bandpassQ: 1,
+			lowpassHz: 6800,
+			echoDelaySec: .02,
+			echoFeedback: .05,
+			echoWetMix: .07,
+			cueBaseHz: 430,
+			cueWaveform: "triangle"
+		}
+	},
+	"masc-deep": {
+		tag: "masc-deep",
+		label: "Masc Deep",
+		shortDesc: "Deeper, heavier, steady/booming",
+		spokenStyleNote: "Deeper, heavier, steady and booming masculine register—grounded authority, measured warmth, and resonant poise.",
+		neuralVoiceName: "Charon",
+		speech: {
+			pitch: .78,
+			rate: .91,
+			volume: .99,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			lowGainDb: 5.5,
+			bandpassHz: 980,
+			bandpassQ: 1.05,
+			lowpassHz: 5200,
+			echoDelaySec: .055,
+			echoFeedback: .14,
+			echoWetMix: .15,
+			cueBaseHz: 195,
+			cueWaveform: "triangle"
+		}
+	},
+	"beast-raw": {
+		tag: "beast-raw",
+		label: "Beast Raw",
+		shortDesc: "Wild, dynamic, untamed",
+		spokenStyleNote: "Wild, dynamic, untamed energy—fierce grit, impulsive warmth, and lively primal expression.",
+		neuralVoiceName: "Fenrir",
+		speech: {
+			pitch: .85,
+			rate: .97,
+			volume: .98,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			lowGainDb: 6,
+			bandpassHz: 1120,
+			bandpassQ: 1.15,
+			lowpassHz: 4800,
+			echoDelaySec: .045,
+			echoFeedback: .12,
+			echoWetMix: .14,
+			cueBaseHz: 225,
+			cueWaveform: "sawtooth"
+		}
+	},
+	"mech-digital": {
+		tag: "mech-digital",
+		label: "Mech Digital",
+		shortDesc: "Crisp, structured, lightly processed",
+		spokenStyleNote: "Crisp, structured, lightly processed digital cadence—articulate, tactical, and focused with clean rhythm.",
+		neuralVoiceName: "Fenrir",
+		speech: {
+			pitch: .89,
+			rate: .96,
+			volume: .96,
+			timbrePreference: "neutral",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			lowGainDb: 3,
+			bandpassHz: 1850,
+			bandpassQ: 1.75,
+			lowpassHz: 6200,
+			echoDelaySec: .024,
+			echoFeedback: .1,
+			echoWetMix: .09,
+			cueBaseHz: 280,
+			cueWaveform: "square"
+		}
+	}
+};
+var VOICE_OVERRIDES_STORAGE_KEY = "digipet_voice_overrides_v1";
+var VOICE_OVERRIDE_CHANGED_EVENT = "digipet-voice-override-changed";
+function normalizeVoiceSpeciesKey(speciesId) {
+	return String(speciesId || "digimon").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function clampPitchOffset(val) {
+	const num = Number(val);
+	if (!Number.isFinite(num)) return 0;
+	return Math.round(Math.max(-.25, Math.min(.25, num)) * 100) / 100;
+}
+function clampRateOffset(val) {
+	const num = Number(val);
+	if (!Number.isFinite(num)) return 0;
+	return Math.round(Math.max(-.2, Math.min(.2, num)) * 100) / 100;
+}
+function isValidVoicePresetTag(val) {
+	return typeof val === "string" && Object.prototype.hasOwnProperty.call(VOICE_PRESETS, val);
+}
+function readAllVoiceOverrides() {
+	if (typeof window === "undefined") return {};
+	try {
+		const raw = window.localStorage.getItem(VOICE_OVERRIDES_STORAGE_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object") return {};
+		return parsed;
+	} catch {
+		return {};
+	}
+}
+function writeAllVoiceOverrides(map) {
+	if (typeof window === "undefined") return;
+	try {
+		window.localStorage.setItem(VOICE_OVERRIDES_STORAGE_KEY, JSON.stringify(map));
+	} catch {}
+}
+function getDigimonVoiceOverride(speciesId) {
+	const key = normalizeVoiceSpeciesKey(speciesId);
+	const entry = readAllVoiceOverrides()[key];
+	if (!entry || typeof entry !== "object") return null;
+	const clean = {};
+	if (isValidVoicePresetTag(entry.presetTag)) clean.presetTag = entry.presetTag;
+	const pitchOffset = clampPitchOffset(entry.pitchOffset);
+	if (pitchOffset !== 0) clean.pitchOffset = pitchOffset;
+	const rateOffset = clampRateOffset(entry.rateOffset);
+	if (rateOffset !== 0) clean.rateOffset = rateOffset;
+	return Object.keys(clean).length > 0 ? clean : null;
+}
+function setDigimonVoiceOverride(speciesId, patch) {
+	const key = normalizeVoiceSpeciesKey(speciesId);
+	const all = readAllVoiceOverrides();
+	const next = { ...all[key] || {} };
+	if ("presetTag" in patch) {
+		if (isValidVoicePresetTag(patch.presetTag)) next.presetTag = patch.presetTag;
+		else delete next.presetTag;
+	}
+	if ("pitchOffset" in patch) {
+		const po = clampPitchOffset(patch.pitchOffset);
+		if (po === 0) delete next.pitchOffset;
+		else next.pitchOffset = po;
+	}
+	if ("rateOffset" in patch) {
+		const ro = clampRateOffset(patch.rateOffset);
+		if (ro === 0) delete next.rateOffset;
+		else next.rateOffset = ro;
+	}
+	if (Object.keys(next).length === 0) delete all[key];
+	else all[key] = next;
+	writeAllVoiceOverrides(all);
+	if (typeof window !== "undefined") try {
+		window.dispatchEvent(new CustomEvent(VOICE_OVERRIDE_CHANGED_EVENT, { detail: {
+			speciesId: key,
+			override: next
+		} }));
+	} catch {}
+}
+function clearDigimonVoiceOverride(speciesId) {
+	const key = normalizeVoiceSpeciesKey(speciesId);
+	const all = readAllVoiceOverrides();
+	if (key in all) {
+		delete all[key];
+		writeAllVoiceOverrides(all);
+	}
+	if (typeof window !== "undefined") try {
+		window.dispatchEvent(new CustomEvent(VOICE_OVERRIDE_CHANGED_EVENT, { detail: {
+			speciesId: key,
+			override: null
+		} }));
+	} catch {}
+}
+function resolveDigimonVoicePreviewLine(speciesName, profile) {
+	const cleanName = String(speciesName || "Partner").trim();
+	switch (profile.presetTag) {
+		case "fem-bright": return `Hey there! I'm ${cleanName}, and I'm totally ready for our next adventure!`;
+		case "fem-warm": return `Right here beside you. Take a breath, we've got this together.`;
+		case "fem-fierce": return `Don't blink—I'm ${cleanName}, and I never back down from a challenge.`;
+		case "masc-energetic": return `Let's go! I'm ${cleanName}, and I'm pumped to train and battle with you!`;
+		case "masc-deep": return `Stand steady. As ${cleanName}, I'll guard our path no matter what.`;
+		case "beast-raw": return `Rrah! Feel that spirit? Let's tear right into whatever comes next!`;
+		case "mech-digital": return `Systems locked and ready. ${cleanName} online—what's our next move?`;
+	}
+}
 var STAGE_VOICE_DEFAULTS = {
 	egg: {
 		voiceLabel: "Warm Digi-Egg Resonance",
@@ -364445,13 +364740,15 @@ var STAGE_VOICE_DEFAULTS = {
 			tone: "gentle, sleepy, curious from inside the shell",
 			energy: "calm",
 			speechStyle: "Short cozy chirps and excited shell wiggles.",
+			dubDirection: "Tiny, cozy muffled chirps from inside a warm egg shell.",
 			catchphrases: ["*tap-tap*", "Warm and cozy!"]
 		},
 		speech: {
 			pitch: 1.38,
 			rate: .96,
 			volume: .88,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "young"
 		},
 		audioFx: {
 			preset: "bubbly-warm",
@@ -364472,13 +364769,15 @@ var STAGE_VOICE_DEFAULTS = {
 			tone: "adorable, innocent, bubbly, wide-eyed",
 			energy: "warm",
 			speechStyle: "Cute short phrases, happy bubble noises, eager curiosity.",
+			dubDirection: "Squeaky, adorable Saturday-morning anime hatchling cooing excitedly.",
 			catchphrases: ["Bubu!", "Bubble Blow!"]
 		},
 		speech: {
 			pitch: 1.44,
 			rate: 1.07,
 			volume: .9,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "young"
 		},
 		audioFx: {
 			preset: "bubbly-warm",
@@ -364499,13 +364798,15 @@ var STAGE_VOICE_DEFAULTS = {
 			tone: "playful, eager, affectionate, energetic hatchling",
 			energy: "spirited",
 			speechStyle: "Bouncy exclamations, snack talk, playful eagerness.",
+			dubDirection: "Bouncy, cheerful Saturday-morning anime baby partner eager for snacks and play.",
 			catchphrases: ["Hop hop!", "Ready to grow!"]
 		},
 		speech: {
 			pitch: 1.29,
 			rate: 1.08,
 			volume: .92,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "young"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364526,13 +364827,15 @@ var STAGE_VOICE_DEFAULTS = {
 			tone: "loyal, spirited, expressive, adventurous",
 			energy: "spirited",
 			speechStyle: "Direct, lively sentences with signature spirit and warmth.",
+			dubDirection: "Spirited English anime Digimon partner; expressive, loyal, and punchy.",
 			catchphrases: ["Right beside you, partner!"]
 		},
 		speech: {
-			pitch: 1.12,
-			rate: 1.04,
+			pitch: 1.08,
+			rate: 1.03,
 			volume: .95,
-			timbrePreference: "warm"
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364553,13 +364856,15 @@ var STAGE_VOICE_DEFAULTS = {
 			tone: "confident, protective, strong-hearted warrior",
 			energy: "spirited",
 			speechStyle: "Steadier, heroic phrasing with battle-ready confidence.",
+			dubDirection: "Confident, heroic English anime guardian voice with dramatic punch.",
 			catchphrases: ["Stand behind me!"]
 		},
 		speech: {
-			pitch: .93,
-			rate: .99,
+			pitch: .9,
+			rate: .98,
 			volume: .96,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -364580,13 +364885,15 @@ var STAGE_VOICE_DEFAULTS = {
 			tone: "composed, seasoned, formidable, deeply loyal",
 			energy: "warm",
 			speechStyle: "Focused, impactful statements balancing power and wisdom.",
+			dubDirection: "Commanding, seasoned English anime powerhouse fighter with veteran resolve.",
 			catchphrases: ["Our bond breaks every limit!"]
 		},
 		speech: {
-			pitch: .85,
+			pitch: .84,
 			rate: .95,
 			volume: .98,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -364607,13 +364914,15 @@ var STAGE_VOICE_DEFAULTS = {
 			tone: "majestic, calm, noble, legend-tier clarity",
 			energy: "calm",
 			speechStyle: "Measured, resonant, dignified speech carrying hard-won devotion.",
+			dubDirection: "Resonant, majestic English anime climax hero or sovereign voice.",
 			catchphrases: ["Together across all worlds."]
 		},
 		speech: {
 			pitch: .77,
 			rate: .91,
 			volume: 1,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -364635,12 +364944,14 @@ var DIGIMON_VOICE_PROFILES = {
 		persona: {
 			tone: "sleepy-cute, curious, soft bubbly infant",
 			energy: "warm",
+			dubDirection: "Soft, tiny giggling anime infant chirping innocently.",
 			catchphrases: ["Bubu!", "Bubble Blow!"]
 		},
 		speech: {
-			pitch: 1.48,
-			rate: 1.05,
-			timbrePreference: "bright"
+			pitch: 1.46,
+			rate: 1.04,
+			timbrePreference: "bright",
+			voiceGender: "young"
 		},
 		audioFx: {
 			preset: "bubbly-warm",
@@ -364653,12 +364964,14 @@ var DIGIMON_VOICE_PROFILES = {
 		persona: {
 			tone: "cheerful, bouncy, snack-obsessed ball of energy",
 			energy: "explosive",
+			dubDirection: "High, bouncy, slightly raspy-cute boyish puffball hyped for snacks and adventures.",
 			catchphrases: ["Hop hop!", "Snack time!"]
 		},
 		speech: {
-			pitch: 1.32,
-			rate: 1.11,
-			timbrePreference: "bright"
+			pitch: 1.3,
+			rate: 1.1,
+			timbrePreference: "warm",
+			voiceGender: "young"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364670,50 +364983,160 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Spunky Fluff Chirp",
 		persona: {
 			tone: "proud little rascal, shy yet brave",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "Earnest, shy-sweet boyish fluffball trying hard to act tough."
 		},
 		speech: {
-			pitch: 1.26,
-			rate: 1.06,
-			timbrePreference: "bright"
+			pitch: 1.22,
+			rate: 1.04,
+			timbrePreference: "warm",
+			voiceGender: "young"
 		}
 	},
 	tokomon: {
 		voiceLabel: "Flutter-Ear Chirp",
 		persona: {
 			tone: "sweet, cheerful, surprisingly feisty nibble",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "Sweet, bright little kid voice full of wonder and sudden feisty energy."
 		},
 		speech: {
 			pitch: 1.35,
-			rate: 1.09,
-			timbrePreference: "bright"
+			rate: 1.08,
+			timbrePreference: "bright",
+			voiceGender: "young"
 		}
 	},
 	nyaromon: {
 		voiceLabel: "Curious Kitten Mew",
 		persona: {
 			tone: "playful, alert, whiskered curiosity",
-			energy: "warm"
+			energy: "warm",
+			dubDirection: "Cute, spunky little kitten-girl voice full of alert curiosity."
 		},
 		speech: {
 			pitch: 1.34,
 			rate: 1.05,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
+		}
+	},
+	yokomon: {
+		voiceLabel: "Sweet Blossom Chirp",
+		persona: {
+			tone: "affectionate, sunny little flower sprout",
+			energy: "warm",
+			dubDirection: "Bubbly, affectionate little girl sprite."
+		},
+		speech: {
+			pitch: 1.32,
+			rate: 1.04,
+			timbrePreference: "bright",
+			voiceGender: "female"
+		}
+	},
+	motimon: {
+		voiceLabel: "Polite Mochi Squeak",
+		persona: {
+			tone: "curious, clever, polite squishy genius",
+			energy: "warm",
+			dubDirection: "Cheerful, inquisitive young boy puff with playful smarts."
+		},
+		speech: {
+			pitch: 1.24,
+			rate: 1.06,
+			timbrePreference: "warm",
+			voiceGender: "young"
+		}
+	},
+	tanemon: {
+		voiceLabel: "Sunny Sprout Giggle",
+		persona: {
+			tone: "cheerful, expressive little sprout",
+			energy: "spirited",
+			dubDirection: "Bright, chatty young girl flower sprout."
+		},
+		speech: {
+			pitch: 1.32,
+			rate: 1.05,
+			timbrePreference: "bright",
+			voiceGender: "female"
+		}
+	},
+	bukamon: {
+		voiceLabel: "Playful Splash Kid",
+		persona: {
+			tone: "easygoing, jokey little ocean tadpole",
+			energy: "spirited",
+			dubDirection: "Carefree, playful young boy voice ready to swim."
+		},
+		speech: {
+			pitch: 1.22,
+			rate: 1.06,
+			timbrePreference: "warm",
+			voiceGender: "young"
+		}
+	},
+	demiveemon: {
+		voiceLabel: "Peppy Mini Dragon",
+		persona: {
+			tone: "eager, brave miniature hero",
+			energy: "explosive",
+			dubDirection: "Excited, punchy young boy dragon pumped to fight."
+		},
+		speech: {
+			pitch: 1.26,
+			rate: 1.09,
+			timbrePreference: "warm",
+			voiceGender: "young"
+		}
+	},
+	gigimon: {
+		voiceLabel: "Hungry Dino Pup",
+		persona: {
+			tone: "innocent, mischievous, bread-loving hatchling",
+			energy: "warm",
+			dubDirection: "Cute, slightly gravelly baby dinosaur excited about snacks."
+		},
+		speech: {
+			pitch: 1.18,
+			rate: 1.02,
+			timbrePreference: "warm",
+			voiceGender: "young"
+		}
+	},
+	gummymon: {
+		voiceLabel: "Breezy Twin-Ear",
+		persona: {
+			tone: "chill, cute, laid-back little bunny puff",
+			energy: "calm",
+			dubDirection: "Relaxed, slightly cheeky cute kid voice."
+		},
+		speech: {
+			pitch: 1.28,
+			rate: 1,
+			timbrePreference: "bright",
+			voiceGender: "young"
 		}
 	},
 	agumon: {
 		voiceLabel: "Fiery Upbeat Buddy",
 		persona: {
-			tone: "enthusiastic, brave, hungry, fiercely loyal pal",
+			tone: "enthusiastic, lightly raspy-husky, hungry, fiercely loyal boyish buddy",
 			energy: "explosive",
-			speechStyle: "Punchy upbeat replies with Big Meat enthusiasm and fearless loyalty.",
-			catchphrases: ["Pepper Breath!", "Ready for an adventure!"]
+			speechStyle: "Punchy upbeat replies with Big Meat enthusiasm, simple direct honesty, and fearless loyalty.",
+			dubDirection: "English TV show Agumon: upbeat, cheerful, slightly husky/raspy boyish dinosaur voice; optimistic, food-loving, and brave without overthinking.",
+			catchphrases: [
+				"Pepper Breath!",
+				"I'm starving! Got any Big Meat?",
+				"Leave it to me, partner!"
+			]
 		},
 		speech: {
-			pitch: 1.09,
-			rate: 1.06,
-			timbrePreference: "warm"
+			pitch: 1.02,
+			rate: 1.03,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364726,15 +365149,17 @@ var DIGIMON_VOICE_PROFILES = {
 	blackagumon: {
 		voiceLabel: "Gritty Rebel Growl",
 		persona: {
-			tone: "scrappy, defiant, secretly devoted",
+			tone: "scrappy, defiant, rough-edged rebel",
 			energy: "spirited",
 			speechStyle: "Gruff short bursts hiding genuine respect for its Tamer.",
+			dubDirection: "Gruff, raspy, rebellious teenage monster voice with tough street attitude.",
 			catchphrases: ["Black Flame!", "Don't hold back!"]
 		},
 		speech: {
-			pitch: .94,
-			rate: 1.02,
-			timbrePreference: "deep"
+			pitch: .89,
+			rate: 1.01,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "shadow-echo",
@@ -364746,15 +365171,21 @@ var DIGIMON_VOICE_PROFILES = {
 	gabumon: {
 		voiceLabel: "Gentle Warm Pelt",
 		persona: {
-			tone: "thoughtful, slightly shy, quietly devoted protector",
+			tone: "thoughtful, slightly shy, lightly husky, quietly devoted protector",
 			energy: "calm",
-			speechStyle: "Soft, reassuring tone with genuine warmth underneath shyness.",
-			catchphrases: ["Blue Blaster!", "Stay close to me."]
+			speechStyle: "Soft, reassuring, earnest tone with genuine warmth underneath bashfulness.",
+			dubDirection: "English TV show Gabumon: modest, slightly shy, warm lightly husky boyish voice; loyal, considerate, and steady in a pinch.",
+			catchphrases: [
+				"Blue Blaster!",
+				"I'll always be your friend.",
+				"Stay close to me."
+			]
 		},
 		speech: {
-			pitch: 1.04,
-			rate: .95,
-			timbrePreference: "warm"
+			pitch: .97,
+			rate: .96,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "bubbly-warm",
@@ -364768,15 +365199,21 @@ var DIGIMON_VOICE_PROFILES = {
 	patamon: {
 		voiceLabel: "Airy Hope Flutter",
 		persona: {
-			tone: "bright, optimistic, earnest, joyful flutter",
+			tone: "bright, optimistic, squeaky-sweet, earnest kid energy",
 			energy: "spirited",
-			speechStyle: "Lighthearted upbeat speech full of wonder and encouragement.",
-			catchphrases: ["Boom Bubble!", "I can fly!"]
+			speechStyle: "Lighthearted upbeat speech full of wonder, innocence, and encouragement.",
+			dubDirection: "English TV show Patamon: sweet, bright, youthful squeaky-cute kid voice full of hope and bouncy enthusiasm.",
+			catchphrases: [
+				"Boom Bubble!",
+				"I can fly!",
+				"Don't worry, we got this!"
+			]
 		},
 		speech: {
-			pitch: 1.28,
-			rate: 1.08,
-			timbrePreference: "bright"
+			pitch: 1.3,
+			rate: 1.06,
+			timbrePreference: "bright",
+			voiceGender: "young"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364791,14 +365228,17 @@ var DIGIMON_VOICE_PROFILES = {
 	biyomon: {
 		voiceLabel: "Sweet Winged Song",
 		persona: {
-			tone: "affectionate, caring, eager to soar",
+			tone: "affectionate, caring, eager girl partner ready to soar",
 			energy: "warm",
+			speechStyle: "Warm, protective, enthusiastic phrasing with devoted friendliness.",
+			dubDirection: "English TV show Biyomon: bright, sweet, affectionate young girl voice full of eager devotion.",
 			catchphrases: ["Spiral Twister!", "Flying high!"]
 		},
 		speech: {
 			pitch: 1.24,
 			rate: 1.03,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364809,14 +365249,17 @@ var DIGIMON_VOICE_PROFILES = {
 	palmon: {
 		voiceLabel: "Sassy Tropical Bloom",
 		persona: {
-			tone: "spunky, expressive, fashion-savvy, big-hearted",
+			tone: "spunky, expressive, fashion-savvy, big-hearted girl",
 			energy: "spirited",
+			speechStyle: "Lively, expressive exclamations with playful sass and loyalty.",
+			dubDirection: "English TV show Palmon: animated, sassy, slightly dramatic teenage girl voice with sunny charm.",
 			catchphrases: ["Poison Ivy!", "Time to bloom!"]
 		},
 		speech: {
 			pitch: 1.22,
 			rate: 1.06,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364825,17 +365268,23 @@ var DIGIMON_VOICE_PROFILES = {
 		}
 	},
 	tentomon: {
-		voiceLabel: "Scholarly Digi-Radio",
+		voiceLabel: "Prodigious Digi-Scholar",
 		persona: {
-			tone: "polite, analytical, witty tech enthusiast",
-			energy: "warm",
-			speechStyle: "Polite, clever phrasing sprinkled with data fun facts and warmth.",
-			catchphrases: ["Super Shocker!", "Fascinating data!"]
+			tone: "fast-talking, witty, polite-yet-nerdy comic-relief scholar",
+			energy: "spirited",
+			speechStyle: "Brisk, clever phrasing with quick observations and signature \"Prodigious!\" enthusiasm.",
+			dubDirection: "English TV show Tentomon: fast-talking, lively, nerdy male voice with playful Brooklyn/New York wit; naturally exclaims \"Prodigious!\"",
+			catchphrases: [
+				"Prodigious!",
+				"Super Shocker!",
+				"According to my calculations!"
+			]
 		},
 		speech: {
-			pitch: 1.14,
-			rate: 1.05,
-			timbrePreference: "neutral"
+			pitch: 1.09,
+			rate: 1.09,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -364849,14 +365298,21 @@ var DIGIMON_VOICE_PROFILES = {
 	gomamon: {
 		voiceLabel: "Breezy Sea Prankster",
 		persona: {
-			tone: "carefree, witty, loyal ocean joker",
+			tone: "carefree, wisecracking, upbeat teenage ocean joker",
 			energy: "spirited",
-			catchphrases: ["Marching Fishes!", "Let's make a splash!"]
+			speechStyle: "Breezy humor, playful teasing, and unwavering encouragement.",
+			dubDirection: "English TV show Gomamon: breezy, wisecracking, upbeat teenage boy voice; cheerful jokester who keeps spirits high.",
+			catchphrases: [
+				"Marching Fishes!",
+				"Let's make a splash!",
+				"No sweat!"
+			]
 		},
 		speech: {
-			pitch: 1.08,
-			rate: 1.07,
-			timbrePreference: "warm"
+			pitch: 1.05,
+			rate: 1.06,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "bubbly-warm",
@@ -364868,12 +365324,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Gentle Holy Bark",
 		persona: {
 			tone: "earnest, sweet, watchful holy pup",
-			energy: "warm"
+			energy: "warm",
+			dubDirection: "English TV show Salamon: gentle, sweet, earnest young girl voice with quiet courage."
 		},
 		speech: {
-			pitch: 1.26,
+			pitch: 1.24,
 			rate: 1.01,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -364884,14 +365342,21 @@ var DIGIMON_VOICE_PROFILES = {
 	veemon: {
 		voiceLabel: "Turbo Hero Punch",
 		persona: {
-			tone: "bold, high-octane, pumped-up rival-challenger",
+			tone: "bold, high-octane, pumped-up shonen challenger",
 			energy: "explosive",
-			catchphrases: ["Vee-Headbutt!", "Full throttle!"]
+			speechStyle: "Pumped-up, brash heroic lines brimming with confidence and action.",
+			dubDirection: "English TV show Veemon: high-energy, spunky, heroic Saturday-morning shonen boy voice full of bravado.",
+			catchphrases: [
+				"Vee-Headbutt!",
+				"Full throttle!",
+				"Let's go, partner!"
+			]
 		},
 		speech: {
-			pitch: 1.15,
-			rate: 1.11,
-			timbrePreference: "warm"
+			pitch: 1.11,
+			rate: 1.08,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -364899,18 +365364,66 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "sawtooth"
 		}
 	},
-	guilmon: {
-		voiceLabel: "Playful Dino Rumble",
+	hawkmon: {
+		voiceLabel: "Dapper Feather Gentleman",
 		persona: {
-			tone: "curious, childlike dinosaur who speaks warmly and loves bread",
+			tone: "polite, chivalrous, formal yet warm falcon",
 			energy: "warm",
-			speechStyle: "Simple, earnest dinosaur curiosity with affectionate excitement.",
-			catchphrases: ["Pyro Sphere!", "Play with Guilmon!"]
+			speechStyle: "Courteous, refined phrasing with composed bravery.",
+			dubDirection: "English TV show Hawkmon: polite, dapper, formal gentlemanly voice speaking with crisp courtesy.",
+			catchphrases: ["Feather Slash!", "At your service!"]
 		},
 		speech: {
-			pitch: 1.02,
+			pitch: .99,
+			rate: .98,
+			timbrePreference: "neutral",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "bright-spark",
+			cueBaseHz: 430,
+			cueWaveform: "triangle"
+		}
+	},
+	armadillomon: {
+		voiceLabel: "Easygoing Canyon Drawl",
+		persona: {
+			tone: "friendly, laid-back, sturdy Southern-twang pal",
+			energy: "calm",
+			speechStyle: "Relaxed, folksy charm with solid dependability.",
+			dubDirection: "English TV show Armadillomon: warm, laid-back buddy voice with gentle Southern country charm.",
+			catchphrases: ["Diamond Shell!", "No rush, partner!"]
+		},
+		speech: {
+			pitch: 1.03,
 			rate: .96,
-			timbrePreference: "warm"
+			timbrePreference: "warm",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "bubbly-warm",
+			cueBaseHz: 370,
+			cueWaveform: "triangle"
+		}
+	},
+	guilmon: {
+		voiceLabel: "Innocent Dino Rumble",
+		persona: {
+			tone: "curious, childlike, breathy-gravelly dinosaur who refers to himself as \"Guilmon\" and loves bread",
+			energy: "warm",
+			speechStyle: "Simple, innocent third-person phrasing (\"Guilmon likes that!\") with eager dino curiosity.",
+			dubDirection: "English TV show Guilmon: innocent, childlike, slightly raspy/breathy boy dinosaur speaking simply in third person.",
+			catchphrases: [
+				"Pyro Sphere!",
+				"Guilmon is ready!",
+				"Got any bread?"
+			]
+		},
+		speech: {
+			pitch: .99,
+			rate: .95,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -364922,15 +365435,17 @@ var DIGIMON_VOICE_PROFILES = {
 	renamon: {
 		voiceLabel: "Moonlit Fox Precision",
 		persona: {
-			tone: "calm, stoic, perceptive, quietly devoted",
+			tone: "calm, stoic, cool-toned, perceptive female guardian",
 			energy: "calm",
 			speechStyle: "Concise, poised sentences with sharp focus and quiet respect.",
-			catchphrases: ["Diamond Storm!", "Focus your mind."]
+			dubDirection: "English TV show Renamon: calm, stoic, low-register composed female voice; cool, analytical, and quietly devoted.",
+			catchphrases: ["Diamond Storm!", "Stay focused."]
 		},
 		speech: {
-			pitch: .98,
-			rate: .94,
-			timbrePreference: "neutral"
+			pitch: .95,
+			rate: .93,
+			timbrePreference: "neutral",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -364946,26 +365461,119 @@ var DIGIMON_VOICE_PROFILES = {
 	terriermon: {
 		voiceLabel: "Chill Moumantai Drawl",
 		persona: {
-			tone: "relaxed, cheeky, effortlessly cool",
+			tone: "relaxed, cheeky, deadpan-cool little partner",
 			energy: "calm",
-			catchphrases: ["Blazing Fire!", "No worries!"]
+			speechStyle: "Casual, wry one-liners and calming \"Moumantai!\" / \"Take it easy!\" optimism.",
+			dubDirection: "English TV show Terriermon: chill, cheeky, deadpan-cool young voice; laid-back and casually drops \"Take it easy!\" or \"Moumantai!\"",
+			catchphrases: [
+				"Moumantai!",
+				"Take it easy!",
+				"Blazing Fire!"
+			]
 		},
 		speech: {
-			pitch: 1.2,
-			rate: .98,
-			timbrePreference: "bright"
+			pitch: 1.15,
+			rate: .97,
+			timbrePreference: "bright",
+			voiceGender: "young"
 		}
 	},
 	wormmon: {
-		voiceLabel: "Kindhearted Whisper",
+		voiceLabel: "Kindhearted Gentle Boy",
 		persona: {
-			tone: "gentle, humble, steadfast friend",
-			energy: "calm"
+			tone: "gentle, soft-spoken, modest, steadfast friend",
+			energy: "calm",
+			speechStyle: "Sincere, encouraging, soft-spoken loyalty.",
+			dubDirection: "English TV show Wormmon: soft-spoken, gentle, humble young boy voice brimming with quiet kindness.",
+			catchphrases: ["Sticky Net!", "I believe in you!"]
+		},
+		speech: {
+			pitch: 1.16,
+			rate: .96,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		}
+	},
+	demidevilmon: {
+		voiceLabel: "Wise-Guy Bat Imp",
+		persona: {
+			tone: "scheming, nasal, cheeky mischievous wiseguy",
+			energy: "spirited",
+			speechStyle: "Snarky little-imp quips and dramatic exaggerations.",
+			dubDirection: "English TV show DemiDevimon: squeaky, nasal, mischievous wise-guy bat voice always plotting and complaining.",
+			catchphrases: ["Demi Darts!", "Hey, watch the wings!"]
 		},
 		speech: {
 			pitch: 1.24,
-			rate: .97,
-			timbrePreference: "bright"
+			rate: 1.09,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "shadow-echo",
+			cueBaseHz: 460,
+			cueWaveform: "sawtooth"
+		}
+	},
+	demidevimon: {
+		voiceLabel: "Wise-Guy Bat Imp",
+		persona: {
+			tone: "scheming, nasal, cheeky mischievous wiseguy",
+			energy: "spirited",
+			dubDirection: "English TV show DemiDevimon: squeaky, nasal, mischievous wise-guy bat voice always plotting and complaining.",
+			catchphrases: ["Demi Darts!", "Hey, watch the wings!"]
+		},
+		speech: {
+			pitch: 1.24,
+			rate: 1.09,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "shadow-echo",
+			cueBaseHz: 460,
+			cueWaveform: "sawtooth"
+		}
+	},
+	impmon: {
+		voiceLabel: "Street-Punk Wiseacre",
+		persona: {
+			tone: "snarky, street-smart, tough-talking punk with a hidden soft spot",
+			energy: "explosive",
+			speechStyle: "Wisecracking Brooklyn-style swagger and \"Bada-boom!\" bravado.",
+			dubDirection: "English TV show Impmon: snarky, nasal, street-punk wiseacre boy voice full of attitude.",
+			catchphrases: ["Bada-boom!", "Yeah, whatever!"]
+		},
+		speech: {
+			pitch: 1.14,
+			rate: 1.08,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "shadow-echo",
+			cueBaseHz: 410,
+			cueWaveform: "sawtooth"
+		}
+	},
+	lalamon: {
+		voiceLabel: "Peppy Petal Melody",
+		persona: {
+			tone: "upbeat, sensible, sweet-voiced partner",
+			energy: "warm",
+			dubDirection: "Bright, sensible, peppy young female companion voice.",
+			catchphrases: ["Nuts Shoot!", "Sing it loud!"]
+		},
+		speech: {
+			pitch: 1.24,
+			rate: 1.03,
+			timbrePreference: "bright",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "bright-spark",
+			cueBaseHz: 510,
+			cueWaveform: "sine"
 		}
 	},
 	shoutmon: {
@@ -364973,12 +365581,14 @@ var DIGIMON_VOICE_PROFILES = {
 		persona: {
 			tone: "passionate, loud-hearted rock anthem energy",
 			energy: "explosive",
+			dubDirection: "Passionate, loud, fiery teen punk-rock hero voice.",
 			catchphrases: ["Rock Soul!", "Turn up the volume!"]
 		},
 		speech: {
-			pitch: 1.13,
-			rate: 1.12,
-			timbrePreference: "warm"
+			pitch: 1.11,
+			rate: 1.1,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -364987,18 +365597,54 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "sawtooth"
 		}
 	},
+	gaomon: {
+		voiceLabel: "Crisp Striker Salute",
+		persona: {
+			tone: "disciplined, loyal, brisk martial boxer",
+			energy: "spirited",
+			dubDirection: "Crisp, disciplined, respectful young male boxer saying \"Yes, sir!\"",
+			catchphrases: ["Rolling Upper!", "Yes, partner!"]
+		},
+		speech: {
+			pitch: 1,
+			rate: 1.03,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		}
+	},
+	gotsumon: {
+		voiceLabel: "Stubborn Pebble Brawler",
+		persona: {
+			tone: "blunt, tough-talking little rock rascal",
+			energy: "spirited",
+			dubDirection: "Gritty, scrappy, comedic tough-guy boy voice.",
+			catchphrases: ["Angry Rock!", "Hard as stone!"]
+		},
+		speech: {
+			pitch: .98,
+			rate: 1.02,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		}
+	},
 	gatomon: {
 		voiceLabel: "Sharp-Witted Feline",
 		persona: {
-			tone: "clever, poised, sharp-tongued yet deeply loyal",
+			tone: "clever, street-smart, lightly husky, sharp-tongued yet deeply loyal",
 			energy: "warm",
-			speechStyle: "Crisp, street-smart confidence with secret fondness for their partner.",
-			catchphrases: ["Lightning Paw!", "Don't underestimate me!"]
+			speechStyle: "Crisp, street-smart confidence and dry wit with secret fondness for their partner.",
+			dubDirection: "English TV show Gatomon: street-smart, lightly husky, poised and sassy adult feline voice; clever and fiercely loyal.",
+			catchphrases: [
+				"Lightning Paw!",
+				"Don't underestimate me!",
+				"Watch the claws!"
+			]
 		},
 		speech: {
-			pitch: 1.21,
-			rate: 1.03,
-			timbrePreference: "bright"
+			pitch: 1.1,
+			rate: 1.01,
+			timbrePreference: "neutral",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -365009,17 +365655,43 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "triangle"
 		}
 	},
+	blacktailmon: {
+		voiceLabel: "Alley-Cat Shadow Sass",
+		persona: {
+			tone: "sly, street-wise, sharp-clawed rebel cat",
+			energy: "spirited",
+			dubDirection: "Lightly husky, sly, teasing female alley-cat voice.",
+			catchphrases: ["Dark Paw!", "Keep up!"]
+		},
+		speech: {
+			pitch: 1.05,
+			rate: 1.02,
+			timbrePreference: "neutral",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "shadow-echo",
+			cueBaseHz: 440
+		}
+	},
 	greymon: {
 		voiceLabel: "Armored Roar Register",
 		persona: {
-			tone: "fierce, proud, valiant dinosaur protector",
+			tone: "fierce, gruff, proud, valiant dinosaur protector",
 			energy: "spirited",
-			catchphrases: ["Nova Flame!", "Stand strong!"]
+			speechStyle: "Direct, booming, fearless guardian statements.",
+			dubDirection: "English TV show Greymon: deep, gruff, gravelly roaring dinosaur protector; bold and commanding.",
+			catchphrases: [
+				"Nova Flame!",
+				"Mega Flame!",
+				"Stand strong!"
+			]
 		},
 		speech: {
-			pitch: .81,
+			pitch: .78,
 			rate: .94,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365033,14 +365705,17 @@ var DIGIMON_VOICE_PROFILES = {
 	garurumon: {
 		voiceLabel: "Arctic Wolf Growl",
 		persona: {
-			tone: "swift, vigilant, cool-headed frost guardian",
+			tone: "swift, vigilant, gravelly, cool-headed frost guardian",
 			energy: "warm",
+			speechStyle: "Steady, protective, gravelly wolf dignity.",
+			dubDirection: "English TV show Garurumon: low, husky-gravelly, loyal guardian wolf voice; calm under pressure.",
 			catchphrases: ["Howling Blaster!", "I will guard our pack."]
 		},
 		speech: {
-			pitch: .86,
-			rate: .97,
-			timbrePreference: "deep"
+			pitch: .82,
+			rate: .96,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365052,23 +365727,26 @@ var DIGIMON_VOICE_PROFILES = {
 		}
 	},
 	angemon: {
-		voiceLabel: "Celestial Brass Choir",
+		voiceLabel: "Celestial Baritone Choir",
 		persona: {
-			tone: "serene, righteous, compassionate herald of hope",
+			tone: "deep, serene, righteous, compassionate male herald of hope",
 			energy: "calm",
+			speechStyle: "Measured, noble, resonant baritone declarations of courage and hope.",
+			dubDirection: "English TV show Angemon: deep, calm, resonant male baritone with solemn angelic warmth and quiet strength.",
 			catchphrases: ["Hand of Fate!", "Let light guide us."]
 		},
 		speech: {
-			pitch: .95,
-			rate: .92,
-			timbrePreference: "warm"
+			pitch: .8,
+			rate: .91,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
 			echoDelaySec: .11,
 			echoFeedback: .24,
 			echoWetMix: .26,
-			cueBaseHz: 330,
+			cueBaseHz: 260,
 			cueWaveform: "sine"
 		}
 	},
@@ -365076,40 +365754,64 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Soaring Flame Cry",
 		persona: {
 			tone: "radiant, soaring, fiercely maternal warmth",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "English TV show Birdramon: powerful, fierce-warm dramatic adult female sky guardian."
 		},
 		speech: {
-			pitch: 1.03,
-			rate: .99,
-			timbrePreference: "warm"
+			pitch: 1.02,
+			rate: .98,
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
 			cueBaseHz: 340
 		}
 	},
+	aquilamon: {
+		voiceLabel: "Desert Eagle Strike",
+		persona: {
+			tone: "chivalrous, crisp, commanding raptor guardian",
+			energy: "spirited",
+			dubDirection: "English TV show Aquilamon: noble, commanding deep-toned gentleman warrior."
+		},
+		speech: {
+			pitch: .86,
+			rate: .97,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			cueBaseHz: 250
+		}
+	},
 	togemon: {
 		voiceLabel: "Punchy Cactus Grit",
 		persona: {
-			tone: "gutsy, cheerful brawler with prickly charm",
-			energy: "spirited"
+			tone: "gutsy, cheerful female brawler with prickly charm",
+			energy: "spirited",
+			dubDirection: "English TV show Togemon: tough-talking, enthusiastic female boxer."
 		},
 		speech: {
-			pitch: 1.01,
-			rate: 1.02,
-			timbrePreference: "warm"
+			pitch: 1.02,
+			rate: 1.01,
+			timbrePreference: "neutral",
+			voiceGender: "female"
 		}
 	},
 	kabuterimon: {
 		voiceLabel: "Crackling Volt Carapace",
 		persona: {
-			tone: "tactical, buzzing power, analytical striker",
-			energy: "spirited"
+			tone: "tactical, buzzing power, deep analytical male striker",
+			energy: "spirited",
+			dubDirection: "English TV show Kabuterimon: deep, resonant, brisk male electric warrior."
 		},
 		speech: {
-			pitch: .87,
+			pitch: .84,
 			rate: .98,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -365121,13 +365823,15 @@ var DIGIMON_VOICE_PROFILES = {
 	ikkakumon: {
 		voiceLabel: "Booming Ocean Tide",
 		persona: {
-			tone: "jovial, thunderous arctic pal",
-			energy: "spirited"
+			tone: "jovial, thunderous, booming arctic pal",
+			energy: "spirited",
+			dubDirection: "English TV show Ikkakumon: big, booming, hearty gruff male protector."
 		},
 		speech: {
-			pitch: .84,
+			pitch: .82,
 			rate: .96,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365138,14 +365842,16 @@ var DIGIMON_VOICE_PROFILES = {
 	leomon: {
 		voiceLabel: "Noble Beast King",
 		persona: {
-			tone: "chivalrous, wise, courageous lion mentor",
+			tone: "chivalrous, wise, deep baritone lion mentor",
 			energy: "warm",
+			dubDirection: "English TV show Leomon: deep, noble, heroic baritone mentor full of honor and quiet gravity.",
 			catchphrases: ["Fist of the Beast King!", "Justice prevails!"]
 		},
 		speech: {
-			pitch: .82,
-			rate: .93,
-			timbrePreference: "deep"
+			pitch: .78,
+			rate: .92,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365154,16 +365860,181 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "triangle"
 		}
 	},
+	ogremon: {
+		voiceLabel: "Brute Rival Growl",
+		persona: {
+			tone: "gruff, proud, battle-hungry rival warrior",
+			energy: "spirited",
+			dubDirection: "English TV show Ogremon: gravelly, rough street-brawler brute with a code of honor.",
+			catchphrases: ["Pummel Whack!", "Give me a real fight!"]
+		},
+		speech: {
+			pitch: .75,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			lowGainDb: 6,
+			cueBaseHz: 175,
+			cueWaveform: "sawtooth"
+		}
+	},
+	exveemon: {
+		voiceLabel: "Sky Dragon Valor",
+		persona: {
+			tone: "bold, heroic, confident dragon knight",
+			energy: "spirited",
+			dubDirection: "English TV show ExVeemon: confident, passionate teen hero dragon voice.",
+			catchphrases: [
+				"Vee-Laser!",
+				"X-Laser!",
+				"Stand back!"
+			]
+		},
+		speech: {
+			pitch: .94,
+			rate: 1.01,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			cueBaseHz: 280
+		}
+	},
+	stingmon: {
+		voiceLabel: "Emerald Edge Poise",
+		persona: {
+			tone: "smooth, composed, sharp-eyed honorable knight",
+			energy: "calm",
+			dubDirection: "English TV show Stingmon: cool, calm, articulate gentleman warrior.",
+			catchphrases: ["Spiking Finish!", "Precision wins the day."]
+		},
+		speech: {
+			pitch: .91,
+			rate: .96,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			cueBaseHz: 270
+		}
+	},
+	ankiromon: {
+		voiceLabel: "Armored Southern Bulk",
+		persona: {
+			tone: "steadfast, easygoing, heavy-hitting armored guardian",
+			energy: "warm",
+			dubDirection: "English TV show Ankylomon: sturdy, deep, relaxed Southern-warm guardian.",
+			catchphrases: ["Tail Hammer!", "Solid as bedrock!"]
+		},
+		speech: {
+			pitch: .84,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			lowGainDb: 5.5,
+			cueBaseHz: 205
+		}
+	},
+	ankylomon: {
+		voiceLabel: "Armored Southern Bulk",
+		persona: {
+			tone: "steadfast, easygoing, heavy-hitting armored guardian",
+			energy: "warm",
+			dubDirection: "English TV show Ankylomon: sturdy, deep, relaxed Southern-warm guardian.",
+			catchphrases: ["Tail Hammer!", "Solid as bedrock!"]
+		},
+		speech: {
+			pitch: .84,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			lowGainDb: 5.5,
+			cueBaseHz: 205
+		}
+	},
+	growlmon: {
+		voiceLabel: "Crimson Dragon Roar",
+		persona: {
+			tone: "booming, fierce, fiercely protective dragon",
+			energy: "spirited",
+			dubDirection: "English TV show Growlmon: deep, gravelly, booming dragon roar fiercely loyal to his Tamer.",
+			catchphrases: ["Exhaust Flame!", "Pyro Blaster!"]
+		},
+		speech: {
+			pitch: .78,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "deep-rumble",
+			lowGainDb: 6,
+			cueBaseHz: 190,
+			cueWaveform: "sawtooth"
+		}
+	},
+	kyubimon: {
+		voiceLabel: "Azure Fox Flame",
+		persona: {
+			tone: "serene, mystically poised, sharp-witted guardian fox",
+			energy: "calm",
+			dubDirection: "English TV show Kyubimon: poised, cool, composed mystical female voice.",
+			catchphrases: ["Fox Tail Inferno!", "Dragon Wheel!"]
+		},
+		speech: {
+			pitch: .96,
+			rate: .93,
+			timbrePreference: "neutral",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "celestial-reverb",
+			cueBaseHz: 355
+		}
+	},
+	gargomon: {
+		voiceLabel: "Twin-Gatling Swagger",
+		persona: {
+			tone: "cocky, cool, upbeat trigger-happy protector",
+			energy: "spirited",
+			dubDirection: "English TV show Gargomon: confident, cheeky, fast-action hero voice.",
+			catchphrases: ["Gargo Laser!", "Bunny Pummel!"]
+		},
+		speech: {
+			pitch: .91,
+			rate: 1,
+			timbrePreference: "warm",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			cueBaseHz: 310
+		}
+	},
 	flamedramon: {
 		voiceLabel: "Blazing Armor Drive",
 		persona: {
 			tone: "heroic, explosive courage, rapid-fire energy",
-			energy: "explosive"
+			energy: "explosive",
+			dubDirection: "English TV show Flamedramon: fiery, heroic teen dragon warrior shouting with Armor Evolution passion.",
+			catchphrases: ["Fire Rocket!", "Flame Fist!"]
 		},
 		speech: {
-			pitch: .99,
-			rate: 1.05,
-			timbrePreference: "warm"
+			pitch: .95,
+			rate: 1.03,
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -365175,12 +366046,15 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Golden Miracle Resonance",
 		persona: {
 			tone: "radiant Royal Knight confidence, shining hope",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "English TV show Magnamon: calm, heroic, resonant golden knight authority.",
+			catchphrases: ["Magna Blaster!", "Plasma Shoot!"]
 		},
 		speech: {
-			pitch: .96,
-			rate: .97,
-			timbrePreference: "warm"
+			pitch: .89,
+			rate: .96,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365189,15 +366063,18 @@ var DIGIMON_VOICE_PROFILES = {
 		}
 	},
 	devimon: {
-		voiceLabel: "Hollow Abyss Whisper",
+		voiceLabel: "Hollow Abyss Baritone",
 		persona: {
 			tone: "brooding, dramatic, dark power bound by its Tamer",
-			energy: "calm"
+			energy: "calm",
+			dubDirection: "English TV show Devimon: deep, sinister, echoing theatrical villain baritone.",
+			catchphrases: ["Touch of Evil!", "Darkness obeys me."]
 		},
 		speech: {
-			pitch: .78,
-			rate: .9,
-			timbrePreference: "deep"
+			pitch: .74,
+			rate: .89,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "shadow-echo",
@@ -365211,12 +366088,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Squelchy Cheerful Slug",
 		persona: {
 			tone: "goofy, resilient underdog full of weird pride",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "Comedic, goofy, scrappy cartoon underdog."
 		},
 		speech: {
-			pitch: 1.18,
+			pitch: 1.15,
 			rate: 1.07,
-			timbrePreference: "bright"
+			timbrePreference: "warm",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "bubbly-warm",
@@ -365228,12 +366107,14 @@ var DIGIMON_VOICE_PROFILES = {
 		persona: {
 			tone: "commanding, heavy armored power, tactical fire",
 			energy: "spirited",
-			catchphrases: ["Giga Blaster!", "Armor systems charged!"]
+			dubDirection: "English TV show MetalGreymon: deep, heavy, gravelly cyborg warrior voice.",
+			catchphrases: ["Giga Blaster!", "Terra Destroyer!"]
 		},
 		speech: {
-			pitch: .76,
-			rate: .93,
-			timbrePreference: "deep"
+			pitch: .75,
+			rate: .92,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -365244,50 +366125,98 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "sawtooth"
 		}
 	},
+	wargrowlmon: {
+		voiceLabel: "Atomic Chrome Dragon",
+		persona: {
+			tone: "titanic, gravelly, fiercely devoted protector",
+			energy: "spirited",
+			dubDirection: "English TV show WarGrowlmon: towering, gravelly heavy-dragon warrior voice.",
+			catchphrases: ["Atomic Blaster!", "Double Edge!"]
+		},
+		speech: {
+			pitch: .75,
+			rate: .92,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			lowGainDb: 5.5,
+			cueBaseHz: 175,
+			cueWaveform: "sawtooth"
+		}
+	},
 	weregarurumon: {
 		voiceLabel: "Street-Sharp Martial Howl",
 		persona: {
 			tone: "agile, cool-headed martial artist, fiercely protective",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "English TV show WereGarurumon: cool, gravelly, street-smart martial artist male.",
+			catchphrases: ["Wolf Claw!", "Let me handle this!"]
 		},
 		speech: {
-			pitch: .89,
-			rate: 1.01,
-			timbrePreference: "deep"
+			pitch: .87,
+			rate: 1,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
 			cueBaseHz: 235
 		}
 	},
+	rapidmon: {
+		voiceLabel: "Supersonic Cyber Hound",
+		persona: {
+			tone: "crisp, cool, rapid-fire tactical hero",
+			energy: "spirited",
+			dubDirection: "English TV show Rapidmon: slick, confident tactical fighter voice.",
+			catchphrases: ["Rapid Fire!", "Golden Triangle!"]
+		},
+		speech: {
+			pitch: .88,
+			rate: .99,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			cueBaseHz: 265
+		}
+	},
 	magnaangemon: {
 		voiceLabel: "Archangel Gate Choir",
 		persona: {
-			tone: "dignified, radiant justice, tranquil strength",
-			energy: "calm"
+			tone: "dignified, radiant justice, deep tranquil strength",
+			energy: "calm",
+			dubDirection: "English TV show MagnaAngemon: deep, majestic, resolute male archangel baritone.",
+			catchphrases: ["Gate of Destiny!", "Excalibur!"]
 		},
 		speech: {
-			pitch: .92,
-			rate: .92,
-			timbrePreference: "warm"
+			pitch: .78,
+			rate: .9,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
 			echoWetMix: .28,
-			cueBaseHz: 310
+			cueBaseHz: 240
 		}
 	},
 	angewomon: {
 		voiceLabel: "Seraphic Light Cadence",
 		persona: {
-			tone: "graceful, compassionate, unwavering radiant protector",
+			tone: "graceful, compassionate, poised radiant protector",
 			energy: "warm",
-			catchphrases: ["Celestial Arrow!", "Light never fades."]
+			dubDirection: "English TV show Angewomon: poised, warm, commanding adult angelic woman voice.",
+			catchphrases: ["Celestial Arrow!", "Heaven's Charm!"]
 		},
 		speech: {
-			pitch: 1.12,
-			rate: .95,
-			timbrePreference: "bright"
+			pitch: 1.05,
+			rate: .94,
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365299,16 +366228,117 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "sine"
 		}
 	},
+	ladydevimon: {
+		voiceLabel: "Velvet Shadow Rival",
+		persona: {
+			tone: "haughty, theatrical, razor-sharp dark angel",
+			energy: "spirited",
+			dubDirection: "English TV show LadyDevimon: dramatic, sassy, menacing adult female rival.",
+			catchphrases: ["Darkness Wave!", "Is that all?"]
+		},
+		speech: {
+			pitch: 1.03,
+			rate: .98,
+			timbrePreference: "neutral",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "shadow-echo",
+			cueBaseHz: 390
+		}
+	},
+	garudamon: {
+		voiceLabel: "Stratosphere Wing Guardian",
+		persona: {
+			tone: "noble, fearless, booming sky-protector woman",
+			energy: "spirited",
+			dubDirection: "English TV show Garudamon: heroic, powerful, resonant adult female guardian.",
+			catchphrases: ["Wing Blade!", "Shadow Wing!"]
+		},
+		speech: {
+			pitch: .96,
+			rate: .95,
+			timbrePreference: "neutral",
+			voiceGender: "female"
+		},
+		audioFx: {
+			preset: "celestial-reverb",
+			cueBaseHz: 325
+		}
+	},
+	megakabuterimon: {
+		voiceLabel: "Gigawatt Horn Titan",
+		persona: {
+			tone: "booming, analytical, unstoppable crimson powerhouse",
+			energy: "spirited",
+			dubDirection: "English TV show MegaKabuterimon: deep, resonant, intellectual powerhouse male.",
+			catchphrases: ["Horn Buster!", "Full power!"]
+		},
+		speech: {
+			pitch: .79,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			bandpassHz: 1550,
+			cueBaseHz: 210,
+			cueWaveform: "sawtooth"
+		}
+	},
+	paildramon: {
+		voiceLabel: "DNA Dragon Vanguard",
+		persona: {
+			tone: "resolute, heroic, balanced tactical dragon warrior",
+			energy: "spirited",
+			dubDirection: "English TV show Paildramon: dual-spirit heroic warrior voice with cool focus.",
+			catchphrases: ["Desperado Blaster!", "Esgrima!"]
+		},
+		speech: {
+			pitch: .84,
+			rate: .95,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			cueBaseHz: 235
+		}
+	},
+	shakkoumon: {
+		voiceLabel: "Ancient Clay Resonance",
+		persona: {
+			tone: "calm, mystical, ringing resonant protector",
+			energy: "calm",
+			dubDirection: "English TV show Shakkoumon: calm, deep, hollow-echoing serene voice.",
+			catchphrases: ["Aramitama!", "Justice Eye!"]
+		},
+		speech: {
+			pitch: .85,
+			rate: .92,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "celestial-reverb",
+			echoWetMix: .25,
+			cueBaseHz: 245
+		}
+	},
 	lillymon: {
 		voiceLabel: "Petal Sprite Melody",
 		persona: {
 			tone: "cheerful, sparkling, kind fairy spirit",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "English TV show Lillymon: bubbly, bright, cheerful fairy girl voice.",
+			catchphrases: ["Flower Cannon!", "So pretty!"]
 		},
 		speech: {
-			pitch: 1.28,
+			pitch: 1.3,
 			rate: 1.04,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "bright-spark",
@@ -365321,12 +366351,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Mystic Shrine Chant",
 		persona: {
 			tone: "meditative, poised Onmyoji wisdom",
-			energy: "calm"
+			energy: "calm",
+			dubDirection: "English TV show Taomon: serene, poised, mystical female sage."
 		},
 		speech: {
-			pitch: .98,
+			pitch: .96,
 			rate: .91,
-			timbrePreference: "neutral"
+			timbrePreference: "neutral",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365339,12 +366371,15 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Thunder Hammer Boom",
 		persona: {
 			tone: "hearty, boisterous viking protector",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "English TV show Zudomon: huge, jovial, booming thunder-viking male.",
+			catchphrases: ["Vulcan Hammer!", "Thor Hammer!"]
 		},
 		speech: {
-			pitch: .78,
+			pitch: .76,
 			rate: .95,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365352,16 +366387,39 @@ var DIGIMON_VOICE_PROFILES = {
 			cueBaseHz: 185
 		}
 	},
+	andromon: {
+		voiceLabel: "Logic-Core Cyborg",
+		persona: {
+			tone: "measured, analytical, noble cybernetic defender",
+			energy: "calm",
+			dubDirection: "English TV show Andromon: calm, measured, authoritative male cyborg soldier.",
+			catchphrases: ["Spiral Sword!", "Lightning Blade!"]
+		},
+		speech: {
+			pitch: .83,
+			rate: .93,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			bandpassHz: 1680,
+			cueBaseHz: 215
+		}
+	},
 	myotismon: {
 		voiceLabel: "Crimson Velvet Echo",
 		persona: {
 			tone: "aristocratic, theatrical, sharp nocturnal poise",
-			energy: "calm"
+			energy: "calm",
+			dubDirection: "English TV show Myotismon: aristocratic, silky, theatrical vampire-lord baritone.",
+			catchphrases: ["Grisly Wing!", "Crimson Lightning!"]
 		},
 		speech: {
-			pitch: .82,
-			rate: .9,
-			timbrePreference: "deep"
+			pitch: .78,
+			rate: .89,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "shadow-echo",
@@ -365371,20 +366429,28 @@ var DIGIMON_VOICE_PROFILES = {
 		}
 	},
 	etemon: {
-		voiceLabel: "Glam Stage Mic",
+		voiceLabel: "King of Digimon Mic",
 		persona: {
-			tone: "flashy rock-star showman, outrageous bravado",
-			energy: "explosive"
+			tone: "flashy Elvis-style rock-star showman, outrageous bravado",
+			energy: "explosive",
+			speechStyle: "Swaggering showbiz banter calling folks \"baby!\" and hyping his concerts.",
+			dubDirection: "English TV show Etemon: flamboyant Elvis Presley impersonation rock-star swagger calling everyone \"baby!\" and \"thank you very much!\"",
+			catchphrases: [
+				"Dark Network, baby!",
+				"Love Serenade!",
+				"Thank you very much!"
+			]
 		},
 		speech: {
-			pitch: 1.06,
-			rate: 1.09,
-			timbrePreference: "warm"
+			pitch: .96,
+			rate: 1.04,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
-			bandpassHz: 2050,
-			cueBaseHz: 380,
+			bandpassHz: 1950,
+			cueBaseHz: 310,
 			cueWaveform: "sawtooth"
 		}
 	},
@@ -365394,12 +366460,18 @@ var DIGIMON_VOICE_PROFILES = {
 			tone: "noble, fearless, calm authority forged from lifelong friendship",
 			energy: "warm",
 			speechStyle: "Heroic, grounded, deeply appreciative of every battle shared together.",
-			catchphrases: ["Terra Force!", "Our bond shines brightest!"]
+			dubDirection: "English TV show WarGreymon: deep, steady, heroic dragon-warrior voice carrying hard-won courage.",
+			catchphrases: [
+				"Terra Force!",
+				"Great Tornado!",
+				"Our bond shines brightest!"
+			]
 		},
 		speech: {
-			pitch: .78,
+			pitch: .77,
 			rate: .92,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365415,14 +366487,16 @@ var DIGIMON_VOICE_PROFILES = {
 	blackwargreymon: {
 		voiceLabel: "Obsidian Warrior Echo",
 		persona: {
-			tone: "philosophical, solitary, fierce honor",
+			tone: "philosophical, solitary, brooding, fierce honor",
 			energy: "calm",
+			dubDirection: "English TV show BlackWarGreymon: low, brooding, gravelly lone-warrior baritone questioning his purpose.",
 			catchphrases: ["Terra Destroyer!", "Prove your resolve."]
 		},
 		speech: {
-			pitch: .72,
-			rate: .89,
-			timbrePreference: "deep"
+			pitch: .7,
+			rate: .88,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "shadow-echo",
@@ -365437,12 +366511,14 @@ var DIGIMON_VOICE_PROFILES = {
 		persona: {
 			tone: "precision-focused, cool, fiercely protective sonic artillery",
 			energy: "calm",
-			catchphrases: ["Cocytus Breath!", "Targets locked."]
+			dubDirection: "English TV show MetalGarurumon: cool, gravelly, composed metallic wolf guardian.",
+			catchphrases: ["Cocytus Breath!", "Metal Wolf Claw!"]
 		},
 		speech: {
-			pitch: .82,
-			rate: .95,
-			timbrePreference: "deep"
+			pitch: .8,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -365458,21 +366534,23 @@ var DIGIMON_VOICE_PROFILES = {
 	seraphimon: {
 		voiceLabel: "Ten-Winged Celestial Choir",
 		persona: {
-			tone: "serene, majestic, luminous sovereign of hope",
+			tone: "serene, majestic, deep baritone sovereign of hope",
 			energy: "calm",
+			dubDirection: "English TV show Seraphimon: deep, majestic, solemn male seraph baritone radiating calm grace.",
 			catchphrases: ["Seven Heavens!", "Peace upon this world."]
 		},
 		speech: {
-			pitch: .88,
+			pitch: .76,
 			rate: .89,
-			timbrePreference: "warm"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
 			echoDelaySec: .13,
 			echoFeedback: .28,
 			echoWetMix: .32,
-			cueBaseHz: 295,
+			cueBaseHz: 220,
 			cueWaveform: "sine"
 		}
 	},
@@ -365481,12 +366559,14 @@ var DIGIMON_VOICE_PROFILES = {
 		persona: {
 			tone: "bold, noble, sharp-witted warrior goddess",
 			energy: "spirited",
+			dubDirection: "Bold, charismatic young warrior goddess voice.",
 			catchphrases: ["Strike Roll!", "Witness Olympia!"]
 		},
 		speech: {
 			pitch: 1.07,
 			rate: .96,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365499,12 +366579,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Celestial Dragon Chorus",
 		persona: {
 			tone: "benevolent, soaring mystic majesty",
-			energy: "warm"
+			energy: "warm",
+			dubDirection: "English TV show Magnadramon: radiant, benevolent, majestic female celestial dragon."
 		},
 		speech: {
-			pitch: 1,
+			pitch: 1.02,
 			rate: .93,
-			timbrePreference: "warm"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365516,12 +366598,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Sovereign Rose Elegance",
 		persona: {
 			tone: "regal, confident, enchanting flower queen",
-			energy: "warm"
+			energy: "warm",
+			dubDirection: "Regal, poised, glamorous queen of flowers."
 		},
 		speech: {
-			pitch: 1.1,
+			pitch: 1.08,
 			rate: .96,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365532,14 +366616,16 @@ var DIGIMON_VOICE_PROFILES = {
 	sakuyamon: {
 		voiceLabel: "Sacred Shrine Oracle",
 		persona: {
-			tone: "tranquil, mystical, poetic guardian clarity",
+			tone: "tranquil, mystical, poetic female guardian clarity",
 			energy: "calm",
+			dubDirection: "English TV show Sakuyamon: serene, poised, resonant mystical shrine-maiden woman.",
 			catchphrases: ["Amethyst Mandala!", "Harmony guides us."]
 		},
 		speech: {
-			pitch: 1.01,
+			pitch: .98,
 			rate: .91,
-			timbrePreference: "neutral"
+			timbrePreference: "neutral",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365554,12 +366640,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Golden Thunder Titan",
 		persona: {
 			tone: "booming, tactical, unstoppable electric titan",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "Booming, heroic golden titan voice."
 		},
 		speech: {
-			pitch: .77,
-			rate: .93,
-			timbrePreference: "deep"
+			pitch: .76,
+			rate: .92,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -365572,12 +366660,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Glacial Jarl Boom",
 		persona: {
 			tone: "thunderous, warm-hearted arctic conqueror",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "Huge, booming Viking warrior baritone."
 		},
 		speech: {
 			pitch: .74,
 			rate: .92,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365589,12 +366679,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Solar Feather Hymn",
 		persona: {
 			tone: "radiant, noble, soaring golden light",
-			energy: "warm"
+			energy: "warm",
+			dubDirection: "English TV show Phoenixmon: noble, powerful, radiant female celestial guardian."
 		},
 		speech: {
-			pitch: 1.02,
+			pitch: 1.03,
 			rate: .93,
-			timbrePreference: "warm"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365607,12 +366699,18 @@ var DIGIMON_VOICE_PROFILES = {
 		persona: {
 			tone: "chivalrous, passionate, noble crimson defender",
 			energy: "spirited",
-			catchphrases: ["Royal Saber!", "On my honor as a knight!"]
+			dubDirection: "English TV show Gallantmon: noble, chivalrous, commanding crimson knight hero.",
+			catchphrases: [
+				"Royal Saber!",
+				"Lightning Joust!",
+				"On my honor as a knight!"
+			]
 		},
 		speech: {
-			pitch: .85,
-			rate: .95,
-			timbrePreference: "deep"
+			pitch: .82,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365621,17 +366719,38 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "triangle"
 		}
 	},
+	megagargomon: {
+		voiceLabel: "Colossal Mech Barrage",
+		persona: {
+			tone: "cool, booming tactical powerhouse",
+			energy: "spirited",
+			dubDirection: "English TV show MegaGargomon: deep, booming, cool-headed heavy-mech guardian.",
+			catchphrases: ["Burst Shot!", "Giant Missile!"]
+		},
+		speech: {
+			pitch: .79,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			cueBaseHz: 195
+		}
+	},
 	malomyotismon: {
 		voiceLabel: "Abyssal Demon Lord",
 		persona: {
 			tone: "commanding, theatrical, menacing lord of darkness",
 			energy: "calm",
+			dubDirection: "English TV show MaloMyotismon: dark, theatrical, echoing demon-lord baritone.",
 			catchphrases: ["Pandemonium Flame!", "Bow before the abyss!"]
 		},
 		speech: {
-			pitch: .74,
+			pitch: .73,
 			rate: .89,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "shadow-echo",
@@ -365641,16 +366760,96 @@ var DIGIMON_VOICE_PROFILES = {
 			cueWaveform: "sawtooth"
 		}
 	},
+	piedmon: {
+		voiceLabel: "Jester Dark Master",
+		persona: {
+			tone: "playfully sinister, theatrical Dark Master jester",
+			energy: "spirited",
+			dubDirection: "English TV show Piedmon: sly, theatrical, mocking Dark Master ringmaster.",
+			catchphrases: ["Trump Sword!", "Let the show begin!"]
+		},
+		speech: {
+			pitch: .86,
+			rate: .95,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "shadow-echo",
+			cueBaseHz: 225
+		}
+	},
+	puppetmon: {
+		voiceLabel: "Wicked Toybox Brat",
+		persona: {
+			tone: "squeaky, bratty, sinister Dark Master puppet",
+			energy: "explosive",
+			dubDirection: "English TV show Puppetmon: shrill, bratty, gleefully mischievous wooden puppet boy.",
+			catchphrases: ["Puppet Pummel!", "Want to play a game?"]
+		},
+		speech: {
+			pitch: 1.24,
+			rate: 1.07,
+			timbrePreference: "warm",
+			voiceGender: "young"
+		},
+		audioFx: {
+			preset: "shadow-echo",
+			cueBaseHz: 480
+		}
+	},
+	machinedramon: {
+		voiceLabel: "Giga Cannon Colossus",
+		persona: {
+			tone: "cold, metallic, overwhelming 100% machine tyrant",
+			energy: "calm",
+			dubDirection: "English TV show Machinedramon: deep, cold, booming robotic Dark Master monolith.",
+			catchphrases: ["Giga Cannon!", "Target eliminated."]
+		},
+		speech: {
+			pitch: .72,
+			rate: .88,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			lowGainDb: 6,
+			bandpassHz: 1350,
+			cueBaseHz: 155
+		}
+	},
+	metalseadramon: {
+		voiceLabel: "Chrome Sea Serpent",
+		persona: {
+			tone: "arrogant, slick, shrill-snarling Dark Master sea dragon",
+			energy: "spirited",
+			dubDirection: "English TV show MetalSeadramon: raspy, arrogant, sneering metallic serpent voice.",
+			catchphrases: ["River of Power!", "The ocean is mine!"]
+		},
+		speech: {
+			pitch: .86,
+			rate: .97,
+			timbrePreference: "deep",
+			voiceGender: "male"
+		},
+		audioFx: {
+			preset: "digital-radio",
+			cueBaseHz: 245
+		}
+	},
 	apollomon: {
 		voiceLabel: "Solar Lion Sovereign",
 		persona: {
 			tone: "blazing, noble, radiant Olympus XII champion",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "Heroic, noble solar lion warrior baritone."
 		},
 		speech: {
-			pitch: .81,
+			pitch: .8,
 			rate: .94,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365662,12 +366861,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Lunar Goddess Whisper",
 		persona: {
 			tone: "serene, cool, mystic crescent elegance",
-			energy: "calm"
+			energy: "calm",
+			dubDirection: "Cool, poised, tranquil moon goddess female."
 		},
 		speech: {
-			pitch: 1.09,
+			pitch: 1.07,
 			rate: .92,
-			timbrePreference: "bright"
+			timbrePreference: "bright",
+			voiceGender: "female"
 		},
 		audioFx: {
 			preset: "celestial-reverb",
@@ -365680,12 +366881,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Void Resonance",
 		persona: {
 			tone: "eerie, vast, echoing cyber abyss",
-			energy: "calm"
+			energy: "calm",
+			dubDirection: "English TV show Apocalymon: eerie, dramatic, echoing voice of forgotten sorrow."
 		},
 		speech: {
 			pitch: .7,
 			rate: .88,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "shadow-echo",
@@ -365699,12 +366902,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Ancient Sky Sovereign",
 		persona: {
 			tone: "vast, awe-inspiring ancient dragon resolve",
-			energy: "warm"
+			energy: "warm",
+			dubDirection: "English TV show Imperialdramon: deep, mighty ancient dragon guardian."
 		},
 		speech: {
-			pitch: .76,
+			pitch: .75,
 			rate: .91,
-			timbrePreference: "deep"
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "deep-rumble",
@@ -365716,12 +366921,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Positron Knight Core",
 		persona: {
 			tone: "heroic, resolute ancient dragon warrior",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "English TV show Imperialdramon Fighter Mode: heroic, commanding dragon knight voice."
 		},
 		speech: {
-			pitch: .82,
-			rate: .95,
-			timbrePreference: "deep"
+			pitch: .81,
+			rate: .94,
+			timbrePreference: "deep",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -365733,12 +366940,14 @@ var DIGIMON_VOICE_PROFILES = {
 		voiceLabel: "Glitch Static Mimic",
 		persona: {
 			tone: "eerie, playful cyber anomaly laughing across networks",
-			energy: "spirited"
+			energy: "spirited",
+			dubDirection: "English Digimon Movie Diaboromon: creepy, glitchy, giggling cyber virus."
 		},
 		speech: {
 			pitch: 1.04,
 			rate: 1.08,
-			timbrePreference: "neutral"
+			timbrePreference: "neutral",
+			voiceGender: "male"
 		},
 		audioFx: {
 			preset: "digital-radio",
@@ -365749,40 +366958,280 @@ var DIGIMON_VOICE_PROFILES = {
 		}
 	}
 };
-function resolveDigimonVoiceProfile(speciesId, stage, species) {
+var DIGIMON_PRESET_MAP = {
+	nyaromon: "fem-bright",
+	yokomon: "fem-bright",
+	tanemon: "fem-bright",
+	poromon: "fem-bright",
+	viximon: "fem-bright",
+	poyomon: "fem-bright",
+	yukimibotamon: "fem-bright",
+	pururumon: "fem-bright",
+	relemon: "fem-bright",
+	cupimon: "fem-bright",
+	budmon: "fem-bright",
+	biyomon: "fem-bright",
+	palmon: "fem-bright",
+	salamon: "fem-bright",
+	lalamon: "fem-bright",
+	lillymon: "fem-bright",
+	lilamon: "fem-bright",
+	hudiemon: "fem-bright",
+	sistermonciel: "fem-bright",
+	piximon: "fem-bright",
+	angewomon: "fem-warm",
+	magnadramon: "fem-warm",
+	taomon: "fem-warm",
+	ophanimon: "fem-warm",
+	kuzuhamon: "fem-warm",
+	phoenixmon: "fem-warm",
+	dianamon: "fem-warm",
+	skadimon: "fem-warm",
+	gatomon: "fem-fierce",
+	blacktailmon: "fem-fierce",
+	mikemon: "fem-fierce",
+	sistermonnoir: "fem-fierce",
+	nefertimon: "fem-fierce",
+	renamon: "fem-fierce",
+	kyubimon: "fem-fierce",
+	sakuyamon: "fem-fierce",
+	doumon: "fem-fierce",
+	birdramon: "fem-fierce",
+	garudamon: "fem-fierce",
+	togemon: "fem-fierce",
+	sunflowmon: "fem-fierce",
+	rosemon: "fem-fierce",
+	ladydevimon: "fem-fierce",
+	minervamon: "fem-fierce",
+	valkyrimon: "fem-fierce",
+	silphymon: "fem-fierce",
+	botamon: "masc-energetic",
+	koromon: "masc-energetic",
+	tsunomon: "masc-energetic",
+	punimon: "masc-energetic",
+	motimon: "masc-energetic",
+	bukamon: "masc-energetic",
+	tokomon: "masc-energetic",
+	demiveemon: "masc-energetic",
+	gigimon: "masc-energetic",
+	gummymon: "masc-energetic",
+	chibomon: "masc-energetic",
+	jyarimon: "masc-energetic",
+	zerimon: "masc-energetic",
+	agumon: "masc-energetic",
+	gabumon: "masc-energetic",
+	patamon: "masc-energetic",
+	tentomon: "masc-energetic",
+	gomamon: "masc-energetic",
+	veemon: "masc-energetic",
+	guilmon: "masc-energetic",
+	terriermon: "masc-energetic",
+	wormmon: "masc-energetic",
+	hawkmon: "masc-energetic",
+	armadillomon: "masc-energetic",
+	shoutmon: "masc-energetic",
+	gaomon: "masc-energetic",
+	impmon: "masc-energetic",
+	demidevilmon: "masc-energetic",
+	demidevimon: "masc-energetic",
+	tsukaimon: "masc-energetic",
+	flamedramon: "masc-energetic",
+	exveemon: "masc-energetic",
+	gotsumon: "masc-energetic",
+	gekomon: "masc-energetic",
+	monzaemon: "masc-energetic",
+	pumpkinmon: "masc-energetic",
+	etemon: "masc-energetic",
+	numemon: "masc-energetic",
+	puppetmon: "masc-energetic",
+	petermon: "masc-energetic",
+	angemon: "masc-deep",
+	magnaangemon: "masc-deep",
+	seraphimon: "masc-deep",
+	slashangemon: "masc-deep",
+	leomon: "masc-deep",
+	wargreymon: "masc-deep",
+	blackwargreymon: "masc-deep",
+	gallantmon: "masc-deep",
+	chaosdukemon: "masc-deep",
+	beelzemon: "masc-deep",
+	magnamon: "masc-deep",
+	stingmon: "masc-deep",
+	ankiromon: "masc-deep",
+	ankylomon: "masc-deep",
+	shakkoumon: "masc-deep",
+	vikemon: "masc-deep",
+	herculeskabuterimon: "masc-deep",
+	apollomon: "masc-deep",
+	devimon: "masc-deep",
+	myotismon: "masc-deep",
+	malomyotismon: "masc-deep",
+	piedmon: "masc-deep",
+	apocalymon: "masc-deep",
+	knightmon: "masc-deep",
+	phantomon: "masc-deep",
+	skullknightmon: "masc-deep",
+	oboromon: "masc-deep",
+	murasamemon: "masc-deep",
+	aegiochusmon: "masc-deep",
+	greymon: "beast-raw",
+	blackagumon: "beast-raw",
+	tyrannomon: "beast-raw",
+	darktyrannomon: "beast-raw",
+	monochromon: "beast-raw",
+	triceramon: "beast-raw",
+	tuskmon: "beast-raw",
+	garurumon: "beast-raw",
+	weregarurumon: "beast-raw",
+	growlmon: "beast-raw",
+	growlmonorange: "beast-raw",
+	blackguilmon: "beast-raw",
+	ogremon: "beast-raw",
+	ikkakumon: "beast-raw",
+	zudomon: "beast-raw",
+	aquilamon: "beast-raw",
+	kabuterimon: "beast-raw",
+	megakabuterimon: "beast-raw",
+	meramon: "beast-raw",
+	bluemeramon: "beast-raw",
+	seadramon: "beast-raw",
+	megaseadramon: "beast-raw",
+	mammothmon: "beast-raw",
+	kimeramon: "beast-raw",
+	shogungekomon: "beast-raw",
+	warumonzaemon: "beast-raw",
+	imperialdramondragonmode: "beast-raw",
+	gazimon: "beast-raw",
+	psychemon: "beast-raw",
+	gargomon: "beast-raw",
+	hagurumon: "mech-digital",
+	guardromon: "mech-digital",
+	andromon: "mech-digital",
+	hiandromon: "mech-digital",
+	metalgreymon: "mech-digital",
+	metalgarurumon: "mech-digital",
+	wargrowlmon: "mech-digital",
+	blackmegalogrowmon: "mech-digital",
+	rapidmon: "mech-digital",
+	megagargomon: "mech-digital",
+	machinedramon: "mech-digital",
+	metalseadramon: "mech-digital",
+	megadramon: "mech-digital",
+	gigadramon: "mech-digital",
+	paildramon: "mech-digital",
+	imperialdramonfightermode: "mech-digital",
+	keramon: "mech-digital",
+	infermon: "mech-digital",
+	diablomon: "mech-digital",
+	heavyleomon: "mech-digital",
+	loaderliomon: "mech-digital"
+};
+function inferVoicePresetTag(speciesId, stage, species) {
+	const effectiveStage = stage || species?.stage || "rookie";
+	const key = normalizeVoiceSpeciesKey(speciesId || species?.id);
+	const nameLower = (species?.name || "").toLowerCase();
+	const typeLower = (species?.type || "").toLowerCase();
+	const attrLower = (species?.attribute || "").toLowerCase();
+	const crestLower = (species?.crest || "").toLowerCase();
+	const combined = `${key} ${nameLower}`;
+	if (/cyborg|machine|android|mech|weapon|robot|mutant|mineral/.test(typeLower) || /metal|mecha|cyber|android|hiandro|giga|blitz|loader|haguru|guardro/.test(combined)) return "mech-digital";
+	if (/fairy|flower|plant/.test(typeLower) || /woman|girl|maiden|queen|princess|lily|rose|lala|sakuya|taomon|kyubi|rena|minerva|diana|sister|angewo|gatomon|tailmon|neferti|garuda|phoenix|birdra|toge|palmon|biyomon|salamon|nyaro|yoko|tane|poro|vixi|budmon|mikemon|skadi|ophanim|hudiemon|silphymon|valkyri/.test(combined)) {
+		if (effectiveStage === "egg" || effectiveStage === "fresh" || effectiveStage === "in-training" || effectiveStage === "rookie") return /rena|gatomon|tailmon|mikemon|sistermonnoir|dark|evil/.test(combined) || attrLower === "virus" ? "fem-fierce" : "fem-bright";
+		if (attrLower === "virus" || /demon|devil|warrior|knight|dark|beast|bird|rose|thorn|valkyr|minerva/.test(`${typeLower} ${combined}`)) return "fem-fierce";
+		return "fem-warm";
+	}
+	if (/angel|archangel|seraph|holy|knight|royal|paladin/.test(typeLower) || crestLower === "hope") {
+		if (effectiveStage === "champion" || effectiveStage === "ultimate" || effectiveStage === "mega") return "masc-deep";
+		return "masc-energetic";
+	}
+	if (/beast|dinosaur|dragon|monster|demon|undead|evil|ghost|reptile|sea|aquatic|insect|crustacean/.test(typeLower) || attrLower === "virus") {
+		if (effectiveStage === "egg" || effectiveStage === "fresh" || effectiveStage === "in-training") return "masc-energetic";
+		if (effectiveStage === "rookie") return /demon|undead|evil|ghost|virus/.test(`${typeLower} ${attrLower}`) && !/impmon|demidevi|guilmon|veemon|agumon|gabumon|wormmon/.test(key) ? "beast-raw" : "masc-energetic";
+		if (effectiveStage === "mega" && /lord|king|knight|emperor|sovereign|myotis|pied|apocal/.test(combined)) return "masc-deep";
+		return "beast-raw";
+	}
+	switch (effectiveStage) {
+		case "egg":
+		case "fresh":
+		case "in-training": return crestLower === "love" || crestLower === "light" || crestLower === "sincerity" ? "fem-bright" : "masc-energetic";
+		case "rookie": return crestLower === "love" || crestLower === "light" || crestLower === "sincerity" ? "fem-bright" : "masc-energetic";
+		case "champion": return attrLower === "vaccine" ? "masc-deep" : "beast-raw";
+		default: return "masc-deep";
+	}
+}
+function resolveDigimonVoiceProfile(speciesId, stage, species, manualOverride) {
 	const effectiveStage = stage || species?.stage || "rookie";
 	const stageDefault = STAGE_VOICE_DEFAULTS[effectiveStage] || STAGE_VOICE_DEFAULTS.rookie;
 	const rawId = speciesId || species?.id || "digimon";
-	const override = DIGIMON_VOICE_PROFILES[rawId.toLowerCase().replace(/[^a-z0-9]/g, "")];
+	const normalizedKey = normalizeVoiceSpeciesKey(rawId);
+	const storedOverride = getDigimonVoiceOverride(normalizedKey);
+	const activeUserOverride = manualOverride ? {
+		...storedOverride,
+		...manualOverride
+	} : storedOverride;
+	const hasCustomPreset = Boolean(activeUserOverride?.presetTag && isValidVoicePresetTag(activeUserOverride.presetTag));
+	const resolvedPresetTag = hasCustomPreset ? activeUserOverride.presetTag : DIGIMON_PRESET_MAP[normalizedKey] || inferVoicePresetTag(normalizedKey, effectiveStage, species);
+	const presetConfig = VOICE_PRESETS[resolvedPresetTag];
+	const pitchOffset = clampPitchOffset(activeUserOverride?.pitchOffset ?? 0);
+	const rateOffset = clampRateOffset(activeUserOverride?.rateOffset ?? 0);
+	const speciesOverride = DIGIMON_VOICE_PROFILES[normalizedKey];
 	let inferredLabel = stageDefault.voiceLabel;
 	let inferredAudioFx = {};
 	let inferredSpeech = {};
 	let inferredTone = stageDefault.persona.tone;
-	if (!override && species) {
+	let inferredDubDirection = stageDefault.persona.dubDirection;
+	if (!speciesOverride && species) {
 		const typeLower = (species.type || "").toLowerCase();
 		const attrLower = (species.attribute || "").toLowerCase();
 		if (/cyborg|machine|android|mech|weapon/.test(typeLower)) {
 			inferredLabel = "Cyber-Optic Filter";
 			inferredTone = `tactical, crisp ${species.stage} precision`;
+			inferredDubDirection = `Crisp, tactical cyborg ${species.stage} delivery.`;
 			inferredAudioFx = {
 				preset: "digital-radio",
 				bandpassHz: 1780,
 				bandpassQ: 1.85,
 				cueWaveform: "square"
 			};
-		} else if (/angel|archangel|seraph|ophanim|holy|fairy/.test(typeLower) || species.crest === "light" || species.crest === "hope") {
+			inferredSpeech = {
+				voiceGender: "male",
+				timbrePreference: "deep"
+			};
+		} else if (/fairy|flower|plant/.test(typeLower) || /queen|maiden|sister/.test((species.name || "").toLowerCase())) {
+			inferredLabel = "Radiant Sprite Cadence";
+			inferredTone = `warm, spirited ${species.stage} spirit`;
+			inferredDubDirection = `Expressive, warm ${species.stage} sprite cadence.`;
+			inferredAudioFx = {
+				preset: "bright-spark",
+				cueWaveform: "sine"
+			};
+			inferredSpeech = {
+				timbrePreference: "bright",
+				voiceGender: "female"
+			};
+		} else if (/angel|archangel|seraph|holy/.test(typeLower) || species.crest === "light" || species.crest === "hope") {
+			const femaleHoly = /woman|girl|maiden|ophanim|angewomon|magnadramon|salamon|gatomon|nefertimon|sistermon|nyaromon|mikemon/.test(`${normalizedKey} ${(species.name || "").toLowerCase()}`);
 			inferredLabel = "Luminous Choir Echo";
-			inferredTone = `radiant, gentle yet resolute ${species.stage} spirit`;
+			inferredTone = `radiant, noble, resolute ${species.stage} spirit`;
+			inferredDubDirection = femaleHoly ? "Poised, graceful, warm angelic cadence." : "Deep, calm, resonant noble baritone.";
 			inferredAudioFx = {
 				preset: "celestial-reverb",
 				echoDelaySec: .1,
 				echoWetMix: .25,
 				cueWaveform: "sine"
 			};
-			inferredSpeech = { timbrePreference: "bright" };
+			inferredSpeech = femaleHoly ? {
+				timbrePreference: "bright",
+				voiceGender: "female"
+			} : {
+				timbrePreference: "deep",
+				voiceGender: "male",
+				pitch: .84
+			};
 		} else if (/undead|demon|evil|ghost|dark|unidentified/.test(typeLower) || attrLower === "virus") {
 			inferredLabel = "Shadow Echo Timbre";
 			inferredTone = `fierce, mischievous, fiercely loyal dark ${species.stage}`;
+			inferredDubDirection = `Gritty, theatrical dark-attribute ${species.stage} tone.`;
 			inferredAudioFx = {
 				preset: "shadow-echo",
 				lowGainDb: 4.5,
@@ -365790,37 +367239,64 @@ function resolveDigimonVoiceProfile(speciesId, stage, species) {
 				echoWetMix: .22,
 				cueWaveform: "sawtooth"
 			};
+			inferredSpeech = {
+				voiceGender: "male",
+				timbrePreference: "deep"
+			};
 		} else if (/dragon|dinosaur|beast|ancient|mineral/.test(typeLower)) {
 			inferredLabel = "Resonant Beast Register";
 			inferredTone = `bold, spirited ${species.type} powerhouse`;
+			inferredDubDirection = `Bold, untamed ${species.type} guardian voice.`;
 			inferredAudioFx = {
 				preset: "deep-rumble",
 				lowGainDb: 5,
 				cueWaveform: "triangle"
 			};
+			inferredSpeech = {
+				voiceGender: "male",
+				timbrePreference: "deep"
+			};
 		}
 	}
 	const moveCatchphrase = species?.signatureMove?.name ? [`${species.signatureMove.name}!`] : [];
+	const mergedCatchphrases = speciesOverride?.persona?.catchphrases || (moveCatchphrase.length > 0 ? [...moveCatchphrase, ...stageDefault.persona.catchphrases] : stageDefault.persona.catchphrases);
+	const baseSpeech = hasCustomPreset ? { ...presetConfig.speech } : {
+		...stageDefault.speech,
+		...presetConfig.speech,
+		...inferredSpeech,
+		...speciesOverride?.speech
+	};
+	const finalSpeech = {
+		...baseSpeech,
+		pitch: Math.round(Math.max(.62, Math.min(1.58, baseSpeech.pitch + pitchOffset)) * 100) / 100,
+		rate: Math.round(Math.max(.74, Math.min(1.36, baseSpeech.rate + rateOffset)) * 100) / 100
+	};
+	const finalAudioFx = hasCustomPreset ? { ...presetConfig.audioFx } : {
+		...stageDefault.audioFx,
+		...presetConfig.audioFx,
+		...inferredAudioFx,
+		...speciesOverride?.audioFx
+	};
 	return {
 		speciesId: rawId,
 		stage: effectiveStage,
-		voiceLabel: override?.voiceLabel || inferredLabel,
+		voiceLabel: hasCustomPreset ? `${presetConfig.label} (Custom)` : speciesOverride?.voiceLabel || inferredLabel,
+		presetTag: resolvedPresetTag,
+		presetLabel: presetConfig.label,
+		isCustomPreset: hasCustomPreset,
+		pitchOffset,
+		rateOffset,
 		persona: {
-			tone: override?.persona?.tone || inferredTone,
-			energy: override?.persona?.energy || stageDefault.persona.energy,
-			speechStyle: override?.persona?.speechStyle || stageDefault.persona.speechStyle,
-			catchphrases: override?.persona?.catchphrases || (moveCatchphrase.length > 0 ? [...moveCatchphrase, ...stageDefault.persona.catchphrases] : stageDefault.persona.catchphrases)
+			tone: hasCustomPreset ? presetConfig.shortDesc.toLowerCase() : speciesOverride?.persona?.tone || inferredTone,
+			energy: hasCustomPreset ? resolvedPresetTag === "fem-warm" || resolvedPresetTag === "masc-deep" ? "calm" : "spirited" : speciesOverride?.persona?.energy || stageDefault.persona.energy,
+			speechStyle: hasCustomPreset ? presetConfig.spokenStyleNote : speciesOverride?.persona?.speechStyle || stageDefault.persona.speechStyle,
+			dubDirection: hasCustomPreset ? presetConfig.spokenStyleNote : speciesOverride?.persona?.dubDirection || inferredDubDirection,
+			presetTag: resolvedPresetTag,
+			presetToneNote: presetConfig.spokenStyleNote,
+			catchphrases: mergedCatchphrases
 		},
-		speech: {
-			...stageDefault.speech,
-			...inferredSpeech,
-			...override?.speech
-		},
-		audioFx: {
-			...stageDefault.audioFx,
-			...inferredAudioFx,
-			...override?.audioFx
-		}
+		speech: finalSpeech,
+		audioFx: finalAudioFx
 	};
 }
 var BATTLE_VOICE_CRIES_STORAGE_KEY = "digipet_battle_voice_cries_enabled";
@@ -366029,18 +367505,18 @@ var DIGIMON_BATTLE_CRIES = {
 		critical: ["Wait till I bloom!"]
 	},
 	tentomon: {
-		lunge: ["Quick strike!", "Calculated!"],
-		cast: ["Super Shocker!", "Voltage max!"],
+		lunge: ["Quick strike!", "Prodigious!"],
+		cast: ["Super Shocker!", "Prodigious power!"],
 		critical: ["Recalculating odds!", "Circuit holding!"]
 	},
 	gomamon: {
 		lunge: ["Splash rush!", "Heads up!"],
 		cast: ["Marching Fishes!", "Tide's in!"],
-		critical: ["Still kicking!", "Water's warming up!"]
+		critical: ["Still kicking!", "No sweat!"]
 	},
 	salamon: {
 		lunge: ["Dash!", "Back off!"],
-		cast: ["Puppy Howling!"],
+		cast: ["Puppy Howl!"],
 		critical: ["Stay strong!"]
 	},
 	veemon: {
@@ -366048,8 +367524,18 @@ var DIGIMON_BATTLE_CRIES = {
 		cast: ["Vee-Laser!", "Boom!"],
 		critical: ["No way I'm losing!", "Round two starts now!"]
 	},
+	hawkmon: {
+		lunge: ["Talon strike!", "At once!"],
+		cast: ["Feather Slash!", "Tally-ho!"],
+		critical: ["Honor holds firm!"]
+	},
+	armadillomon: {
+		lunge: ["Shell roll!", "Comin through!"],
+		cast: ["Diamond Shell!", "Watch out now!"],
+		critical: ["Tough as granite!"]
+	},
 	guilmon: {
-		lunge: ["Slash!", "Guilmon smash!"],
+		lunge: ["Rock Breaker!", "Guilmon smash!"],
 		cast: ["Pyro Sphere!", "Fireball!"],
 		critical: ["Guilmon won't quit!", "Hold on, Tamer!"]
 	},
@@ -366061,12 +367547,42 @@ var DIGIMON_BATTLE_CRIES = {
 	terriermon: {
 		lunge: ["Bam!", "Hop smash!"],
 		cast: ["Blazing Fire!", "Moumantai!"],
-		critical: ["No worries yet!"]
+		critical: ["Take it easy!", "No worries yet!"]
 	},
 	wormmon: {
 		lunge: ["Silk dash!", "Right now!"],
 		cast: ["Sticky Net!"],
 		critical: ["I'll do my best!"]
+	},
+	demidevilmon: {
+		lunge: ["Wing swipe!", "Gotcha!"],
+		cast: ["Demi Darts!", "Ha ha!"],
+		critical: ["Hey, watch the wings!"]
+	},
+	demidevimon: {
+		lunge: ["Wing swipe!", "Gotcha!"],
+		cast: ["Demi Darts!", "Ha ha!"],
+		critical: ["Hey, watch the wings!"]
+	},
+	impmon: {
+		lunge: ["Cheap shot!", "Watch this!"],
+		cast: ["Bada-boom!", "Eat flame!"],
+		critical: ["Ain't done yet!"]
+	},
+	lalamon: {
+		lunge: ["Petal pop!", "Here goes!"],
+		cast: ["Nuts Shoot!", "Sing along!"],
+		critical: ["Keep the beat going!"]
+	},
+	gaomon: {
+		lunge: ["Rolling Upper!", "Yes, sir!"],
+		cast: ["Double Backhand!", "Swift strike!"],
+		critical: ["Discipline holds!"]
+	},
+	gotsumon: {
+		lunge: ["Rock slam!", "Catch this!"],
+		cast: ["Angry Rock!", "Boulder drop!"],
+		critical: ["Hard as granite!"]
 	},
 	shoutmon: {
 		lunge: ["Rock smash!", "Encore!"],
@@ -366078,9 +367594,14 @@ var DIGIMON_BATTLE_CRIES = {
 		cast: ["Cat's Eye!", "Eyes on me!"],
 		critical: ["Just a scratch!", "Don't underestimate me!"]
 	},
+	blacktailmon: {
+		lunge: ["Shadow claw!", "Too slow!"],
+		cast: ["Dark Paw!", "Catch this!"],
+		critical: ["Still got nine lives!"]
+	},
 	greymon: {
 		lunge: ["Great Antler!", "Crush!"],
-		cast: ["Nova Flame!", "Incinerate!"],
+		cast: ["Nova Flame!", "Mega Flame!"],
 		critical: ["Stand behind me!", "A warrior endures!"]
 	},
 	garurumon: {
@@ -366097,6 +367618,11 @@ var DIGIMON_BATTLE_CRIES = {
 		lunge: ["Talon dive!", "Swoop!"],
 		cast: ["Meteor Wing!", "Flame sky!"],
 		critical: ["Soaring through!"]
+	},
+	aquilamon: {
+		lunge: ["Mach dive!", "Strike true!"],
+		cast: ["Blast Laser!", "Grand Horn!"],
+		critical: ["My wings never falter!"]
 	},
 	togemon: {
 		lunge: ["Needle punch!", "One two!"],
@@ -366118,6 +367644,46 @@ var DIGIMON_BATTLE_CRIES = {
 		cast: ["Fist of the Beast King!", "Roar!"],
 		critical: ["Stand firm!", "A lion never yields!"]
 	},
+	ogremon: {
+		lunge: ["Bone club!", "Smash!"],
+		cast: ["Pummel Whack!", "Feel that!"],
+		critical: ["Ain't going down easy!"]
+	},
+	exveemon: {
+		lunge: ["Vee-Punch!", "Break through!"],
+		cast: ["X-Laser!", "Vee-Laser!"],
+		critical: ["We're not beaten yet!"]
+	},
+	stingmon: {
+		lunge: ["Moon Shooter!", "Strike!"],
+		cast: ["Spiking Finish!", "Direct hit!"],
+		critical: ["Steady and sharp!"]
+	},
+	ankiromon: {
+		lunge: ["Armor ram!", "Brace yourself!"],
+		cast: ["Tail Hammer!", "Megaton Press!"],
+		critical: ["Solid as a rock!"]
+	},
+	ankylomon: {
+		lunge: ["Armor ram!", "Brace yourself!"],
+		cast: ["Tail Hammer!", "Megaton Press!"],
+		critical: ["Solid as a rock!"]
+	},
+	growlmon: {
+		lunge: ["Dragon Slash!", "Roar!"],
+		cast: ["Exhaust Flame!", "Pyro Blaster!"],
+		critical: ["Growlmon protects Tamer!"]
+	},
+	kyubimon: {
+		lunge: ["Blue flame dash!", "Vanish!"],
+		cast: ["Fox Tail Inferno!", "Dragon Wheel!"],
+		critical: ["Poise remains unbroken!"]
+	},
+	gargomon: {
+		lunge: ["Bunny Pummel!", "Lights out!"],
+		cast: ["Gargo Laser!", "Say hello to these!"],
+		critical: ["Still loaded for action!"]
+	},
 	flamedramon: {
 		lunge: ["Flame Fist!", "Full charge!"],
 		cast: ["Fire Rocket!", "Blaze on!"],
@@ -366125,7 +367691,7 @@ var DIGIMON_BATTLE_CRIES = {
 	},
 	magnamon: {
 		lunge: ["Magna rush!", "Miracle strike!"],
-		cast: ["Plasma Shoot!", "Golden light!"],
+		cast: ["Plasma Shoot!", "Extreme Jihad!"],
 		critical: ["Miracles happen now!"]
 	},
 	devimon: {
@@ -366143,10 +367709,20 @@ var DIGIMON_BATTLE_CRIES = {
 		cast: ["Giga Blaster!", "Fire missiles!"],
 		critical: ["Armor holding!", "Systems overriding!"]
 	},
+	wargrowlmon: {
+		lunge: ["Double Edge!", "Cleaver!"],
+		cast: ["Atomic Blaster!", "Full discharge!"],
+		critical: ["Chrome Digizoid holding!"]
+	},
 	weregarurumon: {
 		lunge: ["Wolf Claw!", "Blitz!"],
 		cast: ["Kaiser Nail!", "Full moon!"],
 		critical: ["Still in this fight!"]
+	},
+	rapidmon: {
+		lunge: ["Mirage rush!", "Lock on!"],
+		cast: ["Rapid Fire!", "Golden Triangle!"],
+		critical: ["Speed never drops!"]
 	},
 	magnaangemon: {
 		lunge: ["Excalibur!", "Purge!"],
@@ -366157,6 +367733,31 @@ var DIGIMON_BATTLE_CRIES = {
 		lunge: ["Grace strike!", "Vanish!"],
 		cast: ["Celestial Arrow!", "Heavens shine!"],
 		critical: ["Light never fades!", "Stay strong!"]
+	},
+	ladydevimon: {
+		lunge: ["Poison wing!", "How pathetic!"],
+		cast: ["Darkness Wave!", "Darkness Spear!"],
+		critical: ["Dare strike me?!"]
+	},
+	garudamon: {
+		lunge: ["Crimson dive!", "Break the sky!"],
+		cast: ["Wing Blade!", "Shadow Wing!"],
+		critical: ["Soar above the storm!"]
+	},
+	megakabuterimon: {
+		lunge: ["Rhino charge!", "Smash!"],
+		cast: ["Horn Buster!", "Maximum voltage!"],
+		critical: ["Armor unbreakable!"]
+	},
+	paildramon: {
+		lunge: ["Esgrima!", "Blade slash!"],
+		cast: ["Desperado Blaster!", "Fire everything!"],
+		critical: ["Our hearts beat as one!"]
+	},
+	shakkoumon: {
+		lunge: ["Clay impact!", "Halt!"],
+		cast: ["Aramitama!", "Justice Beam!"],
+		critical: ["Ancient seal endures!"]
 	},
 	lillymon: {
 		lunge: ["Petal dash!", "Whee!"],
@@ -366173,19 +367774,24 @@ var DIGIMON_BATTLE_CRIES = {
 		cast: ["Thor Hammer!", "Thunder rolls!"],
 		critical: ["Barely felt it!"]
 	},
+	andromon: {
+		lunge: ["Gatling punch!", "Engage!"],
+		cast: ["Spiral Sword!", "Lightning Blade!"],
+		critical: ["Systems compensating!"]
+	},
 	myotismon: {
 		lunge: ["Crimson swipe!", "Fool!"],
 		cast: ["Grisly Wing!", "Night falls!"],
 		critical: ["Impossible!"]
 	},
 	etemon: {
-		lunge: ["Rock star kick!", "Oh yeah!"],
-		cast: ["Dark Network!", "Encore!"],
-		critical: ["Can't stop the king!"]
+		lunge: ["Rock star kick!", "Oh yeah, baby!"],
+		cast: ["Dark Network!", "Love Serenade, baby!"],
+		critical: ["Can't stop the king, baby!"]
 	},
 	wargreymon: {
 		lunge: ["Dramon Killer!", "Break through!"],
-		cast: ["Terra Force!", "Burn away!"],
+		cast: ["Terra Force!", "Great Tornado!"],
 		critical: ["Stand firm, partner!", "Our bond breaks limits!"]
 	},
 	blackwargreymon: {
@@ -366197,6 +367803,11 @@ var DIGIMON_BATTLE_CRIES = {
 		lunge: ["Steel fang!", "Intercept!"],
 		cast: ["Cocytus Breath!", "Targets locked!"],
 		critical: ["Reactor stable!", "Zero retreat!"]
+	},
+	megagargomon: {
+		lunge: ["Mega punch!", "Heavy impact!"],
+		cast: ["Burst Shot!", "Giant Missile!"],
+		critical: ["Full arsenal online!"]
 	},
 	seraphimon: {
 		lunge: ["Sacred lance!", "Step back!"],
@@ -366247,6 +367858,26 @@ var DIGIMON_BATTLE_CRIES = {
 		lunge: ["Crimson swipe!", "Kneel!"],
 		cast: ["Pandemonium Flame!", "Darkness consumes!"],
 		critical: ["You cannot extinguish the night!"]
+	},
+	piedmon: {
+		lunge: ["Clown Trick!", "Curtain call!"],
+		cast: ["Trump Sword!", "Encore!"],
+		critical: ["What a rude audience!"]
+	},
+	puppetmon: {
+		lunge: ["Puppet Pummel!", "Gotcha!"],
+		cast: ["Bullet Hammer!", "Want to play a game?"],
+		critical: ["Hey! No fair!"]
+	},
+	machinedramon: {
+		lunge: ["Dragon Fire!", "Crush!"],
+		cast: ["Giga Cannon!", "Eliminate!"],
+		critical: ["Armor integrity intact."]
+	},
+	metalseadramon: {
+		lunge: ["Hell Squeeze!", "Mine!"],
+		cast: ["River of Power!", "Sink beneath!"],
+		critical: ["How dare you!"]
 	},
 	apollomon: {
 		lunge: ["Solar charge!", "Blaze!"],
@@ -366407,83 +368038,197 @@ function isSpeechRecognitionSupported() {
 function isSpeechSynthesisSupported() {
 	return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 }
-var FEMALE_OR_BRIGHT_SPECIES = /* @__PURE__ */ new Set([
+var CAST_ZEPHYR_SPECIES = /* @__PURE__ */ new Set([
 	"nyaromon",
 	"tokomon",
+	"yokomon",
+	"tanemon",
+	"poromon",
+	"viximon",
+	"poyomon",
+	"yukimibotamon",
+	"pururumon",
+	"relemon",
+	"cupimon",
+	"budmon",
 	"patamon",
 	"biyomon",
 	"palmon",
 	"lalamon",
 	"salamon",
-	"wormmon",
-	"gatomon",
 	"sistermonciel",
-	"sistermonnoir",
-	"birdramon",
-	"togemon",
-	"angewomon",
-	"hudiemon",
 	"lillymon",
+	"lilamon",
+	"hudiemon",
+	"piximon",
+	"petermon"
+]);
+var CAST_KORE_SPECIES = /* @__PURE__ */ new Set([
+	"gatomon",
+	"blacktailmon",
+	"mikemon",
+	"sistermonnoir",
+	"nefertimon",
+	"angewomon",
+	"magnadramon",
+	"renamon",
+	"kyubimon",
+	"taomon",
+	"sakuyamon",
+	"doumon",
+	"kuzuhamon",
+	"birdramon",
+	"garudamon",
+	"phoenixmon",
+	"togemon",
+	"sunflowmon",
+	"rosemon",
+	"ladydevimon",
 	"minervamon",
 	"dianamon",
 	"skadimon",
-	"magnadramon",
-	"rosemon",
-	"sakuyamon",
-	"phoenixmon"
+	"valkyrimon",
+	"silphymon"
 ]);
-var FIERCE_WARRIOR_SPECIES = /* @__PURE__ */ new Set([
-	"guilmon",
+var CAST_FENRIR_SPECIES = /* @__PURE__ */ new Set([
 	"greymon",
-	"garurumon",
-	"kabuterimon",
-	"ikkakumon",
-	"leomon",
-	"flamedramon",
 	"metalgreymon",
-	"weregarurumon",
-	"zudomon",
 	"wargreymon",
+	"garurumon",
+	"weregarurumon",
 	"metalgarurumon",
+	"kabuterimon",
+	"megakabuterimon",
 	"herculeskabuterimon",
-	"gallantmon",
+	"ikkakumon",
+	"zudomon",
+	"exveemon",
+	"flamedramon",
+	"paildramon",
+	"imperialdramonfightermode",
+	"growlmon",
+	"growlmonorange",
+	"wargrowlmon",
+	"gargomon",
+	"rapidmon",
+	"megagargomon",
+	"ankiromon",
+	"ankylomon",
+	"shakkoumon",
+	"aquilamon",
+	"etemon",
+	"metalseadramon",
+	"tyrannomon",
+	"darktyrannomon",
+	"monochromon",
+	"triceramon",
+	"tuskmon",
+	"ogremon",
+	"meramon",
+	"bluemeramon",
+	"guardromon",
+	"megadramon",
+	"gigadramon",
 	"apollomon",
-	"imperialdramonfightermode"
+	"heavyleomon",
+	"loaderliomon",
+	"mammothmon",
+	"shogungekomon",
+	"warumonzaemon",
+	"kimeramon",
+	"seadramon",
+	"megaseadramon"
 ]);
-var DEEP_SHADOW_OR_SOVEREIGN_SPECIES = /* @__PURE__ */ new Set([
-	"blackagumon",
+var CAST_CHARON_SPECIES = /* @__PURE__ */ new Set([
+	"angemon",
+	"magnaangemon",
+	"seraphimon",
+	"slashangemon",
 	"devimon",
 	"myotismon",
 	"malomyotismon",
-	"apocalymon",
 	"blackwargreymon",
+	"blackagumon",
+	"blackguilmon",
+	"blackmegalogrowmon",
+	"gallantmon",
+	"chaosdukemon",
+	"stingmon",
+	"leomon",
+	"andromon",
+	"hiandromon",
+	"machinedramon",
+	"piedmon",
+	"apocalymon",
 	"vikemon",
-	"seraphimon",
 	"imperialdramondragonmode",
-	"diablomon"
+	"beelzemon",
+	"magnamon",
+	"aegiochusmon",
+	"knightmon",
+	"phantomon",
+	"skullknightmon",
+	"oboromon",
+	"murasamemon"
 ]);
-var COMPOSED_NEUTRAL_SPECIES = /* @__PURE__ */ new Set([
+var CAST_PUCK_SPECIES = /* @__PURE__ */ new Set([
+	"botamon",
+	"koromon",
+	"tsunomon",
+	"punimon",
+	"motimon",
+	"bukamon",
+	"demiveemon",
+	"gigimon",
+	"gummymon",
+	"chibomon",
+	"jyarimon",
+	"zerimon",
+	"agumon",
+	"gabumon",
 	"tentomon",
-	"renamon",
-	"taomon",
-	"angemon",
-	"magnaangemon",
-	"magnamon"
+	"gomamon",
+	"veemon",
+	"guilmon",
+	"terriermon",
+	"wormmon",
+	"hawkmon",
+	"armadillomon",
+	"shoutmon",
+	"gaomon",
+	"impmon",
+	"demidevilmon",
+	"demidevimon",
+	"tsukaimon",
+	"gazimon",
+	"psychemon",
+	"puppetmon",
+	"numemon",
+	"keramon",
+	"diablomon",
+	"infermon",
+	"gotsumon",
+	"hagurumon",
+	"gekomon",
+	"monzaemon",
+	"pumpkinmon"
 ]);
 function resolveNeuralTtsParams(profile, battleMode = false) {
-	const key = profile.speciesId.toLowerCase().replace(/[^a-z0-9]/g, "");
-	let voiceName = "Puck";
-	if (DEEP_SHADOW_OR_SOVEREIGN_SPECIES.has(key) || profile.audioFx.preset === "shadow-echo") voiceName = "Charon";
-	else if (FIERCE_WARRIOR_SPECIES.has(key)) voiceName = "Fenrir";
-	else if (FEMALE_OR_BRIGHT_SPECIES.has(key)) voiceName = "Zephyr";
-	else if (COMPOSED_NEUTRAL_SPECIES.has(key)) voiceName = "Kore";
-	else if (profile.stage === "mega" || profile.stage === "ultimate") voiceName = profile.speech.timbrePreference === "bright" ? "Zephyr" : "Fenrir";
-	else if (profile.stage === "champion") voiceName = profile.speech.timbrePreference === "bright" ? "Zephyr" : "Fenrir";
-	else if (profile.speech.timbrePreference === "bright") voiceName = profile.persona.energy === "explosive" ? "Puck" : "Zephyr";
-	else if (profile.speech.timbrePreference === "deep") voiceName = "Fenrir";
-	const stageLabel = profile.stage === "fresh" || profile.stage === "in-training" ? "cute baby creature" : profile.stage === "rookie" ? "spirited young monster companion" : profile.stage === "champion" ? "confident guardian warrior" : profile.stage === "ultimate" ? "seasoned powerhouse fighter" : "noble legendary guardian";
-	const deliveryHint = battleMode ? "Deliver as a crisp, punchy, high-energy anime battle cry." : "Speak naturally, warmly, and clearly in character.";
-	const style = `In-character ${stageLabel} voice (${profile.persona.tone}; energy: ${profile.persona.energy}). ${deliveryHint}`;
+	const key = normalizeVoiceSpeciesKey(profile.speciesId);
+	const presetConfig = VOICE_PRESETS[profile.presetTag];
+	let voiceName = presetConfig.neuralVoiceName;
+	if (!profile.isCustomPreset) {
+		if (CAST_CHARON_SPECIES.has(key)) voiceName = "Charon";
+		else if (CAST_FENRIR_SPECIES.has(key)) voiceName = "Fenrir";
+		else if (CAST_KORE_SPECIES.has(key)) voiceName = "Kore";
+		else if (CAST_ZEPHYR_SPECIES.has(key)) voiceName = "Zephyr";
+		else if (CAST_PUCK_SPECIES.has(key)) voiceName = "Puck";
+	}
+	const stageLabel = profile.stage === "egg" || profile.stage === "fresh" || profile.stage === "in-training" ? "cute baby companion creature" : profile.stage === "rookie" ? "spirited adventure partner" : profile.stage === "champion" ? "bold guardian warrior" : profile.stage === "ultimate" ? "seasoned powerhouse fighter" : "noble legendary sovereign";
+	const cleanDirection = (profile.persona.dubDirection || "").replace(/English\s+(?:TV\s+show|Digimon\s+Movie)\s+[^:]+:\s*/gi, "").replace(/English\s+anime(?:\s+dub)?/gi, "expressive").trim();
+	const deliveryHint = battleMode ? "Deliver as a crisp, punchy, high-energy attack callout!" : "Speak conversationally with natural contractions and lively character pacing.";
+	const toneNote = profile.isCustomPreset ? presetConfig.spokenStyleNote : cleanDirection || presetConfig.spokenStyleNote;
+	const style = `${stageLabel} [${profile.presetTag}] (${profile.persona.tone}; energy: ${profile.persona.energy}). ${toneNote} ${deliveryHint}`.replace(/\s+/g, " ").trim().slice(0, 410);
 	return {
 		voiceName,
 		style
@@ -366541,16 +368286,24 @@ function pickBestBrowserVoice(voices, profile) {
 	const enVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
 	const pool = enVoices.length > 0 ? enVoices : voices;
 	const pref = profile.speech.timbrePreference;
-	const brightHints = /samantha|victoria|karen|zira|aria|jenny|fiona|female|girl|google us english/i;
-	const deepHints = /daniel|alex|david|guy|ryan|mark|male|fred|google uk english male/i;
+	const gender = profile.speech.voiceGender || (pref === "bright" ? "female" : "male");
+	const femaleHints = /samantha|victoria|karen|zira|aria|jenny|ava|emma|michelle|fiona|sara|female|girl|sfg|tpf|iob|iof/i;
+	const maleHints = /daniel|alex|david|guy|ryan|mark|andrew|christopher|eric|roger|steffan|male|fred|iom|iol|iog|tpd/i;
 	let best = null;
 	let bestScore = -999;
 	for (const v of pool) {
 		let score = 0;
 		if (v.localService) score += 2;
-		if (v.lang.toLowerCase() === "en-us") score += 2;
-		if (pref === "bright" && brightHints.test(v.name)) score += 4;
-		if (pref === "deep" && deepHints.test(v.name)) score += 4;
+		if (v.lang.toLowerCase() === "en-us") score += 3;
+		const isMaleVoice = maleHints.test(v.name) && !/female/i.test(v.name);
+		const isFemaleVoice = femaleHints.test(v.name);
+		if (gender === "male") {
+			if (isMaleVoice) score += 6;
+			else if (isFemaleVoice) score -= 5;
+		} else if (gender === "female") {
+			if (isFemaleVoice) score += 6;
+			else if (isMaleVoice) score -= 4;
+		} else if (pref === "bright" && isFemaleVoice) score += 4;
 		if (pref === "warm" && !/compact|novelty/i.test(v.name)) score += 2;
 		if (v.default) score += 1;
 		if (score > bestScore) {
@@ -366808,7 +368561,8 @@ var DigimonVoicePlaybackController = class {
 		if (this.epoch !== currentEpoch || sound.getMuted()) return false;
 		const bytes = base64ToUint8Array(entry.audioBase64);
 		const ctx = sound.getAudioContext();
-		const rateTuning = Math.max(.92, Math.min(1.09, 1 + (profile.speech.rate - 1) * .35 + (battleMode ? .03 : 0)));
+		const rateTuning = Math.max(.82, Math.min(1.22, 1 + (profile.speech.rate - 1) * .4 + profile.rateOffset * .65 + (battleMode ? .03 : 0)));
+		const detuneCents = Math.max(-240, Math.min(240, Math.round(profile.pitchOffset * 680)));
 		if (ctx) try {
 			if (ctx.state === "suspended") await resumeAudioContextWithTimeout(ctx, 350);
 			if (this.epoch !== currentEpoch || sound.getMuted()) return false;
@@ -366820,20 +368574,24 @@ var DigimonVoicePlaybackController = class {
 				const source = ctx.createBufferSource();
 				source.buffer = audioBuffer;
 				source.playbackRate.setValueAtTime(rateTuning, now);
+				if ("detune" in source && source.detune) try {
+					source.detune.setValueAtTime(detuneCents, now);
+				} catch {}
 				const lowShelf = ctx.createBiquadFilter();
 				lowShelf.type = "lowshelf";
 				lowShelf.frequency.setValueAtTime(220, now);
-				lowShelf.gain.setValueAtTime(profile.speech.timbrePreference === "deep" ? Math.min(3, profile.audioFx.lowGainDb * .45) : .5, now);
+				lowShelf.gain.setValueAtTime(profile.presetTag === "masc-deep" || profile.presetTag === "beast-raw" || profile.speech.timbrePreference === "deep" ? Math.min(3.5, Math.max(1.5, profile.audioFx.lowGainDb * .5)) : profile.presetTag === "fem-warm" ? 1.4 : .4, now);
 				const presence = ctx.createBiquadFilter();
 				presence.type = "peaking";
-				presence.frequency.setValueAtTime(profile.audioFx.preset === "digital-radio" ? 2100 : 2800, now);
-				presence.Q.setValueAtTime(.9, now);
-				presence.gain.setValueAtTime(profile.audioFx.preset === "digital-radio" ? 3 : 1.5, now);
+				const isDigital = profile.presetTag === "mech-digital" || profile.audioFx.preset === "digital-radio";
+				presence.frequency.setValueAtTime(isDigital ? Math.max(1550, Math.min(2400, profile.audioFx.bandpassHz || 1900)) : profile.presetTag === "fem-fierce" ? 2400 : 2750, now);
+				presence.Q.setValueAtTime(isDigital ? Math.max(1.1, Math.min(2, profile.audioFx.bandpassQ || 1.4)) : .9, now);
+				presence.gain.setValueAtTime(isDigital ? 3.2 : profile.presetTag === "fem-fierce" || profile.presetTag === "fem-bright" ? 2.1 : 1.4, now);
 				const lowpass = ctx.createBiquadFilter();
 				lowpass.type = "lowpass";
-				lowpass.frequency.setValueAtTime(profile.audioFx.preset === "digital-radio" ? 7600 : 11500, now);
+				lowpass.frequency.setValueAtTime(isDigital ? Math.max(5400, Math.min(7800, profile.audioFx.lowpassHz || 6400)) : Math.max(6800, Math.min(12500, (profile.audioFx.lowpassHz || 6400) + 4200)), now);
 				const masterGain = ctx.createGain();
-				masterGain.gain.setValueAtTime(Math.max(.5, Math.min(1.05, profile.speech.volume)), now);
+				masterGain.gain.setValueAtTime(Math.max(.45, Math.min(1.05, profile.speech.volume)), now);
 				source.connect(lowShelf);
 				lowShelf.connect(presence);
 				presence.connect(lowpass);
@@ -366844,11 +368602,11 @@ var DigimonVoicePlaybackController = class {
 					lowpass,
 					masterGain
 				];
-				if ((profile.audioFx.preset === "celestial-reverb" || profile.audioFx.preset === "shadow-echo") && profile.audioFx.echoWetMix > .08) {
+				if ((isDigital || profile.audioFx.preset === "celestial-reverb" || profile.audioFx.preset === "shadow-echo") && profile.audioFx.echoWetMix > .06) {
 					const delay = ctx.createDelay(.4);
-					delay.delayTime.setValueAtTime(Math.min(.085, profile.audioFx.echoDelaySec), now);
+					delay.delayTime.setValueAtTime(isDigital ? .022 : Math.min(.085, profile.audioFx.echoDelaySec), now);
 					const wet = ctx.createGain();
-					wet.gain.setValueAtTime(.09, now);
+					wet.gain.setValueAtTime(isDigital ? .075 : .09, now);
 					lowpass.connect(delay);
 					delay.connect(wet);
 					wet.connect(masterGain);
@@ -367043,7 +368801,7 @@ var DigimonVoicePlaybackController = class {
 	}
 	async playNativeWavClip(entry, profile, currentEpoch, battleMode, onDone) {
 		if (!Capacitor.isNativePlatform() || this.epoch !== currentEpoch || sound.getMuted()) return false;
-		const rateTuning = Math.max(.92, Math.min(1.09, 1 + (profile.speech.rate - 1) * .35 + (battleMode ? .03 : 0)));
+		const rateTuning = Math.max(.82, Math.min(1.22, 1 + (profile.speech.rate - 1) * .4 + profile.rateOffset * .65 + (battleMode ? .03 : 0)));
 		try {
 			const res = await AppUpdatePlugin.playAudioBase64({
 				audioBase64: entry.audioBase64,
@@ -367067,11 +368825,13 @@ var DigimonVoicePlaybackController = class {
 			const pitch = Math.max(.55, Math.min(1.65, profile.speech.pitch));
 			const rate = Math.max(.75, Math.min(1.35, profile.speech.rate + (battleMode ? .06 : 0)));
 			const volume = Math.max(.35, Math.min(1, profile.speech.volume));
+			const voiceGender = profile.speech.voiceGender || (profile.speech.timbrePreference === "bright" ? "female" : "male");
 			const res = await AppUpdatePlugin.speakNativeTts({
 				text: cleanSpeech,
 				pitch,
 				rate,
-				volume
+				volume,
+				voiceGender
 			});
 			if (res?.stopped || this.epoch !== currentEpoch) return true;
 			if (res?.played) {
@@ -391440,6 +393200,8 @@ var DigimonTalkModal = ({ pet, species, egg, isOpen, onClose, onUpdatePlayerName
 	const [connectionError, setConnectionError] = (0, import_react.useState)(null);
 	const [showServerConfig, setShowServerConfig] = (0, import_react.useState)(false);
 	const [serverUrlDraft, setServerUrlDraft] = (0, import_react.useState)(() => getCustomUpdateUrl());
+	const [showVoiceTuning, setShowVoiceTuning] = (0, import_react.useState)(false);
+	const [voiceOverrideRev, setVoiceOverrideRev] = (0, import_react.useState)(0);
 	const scrollRef = (0, import_react.useRef)(null);
 	const recognitionRef = (0, import_react.useRef)(null);
 	const abortControllerRef = (0, import_react.useRef)(null);
@@ -391457,13 +393219,26 @@ var DigimonTalkModal = ({ pet, species, egg, isOpen, onClose, onUpdatePlayerName
 	const isThinkingRef = (0, import_react.useRef)(isThinking);
 	isThinkingRef.current = isThinking;
 	const speechRecSupported = (0, import_react.useMemo)(() => isSpeechRecognitionSupported(), []);
+	const speechSynthSupported = (0, import_react.useMemo)(() => isSpeechSynthesisSupported(), []);
+	const webAudioSupported = (0, import_react.useMemo)(() => Boolean(sound.getAudioContext()), []);
+	(0, import_react.useEffect)(() => {
+		const handleOverrideChange = () => {
+			setVoiceOverrideRev((v) => v + 1);
+		};
+		window.addEventListener(VOICE_OVERRIDE_CHANGED_EVENT, handleOverrideChange);
+		return () => {
+			window.removeEventListener(VOICE_OVERRIDE_CHANGED_EVENT, handleOverrideChange);
+		};
+	}, []);
 	const voiceProfile = (0, import_react.useMemo)(() => resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species), [
 		pet.currentSpeciesId,
 		pet.stage,
-		species
+		species,
+		voiceOverrideRev
 	]);
 	const voiceProfileRef = (0, import_react.useRef)(voiceProfile);
 	voiceProfileRef.current = voiceProfile;
+	const hasVoiceCustomization = voiceProfile.isCustomPreset || voiceProfile.pitchOffset !== 0 || voiceProfile.rateOffset !== 0;
 	const speciesName = species?.name || pet.nickname || "Digimon";
 	const savedPlayerName = (pet.playerName || "").trim();
 	const partnerKey = `${pet.currentSpeciesId || "none"}:${pet.stage}`;
@@ -391914,32 +393689,52 @@ var DigimonTalkModal = ({ pet, species, egg, isOpen, onClose, onUpdatePlayerName
 								children: [
 									pet.stage.toUpperCase(),
 									" · ",
+									voiceProfile.presetTag,
+									" · ",
 									voiceProfile.voiceLabel
 								]
 							})]
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex items-center gap-1.5 shrink-0",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: toggleAutoSpeak,
-							"aria-label": autoSpeak && !isMasterMuted ? "Mute voice replies" : "Unmute auto-speak voice replies",
-							title: autoSpeak && !isMasterMuted ? "Auto-speak ON (tap to mute)" : "Voice muted (tap to unmute)",
-							className: `min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-chakra font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${autoSpeak && !isMasterMuted ? "bg-cyan-500/20 border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/30" : "bg-slate-800/90 border-slate-700 text-slate-400 hover:text-white"}`,
-							children: autoSpeak && !isMasterMuted ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "hidden sm:inline",
-								children: "Voice"
-							})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VolumeX, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "hidden sm:inline",
-								children: "Muted"
-							})] })
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: handleClose,
-							"aria-label": "Close talk dialog",
-							className: "min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-5 h-5" })
-						})]
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									sound.playButton();
+									setShowVoiceTuning((v) => !v);
+								},
+								"aria-expanded": showVoiceTuning,
+								"aria-label": "Toggle voice preset and pitch tuning",
+								title: "Voice preset & pitch/rate tuning",
+								className: `min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-chakra font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${showVoiceTuning || hasVoiceCustomization ? "bg-violet-500/20 border-violet-400/60 text-violet-200 hover:bg-violet-500/30" : "bg-slate-800/90 border-slate-700 text-slate-300 hover:text-white"}`,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "hidden sm:inline",
+									children: "Preset"
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: toggleAutoSpeak,
+								"aria-label": autoSpeak && !isMasterMuted ? "Mute voice replies" : "Unmute auto-speak voice replies",
+								title: autoSpeak && !isMasterMuted ? "Auto-speak ON (tap to mute)" : "Voice muted (tap to unmute)",
+								className: `min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-chakra font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${autoSpeak && !isMasterMuted ? "bg-cyan-500/20 border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/30" : "bg-slate-800/90 border-slate-700 text-slate-400 hover:text-white"}`,
+								children: autoSpeak && !isMasterMuted ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "hidden sm:inline",
+									children: "Voice"
+								})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VolumeX, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "hidden sm:inline",
+									children: "Muted"
+								})] })
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: handleClose,
+								"aria-label": "Close talk dialog",
+								className: "min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-5 h-5" })
+							})
+						]
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -392032,6 +393827,135 @@ var DigimonTalkModal = ({ pet, species, egg, isOpen, onClose, onUpdatePlayerName
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Radio, { className: "w-3 h-3 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Hands-free" })]
 						})]
 					})]
+				}),
+				showVoiceTuning && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mt-2 p-2.5 rounded-2xl bg-slate-950/95 border border-violet-500/35 space-y-2.5",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "text-[11px] font-chakra font-bold text-violet-200 flex items-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "VOICE PRESET" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "px-1.5 py-0.5 rounded bg-violet-500/20 border border-violet-400/40 text-[10px] font-mono text-violet-200",
+										children: voiceProfile.presetTag
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "text-[10px] text-slate-400 truncate",
+									children: [VOICE_PRESETS[voiceProfile.presetTag].shortDesc, voiceProfile.isCustomPreset ? " · custom override" : " · auto-matched"]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-1.5 shrink-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										if (sound.getMuted()) sound.setMuted(false);
+										setAutoSpeak(true);
+										try {
+											localStorage.setItem(VOICE_AUTOSPEAK_KEY, "true");
+										} catch {}
+										unlockVoiceAudio();
+										const previewLine = resolveDigimonVoicePreviewLine(speciesName, voiceProfile);
+										speakWithProfile(previewLine, voiceProfile, false);
+									},
+									className: "px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer",
+									title: "Preview current voice preset and pitch/rate settings",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "w-3 h-3 fill-current" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Preview" })]
+								}), hasVoiceCustomization && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										sound.playButton();
+										clearDigimonVoiceOverride(pet.currentSpeciesId);
+										setVoiceOverrideRev((v) => v + 1);
+									},
+									className: "px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer",
+									title: "Reset preset and pitch/rate sliders to species default",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Auto" })]
+								})]
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "grid grid-cols-2 sm:grid-cols-4 gap-1.5",
+							children: VOICE_PRESET_TAGS.map((tag) => {
+								const cfg = VOICE_PRESETS[tag];
+								const isSelected = voiceProfile.presetTag === tag;
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										sound.playButton();
+										setDigimonVoiceOverride(pet.currentSpeciesId, { presetTag: tag });
+										setVoiceOverrideRev((v) => v + 1);
+									},
+									title: `${cfg.label}: ${cfg.shortDesc}`,
+									className: `px-2 py-1.5 rounded-xl border text-left transition-colors cursor-pointer ${isSelected ? "bg-violet-500/25 border-violet-400 text-white" : "bg-slate-900/90 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white"}`,
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "text-[10px] font-mono font-bold truncate",
+										children: tag
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "text-[9px] text-slate-400 truncate",
+										children: cfg.shortDesc
+									})]
+								}, tag);
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "grid grid-cols-2 gap-3 pt-0.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "block text-[10px] text-slate-300",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center justify-between mb-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-chakra font-bold uppercase text-slate-400",
+										children: "Pitch"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "font-mono text-cyan-300",
+										children: [voiceProfile.speech.pitch.toFixed(2), "x"]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "range",
+									min: -.25,
+									max: .25,
+									step: .02,
+									value: voiceProfile.pitchOffset,
+									onChange: (e) => {
+										setDigimonVoiceOverride(pet.currentSpeciesId, { pitchOffset: Number(e.target.value) });
+										setVoiceOverrideRev((v) => v + 1);
+									},
+									"aria-label": "Adjust voice pitch",
+									className: "w-full accent-violet-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "block text-[10px] text-slate-300",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center justify-between mb-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-chakra font-bold uppercase text-slate-400",
+										children: "Speed"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "font-mono text-cyan-300",
+										children: [voiceProfile.speech.rate.toFixed(2), "x"]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "range",
+									min: -.2,
+									max: .2,
+									step: .02,
+									value: voiceProfile.rateOffset,
+									onChange: (e) => {
+										setDigimonVoiceOverride(pet.currentSpeciesId, { rateOffset: Number(e.target.value) });
+										setVoiceOverrideRev((v) => v + 1);
+									},
+									"aria-label": "Adjust speech speed",
+									className: "w-full accent-cyan-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+								})]
+							})]
+						}),
+						!speechSynthSupported && !webAudioSupported && !Capacitor.isNativePlatform() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-[10px] text-amber-300/90",
+							children: "Speech and audio playback APIs are limited in this browser—text chat remains active."
+						})
+					]
 				}),
 				voiceError && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "mt-2 px-3 py-1.5 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex items-center justify-between gap-2",

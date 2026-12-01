@@ -22,11 +22,236 @@ export type VoiceFilterPreset =
 export type VoiceTimbrePreference = 'bright' | 'warm' | 'deep' | 'neutral';
 export type VoiceGender = 'male' | 'female' | 'young';
 
+export type VoicePresetTag =
+  | 'fem-bright'
+  | 'fem-warm'
+  | 'fem-fierce'
+  | 'masc-energetic'
+  | 'masc-deep'
+  | 'beast-raw'
+  | 'mech-digital';
+
+export type GeminiPrebuiltVoiceName = 'Puck' | 'Zephyr' | 'Kore' | 'Fenrir' | 'Charon';
+
+export interface VoicePresetConfig {
+  tag: VoicePresetTag;
+  label: string;
+  shortDesc: string;
+  spokenStyleNote: string;
+  neuralVoiceName: GeminiPrebuiltVoiceName;
+  speech: DigimonVoiceSynthesisConfig;
+  audioFx: DigimonAudioFilterConfig;
+}
+
+export const VOICE_PRESET_TAGS: VoicePresetTag[] = [
+  'fem-bright',
+  'fem-warm',
+  'fem-fierce',
+  'masc-energetic',
+  'masc-deep',
+  'beast-raw',
+  'mech-digital',
+];
+
+export const VOICE_PRESETS: Record<VoicePresetTag, VoicePresetConfig> = {
+  'fem-bright': {
+    tag: 'fem-bright',
+    label: 'Fem Bright',
+    shortDesc: 'Light, energetic, upbeat',
+    spokenStyleNote:
+      'Light, energetic, upbeat feminine voice with bright warmth, quick contractions, and cheerful enthusiasm.',
+    neuralVoiceName: 'Zephyr',
+    speech: {
+      pitch: 1.24,
+      rate: 1.05,
+      volume: 0.94,
+      timbrePreference: 'bright',
+      voiceGender: 'female',
+    },
+    audioFx: {
+      preset: 'bright-spark',
+      lowGainDb: 1.5,
+      bandpassHz: 1650,
+      bandpassQ: 0.95,
+      lowpassHz: 7200,
+      echoDelaySec: 0.02,
+      echoFeedback: 0.05,
+      echoWetMix: 0.06,
+      cueBaseHz: 560,
+      cueWaveform: 'sine',
+    },
+  },
+  'fem-warm': {
+    tag: 'fem-warm',
+    label: 'Fem Warm',
+    shortDesc: 'Smooth, calm, graceful',
+    spokenStyleNote:
+      'Smooth, calm, graceful feminine delivery—gentle warmth, poised phrasing, and relaxed conversational pacing.',
+    neuralVoiceName: 'Kore',
+    speech: {
+      pitch: 1.04,
+      rate: 0.94,
+      volume: 0.95,
+      timbrePreference: 'warm',
+      voiceGender: 'female',
+    },
+    audioFx: {
+      preset: 'celestial-reverb',
+      lowGainDb: 2.5,
+      bandpassHz: 1300,
+      bandpassQ: 0.9,
+      lowpassHz: 6800,
+      echoDelaySec: 0.075,
+      echoFeedback: 0.14,
+      echoWetMix: 0.14,
+      cueBaseHz: 460,
+      cueWaveform: 'sine',
+    },
+  },
+  'fem-fierce': {
+    tag: 'fem-fierce',
+    label: 'Fem Fierce',
+    shortDesc: 'Confident, sharp, commanding',
+    spokenStyleNote:
+      'Confident, sharp, commanding feminine tone—crisp articulation, witty poise, and bold direct phrasing.',
+    neuralVoiceName: 'Kore',
+    speech: {
+      pitch: 0.98,
+      rate: 0.98,
+      volume: 0.97,
+      timbrePreference: 'neutral',
+      voiceGender: 'female',
+    },
+    audioFx: {
+      preset: 'bright-spark',
+      lowGainDb: 2.5,
+      bandpassHz: 1950,
+      bandpassQ: 1.2,
+      lowpassHz: 7600,
+      echoDelaySec: 0.03,
+      echoFeedback: 0.07,
+      echoWetMix: 0.08,
+      cueBaseHz: 390,
+      cueWaveform: 'triangle',
+    },
+  },
+  'masc-energetic': {
+    tag: 'masc-energetic',
+    label: 'Masc Energetic',
+    shortDesc: 'Punchy, high-energy, spirited',
+    spokenStyleNote:
+      'Punchy, high-energy, spirited masculine buddy tone—lively expressiveness, casual contractions, and upbeat momentum.',
+    neuralVoiceName: 'Puck',
+    speech: {
+      pitch: 1.08,
+      rate: 1.06,
+      volume: 0.96,
+      timbrePreference: 'warm',
+      voiceGender: 'male',
+    },
+    audioFx: {
+      preset: 'bright-spark',
+      lowGainDb: 2.0,
+      bandpassHz: 1500,
+      bandpassQ: 1.0,
+      lowpassHz: 6800,
+      echoDelaySec: 0.02,
+      echoFeedback: 0.05,
+      echoWetMix: 0.07,
+      cueBaseHz: 430,
+      cueWaveform: 'triangle',
+    },
+  },
+  'masc-deep': {
+    tag: 'masc-deep',
+    label: 'Masc Deep',
+    shortDesc: 'Deeper, heavier, steady/booming',
+    spokenStyleNote:
+      'Deeper, heavier, steady and booming masculine register—grounded authority, measured warmth, and resonant poise.',
+    neuralVoiceName: 'Charon',
+    speech: {
+      pitch: 0.78,
+      rate: 0.91,
+      volume: 0.99,
+      timbrePreference: 'deep',
+      voiceGender: 'male',
+    },
+    audioFx: {
+      preset: 'deep-rumble',
+      lowGainDb: 5.5,
+      bandpassHz: 980,
+      bandpassQ: 1.05,
+      lowpassHz: 5200,
+      echoDelaySec: 0.055,
+      echoFeedback: 0.14,
+      echoWetMix: 0.15,
+      cueBaseHz: 195,
+      cueWaveform: 'triangle',
+    },
+  },
+  'beast-raw': {
+    tag: 'beast-raw',
+    label: 'Beast Raw',
+    shortDesc: 'Wild, dynamic, untamed',
+    spokenStyleNote:
+      'Wild, dynamic, untamed energy—fierce grit, impulsive warmth, and lively primal expression.',
+    neuralVoiceName: 'Fenrir',
+    speech: {
+      pitch: 0.85,
+      rate: 0.97,
+      volume: 0.98,
+      timbrePreference: 'deep',
+      voiceGender: 'male',
+    },
+    audioFx: {
+      preset: 'deep-rumble',
+      lowGainDb: 6.0,
+      bandpassHz: 1120,
+      bandpassQ: 1.15,
+      lowpassHz: 4800,
+      echoDelaySec: 0.045,
+      echoFeedback: 0.12,
+      echoWetMix: 0.14,
+      cueBaseHz: 225,
+      cueWaveform: 'sawtooth',
+    },
+  },
+  'mech-digital': {
+    tag: 'mech-digital',
+    label: 'Mech Digital',
+    shortDesc: 'Crisp, structured, lightly processed',
+    spokenStyleNote:
+      'Crisp, structured, lightly processed digital cadence—articulate, tactical, and focused with clean rhythm.',
+    neuralVoiceName: 'Fenrir',
+    speech: {
+      pitch: 0.89,
+      rate: 0.96,
+      volume: 0.96,
+      timbrePreference: 'neutral',
+      voiceGender: 'male',
+    },
+    audioFx: {
+      preset: 'digital-radio',
+      lowGainDb: 3.0,
+      bandpassHz: 1850,
+      bandpassQ: 1.75,
+      lowpassHz: 6200,
+      echoDelaySec: 0.024,
+      echoFeedback: 0.1,
+      echoWetMix: 0.09,
+      cueBaseHz: 280,
+      cueWaveform: 'square',
+    },
+  },
+};
+
 export interface DigimonVoicePersona {
   tone: string;
   energy: VoiceEnergyLevel;
   speechStyle: string;
   dubDirection?: string;
+  presetTag?: VoicePresetTag;
+  presetToneNote?: string;
   catchphrases: string[];
 }
 
@@ -55,6 +280,11 @@ export interface DigimonVoiceProfile {
   speciesId: string;
   stage: DigimonStage;
   voiceLabel: string;
+  presetTag: VoicePresetTag;
+  presetLabel: string;
+  isCustomPreset: boolean;
+  pitchOffset: number;
+  rateOffset: number;
   persona: DigimonVoicePersona;
   speech: DigimonVoiceSynthesisConfig;
   audioFx: DigimonAudioFilterConfig;
@@ -67,9 +297,166 @@ type PartialVoiceOverride = {
   audioFx?: Partial<DigimonAudioFilterConfig>;
 };
 
+export interface DigimonVoiceUserOverride {
+  presetTag?: VoicePresetTag;
+  pitchOffset?: number;
+  rateOffset?: number;
+}
+
+export const VOICE_OVERRIDES_STORAGE_KEY = 'digipet_voice_overrides_v1';
+export const VOICE_OVERRIDE_CHANGED_EVENT = 'digipet-voice-override-changed';
+
+export function normalizeVoiceSpeciesKey(speciesId?: string): string {
+  return String(speciesId || 'digimon')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function clampPitchOffset(val: unknown): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(Math.max(-0.25, Math.min(0.25, num)) * 100) / 100;
+}
+
+function clampRateOffset(val: unknown): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(Math.max(-0.2, Math.min(0.2, num)) * 100) / 100;
+}
+
+function isValidVoicePresetTag(val: unknown): val is VoicePresetTag {
+  return typeof val === 'string' && Object.prototype.hasOwnProperty.call(VOICE_PRESETS, val);
+}
+
+function readAllVoiceOverrides(): Record<string, DigimonVoiceUserOverride> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(VOICE_OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    return parsed as Record<string, DigimonVoiceUserOverride>;
+  } catch {
+    return {};
+  }
+}
+
+function writeAllVoiceOverrides(map: Record<string, DigimonVoiceUserOverride>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(VOICE_OVERRIDES_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export function getDigimonVoiceOverride(speciesId?: string): DigimonVoiceUserOverride | null {
+  const key = normalizeVoiceSpeciesKey(speciesId);
+  const all = readAllVoiceOverrides();
+  const entry = all[key];
+  if (!entry || typeof entry !== 'object') return null;
+
+  const clean: DigimonVoiceUserOverride = {};
+  if (isValidVoicePresetTag(entry.presetTag)) {
+    clean.presetTag = entry.presetTag;
+  }
+  const pitchOffset = clampPitchOffset(entry.pitchOffset);
+  if (pitchOffset !== 0) {
+    clean.pitchOffset = pitchOffset;
+  }
+  const rateOffset = clampRateOffset(entry.rateOffset);
+  if (rateOffset !== 0) {
+    clean.rateOffset = rateOffset;
+  }
+  return Object.keys(clean).length > 0 ? clean : null;
+}
+
+export function setDigimonVoiceOverride(
+  speciesId: string | undefined,
+  patch: Partial<DigimonVoiceUserOverride>
+): void {
+  const key = normalizeVoiceSpeciesKey(speciesId);
+  const all = readAllVoiceOverrides();
+  const prev = all[key] || {};
+  const next: DigimonVoiceUserOverride = { ...prev };
+
+  if ('presetTag' in patch) {
+    if (isValidVoicePresetTag(patch.presetTag)) {
+      next.presetTag = patch.presetTag;
+    } else {
+      delete next.presetTag;
+    }
+  }
+  if ('pitchOffset' in patch) {
+    const po = clampPitchOffset(patch.pitchOffset);
+    if (po === 0) delete next.pitchOffset;
+    else next.pitchOffset = po;
+  }
+  if ('rateOffset' in patch) {
+    const ro = clampRateOffset(patch.rateOffset);
+    if (ro === 0) delete next.rateOffset;
+    else next.rateOffset = ro;
+  }
+
+  if (Object.keys(next).length === 0) {
+    delete all[key];
+  } else {
+    all[key] = next;
+  }
+
+  writeAllVoiceOverrides(all);
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(VOICE_OVERRIDE_CHANGED_EVENT, { detail: { speciesId: key, override: next } })
+      );
+    } catch {}
+  }
+}
+
+export function clearDigimonVoiceOverride(speciesId?: string): void {
+  const key = normalizeVoiceSpeciesKey(speciesId);
+  const all = readAllVoiceOverrides();
+  if (key in all) {
+    delete all[key];
+    writeAllVoiceOverrides(all);
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(VOICE_OVERRIDE_CHANGED_EVENT, { detail: { speciesId: key, override: null } })
+      );
+    } catch {}
+  }
+}
+
+export function resolveDigimonVoicePreviewLine(
+  speciesName: string,
+  profile: DigimonVoiceProfile
+): string {
+  const cleanName = String(speciesName || 'Partner').trim();
+  switch (profile.presetTag) {
+    case 'fem-bright':
+      return `Hey there! I'm ${cleanName}, and I'm totally ready for our next adventure!`;
+    case 'fem-warm':
+      return `Right here beside you. Take a breath, we've got this together.`;
+    case 'fem-fierce':
+      return `Don't blink—I'm ${cleanName}, and I never back down from a challenge.`;
+    case 'masc-energetic':
+      return `Let's go! I'm ${cleanName}, and I'm pumped to train and battle with you!`;
+    case 'masc-deep':
+      return `Stand steady. As ${cleanName}, I'll guard our path no matter what.`;
+    case 'beast-raw':
+      return `Rrah! Feel that spirit? Let's tear right into whatever comes next!`;
+    case 'mech-digital':
+      return `Systems locked and ready. ${cleanName} online—what's our next move?`;
+  }
+}
+
 export const STAGE_VOICE_DEFAULTS: Record<
   DigimonStage,
-  Omit<DigimonVoiceProfile, 'speciesId' | 'stage'>
+  Omit<
+    DigimonVoiceProfile,
+    'speciesId' | 'stage' | 'presetTag' | 'presetLabel' | 'isCustomPreset' | 'pitchOffset' | 'rateOffset'
+  >
 > = {
   egg: {
     voiceLabel: 'Warm Digi-Egg Resonance',
@@ -1426,16 +1813,326 @@ export const DIGIMON_VOICE_PROFILES: Record<string, PartialVoiceOverride> = {
   },
 };
 
-export function resolveDigimonVoiceProfile(
+export const DIGIMON_PRESET_MAP: Record<string, VoicePresetTag> = {
+  // fem-bright: light, energetic, upbeat
+  nyaromon: 'fem-bright',
+  yokomon: 'fem-bright',
+  tanemon: 'fem-bright',
+  poromon: 'fem-bright',
+  viximon: 'fem-bright',
+  poyomon: 'fem-bright',
+  yukimibotamon: 'fem-bright',
+  pururumon: 'fem-bright',
+  relemon: 'fem-bright',
+  cupimon: 'fem-bright',
+  budmon: 'fem-bright',
+  biyomon: 'fem-bright',
+  palmon: 'fem-bright',
+  salamon: 'fem-bright',
+  lalamon: 'fem-bright',
+  lillymon: 'fem-bright',
+  lilamon: 'fem-bright',
+  hudiemon: 'fem-bright',
+  sistermonciel: 'fem-bright',
+  piximon: 'fem-bright',
+
+  // fem-warm: smooth, calm, graceful
+  angewomon: 'fem-warm',
+  magnadramon: 'fem-warm',
+  taomon: 'fem-warm',
+  ophanimon: 'fem-warm',
+  kuzuhamon: 'fem-warm',
+  phoenixmon: 'fem-warm',
+  dianamon: 'fem-warm',
+  skadimon: 'fem-warm',
+
+  // fem-fierce: confident, sharp, commanding
+  gatomon: 'fem-fierce',
+  blacktailmon: 'fem-fierce',
+  mikemon: 'fem-fierce',
+  sistermonnoir: 'fem-fierce',
+  nefertimon: 'fem-fierce',
+  renamon: 'fem-fierce',
+  kyubimon: 'fem-fierce',
+  sakuyamon: 'fem-fierce',
+  doumon: 'fem-fierce',
+  birdramon: 'fem-fierce',
+  garudamon: 'fem-fierce',
+  togemon: 'fem-fierce',
+  sunflowmon: 'fem-fierce',
+  rosemon: 'fem-fierce',
+  ladydevimon: 'fem-fierce',
+  minervamon: 'fem-fierce',
+  valkyrimon: 'fem-fierce',
+  silphymon: 'fem-fierce',
+
+  // masc-energetic: punchy, high-energy, spirited
+  botamon: 'masc-energetic',
+  koromon: 'masc-energetic',
+  tsunomon: 'masc-energetic',
+  punimon: 'masc-energetic',
+  motimon: 'masc-energetic',
+  bukamon: 'masc-energetic',
+  tokomon: 'masc-energetic',
+  demiveemon: 'masc-energetic',
+  gigimon: 'masc-energetic',
+  gummymon: 'masc-energetic',
+  chibomon: 'masc-energetic',
+  jyarimon: 'masc-energetic',
+  zerimon: 'masc-energetic',
+  agumon: 'masc-energetic',
+  gabumon: 'masc-energetic',
+  patamon: 'masc-energetic',
+  tentomon: 'masc-energetic',
+  gomamon: 'masc-energetic',
+  veemon: 'masc-energetic',
+  guilmon: 'masc-energetic',
+  terriermon: 'masc-energetic',
+  wormmon: 'masc-energetic',
+  hawkmon: 'masc-energetic',
+  armadillomon: 'masc-energetic',
+  shoutmon: 'masc-energetic',
+  gaomon: 'masc-energetic',
+  impmon: 'masc-energetic',
+  demidevilmon: 'masc-energetic',
+  demidevimon: 'masc-energetic',
+  tsukaimon: 'masc-energetic',
+  flamedramon: 'masc-energetic',
+  exveemon: 'masc-energetic',
+  gotsumon: 'masc-energetic',
+  gekomon: 'masc-energetic',
+  monzaemon: 'masc-energetic',
+  pumpkinmon: 'masc-energetic',
+  etemon: 'masc-energetic',
+  numemon: 'masc-energetic',
+  puppetmon: 'masc-energetic',
+  petermon: 'masc-energetic',
+
+  // masc-deep: deeper, heavier, steady/booming
+  angemon: 'masc-deep',
+  magnaangemon: 'masc-deep',
+  seraphimon: 'masc-deep',
+  slashangemon: 'masc-deep',
+  leomon: 'masc-deep',
+  wargreymon: 'masc-deep',
+  blackwargreymon: 'masc-deep',
+  gallantmon: 'masc-deep',
+  chaosdukemon: 'masc-deep',
+  beelzemon: 'masc-deep',
+  magnamon: 'masc-deep',
+  stingmon: 'masc-deep',
+  ankiromon: 'masc-deep',
+  ankylomon: 'masc-deep',
+  shakkoumon: 'masc-deep',
+  vikemon: 'masc-deep',
+  herculeskabuterimon: 'masc-deep',
+  apollomon: 'masc-deep',
+  devimon: 'masc-deep',
+  myotismon: 'masc-deep',
+  malomyotismon: 'masc-deep',
+  piedmon: 'masc-deep',
+  apocalymon: 'masc-deep',
+  knightmon: 'masc-deep',
+  phantomon: 'masc-deep',
+  skullknightmon: 'masc-deep',
+  oboromon: 'masc-deep',
+  murasamemon: 'masc-deep',
+  aegiochusmon: 'masc-deep',
+
+  // beast-raw: wild, dynamic, untamed
+  greymon: 'beast-raw',
+  blackagumon: 'beast-raw',
+  tyrannomon: 'beast-raw',
+  darktyrannomon: 'beast-raw',
+  monochromon: 'beast-raw',
+  triceramon: 'beast-raw',
+  tuskmon: 'beast-raw',
+  garurumon: 'beast-raw',
+  weregarurumon: 'beast-raw',
+  growlmon: 'beast-raw',
+  growlmonorange: 'beast-raw',
+  blackguilmon: 'beast-raw',
+  ogremon: 'beast-raw',
+  ikkakumon: 'beast-raw',
+  zudomon: 'beast-raw',
+  aquilamon: 'beast-raw',
+  kabuterimon: 'beast-raw',
+  megakabuterimon: 'beast-raw',
+  meramon: 'beast-raw',
+  bluemeramon: 'beast-raw',
+  seadramon: 'beast-raw',
+  megaseadramon: 'beast-raw',
+  mammothmon: 'beast-raw',
+  kimeramon: 'beast-raw',
+  shogungekomon: 'beast-raw',
+  warumonzaemon: 'beast-raw',
+  imperialdramondragonmode: 'beast-raw',
+  gazimon: 'beast-raw',
+  psychemon: 'beast-raw',
+  gargomon: 'beast-raw',
+
+  // mech-digital: crisp, structured, lightly processed
+  hagurumon: 'mech-digital',
+  guardromon: 'mech-digital',
+  andromon: 'mech-digital',
+  hiandromon: 'mech-digital',
+  metalgreymon: 'mech-digital',
+  metalgarurumon: 'mech-digital',
+  wargrowlmon: 'mech-digital',
+  blackmegalogrowmon: 'mech-digital',
+  rapidmon: 'mech-digital',
+  megagargomon: 'mech-digital',
+  machinedramon: 'mech-digital',
+  metalseadramon: 'mech-digital',
+  megadramon: 'mech-digital',
+  gigadramon: 'mech-digital',
+  paildramon: 'mech-digital',
+  imperialdramonfightermode: 'mech-digital',
+  keramon: 'mech-digital',
+  infermon: 'mech-digital',
+  diablomon: 'mech-digital',
+  heavyleomon: 'mech-digital',
+  loaderliomon: 'mech-digital',
+};
+
+export function inferVoicePresetTag(
   speciesId?: string,
   stage?: DigimonStage,
   species?: DigimonSpecies
+): VoicePresetTag {
+  const effectiveStage: DigimonStage = stage || species?.stage || 'rookie';
+  const key = normalizeVoiceSpeciesKey(speciesId || species?.id);
+  const nameLower = (species?.name || '').toLowerCase();
+  const typeLower = (species?.type || '').toLowerCase();
+  const attrLower = (species?.attribute || '').toLowerCase();
+  const crestLower = (species?.crest || '').toLowerCase();
+  const combined = `${key} ${nameLower}`;
+
+  // 1. Cyber / Machine / Android / Weapon cues
+  if (
+    /cyborg|machine|android|mech|weapon|robot|mutant|mineral/.test(typeLower) ||
+    /metal|mecha|cyber|android|hiandro|giga|blitz|loader|haguru|guardro/.test(combined)
+  ) {
+    return 'mech-digital';
+  }
+
+  // 2. Feminine archetype / lore cues across stages
+  const hasFemaleCue =
+    /fairy|flower|plant/.test(typeLower) ||
+    /woman|girl|maiden|queen|princess|lily|rose|lala|sakuya|taomon|kyubi|rena|minerva|diana|sister|angewo|gatomon|tailmon|neferti|garuda|phoenix|birdra|toge|palmon|biyomon|salamon|nyaro|yoko|tane|poro|vixi|budmon|mikemon|skadi|ophanim|hudiemon|silphymon|valkyri/.test(
+      combined
+    );
+  if (hasFemaleCue) {
+    if (
+      effectiveStage === 'egg' ||
+      effectiveStage === 'fresh' ||
+      effectiveStage === 'in-training' ||
+      effectiveStage === 'rookie'
+    ) {
+      return /rena|gatomon|tailmon|mikemon|sistermonnoir|dark|evil/.test(combined) || attrLower === 'virus'
+        ? 'fem-fierce'
+        : 'fem-bright';
+    }
+    if (
+      attrLower === 'virus' ||
+      /demon|devil|warrior|knight|dark|beast|bird|rose|thorn|valkyr|minerva/.test(`${typeLower} ${combined}`)
+    ) {
+      return 'fem-fierce';
+    }
+    return 'fem-warm';
+  }
+
+  // 3. Angel / Holy / Noble Knight cues
+  if (/angel|archangel|seraph|holy|knight|royal|paladin/.test(typeLower) || crestLower === 'hope') {
+    if (
+      effectiveStage === 'champion' ||
+      effectiveStage === 'ultimate' ||
+      effectiveStage === 'mega'
+    ) {
+      return 'masc-deep';
+    }
+    return 'masc-energetic';
+  }
+
+  // 4. Wild / Beast / Dragon / Dinosaur / Undead / Virus cues
+  if (
+    /beast|dinosaur|dragon|monster|demon|undead|evil|ghost|reptile|sea|aquatic|insect|crustacean/.test(
+      typeLower
+    ) ||
+    attrLower === 'virus'
+  ) {
+    if (
+      effectiveStage === 'egg' ||
+      effectiveStage === 'fresh' ||
+      effectiveStage === 'in-training'
+    ) {
+      return 'masc-energetic';
+    }
+    if (effectiveStage === 'rookie') {
+      return /demon|undead|evil|ghost|virus/.test(`${typeLower} ${attrLower}`) &&
+        !/impmon|demidevi|guilmon|veemon|agumon|gabumon|wormmon/.test(key)
+        ? 'beast-raw'
+        : 'masc-energetic';
+    }
+    if (effectiveStage === 'mega' && /lord|king|knight|emperor|sovereign|myotis|pied|apocal/.test(combined)) {
+      return 'masc-deep';
+    }
+    return 'beast-raw';
+  }
+
+  // 5. Pure evolution-stage fallback
+  switch (effectiveStage) {
+    case 'egg':
+    case 'fresh':
+    case 'in-training':
+      return crestLower === 'love' || crestLower === 'light' || crestLower === 'sincerity'
+        ? 'fem-bright'
+        : 'masc-energetic';
+    case 'rookie':
+      return crestLower === 'love' || crestLower === 'light' || crestLower === 'sincerity'
+        ? 'fem-bright'
+        : 'masc-energetic';
+    case 'champion':
+      return attrLower === 'vaccine' ? 'masc-deep' : 'beast-raw';
+    case 'ultimate':
+    case 'mega':
+    default:
+      return 'masc-deep';
+  }
+}
+
+export function resolveDigimonVoiceProfile(
+  speciesId?: string,
+  stage?: DigimonStage,
+  species?: DigimonSpecies,
+  manualOverride?: DigimonVoiceUserOverride | null
 ): DigimonVoiceProfile {
   const effectiveStage: DigimonStage = stage || species?.stage || 'rookie';
   const stageDefault = STAGE_VOICE_DEFAULTS[effectiveStage] || STAGE_VOICE_DEFAULTS.rookie;
   const rawId = speciesId || species?.id || 'digimon';
-  const normalizedKey = rawId.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const override = DIGIMON_VOICE_PROFILES[normalizedKey];
+  const normalizedKey = normalizeVoiceSpeciesKey(rawId);
+
+  // Resolution Order:
+  // 1) Manual per-Digimon override (passed explicitly or saved in localStorage)
+  // 2) Explicit Digimon-to-tag mapping (DIGIMON_PRESET_MAP)
+  // 3) Fallback rule based on design/archetype cues & evolution stage
+  const storedOverride = getDigimonVoiceOverride(normalizedKey);
+  const activeUserOverride: DigimonVoiceUserOverride | null = manualOverride
+    ? { ...storedOverride, ...manualOverride }
+    : storedOverride;
+
+  const hasCustomPreset = Boolean(
+    activeUserOverride?.presetTag && isValidVoicePresetTag(activeUserOverride.presetTag)
+  );
+  const resolvedPresetTag: VoicePresetTag = hasCustomPreset
+    ? (activeUserOverride!.presetTag as VoicePresetTag)
+    : DIGIMON_PRESET_MAP[normalizedKey] || inferVoicePresetTag(normalizedKey, effectiveStage, species);
+
+  const presetConfig = VOICE_PRESETS[resolvedPresetTag];
+  const pitchOffset = clampPitchOffset(activeUserOverride?.pitchOffset ?? 0);
+  const rateOffset = clampRateOffset(activeUserOverride?.rateOffset ?? 0);
+
+  const speciesOverride = DIGIMON_VOICE_PROFILES[normalizedKey];
 
   let inferredLabel = stageDefault.voiceLabel;
   let inferredAudioFx: Partial<DigimonAudioFilterConfig> = {};
@@ -1443,13 +2140,13 @@ export function resolveDigimonVoiceProfile(
   let inferredTone = stageDefault.persona.tone;
   let inferredDubDirection = stageDefault.persona.dubDirection;
 
-  if (!override && species) {
+  if (!speciesOverride && species) {
     const typeLower = (species.type || '').toLowerCase();
     const attrLower = (species.attribute || '').toLowerCase();
     if (/cyborg|machine|android|mech|weapon/.test(typeLower)) {
       inferredLabel = 'Cyber-Optic Filter';
       inferredTone = `tactical, crisp ${species.stage} precision`;
-      inferredDubDirection = `Crisp, tactical English anime cyborg ${species.stage} voice.`;
+      inferredDubDirection = `Crisp, tactical cyborg ${species.stage} delivery.`;
       inferredAudioFx = {
         preset: 'digital-radio',
         bandpassHz: 1780,
@@ -1457,24 +2154,32 @@ export function resolveDigimonVoiceProfile(
         cueWaveform: 'square',
       };
       inferredSpeech = { voiceGender: 'male', timbrePreference: 'deep' };
-    } else if (/fairy|flower|plant/.test(typeLower) || /queen|maiden|sister/.test((species.name || '').toLowerCase())) {
+    } else if (
+      /fairy|flower|plant/.test(typeLower) ||
+      /queen|maiden|sister/.test((species.name || '').toLowerCase())
+    ) {
       inferredLabel = 'Radiant Sprite Cadence';
       inferredTone = `warm, spirited ${species.stage} spirit`;
-      inferredDubDirection = `Expressive, warm English anime female ${species.stage} voice.`;
+      inferredDubDirection = `Expressive, warm ${species.stage} sprite cadence.`;
       inferredAudioFx = {
         preset: 'bright-spark',
         cueWaveform: 'sine',
       };
       inferredSpeech = { timbrePreference: 'bright', voiceGender: 'female' };
-    } else if (/angel|archangel|seraph|holy/.test(typeLower) || species.crest === 'light' || species.crest === 'hope') {
-      const femaleHoly = /woman|girl|maiden|ophanim|angewomon|magnadramon|salamon|gatomon|nefertimon|sistermon|nyaromon|mikemon/.test(
-        `${normalizedKey} ${(species.name || '').toLowerCase()}`
-      );
+    } else if (
+      /angel|archangel|seraph|holy/.test(typeLower) ||
+      species.crest === 'light' ||
+      species.crest === 'hope'
+    ) {
+      const femaleHoly =
+        /woman|girl|maiden|ophanim|angewomon|magnadramon|salamon|gatomon|nefertimon|sistermon|nyaromon|mikemon/.test(
+          `${normalizedKey} ${(species.name || '').toLowerCase()}`
+        );
       inferredLabel = 'Luminous Choir Echo';
       inferredTone = `radiant, noble, resolute ${species.stage} spirit`;
       inferredDubDirection = femaleHoly
-        ? 'Poised, graceful, warm angelic female voice.'
-        : 'Deep, calm, resonant noble male baritone.';
+        ? 'Poised, graceful, warm angelic cadence.'
+        : 'Deep, calm, resonant noble baritone.';
       inferredAudioFx = {
         preset: 'celestial-reverb',
         echoDelaySec: 0.1,
@@ -1487,7 +2192,7 @@ export function resolveDigimonVoiceProfile(
     } else if (/undead|demon|evil|ghost|dark|unidentified/.test(typeLower) || attrLower === 'virus') {
       inferredLabel = 'Shadow Echo Timbre';
       inferredTone = `fierce, mischievous, fiercely loyal dark ${species.stage}`;
-      inferredDubDirection = `Gritty, theatrical dark-attribute English anime ${species.stage} voice.`;
+      inferredDubDirection = `Gritty, theatrical dark-attribute ${species.stage} tone.`;
       inferredAudioFx = {
         preset: 'shadow-echo',
         lowGainDb: 4.5,
@@ -1499,7 +2204,7 @@ export function resolveDigimonVoiceProfile(
     } else if (/dragon|dinosaur|beast|ancient|mineral/.test(typeLower)) {
       inferredLabel = 'Resonant Beast Register';
       inferredTone = `bold, spirited ${species.type} powerhouse`;
-      inferredDubDirection = `Bold, gruff English anime ${species.type} guardian voice.`;
+      inferredDubDirection = `Bold, untamed ${species.type} guardian voice.`;
       inferredAudioFx = {
         preset: 'deep-rumble',
         lowGainDb: 5.0,
@@ -1513,31 +2218,70 @@ export function resolveDigimonVoiceProfile(
     ? [`${species.signatureMove.name}!`]
     : [];
 
+  const mergedCatchphrases =
+    speciesOverride?.persona?.catchphrases ||
+    (moveCatchphrase.length > 0
+      ? [...moveCatchphrase, ...stageDefault.persona.catchphrases]
+      : stageDefault.persona.catchphrases);
+
+  // When a user selects a manual preset override, honor the preset's vocal synthesis,
+  // audio FX, and tone note cleanly rather than letting species-level overrides overwrite it.
+  const baseSpeech: DigimonVoiceSynthesisConfig = hasCustomPreset
+    ? { ...presetConfig.speech }
+    : {
+        ...stageDefault.speech,
+        ...presetConfig.speech,
+        ...inferredSpeech,
+        ...speciesOverride?.speech,
+      };
+
+  const finalSpeech: DigimonVoiceSynthesisConfig = {
+    ...baseSpeech,
+    pitch: Math.round(Math.max(0.62, Math.min(1.58, baseSpeech.pitch + pitchOffset)) * 100) / 100,
+    rate: Math.round(Math.max(0.74, Math.min(1.36, baseSpeech.rate + rateOffset)) * 100) / 100,
+  };
+
+  const finalAudioFx: DigimonAudioFilterConfig = hasCustomPreset
+    ? { ...presetConfig.audioFx }
+    : {
+        ...stageDefault.audioFx,
+        ...presetConfig.audioFx,
+        ...inferredAudioFx,
+        ...speciesOverride?.audioFx,
+      };
+
   return {
     speciesId: rawId,
     stage: effectiveStage,
-    voiceLabel: override?.voiceLabel || inferredLabel,
+    voiceLabel: hasCustomPreset
+      ? `${presetConfig.label} (Custom)`
+      : speciesOverride?.voiceLabel || inferredLabel,
+    presetTag: resolvedPresetTag,
+    presetLabel: presetConfig.label,
+    isCustomPreset: hasCustomPreset,
+    pitchOffset,
+    rateOffset,
     persona: {
-      tone: override?.persona?.tone || inferredTone,
-      energy: override?.persona?.energy || stageDefault.persona.energy,
-      speechStyle: override?.persona?.speechStyle || stageDefault.persona.speechStyle,
-      dubDirection: override?.persona?.dubDirection || inferredDubDirection,
-      catchphrases:
-        override?.persona?.catchphrases ||
-        (moveCatchphrase.length > 0
-          ? [...moveCatchphrase, ...stageDefault.persona.catchphrases]
-          : stageDefault.persona.catchphrases),
+      tone: hasCustomPreset
+        ? presetConfig.shortDesc.toLowerCase()
+        : speciesOverride?.persona?.tone || inferredTone,
+      energy: hasCustomPreset
+        ? resolvedPresetTag === 'fem-warm' || resolvedPresetTag === 'masc-deep'
+          ? 'calm'
+          : 'spirited'
+        : speciesOverride?.persona?.energy || stageDefault.persona.energy,
+      speechStyle: hasCustomPreset
+        ? presetConfig.spokenStyleNote
+        : speciesOverride?.persona?.speechStyle || stageDefault.persona.speechStyle,
+      dubDirection: hasCustomPreset
+        ? presetConfig.spokenStyleNote
+        : speciesOverride?.persona?.dubDirection || inferredDubDirection,
+      presetTag: resolvedPresetTag,
+      presetToneNote: presetConfig.spokenStyleNote,
+      catchphrases: mergedCatchphrases,
     },
-    speech: {
-      ...stageDefault.speech,
-      ...inferredSpeech,
-      ...override?.speech,
-    },
-    audioFx: {
-      ...stageDefault.audioFx,
-      ...inferredAudioFx,
-      ...override?.audioFx,
-    },
+    speech: finalSpeech,
+    audioFx: finalAudioFx,
   };
 }
 
@@ -2317,7 +3061,7 @@ export function isSpeechSynthesisSupported(): boolean {
   );
 }
 
-export type GeminiPrebuiltVoiceName = 'Puck' | 'Zephyr' | 'Kore' | 'Fenrir' | 'Charon';
+// Neural voice selection leans on VOICE_PRESETS plus iconic species casting when not overridden
 
 const CAST_ZEPHYR_SPECIES = new Set([
   'nyaromon',
@@ -2503,56 +3247,49 @@ export function resolveNeuralTtsParams(
   profile: DigimonVoiceProfile,
   battleMode = false
 ): { voiceName: GeminiPrebuiltVoiceName; style: string } {
-  const key = profile.speciesId.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const key = normalizeVoiceSpeciesKey(profile.speciesId);
+  const presetConfig = VOICE_PRESETS[profile.presetTag];
 
-  let voiceName: GeminiPrebuiltVoiceName = 'Puck';
-  if (CAST_CHARON_SPECIES.has(key)) {
-    voiceName = 'Charon';
-  } else if (CAST_FENRIR_SPECIES.has(key)) {
-    voiceName = 'Fenrir';
-  } else if (CAST_KORE_SPECIES.has(key)) {
-    voiceName = 'Kore';
-  } else if (CAST_ZEPHYR_SPECIES.has(key)) {
-    voiceName = 'Zephyr';
-  } else if (CAST_PUCK_SPECIES.has(key)) {
-    voiceName = 'Puck';
-  } else if (profile.speech.voiceGender === 'female') {
-    voiceName =
-      profile.stage === 'champion' || profile.stage === 'ultimate' || profile.stage === 'mega'
-        ? 'Kore'
-        : 'Zephyr';
-  } else if (profile.audioFx.preset === 'shadow-echo') {
-    voiceName = 'Charon';
-  } else if (profile.stage === 'mega' || profile.stage === 'ultimate') {
-    voiceName = profile.speech.timbrePreference === 'bright' ? 'Zephyr' : 'Charon';
-  } else if (profile.stage === 'champion') {
-    voiceName = profile.speech.timbrePreference === 'bright' ? 'Zephyr' : 'Fenrir';
-  } else if (profile.speech.voiceGender === 'young' || profile.speech.timbrePreference === 'bright') {
-    voiceName = profile.persona.energy === 'explosive' ? 'Puck' : 'Zephyr';
-  } else if (profile.speech.timbrePreference === 'deep') {
-    voiceName = 'Fenrir';
+  let voiceName: GeminiPrebuiltVoiceName = presetConfig.neuralVoiceName;
+  if (!profile.isCustomPreset) {
+    if (CAST_CHARON_SPECIES.has(key)) {
+      voiceName = 'Charon';
+    } else if (CAST_FENRIR_SPECIES.has(key)) {
+      voiceName = 'Fenrir';
+    } else if (CAST_KORE_SPECIES.has(key)) {
+      voiceName = 'Kore';
+    } else if (CAST_ZEPHYR_SPECIES.has(key)) {
+      voiceName = 'Zephyr';
+    } else if (CAST_PUCK_SPECIES.has(key)) {
+      voiceName = 'Puck';
+    }
   }
 
   const stageLabel =
-    profile.stage === 'fresh' || profile.stage === 'in-training'
-      ? 'cute baby monster companion'
+    profile.stage === 'egg' || profile.stage === 'fresh' || profile.stage === 'in-training'
+      ? 'cute baby companion creature'
       : profile.stage === 'rookie'
-      ? 'Saturday-morning English anime partner Digimon'
+      ? 'spirited adventure partner'
       : profile.stage === 'champion'
-      ? 'heroic English anime guardian warrior'
+      ? 'bold guardian warrior'
       : profile.stage === 'ultimate'
-      ? 'seasoned English anime powerhouse fighter'
-      : 'noble English anime legendary sovereign';
+      ? 'seasoned powerhouse fighter'
+      : 'noble legendary sovereign';
 
-  const dubNote = profile.persona.dubDirection
-    ? ` ${profile.persona.dubDirection}`
-    : '';
+  const cleanDirection = (profile.persona.dubDirection || '')
+    .replace(/English\s+(?:TV\s+show|Digimon\s+Movie)\s+[^:]+:\s*/gi, '')
+    .replace(/English\s+anime(?:\s+dub)?/gi, 'expressive')
+    .trim();
 
   const deliveryHint = battleMode
-    ? 'Deliver as a crisp, punchy, high-energy English anime attack callout!'
-    : 'Speak in lively, natural English anime TV dub performance.';
+    ? 'Deliver as a crisp, punchy, high-energy attack callout!'
+    : 'Speak conversationally with natural contractions and lively character pacing.';
 
-  const style = `${stageLabel} (${profile.persona.tone}; energy: ${profile.persona.energy}).${dubNote} ${deliveryHint}`
+  const toneNote = profile.isCustomPreset
+    ? presetConfig.spokenStyleNote
+    : cleanDirection || presetConfig.spokenStyleNote;
+
+  const style = `${stageLabel} [${profile.presetTag}] (${profile.persona.tone}; energy: ${profile.persona.energy}). ${toneNote} ${deliveryHint}`
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 410);
@@ -2956,9 +3693,13 @@ class DigimonVoicePlaybackController {
     const bytes = base64ToUint8Array(entry.audioBase64);
     const ctx = sound.getAudioContext();
     const rateTuning = Math.max(
-      0.95,
-      Math.min(1.06, 1 + (profile.speech.rate - 1) * 0.25 + (battleMode ? 0.03 : 0))
+      0.82,
+      Math.min(
+        1.22,
+        1 + (profile.speech.rate - 1) * 0.4 + profile.rateOffset * 0.65 + (battleMode ? 0.03 : 0)
+      )
     );
+    const detuneCents = Math.max(-240, Math.min(240, Math.round(profile.pitchOffset * 680)));
 
     if (ctx) {
       try {
@@ -2978,30 +3719,53 @@ class DigimonVoicePlaybackController {
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
           source.playbackRate.setValueAtTime(rateTuning, now);
+          if ('detune' in source && source.detune) {
+            try {
+              source.detune.setValueAtTime(detuneCents, now);
+            } catch {}
+          }
 
-          // Clean, intelligible vocal shaping so real speech stays crisp
+          // Clean, intelligible vocal shaping derived from active preset & audioFx hints
           const lowShelf = ctx.createBiquadFilter();
           lowShelf.type = 'lowshelf';
           lowShelf.frequency.setValueAtTime(220, now);
           lowShelf.gain.setValueAtTime(
-            profile.speech.timbrePreference === 'deep'
-              ? Math.min(3, profile.audioFx.lowGainDb * 0.45)
-              : 0.5,
+            profile.presetTag === 'masc-deep' || profile.presetTag === 'beast-raw' || profile.speech.timbrePreference === 'deep'
+              ? Math.min(3.5, Math.max(1.5, profile.audioFx.lowGainDb * 0.5))
+              : profile.presetTag === 'fem-warm'
+              ? 1.4
+              : 0.4,
             now
           );
 
           const presence = ctx.createBiquadFilter();
           presence.type = 'peaking';
-          presence.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 2100 : 2800, now);
-          presence.Q.setValueAtTime(0.9, now);
-          presence.gain.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 3.0 : 1.5, now);
+          const isDigital = profile.presetTag === 'mech-digital' || profile.audioFx.preset === 'digital-radio';
+          presence.frequency.setValueAtTime(
+            isDigital
+              ? Math.max(1550, Math.min(2400, profile.audioFx.bandpassHz || 1900))
+              : profile.presetTag === 'fem-fierce'
+              ? 2400
+              : 2750,
+            now
+          );
+          presence.Q.setValueAtTime(isDigital ? Math.max(1.1, Math.min(2.0, profile.audioFx.bandpassQ || 1.4)) : 0.9, now);
+          presence.gain.setValueAtTime(
+            isDigital ? 3.2 : profile.presetTag === 'fem-fierce' || profile.presetTag === 'fem-bright' ? 2.1 : 1.4,
+            now
+          );
 
           const lowpass = ctx.createBiquadFilter();
           lowpass.type = 'lowpass';
-          lowpass.frequency.setValueAtTime(profile.audioFx.preset === 'digital-radio' ? 7600 : 11500, now);
+          lowpass.frequency.setValueAtTime(
+            isDigital
+              ? Math.max(5400, Math.min(7800, profile.audioFx.lowpassHz || 6400))
+              : Math.max(6800, Math.min(12500, (profile.audioFx.lowpassHz || 6400) + 4200)),
+            now
+          );
 
           const masterGain = ctx.createGain();
-          masterGain.gain.setValueAtTime(Math.max(0.5, Math.min(1.05, profile.speech.volume)), now);
+          masterGain.gain.setValueAtTime(Math.max(0.45, Math.min(1.05, profile.speech.volume)), now);
 
           source.connect(lowShelf);
           lowShelf.connect(presence);
@@ -3010,13 +3774,18 @@ class DigimonVoicePlaybackController {
 
           const nodes: AudioNode[] = [lowShelf, presence, lowpass, masterGain];
           if (
-            (profile.audioFx.preset === 'celestial-reverb' || profile.audioFx.preset === 'shadow-echo') &&
-            profile.audioFx.echoWetMix > 0.08
+            (isDigital ||
+              profile.audioFx.preset === 'celestial-reverb' ||
+              profile.audioFx.preset === 'shadow-echo') &&
+            profile.audioFx.echoWetMix > 0.06
           ) {
             const delay = ctx.createDelay(0.4);
-            delay.delayTime.setValueAtTime(Math.min(0.085, profile.audioFx.echoDelaySec), now);
+            delay.delayTime.setValueAtTime(
+              isDigital ? 0.022 : Math.min(0.085, profile.audioFx.echoDelaySec),
+              now
+            );
             const wet = ctx.createGain();
-            wet.gain.setValueAtTime(0.09, now);
+            wet.gain.setValueAtTime(isDigital ? 0.075 : 0.09, now);
             lowpass.connect(delay);
             delay.connect(wet);
             wet.connect(masterGain);
@@ -3273,8 +4042,11 @@ class DigimonVoicePlaybackController {
       return false;
     }
     const rateTuning = Math.max(
-      0.95,
-      Math.min(1.06, 1 + (profile.speech.rate - 1) * 0.25 + (battleMode ? 0.03 : 0))
+      0.82,
+      Math.min(
+        1.22,
+        1 + (profile.speech.rate - 1) * 0.4 + profile.rateOffset * 0.65 + (battleMode ? 0.03 : 0)
+      )
     );
     try {
       const res = await AppUpdatePlugin.playAudioBase64({

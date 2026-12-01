@@ -2,8 +2,11 @@ package com.digipet.companion;
 
 import android.content.Intent;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -13,9 +16,15 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OverlayPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
         super.onCreate(savedInstanceState);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         getWindow().getDecorView().setBackgroundColor(Color.parseColor("#020617"));
         if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().setBackgroundColor(Color.parseColor("#020617"));
+            WebView webView = getBridge().getWebView();
+            webView.setBackgroundColor(Color.parseColor("#020617"));
+            WebSettings settings = webView.getSettings();
+            if (settings != null) {
+                settings.setMediaPlaybackRequiresUserGesture(false);
+            }
         }
         handleAuthDeepLink(getIntent());
     }

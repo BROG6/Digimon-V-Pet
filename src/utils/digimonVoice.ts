@@ -1870,6 +1870,10 @@ class DigimonVoicePlaybackController {
     this.activeTimers.clear();
     this.clearAllWebAudioNodes();
 
+    if (Capacitor.isNativePlatform()) {
+      AppUpdatePlugin.stopNativeAudio().catch(() => {});
+    }
+
     if (isSpeechSynthesisSupported()) {
       try {
         window.speechSynthesis.cancel();
@@ -1921,9 +1925,7 @@ class DigimonVoicePlaybackController {
               return entry;
             }
           }
-          const status = Number(nativeRes?.status || 502);
-          if (status === 401 || status === 403 || status === 404) continue;
-          break;
+          // Continue trying any remaining candidate endpoints on 4xx/5xx/bad payload
         } catch {
           // try next candidate
         }
@@ -1962,8 +1964,7 @@ class DigimonVoicePlaybackController {
           if (externalSignal?.aborted) return null;
 
           if (!res.ok) {
-            if (res.status === 401 || res.status === 403 || res.status === 404) continue;
-            break;
+            continue;
           }
           const data = await res.json();
           if (data?.success && typeof data.audioBase64 === 'string' && data.audioBase64) {
@@ -1974,7 +1975,7 @@ class DigimonVoicePlaybackController {
             this.cachePut(cacheKey, entry);
             return entry;
           }
-          break;
+          continue;
         } catch {
           window.clearTimeout(timer);
           externalSignal?.removeEventListener('abort', abortRelay);
@@ -2350,9 +2351,79 @@ class DigimonVoicePlaybackController {
     }
   }
 
+  private async playNativeWavClip(
+    entry: CachedTtsAudio,
+    profile: DigimonVoiceProfile,
+    currentEpoch: number,
+    battleMode: boolean,
+    onDone: () => void
+  ): Promise<boolean> {
+    if (!Capacitor.isNativePlatform() || this.epoch !== currentEpoch || sound.getMuted()) {
+      return false;
+    }
+    const rateTuning = Math.max(
+      0.92,
+      Math.min(1.09, 1 + (profile.speech.rate - 1) * 0.35 + (battleMode ? 0.03 : 0))
+    );
+    try {
+      const res = await AppUpdatePlugin.playAudioBase64({
+        audioBase64: entry.audioBase64,
+        mimeType: entry.mimeType || 'audio/wav',
+        rate: rateTuning,
+        volume: Math.max(0.45, Math.min(1, profile.speech.volume)),
+      });
+      if (res?.stopped || this.epoch !== currentEpoch) {
+        return true;
+      }
+      if (res?.played) {
+        onDone();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  private async speakViaNativeAndroidTts(
+    cleanSpeech: string,
+    profile: DigimonVoiceProfile,
+    currentEpoch: number,
+    battleMode: boolean,
+    onDone: () => void
+  ): Promise<boolean> {
+    if (!Capacitor.isNativePlatform() || this.epoch !== currentEpoch || sound.getMuted()) {
+      return false;
+    }
+    try {
+      const pitch = Math.max(0.55, Math.min(1.65, profile.speech.pitch));
+      const rate = Math.max(
+        0.75,
+        Math.min(1.35, profile.speech.rate + (battleMode ? 0.06 : 0))
+      );
+      const volume = Math.max(0.35, Math.min(1, profile.speech.volume));
+      const res = await AppUpdatePlugin.speakNativeTts({
+        text: cleanSpeech,
+        pitch,
+        rate,
+        volume,
+      });
+      if (res?.stopped || this.epoch !== currentEpoch) {
+        return true;
+      }
+      if (res?.played) {
+        onDone();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Speaks a Digimon reply cleanly using Gemini neural speech synthesis,
-   * falling back to browser SpeechSynthesis only if the TTS endpoint is unreachable.
+   * falling back to native Android TTS or browser SpeechSynthesis if neural TTS is unreachable.
    */
   public speak(
     text: string,
@@ -2390,7 +2461,10 @@ class DigimonVoicePlaybackController {
     this.setSpeaking(true);
     options?.onStart?.();
 
+    let finished = false;
     const finishIfCurrent = () => {
+      if (finished) return;
+      finished = true;
       if (this.activeAbortController === abortController) {
         this.activeAbortController = null;
       }
@@ -2412,6 +2486,20 @@ class DigimonVoicePlaybackController {
       }
 
       if (ttsEntry) {
+        if (Capacitor.isNativePlatform()) {
+          const playedNative = await this.playNativeWavClip(
+            ttsEntry,
+            profile,
+            currentEpoch,
+            battleMode,
+            finishIfCurrent
+          );
+          if (playedNative) return;
+          if (this.epoch !== currentEpoch || sound.getMuted()) {
+            finishIfCurrent();
+            return;
+          }
+        }
         const played = await this.playDecodedWavClip(
           ttsEntry,
           profile,
@@ -2420,6 +2508,10 @@ class DigimonVoicePlaybackController {
           finishIfCurrent
         );
         if (played) return;
+        if (this.epoch !== currentEpoch || sound.getMuted()) {
+          finishIfCurrent();
+          return;
+        }
       }
 
       if (this.epoch !== currentEpoch || sound.getMuted()) {
@@ -2427,13 +2519,39 @@ class DigimonVoicePlaybackController {
         return;
       }
 
-      // Fallback only if server neural TTS was unreachable or audio failed to play
+      if (Capacitor.isNativePlatform()) {
+        const spokeNative = await this.speakViaNativeAndroidTts(
+          cleanSpeech,
+          profile,
+          currentEpoch,
+          battleMode,
+          finishIfCurrent
+        );
+        if (spokeNative) return;
+        if (this.epoch !== currentEpoch || sound.getMuted()) {
+          finishIfCurrent();
+          return;
+        }
+      }
+
+      // Fallback only if server neural TTS & native Android TTS were unavailable
       this.speakViaBrowserTts(cleanSpeech, profile, currentEpoch, battleMode, finishIfCurrent);
     })();
   }
 }
 
 export const digimonVoice = new DigimonVoicePlaybackController();
+
+if (typeof window !== 'undefined') {
+  try {
+    window.addEventListener('digipet-master-sound-changed', (ev: Event) => {
+      const detail = (ev as CustomEvent<{ muted?: boolean }>)?.detail;
+      if (detail?.muted) {
+        digimonVoice.stopSpeaking();
+      }
+    });
+  } catch {}
+}
 
 // Warm browser speech voice list lazily when supported
 if (isSpeechSynthesisSupported() && typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {

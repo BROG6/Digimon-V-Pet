@@ -3,11 +3,19 @@ package com.digipet.companion;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.util.Base64;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -21,6 +29,9 @@ import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 @CapacitorPlugin(name = "AppUpdatePlugin")
 public class AppUpdatePlugin extends Plugin {
@@ -32,10 +43,41 @@ public class AppUpdatePlugin extends Plugin {
     private volatile File pendingApkFile = null;
     private volatile boolean waitingForInstallPermission = false;
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private MediaPlayer activeMediaPlayer = null;
+    private File activeAudioTempFile = null;
+    private PluginCall activeAudioCall = null;
+    private Runnable activeAudioTimeoutRunnable = null;
+
+    private TextToSpeech nativeTts = null;
+    private volatile boolean ttsInitializing = false;
+    private volatile boolean ttsReady = false;
+    private volatile boolean ttsFailed = false;
+    private final List<Runnable> pendingTtsWaiters = new ArrayList<>();
+    private volatile String activeTtsUtteranceId = null;
+    private PluginCall activeTtsCall = null;
+    private Runnable activeTtsTimeoutRunnable = null;
+    private volatile long audioEpoch = 0L;
+
     @Override
     public void load() {
         super.load();
         activeInstance = new WeakReference<>(this);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        super.handleOnDestroy();
+        stopNativeAudioInternal();
+        if (nativeTts != null) {
+            try {
+                nativeTts.stop();
+                nativeTts.shutdown();
+            } catch (Exception ignored) {}
+            nativeTts = null;
+        }
+        ttsReady = false;
+        ttsInitializing = false;
     }
 
     public static void notifyAuthCallback(String url) {
@@ -528,5 +570,427 @@ public class AppUpdatePlugin extends Plugin {
         } else {
             call.reject("WebView not available to reload");
         }
+    }
+
+    private void resolveAudioCallSafely(PluginCall call, boolean played, boolean stopped) {
+        if (call == null) return;
+        try {
+            JSObject ret = new JSObject();
+            ret.put("played", played);
+            ret.put("stopped", stopped);
+            call.resolve(ret);
+        } catch (Exception ignored) {}
+    }
+
+    private void stopNativeAudioInternal() {
+        audioEpoch += 1L;
+        if (activeAudioTimeoutRunnable != null) {
+            mainHandler.removeCallbacks(activeAudioTimeoutRunnable);
+            activeAudioTimeoutRunnable = null;
+        }
+        if (activeMediaPlayer != null) {
+            try {
+                if (activeMediaPlayer.isPlaying()) {
+                    activeMediaPlayer.stop();
+                }
+            } catch (Exception ignored) {}
+            try {
+                activeMediaPlayer.reset();
+                activeMediaPlayer.release();
+            } catch (Exception ignored) {}
+            activeMediaPlayer = null;
+        }
+        if (activeAudioTempFile != null) {
+            try {
+                if (activeAudioTempFile.exists()) {
+                    activeAudioTempFile.delete();
+                }
+            } catch (Exception ignored) {}
+            activeAudioTempFile = null;
+        }
+        if (activeAudioCall != null) {
+            PluginCall prev = activeAudioCall;
+            activeAudioCall = null;
+            resolveAudioCallSafely(prev, false, true);
+        }
+
+        if (activeTtsTimeoutRunnable != null) {
+            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+            activeTtsTimeoutRunnable = null;
+        }
+        activeTtsUtteranceId = null;
+        if (nativeTts != null) {
+            try {
+                nativeTts.stop();
+            } catch (Exception ignored) {}
+        }
+        if (activeTtsCall != null) {
+            PluginCall prevTts = activeTtsCall;
+            activeTtsCall = null;
+            resolveAudioCallSafely(prevTts, false, true);
+        }
+    }
+
+    private void ensureTtsInitialized(Runnable onComplete) {
+        mainHandler.post(() -> {
+            if (ttsReady || ttsFailed) {
+                onComplete.run();
+                return;
+            }
+            pendingTtsWaiters.add(onComplete);
+            if (ttsInitializing) {
+                return;
+            }
+            ttsInitializing = true;
+            Context ctx = getContext() != null ? getContext().getApplicationContext() : null;
+            if (ctx == null) {
+                ttsInitializing = false;
+                ttsFailed = true;
+                List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
+                pendingTtsWaiters.clear();
+                for (Runnable w : waiters) w.run();
+                return;
+            }
+
+            final Runnable initTimeout = () -> {
+                if (ttsInitializing && !ttsReady) {
+                    ttsInitializing = false;
+                    ttsFailed = true;
+                    List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
+                    pendingTtsWaiters.clear();
+                    for (Runnable w : waiters) w.run();
+                }
+            };
+            mainHandler.postDelayed(initTimeout, 2500L);
+
+            try {
+                nativeTts = new TextToSpeech(ctx, status -> mainHandler.post(() -> {
+                    mainHandler.removeCallbacks(initTimeout);
+                    ttsInitializing = false;
+                    if (status == TextToSpeech.SUCCESS && nativeTts != null) {
+                        ttsReady = true;
+                        ttsFailed = false;
+                        try {
+                            int langRes = nativeTts.isLanguageAvailable(Locale.US);
+                            if (langRes >= TextToSpeech.LANG_AVAILABLE) {
+                                nativeTts.setLanguage(Locale.US);
+                            }
+                        } catch (Exception ignored) {}
+                        nativeTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override
+                            public void onStart(String utteranceId) {}
+
+                            @Override
+                            public void onDone(String utteranceId) {
+                                mainHandler.post(() -> {
+                                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
+                                        if (activeTtsTimeoutRunnable != null) {
+                                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                                            activeTtsTimeoutRunnable = null;
+                                        }
+                                        activeTtsUtteranceId = null;
+                                        PluginCall call = activeTtsCall;
+                                        activeTtsCall = null;
+                                        resolveAudioCallSafely(call, true, false);
+                                    }
+                                });
+                            }
+
+                            @Override
+                            public void onError(String utteranceId) {
+                                mainHandler.post(() -> {
+                                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
+                                        if (activeTtsTimeoutRunnable != null) {
+                                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                                            activeTtsTimeoutRunnable = null;
+                                        }
+                                        activeTtsUtteranceId = null;
+                                        PluginCall call = activeTtsCall;
+                                        activeTtsCall = null;
+                                        if (call != null) {
+                                            call.reject("Android TextToSpeech playback error");
+                                        }
+                                    }
+                                });
+                            }
+
+                            @Override
+                            public void onStop(String utteranceId, boolean interrupted) {
+                                mainHandler.post(() -> {
+                                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
+                                        if (activeTtsTimeoutRunnable != null) {
+                                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                                            activeTtsTimeoutRunnable = null;
+                                        }
+                                        activeTtsUtteranceId = null;
+                                        PluginCall call = activeTtsCall;
+                                        activeTtsCall = null;
+                                        resolveAudioCallSafely(call, false, true);
+                                    }
+                                });
+                            }
+                        });
+                    } else {
+                        ttsReady = false;
+                        ttsFailed = true;
+                    }
+                    List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
+                    pendingTtsWaiters.clear();
+                    for (Runnable w : waiters) w.run();
+                }));
+            } catch (Exception e) {
+                mainHandler.removeCallbacks(initTimeout);
+                ttsInitializing = false;
+                ttsFailed = true;
+                List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
+                pendingTtsWaiters.clear();
+                for (Runnable w : waiters) w.run();
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopNativeAudio(PluginCall call) {
+        mainHandler.post(() -> {
+            stopNativeAudioInternal();
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void playAudioBase64(PluginCall call) {
+        final String base64 = call.getString("audioBase64", "");
+        if (base64 == null || base64.trim().isEmpty()) {
+            call.reject("audioBase64 is required");
+            return;
+        }
+        final Double rateOpt = call.getDouble("rate", 1.0);
+        final Double volOpt = call.getDouble("volume", 1.0);
+        final float rate = (float) Math.max(0.75, Math.min(1.4, rateOpt != null ? rateOpt : 1.0));
+        final float volume = (float) Math.max(0.1, Math.min(1.0, volOpt != null ? volOpt : 1.0));
+        final Context ctx = getContext() != null ? getContext().getApplicationContext() : null;
+        if (ctx == null) {
+            call.reject("Application context unavailable");
+            return;
+        }
+
+        mainHandler.post(() -> {
+            stopNativeAudioInternal();
+            final long myEpoch = audioEpoch;
+            activeAudioCall = call;
+
+            new Thread(() -> {
+                File outFile = null;
+                try {
+                    byte[] audioBytes = Base64.decode(base64, Base64.DEFAULT);
+                    if (audioBytes == null || audioBytes.length < 12) {
+                        throw new Exception("Decoded audio buffer empty");
+                    }
+                    File audioDir = new File(ctx.getCacheDir(), "digipet_audio");
+                    if (!audioDir.exists()) {
+                        audioDir.mkdirs();
+                    }
+                    File[] oldFiles = audioDir.listFiles();
+                    if (oldFiles != null) {
+                        for (File old : oldFiles) {
+                            if (old.isFile() && old.lastModified() < System.currentTimeMillis() - 60_000L) {
+                                old.delete();
+                            }
+                        }
+                    }
+                    outFile = new File(audioDir, "voice_" + myEpoch + ".wav");
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(audioBytes);
+                        fos.flush();
+                    }
+                } catch (Exception decodeErr) {
+                    if (outFile != null && outFile.exists()) {
+                        outFile.delete();
+                    }
+                    final String msg = decodeErr.getMessage() != null ? decodeErr.getMessage() : "Audio decode failed";
+                    mainHandler.post(() -> {
+                        if (myEpoch == audioEpoch && activeAudioCall == call) {
+                            activeAudioCall = null;
+                            call.reject(msg);
+                        }
+                    });
+                    return;
+                }
+
+                final File readyFile = outFile;
+                mainHandler.post(() -> {
+                    if (myEpoch != audioEpoch || activeAudioCall != call) {
+                        if (readyFile.exists()) readyFile.delete();
+                        return;
+                    }
+                    MediaPlayer mp = null;
+                    try {
+                        mp = new MediaPlayer();
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            mp.setAudioAttributes(
+                                new AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            );
+                        } else {
+                            mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
+                        }
+                        mp.setDataSource(readyFile.getAbsolutePath());
+                        mp.setVolume(volume, volume);
+                        mp.prepare();
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Math.abs(rate - 1.0f) > 0.01f) {
+                            try {
+                                PlaybackParams pp = new PlaybackParams();
+                                pp.setSpeed(rate);
+                                mp.setPlaybackParams(pp);
+                            } catch (Exception ignored) {}
+                        }
+
+                        final MediaPlayer startedMp = mp;
+                        activeMediaPlayer = startedMp;
+                        activeAudioTempFile = readyFile;
+
+                        int durationMs = Math.max(800, startedMp.getDuration());
+                        int timeoutMs = Math.min(35000, Math.round(durationMs / Math.max(0.75f, rate)) + 2500);
+                        activeAudioTimeoutRunnable = () -> {
+                            if (myEpoch == audioEpoch && activeAudioCall == call) {
+                                stopNativeAudioInternal();
+                                resolveAudioCallSafely(call, true, false);
+                            }
+                        };
+                        mainHandler.postDelayed(activeAudioTimeoutRunnable, timeoutMs);
+
+                        startedMp.setOnCompletionListener(player -> mainHandler.post(() -> {
+                            if (myEpoch == audioEpoch && activeAudioCall == call) {
+                                PluginCall finishedCall = activeAudioCall;
+                                activeAudioCall = null;
+                                if (activeAudioTimeoutRunnable != null) {
+                                    mainHandler.removeCallbacks(activeAudioTimeoutRunnable);
+                                    activeAudioTimeoutRunnable = null;
+                                }
+                                try {
+                                    player.release();
+                                } catch (Exception ignored) {}
+                                if (activeMediaPlayer == player) activeMediaPlayer = null;
+                                if (readyFile.exists()) readyFile.delete();
+                                if (activeAudioTempFile == readyFile) activeAudioTempFile = null;
+                                resolveAudioCallSafely(finishedCall, true, false);
+                            }
+                        }));
+
+                        startedMp.setOnErrorListener((player, what, extra) -> {
+                            mainHandler.post(() -> {
+                                if (myEpoch == audioEpoch && activeAudioCall == call) {
+                                    PluginCall errCall = activeAudioCall;
+                                    activeAudioCall = null;
+                                    if (activeAudioTimeoutRunnable != null) {
+                                        mainHandler.removeCallbacks(activeAudioTimeoutRunnable);
+                                        activeAudioTimeoutRunnable = null;
+                                    }
+                                    try {
+                                        player.release();
+                                    } catch (Exception ignored) {}
+                                    if (activeMediaPlayer == player) activeMediaPlayer = null;
+                                    if (readyFile.exists()) readyFile.delete();
+                                    if (activeAudioTempFile == readyFile) activeAudioTempFile = null;
+                                    if (errCall != null) {
+                                        errCall.reject("MediaPlayer error " + what + "/" + extra);
+                                    }
+                                }
+                            });
+                            return true;
+                        });
+
+                        startedMp.start();
+                    } catch (Exception playErr) {
+                        if (mp != null) {
+                            try {
+                                mp.release();
+                            } catch (Exception ignored) {}
+                        }
+                        if (activeMediaPlayer == mp) activeMediaPlayer = null;
+                        if (readyFile.exists()) readyFile.delete();
+                        if (activeAudioTempFile == readyFile) activeAudioTempFile = null;
+                        if (activeAudioCall == call) activeAudioCall = null;
+                        call.reject("MediaPlayer playback failed: " + playErr.getMessage());
+                    }
+                });
+            }).start();
+        });
+    }
+
+    @PluginMethod
+    public void speakNativeTts(PluginCall call) {
+        final String text = call.getString("text", "");
+        if (text == null || text.trim().isEmpty()) {
+            resolveAudioCallSafely(call, false, false);
+            return;
+        }
+        final Double pitchOpt = call.getDouble("pitch", 1.0);
+        final Double rateOpt = call.getDouble("rate", 1.0);
+        final Double volOpt = call.getDouble("volume", 1.0);
+        final float pitch = (float) Math.max(0.55, Math.min(1.65, pitchOpt != null ? pitchOpt : 1.0));
+        final float rate = (float) Math.max(0.7, Math.min(1.4, rateOpt != null ? rateOpt : 1.0));
+        final float volume = (float) Math.max(0.2, Math.min(1.0, volOpt != null ? volOpt : 1.0));
+
+        mainHandler.post(() -> {
+            stopNativeAudioInternal();
+            final long myEpoch = audioEpoch;
+            activeTtsCall = call;
+
+            ensureTtsInitialized(() -> {
+                if (myEpoch != audioEpoch || activeTtsCall != call) {
+                    return;
+                }
+                if (!ttsReady || nativeTts == null) {
+                    activeTtsCall = null;
+                    call.reject("Android TextToSpeech engine unavailable");
+                    return;
+                }
+                try {
+                    nativeTts.setPitch(pitch);
+                    nativeTts.setSpeechRate(rate);
+                    Bundle params = new Bundle();
+                    params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+                    params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+
+                    final String utteranceId = "dp_tts_" + myEpoch + "_" + System.currentTimeMillis();
+                    activeTtsUtteranceId = utteranceId;
+
+                    int safetyMs = Math.min(28000, Math.max(4000, text.trim().length() * 140));
+                    activeTtsTimeoutRunnable = () -> {
+                        if (utteranceId.equals(activeTtsUtteranceId) && activeTtsCall == call) {
+                            activeTtsUtteranceId = null;
+                            activeTtsCall = null;
+                            resolveAudioCallSafely(call, true, false);
+                        }
+                    };
+                    mainHandler.postDelayed(activeTtsTimeoutRunnable, safetyMs);
+
+                    int res = nativeTts.speak(text.trim(), TextToSpeech.QUEUE_FLUSH, params, utteranceId);
+                    if (res != TextToSpeech.SUCCESS) {
+                        if (activeTtsTimeoutRunnable != null) {
+                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                            activeTtsTimeoutRunnable = null;
+                        }
+                        activeTtsUtteranceId = null;
+                        activeTtsCall = null;
+                        call.reject("Android TextToSpeech speak returned error " + res);
+                    }
+                } catch (Exception e) {
+                    if (activeTtsTimeoutRunnable != null) {
+                        mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                        activeTtsTimeoutRunnable = null;
+                    }
+                    activeTtsUtteranceId = null;
+                    activeTtsCall = null;
+                    call.reject("Android TextToSpeech error: " + e.getMessage());
+                }
+            });
+        });
     }
 }

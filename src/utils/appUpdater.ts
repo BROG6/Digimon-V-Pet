@@ -50,6 +50,19 @@ export interface AppUpdatePluginInterface {
   openExternalUrl(options: { url: string }): Promise<{ success: boolean }>;
   consumeAuthCallback(): Promise<{ url: string }>;
   reloadWebAssets(): Promise<{ success: boolean }>;
+  playAudioBase64(options: {
+    audioBase64: string;
+    mimeType?: string;
+    rate?: number;
+    volume?: number;
+  }): Promise<{ played: boolean; stopped?: boolean }>;
+  speakNativeTts(options: {
+    text: string;
+    pitch?: number;
+    rate?: number;
+    volume?: number;
+  }): Promise<{ played: boolean; stopped?: boolean }>;
+  stopNativeAudio(): Promise<{ success: boolean }>;
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (data: DownloadProgressEvent) => void

@@ -1,6 +1,7 @@
 /**
  * Web Audio API retro synthesizer for authentic Digivice and arcade sound effects
  */
+import { syncNativeOverlayMute } from './nativeOverlay';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -93,6 +94,7 @@ class SoundEngine {
   }
 
   private emitMuteChanged() {
+    syncNativeOverlayMute(this.isMuted).catch(() => {});
     if (typeof window !== 'undefined') {
       try {
         window.dispatchEvent(

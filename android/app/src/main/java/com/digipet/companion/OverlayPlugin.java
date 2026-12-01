@@ -224,6 +224,8 @@ public class OverlayPlugin extends Plugin {
         String playerName = call.getString("playerName", "");
         String tamerProfileJson = call.getString("tamerProfileJson", "");
         String talkEndpointsJson = call.getString("talkEndpointsJson", "[]");
+        boolean hasSoundMuted = call.getData() != null && call.getData().has("soundMuted");
+        boolean soundMuted = Boolean.TRUE.equals(call.getBoolean("soundMuted", false));
 
         android.content.SharedPreferences syncPrefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
@@ -255,7 +257,7 @@ public class OverlayPlugin extends Plugin {
             happiness = Math.min(100, happiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15);
         }
 
-        syncPrefs.edit()
+        android.content.SharedPreferences.Editor prefEd = syncPrefs.edit()
             .putInt("lastKnownHunger", hunger)
             .putInt("lastKnownHappiness", happiness)
             .putInt("lastKnownEnergy", energy)
@@ -269,8 +271,11 @@ public class OverlayPlugin extends Plugin {
             .putString("petStage", stage != null ? stage : "rookie")
             .putBoolean("isPetFrozen", isFrozen != null ? isFrozen : false)
             .putLong("hungerHeartMs", hungerHeartMs)
-            .putLong("lastHungerDropAtMs", lastHungerDropAtMs)
-            .apply();
+            .putLong("lastHungerDropAtMs", lastHungerDropAtMs);
+        if (hasSoundMuted) {
+            prefEd.putBoolean("soundMuted", soundMuted);
+        }
+        prefEd.apply();
 
         Intent serviceIntent = new Intent(ctx, FloatingPetService.class);
         serviceIntent.putExtra("speciesName", speciesName);
@@ -755,6 +760,19 @@ public class OverlayPlugin extends Plugin {
             am.cancel(createCareAlarmPendingIntent(ctx, 3006, 2002, "", ""));
             am.cancel(createCareAlarmPendingIntent(ctx, 3007, 2002, "", ""));
         }
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setSoundMuted(PluginCall call) {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        boolean muted = Boolean.TRUE.equals(call.getBoolean("muted", false));
+        ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("soundMuted", muted)
+            .apply();
         JSObject ret = new JSObject();
         ret.put("success", true);
         call.resolve(ret);

@@ -20,13 +20,16 @@ import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -56,6 +59,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -263,6 +267,9 @@ public class FloatingPetService extends Service {
     private String talkEndpointsJson = "[]";
     private String currentQuotesJson = "[]";
     private volatile long activeChatRequestId = 0L;
+    private TextToSpeech overlayTts = null;
+    private volatile boolean overlayTtsReady = false;
+    private String pendingOverlayTtsText = null;
 
     private static final String DEFAULT_CLOUD_RUN_TALK_URL =
         "https://digipet-virtual-screen-overlay-companion-168215951375.asia-east1.run.app/api/digimon/talk";
@@ -328,6 +335,7 @@ public class FloatingPetService extends Service {
             String action = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 isScreenInteractive = false;
+                stopOverlayTts();
                 physicsHandler.removeCallbacks(physicsRunnable);
                 physicsStarted = false;
                 if (webView != null) {
@@ -394,6 +402,96 @@ public class FloatingPetService extends Service {
         }
         ensureForegroundStarted();
         registerScreenReceiver();
+        initOverlayTts();
+    }
+
+    private void initOverlayTts() {
+        if (overlayTts != null) return;
+        try {
+            overlayTts = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
+                @Override
+                public void onInit(int status) {
+                    if (status == TextToSpeech.SUCCESS && overlayTts != null) {
+                        overlayTtsReady = true;
+                        try {
+                            if (overlayTts.isLanguageAvailable(Locale.US) >= TextToSpeech.LANG_AVAILABLE) {
+                                overlayTts.setLanguage(Locale.US);
+                            }
+                        } catch (Exception ignored) {}
+                        final String queued = pendingOverlayTtsText;
+                        pendingOverlayTtsText = null;
+                        if (queued != null && !queued.isEmpty()) {
+                            physicsHandler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    speakOverlayMessage(queued);
+                                }
+                            });
+                        }
+                    } else {
+                        overlayTtsReady = false;
+                    }
+                }
+            });
+        } catch (Exception ignored) {
+            overlayTts = null;
+            overlayTtsReady = false;
+        }
+    }
+
+    private void stopOverlayTts() {
+        pendingOverlayTtsText = null;
+        if (overlayTts != null) {
+            try {
+                overlayTts.stop();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void speakOverlayMessage(String rawText) {
+        if (rawText == null || rawText.trim().isEmpty() || !isScreenInteractive || isPetSleeping) return;
+        try {
+            SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+            if (prefs.getBoolean("soundMuted", false)) return;
+        } catch (Exception ignored) {}
+
+        String clean = rawText
+            .replaceAll("\\*[^*]{1,40}\\*", " ")
+            .replaceAll("[\\p{So}\\p{Cn}]", " ")
+            .replaceAll("\\s+", " ")
+            .trim();
+        if (clean.isEmpty()) return;
+
+        if (!overlayTtsReady || overlayTts == null) {
+            pendingOverlayTtsText = clean;
+            initOverlayTts();
+            return;
+        }
+
+        try {
+            String stg = petStage != null ? petStage.toLowerCase(Locale.US) : "rookie";
+            float pitch = 1.12f;
+            float rate = 1.02f;
+            if ("fresh".equals(stg) || "in-training".equals(stg)) {
+                pitch = 1.28f;
+                rate = 1.08f;
+            } else if ("champion".equals(stg)) {
+                pitch = 0.96f;
+                rate = 0.99f;
+            } else if ("ultimate".equals(stg)) {
+                pitch = 0.88f;
+                rate = 0.96f;
+            } else if ("mega".equals(stg)) {
+                pitch = 0.82f;
+                rate = 0.94f;
+            }
+            overlayTts.setPitch(pitch);
+            overlayTts.setSpeechRate(rate);
+            Bundle params = new Bundle();
+            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.95f);
+            params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+            overlayTts.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "fp_tts_" + System.currentTimeMillis());
+        } catch (Exception ignored) {}
     }
 
     private void registerScreenReceiver() {
@@ -2320,6 +2418,7 @@ public class FloatingPetService extends Service {
             return;
         }
         triggerHudHopFeedback(speech);
+        speakOverlayMessage(speech);
     }
 
     private String pickContextualTapSpeech() {
@@ -2411,6 +2510,9 @@ public class FloatingPetService extends Service {
                         } else {
                             int dur = Math.max(3600, Math.min(13000, 2800 + finalReply.length() * 52));
                             showNativeBubble(finalReply, dur, bubbleSpriteHeightDp);
+                        }
+                        if (!isPetSleeping) {
+                            speakOverlayMessage(finalReply);
                         }
                     }
                 });
@@ -3974,6 +4076,14 @@ public class FloatingPetService extends Service {
         isRunning = false;
         isDepartingForBattle = false;
         physicsStarted = false;
+        stopOverlayTts();
+        if (overlayTts != null) {
+            try {
+                overlayTts.shutdown();
+            } catch (Exception ignored) {}
+            overlayTts = null;
+        }
+        overlayTtsReady = false;
         unregisterScreenReceiver();
         stopForegroundCompat();
         physicsHandler.removeCallbacksAndMessages(null);

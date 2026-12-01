@@ -22,6 +22,7 @@ import { getGridRowRatios, GridLayoutPresetId, isFlyingSpecies } from './petOver
 import { OverlayLaunchParams } from './nativeOverlay';
 import { getEffectivePetCurrentHp, getStageHungerHeartMs, isWithinSleepWindow } from './carePacing';
 import { resolveTalkEndpointCandidates } from './appUpdater';
+import { sound } from './audio';
 import {
   getBaseBattleStatsForSpecies,
   getEffectiveBattleStats,
@@ -1285,6 +1286,7 @@ export function buildNativeOverlayPayload(params: {
     playerName: (pet.playerName || '').trim(),
     tamerProfileJson: pet.tamerProfile ? JSON.stringify(pet.tamerProfile) : '',
     talkEndpointsJson: JSON.stringify(resolveTalkEndpointCandidates()),
+    soundMuted: sound.getMuted(),
     spriteUrl: base.spriteUrl,
     sheetWidth: base.sheetWidth,
     sheetHeight: base.sheetHeight,

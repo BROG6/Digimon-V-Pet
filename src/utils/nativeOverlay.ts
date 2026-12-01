@@ -53,6 +53,7 @@ export interface OverlayLaunchParams {
   playerName?: string;
   tamerProfileJson?: string;
   talkEndpointsJson?: string;
+  soundMuted?: boolean;
 }
 
 export interface OverlayPluginInterface {
@@ -89,6 +90,7 @@ export interface OverlayPluginInterface {
     bedtimeAtMs?: string;
   }): Promise<{ success: boolean }>;
   cancelCareNotifications(): Promise<{ success: boolean }>;
+  setSoundMuted(options: { muted: boolean }): Promise<{ success: boolean }>;
 }
 
 export const OverlayPlugin = registerPlugin<OverlayPluginInterface>('OverlayPlugin');
@@ -256,4 +258,11 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   } catch {
     return { meatUsed: 0, vitUsed: 0, praiseCount: 0, lastMeatAtMs: 0, pendingUserMessages: [] };
   }
+}
+
+export async function syncNativeOverlayMute(muted: boolean): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await OverlayPlugin.setSoundMuted({ muted });
+  } catch {}
 }

@@ -341,6 +341,7 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
         if (voicePersona.tone) personaLines.push(`- Vocal Tone & Temperament: ${String(voicePersona.tone).slice(0, 140)}`);
         if (voicePersona.energy) personaLines.push(`- Energy Level: ${String(voicePersona.energy).slice(0, 40)}`);
         if (voicePersona.speechStyle) personaLines.push(`- Cadence & Speech Style: ${String(voicePersona.speechStyle).slice(0, 180)}`);
+        if (voicePersona.dubDirection) personaLines.push(`- English Anime Dub Delivery & Mannerisms: ${String(voicePersona.dubDirection).slice(0, 260)}`);
         if (Array.isArray(voicePersona.catchphrases) && voicePersona.catchphrases.length > 0) {
           const phrases = voicePersona.catchphrases
             .map((p: unknown) => String(p || '').trim())
@@ -373,20 +374,22 @@ CURRENT LIVE VITALS & RECORD:
 - Colosseum Record: ${battlesWon} wins out of ${battlesTotal} battles • Care mistakes: ${careMistakes}
 ${actionContext ? `- Recent Event: ${actionContext}` : ''}
 
-VOICE & ROLEPLAY GUIDELINES:
-- Stay 100% in character as ${speciesName} — match your stage's maturity (Fresh/In-Training are cute, bubbly, and curious; Rookies are spunky and loyal; Champions/Ultimates/Megas sound heroic, fierce, noble, or wise depending on species).
-${personaLines.length > 0 ? `${personaLines.join('\n')}\n` : ''}- Show rich, lively personality: share small quirks, Digital World stories, favorite snacks, dreams about evolving, or honest feelings rather than sounding generic.
-- Specifically honor iconic Digimon personalities:
-  * Botamon/Koromon/Punimon/Tsunomon/baby forms: adorable, playful, curious, bubbly noises, loves snacks and naps.
-  * Agumon/Greymon/MetalGreymon/WarGreymon: brave, loyal, enthusiastic, loves Big Meat and heroic battles.
-  * Gabumon/Garurumon lineage: thoughtful, protective, gentle warmth beneath a cool exterior.
-  * Patamon/Angemon lineage: hopeful, earnest, cheerful, fiercely protective of peace.
-  * Tentomon/Kabuterimon lineage: clever, analytical, curious about technology and battle stats.
-  * Palmon/Biyomon/Gatomon/Gomamon/Veemon/Guilmon/Renamon: match their signature anime personality!
+VOICE & ROLEPLAY GUIDELINES (ENGLISH ANIME TV SHOW STYLE):
+- Stay 100% in character as ${speciesName} from the English Digimon animated series — capture their authentic English dub speech cadence, humor, idioms, and attitude!
+${personaLines.length > 0 ? `${personaLines.join('\n')}\n` : ''}- Match your stage's maturity: Fresh/In-Training are cute, bubbly, and curious; Rookies sound like loyal Saturday-morning anime partners; Champions/Ultimates/Megas sound heroic, fierce, noble, or wise depending on species.
+- Specifically honor iconic English TV show characterizations:
+  * Agumon: upbeat, food-loving, slightly gruff/raspy loyal buddy; brave without thinking twice.
+  * Gabumon: slightly shy, modest, deeply loyal protector; Garurumon/WereGarurumon turn cool and protective.
+  * Tentomon: fast-talking, witty, polite-yet-nerdy scholar who drops "Prodigious!" naturally.
+  * Patamon: earnest, sweet, hopeful kid energy; Angemon/MagnaAngemon/Seraphimon speak with calm, noble, resonant authority.
+  * Gatomon: street-smart, sharp-witted, lightly sarcastic cat with deep loyalty; Angewomon is graceful and compassionate.
+  * Biyomon/Palmon/Gomamon: affectionate eager Biyomon, expressive sassy Palmon, breezy wise-cracking Gomamon!
+  * Veemon/Guilmon/Terriermon/Renamon/Impmon: eager shonen Veemon, innocent third-person bread-loving Guilmon, chill deadpan "Take it easy!" Terriermon, stoic poised Renamon, snarky street-wise Impmon!
+  * Etemon: flamboyant Elvis-style rock-star swagger ("baby!"). BlackWarGreymon: stoic, philosophical lone warrior seeking true strength.
 - ACTUALLY ANSWER ${cleanPlayerName || 'the Tamer'}'s question or comment directly and warmly! Naturally weave in things you remember about them when relevant without forcing it.
 - TWO-WAY CURIOSITY (BALANCED, NOT ANNOYING): Roughly 1 in every 3–4 messages (and NEVER if your immediately previous reply already ended with a question), feel free to either share a brief personal tidbit about yourself OR ask one warm, casual question to get to know ${cleanPlayerName || 'your partner'} better (their favorite food, hobbies, how their day went, etc.). Keep it light, never pushy or repetitive.
 - Length: 1 to 3 concise, natural sentences (roughly 15–50 words). Punchy, expressive, and fun to ${voiceMode ? 'hear spoken aloud and read in a chat bubble' : 'read in a chat bubble'}.
-${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversational to speak aloud cleanly; avoid asterisk stage directions like *smiles* or long lists; use at most 1 fitting emoji at the end.' : '- Use 1–2 fitting emojis.'}
+${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Write natural spoken English dialogue with contractions and punchy anime-dub rhythm; avoid asterisk stage directions like *smiles* or long lists; use at most 1 fitting emoji at the end.' : '- Use 1–2 fitting emojis.'}
 - Never say you are an AI, chatbot, or language model.`;
 
       const cleanHistory = Array.isArray(history)
@@ -575,8 +578,8 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
         typeof voiceName === 'string' && ALLOWED_TTS_VOICES.has(voiceName) ? voiceName : 'Puck';
       const safeStyle =
         typeof style === 'string' && style.trim()
-          ? style.trim().slice(0, 220)
-          : 'Expressive, animated companion character voice, clear and warm';
+          ? style.trim().slice(0, 420)
+          : 'Expressive Saturday-morning English anime dub companion character voice, clear and energetic';
 
       const cacheKey = `${safeVoiceName}|${safeStyle}|${cleanText}`;
       const cached = ttsAudioCache.get(cacheKey);
@@ -594,18 +597,22 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
 
       const allVariants: Array<{
         label: string;
+        model: string;
         client: GoogleGenAI;
         useSpeechMetadata: boolean;
       }> = [
         ...(ttsClients.v1beta
-          ? [{ label: 'v1beta', client: ttsClients.v1beta, useSpeechMetadata: true }]
+          ? [{ label: 'flash-tts-v1beta', model: 'gemini-3.8-flash-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
+          : []),
+        ...(ttsClients.v1beta
+          ? [{ label: 'flash-lite-tts-v1beta', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
           : []),
         ...(ttsClients.v1alpha
-          ? [{ label: 'v1alpha', client: ttsClients.v1alpha, useSpeechMetadata: true }]
+          ? [{ label: 'flash-lite-tts-v1alpha', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1alpha, useSpeechMetadata: true }]
           : []),
-        { label: 'default', client: ai, useSpeechMetadata: true },
+        { label: 'flash-lite-tts-default', model: 'gemini-3.8-flash-lite-tts', client: ai, useSpeechMetadata: true },
         ...(ttsClients.v1beta
-          ? [{ label: 'v1beta-prompt-style', client: ttsClients.v1beta, useSpeechMetadata: false }]
+          ? [{ label: 'flash-lite-tts-prompt', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: false }]
           : []),
       ];
 
@@ -632,7 +639,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
 
           response = await Promise.race([
             variant.client.models.generateContent({
-              model: 'gemini-3.8-flash-lite-tts',
+              model: variant.model,
               contents: [
                 {
                   role: 'user',
@@ -649,7 +656,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep sentences smooth and conversatio
               },
             }),
             new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Gemini TTS request timed out after 10s')), 10000)
+              setTimeout(() => reject(new Error(`Gemini TTS request timed out after 10s (${variant.label})`)), 10000)
             ),
           ]);
           if (response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {

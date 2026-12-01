@@ -30,6 +30,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -61,6 +62,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -448,6 +450,76 @@ public class FloatingPetService extends Service {
         }
     }
 
+    private void selectOverlayTtsVoice(TextToSpeech tts, String voiceGender) {
+        if (tts == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+        try {
+            Set<Voice> voices = tts.getVoices();
+            if (voices == null || voices.isEmpty()) return;
+
+            String target = voiceGender != null ? voiceGender.toLowerCase(Locale.US) : "male";
+            boolean wantFemale = "female".equals(target) || "young".equals(target);
+
+            Voice bestVoice = null;
+            int bestScore = Integer.MIN_VALUE;
+
+            for (Voice v : voices) {
+                if (v == null || v.getLocale() == null) continue;
+                String lang = v.getLocale().getLanguage();
+                if (lang == null || !"en".equalsIgnoreCase(lang)) continue;
+
+                int score = 0;
+                String country = v.getLocale().getCountry();
+                if ("US".equalsIgnoreCase(country)) {
+                    score += 8;
+                } else if ("GB".equalsIgnoreCase(country) || "AU".equalsIgnoreCase(country)) {
+                    score += 3;
+                }
+
+                if (!v.isNetworkConnectionRequired()) {
+                    score += 4;
+                }
+
+                String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
+                boolean looksMale =
+                    name.contains("tpd") ||
+                    name.contains("iom") ||
+                    name.contains("iol") ||
+                    name.contains("iog") ||
+                    name.contains("gbd") ||
+                    name.contains("rjs") ||
+                    name.contains("#male") ||
+                    (name.contains("male") && !name.contains("female"));
+                boolean looksFemale =
+                    name.contains("sfg") ||
+                    name.contains("tpf") ||
+                    name.contains("iob") ||
+                    name.contains("iof") ||
+                    name.contains("tpc") ||
+                    name.contains("gba") ||
+                    name.contains("gbg") ||
+                    name.contains("#female") ||
+                    name.contains("female");
+
+                if (wantFemale) {
+                    if (looksFemale) score += 10;
+                    else if (looksMale) score -= 8;
+                } else {
+                    if (looksMale) score += 10;
+                    else if (looksFemale) score -= 8;
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestVoice = v;
+                }
+            }
+
+            if (bestVoice != null && bestScore > 0) {
+                tts.setVoice(bestVoice);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void speakOverlayMessage(String rawText) {
         if (rawText == null || rawText.trim().isEmpty() || !isScreenInteractive || isPetSleeping) return;
         try {
@@ -470,21 +542,61 @@ public class FloatingPetService extends Service {
 
         try {
             String stg = petStage != null ? petStage.toLowerCase(Locale.US) : "rookie";
-            float pitch = 1.12f;
-            float rate = 1.02f;
+            String sp = currentSpeciesId != null
+                ? currentSpeciesId.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "")
+                : "agumon";
+
+            float pitch = 1.08f;
+            float rate = 1.03f;
+            String gender = "male";
+
             if ("fresh".equals(stg) || "in-training".equals(stg)) {
-                pitch = 1.28f;
-                rate = 1.08f;
+                pitch = 1.30f;
+                rate = 1.07f;
+                gender = "young";
             } else if ("champion".equals(stg)) {
-                pitch = 0.96f;
-                rate = 0.99f;
-            } else if ("ultimate".equals(stg)) {
                 pitch = 0.88f;
-                rate = 0.96f;
-            } else if ("mega".equals(stg)) {
+                rate = 0.97f;
+            } else if ("ultimate".equals(stg)) {
                 pitch = 0.82f;
                 rate = 0.94f;
+            } else if ("mega".equals(stg)) {
+                pitch = 0.77f;
+                rate = 0.92f;
             }
+
+            if ("agumon".equals(sp)) { pitch = 1.02f; rate = 1.03f; gender = "male"; }
+            else if ("gabumon".equals(sp)) { pitch = 0.97f; rate = 0.96f; gender = "male"; }
+            else if ("tentomon".equals(sp)) { pitch = 1.09f; rate = 1.09f; gender = "male"; }
+            else if ("gomamon".equals(sp)) { pitch = 1.05f; rate = 1.06f; gender = "male"; }
+            else if ("veemon".equals(sp)) { pitch = 1.11f; rate = 1.08f; gender = "male"; }
+            else if ("guilmon".equals(sp)) { pitch = 0.99f; rate = 0.95f; gender = "male"; }
+            else if ("wormmon".equals(sp)) { pitch = 1.16f; rate = 0.96f; gender = "male"; }
+            else if ("impmon".equals(sp)) { pitch = 1.14f; rate = 1.08f; gender = "male"; }
+            else if ("demidevilmon".equals(sp) || "demidevimon".equals(sp)) { pitch = 1.24f; rate = 1.09f; gender = "male"; }
+            else if ("patamon".equals(sp)) { pitch = 1.30f; rate = 1.06f; gender = "young"; }
+            else if ("terriermon".equals(sp)) { pitch = 1.15f; rate = 0.97f; gender = "young"; }
+            else if ("biyomon".equals(sp) || "palmon".equals(sp) || "salamon".equals(sp) || "lalamon".equals(sp)) {
+                pitch = 1.24f; rate = 1.03f; gender = "female";
+            } else if ("renamon".equals(sp) || "kyubimon".equals(sp) || "taomon".equals(sp) || "sakuyamon".equals(sp)) {
+                pitch = 0.96f; rate = 0.92f; gender = "female";
+            } else if ("gatomon".equals(sp) || "blacktailmon".equals(sp)) {
+                pitch = 1.10f; rate = 1.01f; gender = "female";
+            } else if ("angewomon".equals(sp) || "birdramon".equals(sp) || "garudamon".equals(sp) || "phoenixmon".equals(sp) || "rosemon".equals(sp) || "magnadramon".equals(sp)) {
+                pitch = 1.03f; rate = 0.94f; gender = "female";
+            } else if ("lillymon".equals(sp)) {
+                pitch = 1.30f; rate = 1.04f; gender = "female";
+            } else if ("angemon".equals(sp) || "magnaangemon".equals(sp) || "seraphimon".equals(sp) || "leomon".equals(sp)) {
+                pitch = 0.78f; rate = 0.91f; gender = "male";
+            } else if ("greymon".equals(sp) || "metalgreymon".equals(sp) || "wargreymon".equals(sp) || "growlmon".equals(sp) || "wargrowlmon".equals(sp)) {
+                pitch = 0.77f; rate = 0.93f; gender = "male";
+            } else if ("blackwargreymon".equals(sp) || "devimon".equals(sp) || "myotismon".equals(sp) || "malomyotismon".equals(sp) || "machinedramon".equals(sp)) {
+                pitch = 0.72f; rate = 0.89f; gender = "male";
+            } else if ("etemon".equals(sp)) {
+                pitch = 0.96f; rate = 1.04f; gender = "male";
+            }
+
+            selectOverlayTtsVoice(overlayTts, gender);
             overlayTts.setPitch(pitch);
             overlayTts.setSpeechRate(rate);
             Bundle params = new Bundle();

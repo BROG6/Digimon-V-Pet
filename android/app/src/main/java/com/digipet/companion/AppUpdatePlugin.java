@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.util.Base64;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -32,6 +33,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @CapacitorPlugin(name = "AppUpdatePlugin")
 public class AppUpdatePlugin extends Plugin {
@@ -923,6 +925,76 @@ public class AppUpdatePlugin extends Plugin {
         });
     }
 
+    private void selectAndroidTtsVoice(TextToSpeech tts, String voiceGender) {
+        if (tts == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+        try {
+            Set<Voice> voices = tts.getVoices();
+            if (voices == null || voices.isEmpty()) return;
+
+            String target = voiceGender != null ? voiceGender.toLowerCase(Locale.US) : "male";
+            boolean wantFemale = "female".equals(target) || "young".equals(target);
+
+            Voice bestVoice = null;
+            int bestScore = Integer.MIN_VALUE;
+
+            for (Voice v : voices) {
+                if (v == null || v.getLocale() == null) continue;
+                String lang = v.getLocale().getLanguage();
+                if (lang == null || !"en".equalsIgnoreCase(lang)) continue;
+
+                int score = 0;
+                String country = v.getLocale().getCountry();
+                if ("US".equalsIgnoreCase(country)) {
+                    score += 8;
+                } else if ("GB".equalsIgnoreCase(country) || "AU".equalsIgnoreCase(country)) {
+                    score += 3;
+                }
+
+                if (!v.isNetworkConnectionRequired()) {
+                    score += 4;
+                }
+
+                String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
+                boolean looksMale =
+                    name.contains("tpd") ||
+                    name.contains("iom") ||
+                    name.contains("iol") ||
+                    name.contains("iog") ||
+                    name.contains("gbd") ||
+                    name.contains("rjs") ||
+                    name.contains("#male") ||
+                    (name.contains("male") && !name.contains("female"));
+                boolean looksFemale =
+                    name.contains("sfg") ||
+                    name.contains("tpf") ||
+                    name.contains("iob") ||
+                    name.contains("iof") ||
+                    name.contains("tpc") ||
+                    name.contains("gba") ||
+                    name.contains("gbg") ||
+                    name.contains("#female") ||
+                    name.contains("female");
+
+                if (wantFemale) {
+                    if (looksFemale) score += 10;
+                    else if (looksMale) score -= 8;
+                } else {
+                    if (looksMale) score += 10;
+                    else if (looksFemale) score -= 8;
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestVoice = v;
+                }
+            }
+
+            if (bestVoice != null && bestScore > 0) {
+                tts.setVoice(bestVoice);
+            }
+        } catch (Exception ignored) {}
+    }
+
     @PluginMethod
     public void speakNativeTts(PluginCall call) {
         final String text = call.getString("text", "");
@@ -933,6 +1005,7 @@ public class AppUpdatePlugin extends Plugin {
         final Double pitchOpt = call.getDouble("pitch", 1.0);
         final Double rateOpt = call.getDouble("rate", 1.0);
         final Double volOpt = call.getDouble("volume", 1.0);
+        final String voiceGender = call.getString("voiceGender", "male");
         final float pitch = (float) Math.max(0.55, Math.min(1.65, pitchOpt != null ? pitchOpt : 1.0));
         final float rate = (float) Math.max(0.7, Math.min(1.4, rateOpt != null ? rateOpt : 1.0));
         final float volume = (float) Math.max(0.2, Math.min(1.0, volOpt != null ? volOpt : 1.0));
@@ -952,6 +1025,7 @@ public class AppUpdatePlugin extends Plugin {
                     return;
                 }
                 try {
+                    selectAndroidTtsVoice(nativeTts, voiceGender);
                     nativeTts.setPitch(pitch);
                     nativeTts.setSpeechRate(rate);
                     Bundle params = new Bundle();

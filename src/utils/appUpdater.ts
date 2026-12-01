@@ -61,6 +61,7 @@ export interface AppUpdatePluginInterface {
     pitch?: number;
     rate?: number;
     volume?: number;
+    voiceGender?: string;
   }): Promise<{ played: boolean; stopped?: boolean }>;
   stopNativeAudio(): Promise<{ success: boolean }>;
   addListener(

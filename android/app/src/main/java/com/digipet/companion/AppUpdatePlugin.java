@@ -769,8 +769,10 @@ public class AppUpdatePlugin extends Plugin {
             return;
         }
         final Double rateOpt = call.getDouble("rate", 1.0);
+        final Double pitchOpt = call.getDouble("pitch", 1.0);
         final Double volOpt = call.getDouble("volume", 1.0);
-        final float rate = (float) Math.max(0.75, Math.min(1.4, rateOpt != null ? rateOpt : 1.0));
+        final float rate = (float) Math.max(0.7, Math.min(1.45, rateOpt != null ? rateOpt : 1.0));
+        final float pitch = (float) Math.max(0.65, Math.min(1.55, pitchOpt != null ? pitchOpt : 1.0));
         final float volume = (float) Math.max(0.1, Math.min(1.0, volOpt != null ? volOpt : 1.0));
         final Context ctx = getContext() != null ? getContext().getApplicationContext() : null;
         if (ctx == null) {
@@ -844,10 +846,13 @@ public class AppUpdatePlugin extends Plugin {
                         mp.setVolume(volume, volume);
                         mp.prepare();
 
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Math.abs(rate - 1.0f) > 0.01f) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                            (Math.abs(rate - 1.0f) > 0.01f || Math.abs(pitch - 1.0f) > 0.01f)) {
                             try {
-                                PlaybackParams pp = new PlaybackParams();
+                                PlaybackParams pp = mp.getPlaybackParams();
+                                if (pp == null) pp = new PlaybackParams();
                                 pp.setSpeed(rate);
+                                pp.setPitch(pitch);
                                 mp.setPlaybackParams(pp);
                             } catch (Exception ignored) {}
                         }
@@ -950,11 +955,25 @@ public class AppUpdatePlugin extends Plugin {
                     score += 3;
                 }
 
-                if (!v.isNetworkConnectionRequired()) {
-                    score += 4;
+                int quality = v.getQuality();
+                if (quality >= Voice.QUALITY_VERY_HIGH) {
+                    score += 10;
+                } else if (quality >= Voice.QUALITY_HIGH) {
+                    score += 6;
+                } else if (quality >= Voice.QUALITY_NORMAL) {
+                    score += 2;
+                } else {
+                    score -= 6;
                 }
 
                 String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
+                if (name.contains("network") || name.contains("wavenet") || name.contains("neural")) {
+                    score += 3;
+                }
+                if (name.endsWith("-local") && quality < Voice.QUALITY_HIGH) {
+                    score -= 3;
+                }
+
                 boolean looksMale =
                     name.contains("tpd") ||
                     name.contains("iom") ||

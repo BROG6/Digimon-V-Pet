@@ -21,7 +21,12 @@ import { getPersonalityProfile, personalizeQuoteForPlayer } from './digimonPerso
 import { getGridRowRatios, GridLayoutPresetId, isFlyingSpecies } from './petOverlayEngine';
 import { OverlayLaunchParams } from './nativeOverlay';
 import { getEffectivePetCurrentHp, getStageHungerHeartMs, isWithinSleepWindow } from './carePacing';
-import { resolveTalkEndpointCandidates } from './appUpdater';
+import { resolveSpeakEndpointCandidates, resolveTalkEndpointCandidates } from './appUpdater';
+import {
+  computeVocalPlaybackTuning,
+  resolveDigimonVoiceProfile,
+  resolveNeuralTtsParams,
+} from './digimonVoice';
 import { sound } from './audio';
 import {
   getBaseBattleStatsForSpecies,
@@ -1259,6 +1264,9 @@ export function buildNativeOverlayPayload(params: {
   ) {
     const nextSpecies = DIGIMON_DATABASE[timing.nextId];
     const nextVisuals = buildSpeciesOverlayVisualFields(nextSpecies, pet.playerName);
+    const nextVoiceProfile = resolveDigimonVoiceProfile(nextSpecies.id, nextSpecies.stage, nextSpecies);
+    const nextNeuralParams = resolveNeuralTtsParams(nextVoiceProfile, false);
+    const nextNeuralTuning = computeVocalPlaybackTuning(nextVoiceProfile, false);
     const safeTriggerAt = Math.max(nowMs + 1500, timing.evolveAtMs);
     nextEvoTriggerMsStr = String(safeTriggerAt);
     nextEvoPayloadJson = JSON.stringify({
@@ -1268,11 +1276,23 @@ export function buildNativeOverlayPayload(params: {
       tamerName: eggInfo?.tamerName || '',
       hungerHeartMs: getStageHungerHeartMs(nextSpecies.stage),
       evolvedMessage: `Digivolved into ${nextSpecies.name}!`,
+      voicePresetTag: nextVoiceProfile.presetTag,
+      neuralVoiceName: nextNeuralParams.voiceName,
+      neuralVoiceStyle: nextNeuralParams.style,
+      voicePitch: nextVoiceProfile.speech.pitch,
+      voiceRate: nextVoiceProfile.speech.rate,
+      neuralPlaybackRate: nextNeuralTuning.rateTuning,
+      neuralPlaybackPitch: nextNeuralTuning.pitchFactor,
+      voiceGender: nextVoiceProfile.speech.voiceGender || 'male',
     });
   }
 
   const stageHungerHeartMs = getStageHungerHeartMs(pet.stage);
   const lastHungerDropAtMs = Math.round(pet.lastHungerDropAt ?? pet.lastCareCheck ?? nowMs);
+
+  const voiceProfile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species);
+  const neuralParams = resolveNeuralTtsParams(voiceProfile, false);
+  const neuralTuning = computeVocalPlaybackTuning(voiceProfile, false);
 
   return {
     speciesName: base.speciesName,
@@ -1286,6 +1306,15 @@ export function buildNativeOverlayPayload(params: {
     playerName: (pet.playerName || '').trim(),
     tamerProfileJson: pet.tamerProfile ? JSON.stringify(pet.tamerProfile) : '',
     talkEndpointsJson: JSON.stringify(resolveTalkEndpointCandidates()),
+    speakEndpointsJson: JSON.stringify(resolveSpeakEndpointCandidates()),
+    voicePresetTag: voiceProfile.presetTag,
+    neuralVoiceName: neuralParams.voiceName,
+    neuralVoiceStyle: neuralParams.style,
+    voicePitch: voiceProfile.speech.pitch,
+    voiceRate: voiceProfile.speech.rate,
+    neuralPlaybackRate: neuralTuning.rateTuning,
+    neuralPlaybackPitch: neuralTuning.pitchFactor,
+    voiceGender: voiceProfile.speech.voiceGender || 'male',
     soundMuted: sound.getMuted(),
     spriteUrl: base.spriteUrl,
     sheetWidth: base.sheetWidth,

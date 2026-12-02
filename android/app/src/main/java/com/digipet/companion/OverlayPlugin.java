@@ -108,6 +108,24 @@ public class OverlayPlugin extends Plugin {
         }
     }
 
+    private double readDoubleOption(PluginCall call, String key, double fallback) {
+        if (call == null || call.getData() == null || !call.getData().has(key)) {
+            return fallback;
+        }
+        Object val = call.getData().opt(key);
+        if (val == null || val == org.json.JSONObject.NULL) {
+            return fallback;
+        }
+        if (val instanceof Number) {
+            return ((Number) val).doubleValue();
+        }
+        try {
+            return Double.parseDouble(String.valueOf(val).trim());
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
     @PluginMethod
     public void checkPermission(PluginCall call) {
         JSObject ret = new JSObject();
@@ -224,6 +242,15 @@ public class OverlayPlugin extends Plugin {
         String playerName = call.getString("playerName", "");
         String tamerProfileJson = call.getString("tamerProfileJson", "");
         String talkEndpointsJson = call.getString("talkEndpointsJson", "[]");
+        String speakEndpointsJson = call.getString("speakEndpointsJson", "[]");
+        String voicePresetTag = call.getString("voicePresetTag", "");
+        String neuralVoiceName = call.getString("neuralVoiceName", "");
+        String neuralVoiceStyle = call.getString("neuralVoiceStyle", "");
+        double voicePitch = readDoubleOption(call, "voicePitch", 1.0);
+        double voiceRate = readDoubleOption(call, "voiceRate", 1.0);
+        double neuralPlaybackRate = readDoubleOption(call, "neuralPlaybackRate", 1.0);
+        double neuralPlaybackPitch = readDoubleOption(call, "neuralPlaybackPitch", 1.0);
+        String voiceGender = call.getString("voiceGender", "male");
         boolean hasSoundMuted = call.getData() != null && call.getData().has("soundMuted");
         boolean soundMuted = Boolean.TRUE.equals(call.getBoolean("soundMuted", false));
 
@@ -289,6 +316,15 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("playerName", playerName != null ? playerName : "");
         serviceIntent.putExtra("tamerProfileJson", tamerProfileJson != null ? tamerProfileJson : "");
         serviceIntent.putExtra("talkEndpointsJson", talkEndpointsJson != null ? talkEndpointsJson : "[]");
+        serviceIntent.putExtra("speakEndpointsJson", speakEndpointsJson != null ? speakEndpointsJson : "[]");
+        serviceIntent.putExtra("voicePresetTag", voicePresetTag != null ? voicePresetTag : "");
+        serviceIntent.putExtra("neuralVoiceName", neuralVoiceName != null ? neuralVoiceName : "");
+        serviceIntent.putExtra("neuralVoiceStyle", neuralVoiceStyle != null ? neuralVoiceStyle : "");
+        serviceIntent.putExtra("voicePitch", (float) voicePitch);
+        serviceIntent.putExtra("voiceRate", (float) voiceRate);
+        serviceIntent.putExtra("neuralPlaybackRate", (float) neuralPlaybackRate);
+        serviceIntent.putExtra("neuralPlaybackPitch", (float) neuralPlaybackPitch);
+        serviceIntent.putExtra("voiceGender", voiceGender != null ? voiceGender : "male");
         serviceIntent.putExtra("spriteUrl", spriteUrl);
         serviceIntent.putExtra("sheetWidth", sheetWidth);
         serviceIntent.putExtra("sheetHeight", sheetHeight);

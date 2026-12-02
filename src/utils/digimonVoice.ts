@@ -3306,6 +3306,231 @@ function base64ToUint8Array(b64: string): Uint8Array {
   return bytes;
 }
 
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return window.btoa(binary);
+}
+
+function encodeAudioBufferToWavBytes(buffer: AudioBuffer): Uint8Array {
+  const numChannels = Math.min(2, Math.max(1, buffer.numberOfChannels));
+  const sampleRate = buffer.sampleRate;
+  const length = buffer.length;
+  const bitsPerSample = 16;
+  const bytesPerSample = bitsPerSample / 8;
+  const blockAlign = numChannels * bytesPerSample;
+  const dataByteLength = length * blockAlign;
+  const totalByteLength = 44 + dataByteLength;
+
+  const arrayBuffer = new ArrayBuffer(totalByteLength);
+  const view = new DataView(arrayBuffer);
+
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataByteLength, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataByteLength, true);
+
+  const channels: Float32Array[] = [];
+  for (let c = 0; c < numChannels; c++) {
+    channels.push(buffer.getChannelData(c));
+  }
+
+  let offset = 44;
+  for (let i = 0; i < length; i++) {
+    for (let c = 0; c < numChannels; c++) {
+      const s = Math.max(-1, Math.min(1, channels[c][i] || 0));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new Uint8Array(arrayBuffer);
+}
+
+export function computeVocalPlaybackTuning(
+  profile: DigimonVoiceProfile,
+  battleMode: boolean
+): { rateTuning: number; detuneCents: number; pitchFactor: number } {
+  const rateTuning = Math.max(
+    0.82,
+    Math.min(
+      1.22,
+      1 + (profile.speech.rate - 1) * 0.4 + profile.rateOffset * 0.65 + (battleMode ? 0.03 : 0)
+    )
+  );
+  const detuneCents = Math.max(-240, Math.min(240, Math.round(profile.pitchOffset * 680)));
+  const pitchFactor = Math.max(0.75, Math.min(1.32, Math.pow(2, detuneCents / 1200)));
+  return { rateTuning, detuneCents, pitchFactor };
+}
+
+function connectVocalFilterChain(
+  ctx: BaseAudioContext,
+  source: AudioBufferSourceNode,
+  destination: AudioNode,
+  profile: DigimonVoiceProfile,
+  rateTuning: number,
+  detuneCents: number
+): { nodes: AudioNode[]; masterGain: GainNode } {
+  const now = ctx.currentTime;
+  source.playbackRate.setValueAtTime(rateTuning, now);
+  if ('detune' in source && source.detune) {
+    try {
+      source.detune.setValueAtTime(detuneCents, now);
+    } catch {}
+  }
+
+  // Clean, intelligible vocal shaping derived from active preset & audioFx hints
+  const lowShelf = ctx.createBiquadFilter();
+  lowShelf.type = 'lowshelf';
+  lowShelf.frequency.setValueAtTime(220, now);
+  lowShelf.gain.setValueAtTime(
+    profile.presetTag === 'masc-deep' ||
+      profile.presetTag === 'beast-raw' ||
+      profile.speech.timbrePreference === 'deep'
+      ? Math.min(3.5, Math.max(1.5, profile.audioFx.lowGainDb * 0.5))
+      : profile.presetTag === 'fem-warm'
+      ? 1.4
+      : 0.4,
+    now
+  );
+
+  const presence = ctx.createBiquadFilter();
+  presence.type = 'peaking';
+  const isDigital =
+    profile.presetTag === 'mech-digital' || profile.audioFx.preset === 'digital-radio';
+  presence.frequency.setValueAtTime(
+    isDigital
+      ? Math.max(1550, Math.min(2400, profile.audioFx.bandpassHz || 1900))
+      : profile.presetTag === 'fem-fierce'
+      ? 2400
+      : 2750,
+    now
+  );
+  presence.Q.setValueAtTime(
+    isDigital ? Math.max(1.1, Math.min(2.0, profile.audioFx.bandpassQ || 1.4)) : 0.9,
+    now
+  );
+  presence.gain.setValueAtTime(
+    isDigital
+      ? 3.2
+      : profile.presetTag === 'fem-fierce' || profile.presetTag === 'fem-bright'
+      ? 2.1
+      : 1.4,
+    now
+  );
+
+  const lowpass = ctx.createBiquadFilter();
+  lowpass.type = 'lowpass';
+  lowpass.frequency.setValueAtTime(
+    isDigital
+      ? Math.max(5400, Math.min(7800, profile.audioFx.lowpassHz || 6400))
+      : Math.max(6800, Math.min(12500, (profile.audioFx.lowpassHz || 6400) + 4200)),
+    now
+  );
+
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(Math.max(0.45, Math.min(1.05, profile.speech.volume)), now);
+
+  source.connect(lowShelf);
+  lowShelf.connect(presence);
+  presence.connect(lowpass);
+  lowpass.connect(masterGain);
+
+  const nodes: AudioNode[] = [lowShelf, presence, lowpass, masterGain];
+  if (
+    (isDigital ||
+      profile.audioFx.preset === 'celestial-reverb' ||
+      profile.audioFx.preset === 'shadow-echo') &&
+    profile.audioFx.echoWetMix > 0.06
+  ) {
+    const delay = ctx.createDelay(0.4);
+    delay.delayTime.setValueAtTime(
+      isDigital ? 0.022 : Math.min(0.085, profile.audioFx.echoDelaySec),
+      now
+    );
+    const wet = ctx.createGain();
+    wet.gain.setValueAtTime(isDigital ? 0.075 : 0.09, now);
+    lowpass.connect(delay);
+    delay.connect(wet);
+    wet.connect(masterGain);
+    nodes.push(delay, wet);
+  }
+
+  masterGain.connect(destination);
+  return { nodes, masterGain };
+}
+
+async function renderPresetDspWavBase64(
+  bytes: Uint8Array,
+  profile: DigimonVoiceProfile,
+  battleMode: boolean
+): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    OfflineAudioContext?: typeof OfflineAudioContext;
+    webkitOfflineAudioContext?: typeof OfflineAudioContext;
+  };
+  const OfflineCtxCtor = w.OfflineAudioContext || w.webkitOfflineAudioContext;
+  if (!OfflineCtxCtor) return null;
+
+  try {
+    const { rateTuning, detuneCents } = computeVocalPlaybackTuning(profile, battleMode);
+    // Use a temporary minimal OfflineAudioContext to decode the incoming WAV bytes
+    const decodeCtx = new OfflineCtxCtor(1, 24000, 24000);
+    const decoded = await decodeCtx.decodeAudioData(new Uint8Array(bytes).buffer);
+
+    const channels = Math.min(2, Math.max(1, decoded.numberOfChannels));
+    const sampleRate = decoded.sampleRate || 24000;
+    const effectiveSpeed = rateTuning * Math.pow(2, detuneCents / 1200);
+    const hasTail =
+      profile.presetTag === 'mech-digital' ||
+      profile.audioFx.preset === 'celestial-reverb' ||
+      profile.audioFx.preset === 'shadow-echo' ||
+      profile.audioFx.preset === 'digital-radio';
+    const tailSec = hasTail ? 0.14 : 0.03;
+    const targetDurationSec = Math.max(0.1, decoded.duration / Math.max(0.5, effectiveSpeed) + tailSec);
+    const frameCount = Math.ceil(targetDurationSec * sampleRate);
+
+    const offlineCtx = new OfflineCtxCtor(channels, frameCount, sampleRate);
+    const source = offlineCtx.createBufferSource();
+    source.buffer = decoded;
+    connectVocalFilterChain(
+      offlineCtx,
+      source,
+      offlineCtx.destination,
+      profile,
+      rateTuning,
+      detuneCents
+    );
+    source.start(0);
+
+    const rendered = await offlineCtx.startRendering();
+    const wavBytes = encodeAudioBufferToWavBytes(rendered);
+    return uint8ArrayToBase64(wavBytes);
+  } catch {
+    return null;
+  }
+}
+
 const SILENT_WAV_DATA_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
@@ -3417,6 +3642,7 @@ class DigimonVoicePlaybackController {
   private stateListeners = new Set<(speaking: boolean) => void>();
   private ttsCache = new Map<string, CachedTtsAudio>();
   private inflightPrewarm = new Map<string, Promise<CachedTtsAudio | null>>();
+  private preferredSpeakUrl: string | null = null;
 
   public primeHtmlAudio(): void {
     if (typeof Audio === 'undefined' || sound.getMuted()) return;
@@ -3554,7 +3780,14 @@ class DigimonVoicePlaybackController {
     }
 
     const bodyJson = JSON.stringify({ text, voiceName, style });
-    const candidates = resolveSpeakEndpointCandidates();
+    const rawCandidates = resolveSpeakEndpointCandidates();
+    const candidates =
+      this.preferredSpeakUrl && rawCandidates.includes(this.preferredSpeakUrl)
+        ? [
+            this.preferredSpeakUrl,
+            ...rawCandidates.filter((u) => u !== this.preferredSpeakUrl),
+          ]
+        : rawCandidates;
 
     if (Capacitor.isNativePlatform()) {
       for (const url of candidates) {
@@ -3565,6 +3798,7 @@ class DigimonVoicePlaybackController {
           if (nativeRes?.ok && nativeRes?.data) {
             const parsed = JSON.parse(nativeRes.data);
             if (parsed?.success && typeof parsed.audioBase64 === 'string' && parsed.audioBase64) {
+              this.preferredSpeakUrl = url;
               const entry: CachedTtsAudio = {
                 audioBase64: parsed.audioBase64,
                 mimeType: parsed.mimeType || 'audio/wav',
@@ -3692,14 +3926,7 @@ class DigimonVoicePlaybackController {
     if (this.epoch !== currentEpoch || sound.getMuted()) return false;
     const bytes = base64ToUint8Array(entry.audioBase64);
     const ctx = sound.getAudioContext();
-    const rateTuning = Math.max(
-      0.82,
-      Math.min(
-        1.22,
-        1 + (profile.speech.rate - 1) * 0.4 + profile.rateOffset * 0.65 + (battleMode ? 0.03 : 0)
-      )
-    );
-    const detuneCents = Math.max(-240, Math.min(240, Math.round(profile.pitchOffset * 680)));
+    const { rateTuning, detuneCents } = computeVocalPlaybackTuning(profile, battleMode);
 
     if (ctx) {
       try {
@@ -3718,81 +3945,14 @@ class DigimonVoicePlaybackController {
           const now = ctx.currentTime;
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
-          source.playbackRate.setValueAtTime(rateTuning, now);
-          if ('detune' in source && source.detune) {
-            try {
-              source.detune.setValueAtTime(detuneCents, now);
-            } catch {}
-          }
-
-          // Clean, intelligible vocal shaping derived from active preset & audioFx hints
-          const lowShelf = ctx.createBiquadFilter();
-          lowShelf.type = 'lowshelf';
-          lowShelf.frequency.setValueAtTime(220, now);
-          lowShelf.gain.setValueAtTime(
-            profile.presetTag === 'masc-deep' || profile.presetTag === 'beast-raw' || profile.speech.timbrePreference === 'deep'
-              ? Math.min(3.5, Math.max(1.5, profile.audioFx.lowGainDb * 0.5))
-              : profile.presetTag === 'fem-warm'
-              ? 1.4
-              : 0.4,
-            now
+          const { nodes, masterGain } = connectVocalFilterChain(
+            ctx,
+            source,
+            ctx.destination,
+            profile,
+            rateTuning,
+            detuneCents
           );
-
-          const presence = ctx.createBiquadFilter();
-          presence.type = 'peaking';
-          const isDigital = profile.presetTag === 'mech-digital' || profile.audioFx.preset === 'digital-radio';
-          presence.frequency.setValueAtTime(
-            isDigital
-              ? Math.max(1550, Math.min(2400, profile.audioFx.bandpassHz || 1900))
-              : profile.presetTag === 'fem-fierce'
-              ? 2400
-              : 2750,
-            now
-          );
-          presence.Q.setValueAtTime(isDigital ? Math.max(1.1, Math.min(2.0, profile.audioFx.bandpassQ || 1.4)) : 0.9, now);
-          presence.gain.setValueAtTime(
-            isDigital ? 3.2 : profile.presetTag === 'fem-fierce' || profile.presetTag === 'fem-bright' ? 2.1 : 1.4,
-            now
-          );
-
-          const lowpass = ctx.createBiquadFilter();
-          lowpass.type = 'lowpass';
-          lowpass.frequency.setValueAtTime(
-            isDigital
-              ? Math.max(5400, Math.min(7800, profile.audioFx.lowpassHz || 6400))
-              : Math.max(6800, Math.min(12500, (profile.audioFx.lowpassHz || 6400) + 4200)),
-            now
-          );
-
-          const masterGain = ctx.createGain();
-          masterGain.gain.setValueAtTime(Math.max(0.45, Math.min(1.05, profile.speech.volume)), now);
-
-          source.connect(lowShelf);
-          lowShelf.connect(presence);
-          presence.connect(lowpass);
-          lowpass.connect(masterGain);
-
-          const nodes: AudioNode[] = [lowShelf, presence, lowpass, masterGain];
-          if (
-            (isDigital ||
-              profile.audioFx.preset === 'celestial-reverb' ||
-              profile.audioFx.preset === 'shadow-echo') &&
-            profile.audioFx.echoWetMix > 0.06
-          ) {
-            const delay = ctx.createDelay(0.4);
-            delay.delayTime.setValueAtTime(
-              isDigital ? 0.022 : Math.min(0.085, profile.audioFx.echoDelaySec),
-              now
-            );
-            const wet = ctx.createGain();
-            wet.gain.setValueAtTime(isDigital ? 0.075 : 0.09, now);
-            lowpass.connect(delay);
-            delay.connect(wet);
-            wet.connect(masterGain);
-            nodes.push(delay, wet);
-          }
-
-          masterGain.connect(ctx.destination);
           nodes.forEach((n) => this.activeAudioNodes.add(n));
           this.activeOscillators.add(source);
           sound.trackExternalNode(source, masterGain);
@@ -4041,19 +4201,22 @@ class DigimonVoicePlaybackController {
     if (!Capacitor.isNativePlatform() || this.epoch !== currentEpoch || sound.getMuted()) {
       return false;
     }
-    const rateTuning = Math.max(
-      0.82,
-      Math.min(
-        1.22,
-        1 + (profile.speech.rate - 1) * 0.4 + profile.rateOffset * 0.65 + (battleMode ? 0.03 : 0)
-      )
-    );
+    const { rateTuning, pitchFactor } = computeVocalPlaybackTuning(profile, battleMode);
+    // Apply exact same Web Audio DSP chain (EQ, presence, lowpass, delay/reverb, detune, rate)
+    // via OfflineAudioContext so Android native MediaPlayer matches Web App audio identically.
+    const rawBytes = base64ToUint8Array(entry.audioBase64);
+    const processedBase64 = await renderPresetDspWavBase64(rawBytes, profile, battleMode);
+    if (this.epoch !== currentEpoch || sound.getMuted()) {
+      return false;
+    }
+
     try {
       const res = await AppUpdatePlugin.playAudioBase64({
-        audioBase64: entry.audioBase64,
-        mimeType: entry.mimeType || 'audio/wav',
-        rate: rateTuning,
-        volume: Math.max(0.45, Math.min(1, profile.speech.volume)),
+        audioBase64: processedBase64 || entry.audioBase64,
+        mimeType: 'audio/wav',
+        rate: processedBase64 ? 1.0 : rateTuning,
+        pitch: processedBase64 ? 1.0 : pitchFactor,
+        volume: processedBase64 ? 1.0 : Math.max(0.45, Math.min(1, profile.speech.volume)),
       });
       if (res?.stopped || this.epoch !== currentEpoch) {
         return true;

@@ -20,7 +20,10 @@ import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -34,6 +37,7 @@ import android.speech.tts.Voice;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -53,14 +57,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.app.NotificationCompat;
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -267,11 +275,30 @@ public class FloatingPetService extends Service {
     private String currentPlayerName = "";
     private String currentTamerProfileJson = "";
     private String talkEndpointsJson = "[]";
+    private String speakEndpointsJson = "[]";
+    private String voicePresetTag = "masc-energetic";
+    private String neuralVoiceName = "";
+    private String neuralVoiceStyle = "";
+    private float voicePitch = -1f;
+    private float voiceRate = -1f;
+    private float neuralPlaybackRate = 1.0f;
+    private float neuralPlaybackPitch = 1.0f;
+    private String voiceGender = "";
     private String currentQuotesJson = "[]";
     private volatile long activeChatRequestId = 0L;
     private TextToSpeech overlayTts = null;
     private volatile boolean overlayTtsReady = false;
     private String pendingOverlayTtsText = null;
+    private MediaPlayer overlayMediaPlayer = null;
+    private File overlayAudioTempFile = null;
+    private volatile long overlayAudioEpoch = 0L;
+    private volatile String preferredOverlaySpeakUrl = null;
+    private final Map<String, byte[]> overlayAudioCache = new LinkedHashMap<String, byte[]>(24, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
+            return size() > 24;
+        }
+    };
 
     private static final String DEFAULT_CLOUD_RUN_TALK_URL =
         "https://digipet-virtual-screen-overlay-companion-168215951375.asia-east1.run.app/api/digimon/talk";
@@ -279,6 +306,12 @@ public class FloatingPetService extends Service {
         "https://ais-pre-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app/api/digimon/talk";
     private static final String DEFAULT_DEV_TALK_URL =
         "https://ais-dev-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app/api/digimon/talk";
+    private static final String DEFAULT_CLOUD_RUN_SPEAK_URL =
+        "https://digipet-virtual-screen-overlay-companion-168215951375.asia-east1.run.app/api/digimon/speak";
+    private static final String DEFAULT_SHARED_SPEAK_URL =
+        "https://ais-pre-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app/api/digimon/speak";
+    private static final String DEFAULT_DEV_SPEAK_URL =
+        "https://ais-dev-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app/api/digimon/speak";
 
     // In-place Evolution Tracking
     private String loadedSpeciesKey = "";
@@ -442,7 +475,25 @@ public class FloatingPetService extends Service {
     }
 
     private void stopOverlayTts() {
+        overlayAudioEpoch += 1L;
         pendingOverlayTtsText = null;
+        if (overlayMediaPlayer != null) {
+            try {
+                if (overlayMediaPlayer.isPlaying()) {
+                    overlayMediaPlayer.stop();
+                }
+            } catch (Exception ignored) {}
+            try {
+                overlayMediaPlayer.release();
+            } catch (Exception ignored) {}
+            overlayMediaPlayer = null;
+        }
+        if (overlayAudioTempFile != null) {
+            try {
+                if (overlayAudioTempFile.exists()) overlayAudioTempFile.delete();
+            } catch (Exception ignored) {}
+            overlayAudioTempFile = null;
+        }
         if (overlayTts != null) {
             try {
                 overlayTts.stop();
@@ -450,13 +501,13 @@ public class FloatingPetService extends Service {
         }
     }
 
-    private void selectOverlayTtsVoice(TextToSpeech tts, String voiceGender) {
+    private void selectOverlayTtsVoice(TextToSpeech tts, String targetGender) {
         if (tts == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
             Set<Voice> voices = tts.getVoices();
             if (voices == null || voices.isEmpty()) return;
 
-            String target = voiceGender != null ? voiceGender.toLowerCase(Locale.US) : "male";
+            String target = targetGender != null ? targetGender.toLowerCase(Locale.US) : "male";
             boolean wantFemale = "female".equals(target) || "young".equals(target);
 
             Voice bestVoice = null;
@@ -475,11 +526,25 @@ public class FloatingPetService extends Service {
                     score += 3;
                 }
 
-                if (!v.isNetworkConnectionRequired()) {
-                    score += 4;
+                int quality = v.getQuality();
+                if (quality >= Voice.QUALITY_VERY_HIGH) {
+                    score += 10;
+                } else if (quality >= Voice.QUALITY_HIGH) {
+                    score += 6;
+                } else if (quality >= Voice.QUALITY_NORMAL) {
+                    score += 2;
+                } else {
+                    score -= 6;
                 }
 
                 String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
+                if (name.contains("network") || name.contains("wavenet") || name.contains("neural")) {
+                    score += 3;
+                }
+                if (name.endsWith("-local") && quality < Voice.QUALITY_HIGH) {
+                    score -= 3;
+                }
+
                 boolean looksMale =
                     name.contains("tpd") ||
                     name.contains("iom") ||
@@ -520,6 +585,314 @@ public class FloatingPetService extends Service {
         } catch (Exception ignored) {}
     }
 
+    private List<String> resolveNativeSpeakEndpoints() {
+        List<String> list = new ArrayList<>();
+        if (preferredOverlaySpeakUrl != null && !preferredOverlaySpeakUrl.isEmpty()) {
+            list.add(preferredOverlaySpeakUrl);
+        }
+        if (speakEndpointsJson != null && !speakEndpointsJson.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(speakEndpointsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    String u = arr.optString(i, "").trim();
+                    if ((u.startsWith("https://") || u.startsWith("http://"))
+                        && !u.contains("localhost")
+                        && !u.contains("127.0.0.1")
+                        && !list.contains(u)) {
+                        list.add(u);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        if (talkEndpointsJson != null && !talkEndpointsJson.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(talkEndpointsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    String u = arr.optString(i, "").trim();
+                    if ((u.startsWith("https://") || u.startsWith("http://"))
+                        && !u.contains("localhost")
+                        && !u.contains("127.0.0.1")
+                        && u.contains("/api/digimon/talk")) {
+                        String derived = u.replace("/api/digimon/talk", "/api/digimon/speak");
+                        if (!list.contains(derived)) {
+                            list.add(derived);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        String[] fallbacks = new String[] { DEFAULT_CLOUD_RUN_SPEAK_URL, DEFAULT_SHARED_SPEAK_URL, DEFAULT_DEV_SPEAK_URL };
+        for (String fb : fallbacks) {
+            if (!list.contains(fb)) {
+                list.add(fb);
+            }
+        }
+        return list;
+    }
+
+    private byte[] postSpeakRequest(String targetUrl, String bodyJson) {
+        HttpURLConnection conn = null;
+        try {
+            String currentUrl = targetUrl;
+            int redirects = 0;
+            int code = 0;
+            while (redirects <= 2) {
+                URL url = new URL(currentUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setRequestProperty("User-Agent", "DigiPet-Android/1.2");
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(20000);
+                conn.setDoOutput(true);
+                byte[] outBytes = (bodyJson != null ? bodyJson : "{}").getBytes("UTF-8");
+                conn.setFixedLengthStreamingMode(outBytes.length);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(outBytes);
+                    os.flush();
+                }
+
+                code = conn.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String location = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    boolean isAuthRedirect = location == null
+                        || location.contains("cookie_check")
+                        || location.contains("accounts.google.com")
+                        || location.contains("ServiceLogin");
+                    if (!isAuthRedirect && (code == 307 || code == 308) && redirects < 2) {
+                        currentUrl = location.startsWith("http")
+                            ? location
+                            : new URL(new URL(currentUrl), location).toString();
+                        redirects++;
+                        continue;
+                    }
+                    return null;
+                }
+                break;
+            }
+
+            if (conn == null || code < 200 || code >= 300) {
+                return null;
+            }
+
+            String contentType = conn.getContentType();
+            if (contentType != null && contentType.toLowerCase(Locale.US).contains("text/html")) {
+                return null;
+            }
+
+            InputStream stream = conn.getInputStream();
+            if (stream == null) return null;
+            StringBuilder sb = new StringBuilder();
+            BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line);
+            }
+            reader.close();
+
+            String raw = sb.toString().trim();
+            if (raw.isEmpty() || raw.startsWith("<")) return null;
+            JSONObject obj = new JSONObject(raw);
+            if (!obj.optBoolean("success", false)) return null;
+            String audioBase64 = obj.optString("audioBase64", "").trim();
+            if (audioBase64.isEmpty()) return null;
+            byte[] decoded = Base64.decode(audioBase64, Base64.DEFAULT);
+            return (decoded != null && decoded.length >= 12) ? decoded : null;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private boolean playOverlayWavBytes(byte[] audioBytes, final long myEpoch) {
+        if (audioBytes == null || audioBytes.length < 12 || myEpoch != overlayAudioEpoch || !isRunning) {
+            return false;
+        }
+        File readyFile = null;
+        try {
+            File audioDir = new File(getCacheDir(), "digipet_overlay_audio");
+            if (!audioDir.exists()) audioDir.mkdirs();
+            File[] oldFiles = audioDir.listFiles();
+            if (oldFiles != null) {
+                for (File old : oldFiles) {
+                    if (old.isFile() && old.lastModified() < System.currentTimeMillis() - 60_000L) {
+                        old.delete();
+                    }
+                }
+            }
+            readyFile = new File(audioDir, "fp_voice_" + myEpoch + ".wav");
+            try (FileOutputStream fos = new FileOutputStream(readyFile)) {
+                fos.write(audioBytes);
+                fos.flush();
+            }
+
+            if (myEpoch != overlayAudioEpoch) {
+                if (readyFile.exists()) readyFile.delete();
+                return true;
+            }
+
+            final MediaPlayer mp = new MediaPlayer();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                mp.setAudioAttributes(
+                    new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                );
+            } else {
+                mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
+            }
+            mp.setDataSource(readyFile.getAbsolutePath());
+            mp.setVolume(0.95f, 0.95f);
+            mp.prepare();
+
+            float targetRate = Math.max(0.80f, Math.min(1.28f, neuralPlaybackRate));
+            float targetPitch = Math.max(0.75f, Math.min(1.32f, neuralPlaybackPitch));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                (Math.abs(targetRate - 1.0f) > 0.01f || Math.abs(targetPitch - 1.0f) > 0.01f)) {
+                try {
+                    PlaybackParams pp = mp.getPlaybackParams();
+                    if (pp == null) pp = new PlaybackParams();
+                    pp.setSpeed(targetRate);
+                    pp.setPitch(targetPitch);
+                    mp.setPlaybackParams(pp);
+                } catch (Exception ignored) {}
+            }
+
+            overlayMediaPlayer = mp;
+            overlayAudioTempFile = readyFile;
+            final File cleanupFile = readyFile;
+
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(MediaPlayer player) {
+                    try {
+                        player.release();
+                    } catch (Exception ignored) {}
+                    if (overlayMediaPlayer == player) overlayMediaPlayer = null;
+                    if (cleanupFile.exists()) cleanupFile.delete();
+                    if (overlayAudioTempFile == cleanupFile) overlayAudioTempFile = null;
+                }
+            });
+            mp.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                @Override
+                public boolean onError(MediaPlayer player, int what, int extra) {
+                    try {
+                        player.release();
+                    } catch (Exception ignored) {}
+                    if (overlayMediaPlayer == player) overlayMediaPlayer = null;
+                    if (cleanupFile.exists()) cleanupFile.delete();
+                    if (overlayAudioTempFile == cleanupFile) overlayAudioTempFile = null;
+                    return true;
+                }
+            });
+
+            mp.start();
+            return true;
+        } catch (Exception ignored) {
+            if (readyFile != null && readyFile.exists()) {
+                readyFile.delete();
+            }
+            return false;
+        }
+    }
+
+    private void resolveFallbackVoiceIdentity(String[] outVoiceAndGender, float[] outPitchAndRate) {
+        String stg = petStage != null ? petStage.toLowerCase(Locale.US) : "rookie";
+        String sp = currentSpeciesId != null
+            ? currentSpeciesId.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "")
+            : "agumon";
+
+        float pitch = 1.08f;
+        float rate = 1.03f;
+        String gender = "male";
+        String neuralName = "Puck";
+
+        if ("fresh".equals(stg) || "in-training".equals(stg)) {
+            pitch = 1.30f; rate = 1.07f; gender = "young"; neuralName = "Leda";
+        } else if ("champion".equals(stg)) {
+            pitch = 0.88f; rate = 0.97f; gender = "male"; neuralName = "Fenrir";
+        } else if ("ultimate".equals(stg)) {
+            pitch = 0.82f; rate = 0.94f; gender = "male"; neuralName = "Charon";
+        } else if ("mega".equals(stg)) {
+            pitch = 0.77f; rate = 0.92f; gender = "male"; neuralName = "Orus";
+        }
+
+        if ("agumon".equals(sp)) { pitch = 1.02f; rate = 1.03f; gender = "male"; neuralName = "Puck"; }
+        else if ("gabumon".equals(sp)) { pitch = 0.97f; rate = 0.96f; gender = "male"; neuralName = "Puck"; }
+        else if ("tentomon".equals(sp)) { pitch = 1.09f; rate = 1.09f; gender = "male"; neuralName = "Puck"; }
+        else if ("gomamon".equals(sp)) { pitch = 1.05f; rate = 1.06f; gender = "male"; neuralName = "Puck"; }
+        else if ("veemon".equals(sp)) { pitch = 1.11f; rate = 1.08f; gender = "male"; neuralName = "Puck"; }
+        else if ("guilmon".equals(sp)) { pitch = 0.99f; rate = 0.95f; gender = "male"; neuralName = "Puck"; }
+        else if ("wormmon".equals(sp)) { pitch = 1.16f; rate = 0.96f; gender = "male"; neuralName = "Puck"; }
+        else if ("impmon".equals(sp)) { pitch = 1.14f; rate = 1.08f; gender = "male"; neuralName = "Puck"; }
+        else if ("demidevilmon".equals(sp) || "demidevimon".equals(sp)) { pitch = 1.24f; rate = 1.09f; gender = "male"; neuralName = "Puck"; }
+        else if ("patamon".equals(sp)) { pitch = 1.30f; rate = 1.06f; gender = "young"; neuralName = "Leda"; }
+        else if ("terriermon".equals(sp)) { pitch = 1.15f; rate = 0.97f; gender = "young"; neuralName = "Leda"; }
+        else if ("biyomon".equals(sp) || "palmon".equals(sp) || "salamon".equals(sp) || "lalamon".equals(sp)) {
+            pitch = 1.24f; rate = 1.03f; gender = "female"; neuralName = "Aoede";
+        } else if ("renamon".equals(sp) || "kyubimon".equals(sp) || "taomon".equals(sp) || "sakuyamon".equals(sp)) {
+            pitch = 0.96f; rate = 0.92f; gender = "female"; neuralName = "Kore";
+        } else if ("gatomon".equals(sp) || "blacktailmon".equals(sp)) {
+            pitch = 1.10f; rate = 1.01f; gender = "female"; neuralName = "Kore";
+        } else if ("angewomon".equals(sp) || "birdramon".equals(sp) || "garudamon".equals(sp) || "phoenixmon".equals(sp) || "rosemon".equals(sp) || "magnadramon".equals(sp)) {
+            pitch = 1.03f; rate = 0.94f; gender = "female"; neuralName = "Zephyr";
+        } else if ("lillymon".equals(sp)) {
+            pitch = 1.30f; rate = 1.04f; gender = "female"; neuralName = "Leda";
+        } else if ("angemon".equals(sp) || "magnaangemon".equals(sp) || "seraphimon".equals(sp) || "leomon".equals(sp)) {
+            pitch = 0.78f; rate = 0.91f; gender = "male"; neuralName = "Orus";
+        } else if ("greymon".equals(sp) || "metalgreymon".equals(sp) || "wargreymon".equals(sp) || "growlmon".equals(sp) || "wargrowlmon".equals(sp)) {
+            pitch = 0.77f; rate = 0.93f; gender = "male"; neuralName = "Charon";
+        } else if ("blackwargreymon".equals(sp) || "devimon".equals(sp) || "myotismon".equals(sp) || "malomyotismon".equals(sp) || "machinedramon".equals(sp)) {
+            pitch = 0.72f; rate = 0.89f; gender = "male"; neuralName = "Charon";
+        } else if ("etemon".equals(sp)) {
+            pitch = 0.96f; rate = 1.04f; gender = "male"; neuralName = "Fenrir";
+        }
+
+        if (neuralVoiceName != null && !neuralVoiceName.trim().isEmpty()) {
+            neuralName = neuralVoiceName.trim();
+        }
+        if (voiceGender != null && !voiceGender.trim().isEmpty()) {
+            gender = voiceGender.trim();
+        }
+        if (voicePitch > 0.4f) {
+            pitch = Math.max(0.55f, Math.min(1.65f, voicePitch));
+        }
+        if (voiceRate > 0.4f) {
+            rate = Math.max(0.70f, Math.min(1.40f, voiceRate));
+        }
+        outVoiceAndGender[0] = neuralName;
+        outVoiceAndGender[1] = gender;
+        outPitchAndRate[0] = pitch;
+        outPitchAndRate[1] = rate;
+    }
+
+    private void speakViaOverlaySystemTts(String clean, String resolvedGender, float resolvedPitch, float resolvedRate) {
+        if (!overlayTtsReady || overlayTts == null) {
+            pendingOverlayTtsText = clean;
+            initOverlayTts();
+            return;
+        }
+        try {
+            selectOverlayTtsVoice(overlayTts, resolvedGender);
+            overlayTts.setPitch(resolvedPitch);
+            overlayTts.setSpeechRate(resolvedRate);
+            Bundle params = new Bundle();
+            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.95f);
+            params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+            overlayTts.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "fp_tts_" + System.currentTimeMillis());
+        } catch (Exception ignored) {}
+    }
+
     private void speakOverlayMessage(String rawText) {
         if (rawText == null || rawText.trim().isEmpty() || !isScreenInteractive || isPetSleeping) return;
         try {
@@ -527,83 +900,81 @@ public class FloatingPetService extends Service {
             if (prefs.getBoolean("soundMuted", false)) return;
         } catch (Exception ignored) {}
 
-        String clean = rawText
+        final String clean = rawText
             .replaceAll("\\*[^*]{1,40}\\*", " ")
             .replaceAll("[\\p{So}\\p{Cn}]", " ")
             .replaceAll("\\s+", " ")
             .trim();
         if (clean.isEmpty()) return;
 
-        if (!overlayTtsReady || overlayTts == null) {
-            pendingOverlayTtsText = clean;
-            initOverlayTts();
-            return;
+        stopOverlayTts();
+        final long myEpoch = overlayAudioEpoch;
+
+        final String[] voiceAndGender = new String[2];
+        final float[] pitchAndRate = new float[2];
+        resolveFallbackVoiceIdentity(voiceAndGender, pitchAndRate);
+        final String targetNeuralVoice = voiceAndGender[0];
+        final String targetGender = voiceAndGender[1];
+        final float targetPitch = pitchAndRate[0];
+        final float targetRate = pitchAndRate[1];
+        final String targetStyle = (neuralVoiceStyle != null && !neuralVoiceStyle.trim().isEmpty())
+            ? neuralVoiceStyle.trim()
+            : ("Speak conversationally in character as " + currentSpeciesName + " with natural contractions and lively pacing.");
+
+        final String cacheKey = targetNeuralVoice + "|" + targetStyle + "|" + clean;
+        byte[] cachedBytes = null;
+        synchronized (overlayAudioCache) {
+            cachedBytes = overlayAudioCache.get(cacheKey);
+        }
+        if (cachedBytes != null) {
+            if (playOverlayWavBytes(cachedBytes, myEpoch)) {
+                return;
+            }
         }
 
+        final List<String> speakEndpoints = resolveNativeSpeakEndpoints();
+        String bodyStr;
         try {
-            String stg = petStage != null ? petStage.toLowerCase(Locale.US) : "rookie";
-            String sp = currentSpeciesId != null
-                ? currentSpeciesId.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "")
-                : "agumon";
+            JSONObject payload = new JSONObject();
+            payload.put("text", clean);
+            payload.put("voiceName", targetNeuralVoice);
+            payload.put("style", targetStyle);
+            bodyStr = payload.toString();
+        } catch (Exception e) {
+            bodyStr = "{\"text\":" + JSONObject.quote(clean) + ",\"voiceName\":" + JSONObject.quote(targetNeuralVoice) + "}";
+        }
+        final String requestBodyJson = bodyStr;
 
-            float pitch = 1.08f;
-            float rate = 1.03f;
-            String gender = "male";
-
-            if ("fresh".equals(stg) || "in-training".equals(stg)) {
-                pitch = 1.30f;
-                rate = 1.07f;
-                gender = "young";
-            } else if ("champion".equals(stg)) {
-                pitch = 0.88f;
-                rate = 0.97f;
-            } else if ("ultimate".equals(stg)) {
-                pitch = 0.82f;
-                rate = 0.94f;
-            } else if ("mega".equals(stg)) {
-                pitch = 0.77f;
-                rate = 0.92f;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                byte[] wavBytes = null;
+                for (String endpoint : speakEndpoints) {
+                    if (myEpoch != overlayAudioEpoch || !isRunning) return;
+                    wavBytes = postSpeakRequest(endpoint, requestBodyJson);
+                    if (wavBytes != null) {
+                        preferredOverlaySpeakUrl = endpoint;
+                        synchronized (overlayAudioCache) {
+                            overlayAudioCache.put(cacheKey, wavBytes);
+                        }
+                        break;
+                    }
+                }
+                final byte[] readyWav = wavBytes;
+                physicsHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (myEpoch != overlayAudioEpoch || !isRunning || !isScreenInteractive || isPetSleeping) {
+                            return;
+                        }
+                        if (readyWav != null && playOverlayWavBytes(readyWav, myEpoch)) {
+                            return;
+                        }
+                        speakViaOverlaySystemTts(clean, targetGender, targetPitch, targetRate);
+                    }
+                });
             }
-
-            if ("agumon".equals(sp)) { pitch = 1.02f; rate = 1.03f; gender = "male"; }
-            else if ("gabumon".equals(sp)) { pitch = 0.97f; rate = 0.96f; gender = "male"; }
-            else if ("tentomon".equals(sp)) { pitch = 1.09f; rate = 1.09f; gender = "male"; }
-            else if ("gomamon".equals(sp)) { pitch = 1.05f; rate = 1.06f; gender = "male"; }
-            else if ("veemon".equals(sp)) { pitch = 1.11f; rate = 1.08f; gender = "male"; }
-            else if ("guilmon".equals(sp)) { pitch = 0.99f; rate = 0.95f; gender = "male"; }
-            else if ("wormmon".equals(sp)) { pitch = 1.16f; rate = 0.96f; gender = "male"; }
-            else if ("impmon".equals(sp)) { pitch = 1.14f; rate = 1.08f; gender = "male"; }
-            else if ("demidevilmon".equals(sp) || "demidevimon".equals(sp)) { pitch = 1.24f; rate = 1.09f; gender = "male"; }
-            else if ("patamon".equals(sp)) { pitch = 1.30f; rate = 1.06f; gender = "young"; }
-            else if ("terriermon".equals(sp)) { pitch = 1.15f; rate = 0.97f; gender = "young"; }
-            else if ("biyomon".equals(sp) || "palmon".equals(sp) || "salamon".equals(sp) || "lalamon".equals(sp)) {
-                pitch = 1.24f; rate = 1.03f; gender = "female";
-            } else if ("renamon".equals(sp) || "kyubimon".equals(sp) || "taomon".equals(sp) || "sakuyamon".equals(sp)) {
-                pitch = 0.96f; rate = 0.92f; gender = "female";
-            } else if ("gatomon".equals(sp) || "blacktailmon".equals(sp)) {
-                pitch = 1.10f; rate = 1.01f; gender = "female";
-            } else if ("angewomon".equals(sp) || "birdramon".equals(sp) || "garudamon".equals(sp) || "phoenixmon".equals(sp) || "rosemon".equals(sp) || "magnadramon".equals(sp)) {
-                pitch = 1.03f; rate = 0.94f; gender = "female";
-            } else if ("lillymon".equals(sp)) {
-                pitch = 1.30f; rate = 1.04f; gender = "female";
-            } else if ("angemon".equals(sp) || "magnaangemon".equals(sp) || "seraphimon".equals(sp) || "leomon".equals(sp)) {
-                pitch = 0.78f; rate = 0.91f; gender = "male";
-            } else if ("greymon".equals(sp) || "metalgreymon".equals(sp) || "wargreymon".equals(sp) || "growlmon".equals(sp) || "wargrowlmon".equals(sp)) {
-                pitch = 0.77f; rate = 0.93f; gender = "male";
-            } else if ("blackwargreymon".equals(sp) || "devimon".equals(sp) || "myotismon".equals(sp) || "malomyotismon".equals(sp) || "machinedramon".equals(sp)) {
-                pitch = 0.72f; rate = 0.89f; gender = "male";
-            } else if ("etemon".equals(sp)) {
-                pitch = 0.96f; rate = 1.04f; gender = "male";
-            }
-
-            selectOverlayTtsVoice(overlayTts, gender);
-            overlayTts.setPitch(pitch);
-            overlayTts.setSpeechRate(rate);
-            Bundle params = new Bundle();
-            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.95f);
-            params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
-            overlayTts.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "fp_tts_" + System.currentTimeMillis());
-        } catch (Exception ignored) {}
+        }).start();
     }
 
     private void registerScreenReceiver() {
@@ -654,6 +1025,15 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("playerName")) ed.putString("savedPlayerName", intent.getStringExtra("playerName"));
         if (intent.hasExtra("tamerProfileJson")) ed.putString("savedTamerProfileJson", intent.getStringExtra("tamerProfileJson"));
         if (intent.hasExtra("talkEndpointsJson")) ed.putString("savedTalkEndpointsJson", intent.getStringExtra("talkEndpointsJson"));
+        if (intent.hasExtra("speakEndpointsJson")) ed.putString("savedSpeakEndpointsJson", intent.getStringExtra("speakEndpointsJson"));
+        if (intent.hasExtra("voicePresetTag")) ed.putString("savedVoicePresetTag", intent.getStringExtra("voicePresetTag"));
+        if (intent.hasExtra("neuralVoiceName")) ed.putString("savedNeuralVoiceName", intent.getStringExtra("neuralVoiceName"));
+        if (intent.hasExtra("neuralVoiceStyle")) ed.putString("savedNeuralVoiceStyle", intent.getStringExtra("neuralVoiceStyle"));
+        if (intent.hasExtra("voicePitch")) ed.putFloat("savedVoicePitch", intent.getFloatExtra("voicePitch", -1f));
+        if (intent.hasExtra("voiceRate")) ed.putFloat("savedVoiceRate", intent.getFloatExtra("voiceRate", -1f));
+        if (intent.hasExtra("neuralPlaybackRate")) ed.putFloat("savedNeuralPlaybackRate", intent.getFloatExtra("neuralPlaybackRate", 1.0f));
+        if (intent.hasExtra("neuralPlaybackPitch")) ed.putFloat("savedNeuralPlaybackPitch", intent.getFloatExtra("neuralPlaybackPitch", 1.0f));
+        if (intent.hasExtra("voiceGender")) ed.putString("savedVoiceGender", intent.getStringExtra("voiceGender"));
         if (intent.hasExtra("strength")) ed.putInt("savedStrength", intent.getIntExtra("strength", 50));
         if (intent.hasExtra("weight")) ed.putInt("savedWeight", intent.getIntExtra("weight", 20));
         if (intent.hasExtra("battlesWon")) ed.putInt("savedBattlesWon", intent.getIntExtra("battlesWon", 0));
@@ -832,6 +1212,15 @@ public class FloatingPetService extends Service {
             currentPlayerName = syncPrefs.getString("savedPlayerName", currentPlayerName);
             currentTamerProfileJson = syncPrefs.getString("savedTamerProfileJson", currentTamerProfileJson);
             talkEndpointsJson = syncPrefs.getString("savedTalkEndpointsJson", talkEndpointsJson);
+            speakEndpointsJson = syncPrefs.getString("savedSpeakEndpointsJson", speakEndpointsJson);
+            voicePresetTag = syncPrefs.getString("savedVoicePresetTag", voicePresetTag);
+            neuralVoiceName = syncPrefs.getString("savedNeuralVoiceName", neuralVoiceName);
+            neuralVoiceStyle = syncPrefs.getString("savedNeuralVoiceStyle", neuralVoiceStyle);
+            voicePitch = syncPrefs.getFloat("savedVoicePitch", voicePitch);
+            voiceRate = syncPrefs.getFloat("savedVoiceRate", voiceRate);
+            neuralPlaybackRate = syncPrefs.getFloat("savedNeuralPlaybackRate", neuralPlaybackRate);
+            neuralPlaybackPitch = syncPrefs.getFloat("savedNeuralPlaybackPitch", neuralPlaybackPitch);
+            voiceGender = syncPrefs.getString("savedVoiceGender", voiceGender);
             petStrength = syncPrefs.getInt("savedStrength", petStrength);
             petWeight = syncPrefs.getInt("savedWeight", petWeight);
             petBattlesWon = syncPrefs.getInt("savedBattlesWon", petBattlesWon);
@@ -964,6 +1353,34 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("talkEndpointsJson")) {
             String incEndpoints = intent.getStringExtra("talkEndpointsJson");
             if (incEndpoints != null && !incEndpoints.isEmpty()) talkEndpointsJson = incEndpoints;
+        }
+        if (intent.hasExtra("speakEndpointsJson")) {
+            String incSpeakEndpoints = intent.getStringExtra("speakEndpointsJson");
+            if (incSpeakEndpoints != null && !incSpeakEndpoints.isEmpty()) speakEndpointsJson = incSpeakEndpoints;
+        }
+        if (intent.hasExtra("voicePresetTag")) {
+            voicePresetTag = nonNull(intent.getStringExtra("voicePresetTag"), voicePresetTag);
+        }
+        if (intent.hasExtra("neuralVoiceName")) {
+            neuralVoiceName = nonNull(intent.getStringExtra("neuralVoiceName"), "");
+        }
+        if (intent.hasExtra("neuralVoiceStyle")) {
+            neuralVoiceStyle = nonNull(intent.getStringExtra("neuralVoiceStyle"), "");
+        }
+        if (intent.hasExtra("voicePitch")) {
+            voicePitch = intent.getFloatExtra("voicePitch", voicePitch);
+        }
+        if (intent.hasExtra("voiceRate")) {
+            voiceRate = intent.getFloatExtra("voiceRate", voiceRate);
+        }
+        if (intent.hasExtra("neuralPlaybackRate")) {
+            neuralPlaybackRate = intent.getFloatExtra("neuralPlaybackRate", 1.0f);
+        }
+        if (intent.hasExtra("neuralPlaybackPitch")) {
+            neuralPlaybackPitch = intent.getFloatExtra("neuralPlaybackPitch", 1.0f);
+        }
+        if (intent.hasExtra("voiceGender")) {
+            voiceGender = nonNull(intent.getStringExtra("voiceGender"), voiceGender);
         }
 
         String qJson = intent.getStringExtra("quotesJson");
@@ -2774,6 +3191,15 @@ public class FloatingPetService extends Service {
             if (isPetSleepy && !isPetSleeping) ctxNotes.append(" Feeling sleepy (bedtime).");
             if (isCanEvolve) ctxNotes.append(" Glowing and ready to Digivolve!");
             body.put("actionContext", ctxNotes.toString());
+            body.put("voiceMode", true);
+            JSONObject voicePersona = new JSONObject();
+            if (voicePresetTag != null && !voicePresetTag.isEmpty()) {
+                voicePersona.put("presetTag", voicePresetTag);
+            }
+            if (neuralVoiceStyle != null && !neuralVoiceStyle.isEmpty()) {
+                voicePersona.put("tone", neuralVoiceStyle);
+            }
+            body.put("voicePersona", voicePersona);
 
             body.put("userMessage", userInput);
 
@@ -3133,6 +3559,14 @@ public class FloatingPetService extends Service {
             currentSignatureMove = obj.optString("signatureMove", currentSignatureMove);
             currentCrestName = obj.optString("crestName", currentCrestName);
             currentTamerName = obj.optString("tamerName", currentTamerName);
+            if (obj.has("voicePresetTag")) voicePresetTag = obj.optString("voicePresetTag", voicePresetTag);
+            if (obj.has("neuralVoiceName")) neuralVoiceName = obj.optString("neuralVoiceName", "");
+            if (obj.has("neuralVoiceStyle")) neuralVoiceStyle = obj.optString("neuralVoiceStyle", "");
+            if (obj.has("voicePitch")) voicePitch = (float) obj.optDouble("voicePitch", -1.0);
+            if (obj.has("voiceRate")) voiceRate = (float) obj.optDouble("voiceRate", -1.0);
+            if (obj.has("neuralPlaybackRate")) neuralPlaybackRate = (float) obj.optDouble("neuralPlaybackRate", 1.0);
+            if (obj.has("neuralPlaybackPitch")) neuralPlaybackPitch = (float) obj.optDouble("neuralPlaybackPitch", 1.0);
+            if (obj.has("voiceGender")) voiceGender = obj.optString("voiceGender", "");
             String evolvedQuotes = obj.optString("quotesJson", "");
             if (!evolvedQuotes.isEmpty()) {
                 currentQuotesJson = evolvedQuotes;

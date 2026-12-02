@@ -48,7 +48,7 @@ import { PwaInstallModal } from './components/PwaInstallModal';
 import { NativePipOverlay } from './components/NativePipOverlay';
 import { DigiChat } from './components/DigiChat';
 import { DigimonTalkModal } from './components/DigimonTalkModal';
-import { unlockVoiceAudio } from './utils/digimonVoice';
+import { unlockVoiceAudio, VOICE_OVERRIDE_CHANGED_EVENT } from './utils/digimonVoice';
 import { DigimonGallery } from './components/DigimonGallery';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { GridAlignmentModal } from './components/GridAlignmentModal';
@@ -333,6 +333,7 @@ export default function App() {
   const [isInventoryOpen, setIsInventoryOpen] = useState<boolean>(false);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
   const [isNativePipOpen, setIsNativePipOpen] = useState<boolean>(false);
+  const [voiceSyncRev, setVoiceSyncRev] = useState<number>(0);
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
   const [isTalkModalOpen, setIsTalkModalOpen] = useState<boolean>(false);
   const [isGalleryOpen, setIsGalleryOpen] = useState<boolean>(false);
@@ -1427,6 +1428,16 @@ export default function App() {
   }, [holdFloatHiddenForBattle, isColosseumOpen, isAdventureOpen, isFloatOverlayActive]);
 
   useEffect(() => {
+    const onVoiceOverrideChanged = () => {
+      setVoiceSyncRev((v) => v + 1);
+    };
+    window.addEventListener(VOICE_OVERRIDE_CHANGED_EVENT, onVoiceOverrideChanged);
+    return () => {
+      window.removeEventListener(VOICE_OVERRIDE_CHANGED_EVENT, onVoiceOverrideChanged);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!Capacitor.isNativePlatform()) {
       lastNativeSpeciesRef.current = pet.currentSpeciesId;
       return;
@@ -1494,6 +1505,7 @@ export default function App() {
     pet.stageEnteredAt,
     pet.evolutionLocked,
     pet.isDead,
+    voiceSyncRev,
   ]);
 
   const requireAliveAndHatched = (): boolean => {

@@ -53,6 +53,15 @@ export interface OverlayLaunchParams {
   playerName?: string;
   tamerProfileJson?: string;
   talkEndpointsJson?: string;
+  speakEndpointsJson?: string;
+  voicePresetTag?: string;
+  neuralVoiceName?: string;
+  neuralVoiceStyle?: string;
+  voicePitch?: number;
+  voiceRate?: number;
+  neuralPlaybackRate?: number;
+  neuralPlaybackPitch?: number;
+  voiceGender?: string;
   soundMuted?: boolean;
 }
 

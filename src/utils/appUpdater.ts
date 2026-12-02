@@ -54,6 +54,7 @@ export interface AppUpdatePluginInterface {
     audioBase64: string;
     mimeType?: string;
     rate?: number;
+    pitch?: number;
     volume?: number;
   }): Promise<{ played: boolean; stopped?: boolean }>;
   speakNativeTts(options: {

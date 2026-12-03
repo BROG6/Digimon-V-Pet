@@ -2853,23 +2853,22 @@ export function resolveBattleCryLine(opts: ResolveBattleCryOptions): string {
   const candidates: string[] = [];
   const cleanMove = sanitizeTextForSpeech(opts.moveName || '');
 
+  // Whenever an attack specifies a move name, always speak that exact attack name
+  if (cleanMove && (opts.kind === 'cast' || opts.kind === 'lunge')) {
+    const attackLine = `${cleanMove}!`;
+    const actorCacheKey = `${opts.actorKey || normalizedKey}:${opts.kind}`;
+    lastCryByActor.set(actorCacheKey, attackLine);
+    return attackLine;
+  }
+
   if (opts.kind === 'cast') {
-    if (cleanMove && opts.isSignatureOrSpecial) {
-      candidates.push(`${cleanMove}!`);
-    }
     if (speciesBank?.cast?.length) {
       candidates.push(...speciesBank.cast);
-    }
-    if (cleanMove && !opts.isSignatureOrSpecial) {
-      candidates.push(`${cleanMove}!`);
     }
     if (candidates.length === 0) {
       candidates.push(...stageBank.cast);
     }
   } else if (opts.kind === 'lunge') {
-    if (cleanMove && opts.isSignatureOrSpecial) {
-      candidates.push(`${cleanMove}!`);
-    }
     if (speciesBank?.lunge?.length) {
       candidates.push(...speciesBank.lunge);
     }
@@ -2892,11 +2891,7 @@ export function resolveBattleCryLine(opts: ResolveBattleCryOptions): string {
   const filtered = deduped.length > 1 && last ? deduped.filter((line) => line !== last) : deduped;
   const pool = filtered.length > 0 ? filtered : deduped;
 
-  // Favor calling out the named signature/technique first on cast/special, while rotating naturally
-  const chosen =
-    opts.isSignatureOrSpecial && cleanMove && last !== `${cleanMove}!` && Math.random() < 0.65
-      ? `${cleanMove}!`
-      : pool[Math.floor(Math.random() * pool.length)];
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
 
   lastCryByActor.set(actorCacheKey, chosen);
   return chosen;
@@ -2931,11 +2926,11 @@ export function playDigimonBattleCry(opts: PlayBattleCryOptions): void {
       : 0;
 
   const now = Date.now();
-  // Prevent low-priority enemy basic cries from cutting off an active critical or special battle cry
+  // Never drop an attack callout; only avoid letting low-HP critical flavor cries cut off an active attack name
   if (
+    opts.kind === 'critical' &&
     digimonVoice.isSpeaking() &&
-    priority < activeBattleCryPriority &&
-    now - activeBattleCryStartedAt < 1150
+    now - activeBattleCryStartedAt < 1400
   ) {
     return;
   }
@@ -2977,26 +2972,26 @@ export function prewarmDigimonBattleCries(opts: {
   stage?: DigimonStage;
   species?: DigimonSpecies;
   moveName?: string;
+  equippedMoveNames?: string[];
+  basicAttackName?: string;
+  opponent?: {
+    speciesId?: string;
+    stage?: DigimonStage;
+    species?: DigimonSpecies;
+    moveName?: string;
+  };
 }): void {
   if (sound.getMuted() || !isBattleVoiceCriesEnabled()) return;
   const profile = resolveDigimonVoiceProfile(opts.speciesId, opts.stage, opts.species);
-  const lines = [
-    resolveBattleCryLine({
-      speciesId: opts.speciesId,
-      stage: opts.stage,
-      species: opts.species,
-      kind: 'lunge',
-      actorKey: `player:${opts.speciesId || 'digimon'}`,
-    }),
-    resolveBattleCryLine({
-      speciesId: opts.speciesId,
-      stage: opts.stage,
-      species: opts.species,
-      kind: 'cast',
-      moveName: opts.moveName || opts.species?.signatureMove?.name,
-      isSignatureOrSpecial: true,
-      actorKey: `player:${opts.speciesId || 'digimon'}`,
-    }),
+  const sigName = sanitizeTextForSpeech(opts.moveName || opts.species?.signatureMove?.name || '');
+  const basicName = sanitizeTextForSpeech(opts.basicAttackName || 'Strike');
+  const playerLines = [
+    sigName ? `${sigName}!` : '',
+    ...(opts.equippedMoveNames || [])
+      .map((m) => sanitizeTextForSpeech(m))
+      .filter(Boolean)
+      .map((m) => `${m}!`),
+    basicName ? `${basicName}!` : '',
     resolveBattleCryLine({
       speciesId: opts.speciesId,
       stage: opts.stage,
@@ -3004,10 +2999,30 @@ export function prewarmDigimonBattleCries(opts: {
       kind: 'critical',
       actorKey: `player:${opts.speciesId || 'digimon'}`,
     }),
-  ];
-  Array.from(new Set(lines)).forEach((line) => {
+  ].filter(Boolean);
+
+  Array.from(new Set(playerLines)).forEach((line) => {
     void digimonVoice.prewarmPhrase(line, profile);
   });
+
+  if (opts.opponent) {
+    const oppProfile = resolveDigimonVoiceProfile(
+      opts.opponent.speciesId,
+      opts.opponent.stage,
+      opts.opponent.species
+    );
+    const oppSig = sanitizeTextForSpeech(
+      opts.opponent.moveName || opts.opponent.species?.signatureMove?.name || ''
+    );
+    const oppLines = [
+      oppSig ? `${oppSig}!` : '',
+      'Strike!',
+      'Energy Shot!',
+    ].filter(Boolean);
+    Array.from(new Set(oppLines)).forEach((line) => {
+      void digimonVoice.prewarmPhrase(line, oppProfile);
+    });
+  }
 }
 
 /**

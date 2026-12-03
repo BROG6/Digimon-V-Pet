@@ -539,6 +539,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       stage: player.stage,
       species,
       moveName: player.signatureMove.name,
+      equippedMoveNames: (player.equippedMoves || []).map((m) => m.name),
+      basicAttackName: 'Attack',
+      opponent: {
+        speciesId: opponent.speciesId,
+        stage: opponent.stage,
+        species: oppSpecies,
+        moveName: opponent.signatureMove.name,
+      },
     });
     setIsPlayerTurn(true);
     setIsDefending(false);
@@ -752,6 +760,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           stage: opponentFighter.stage,
           species: oppSpecies,
           kind: atkSpec.motion === 'melee' ? 'lunge' : 'cast',
+          moveName: useRangedBasic ? 'Energy Shot' : 'Strike',
           actor: 'opponent',
         });
         triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
@@ -1005,6 +1014,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       stage: playerFighter.stage,
       species,
       kind: 'lunge',
+      moveName: 'Attack',
       actor: 'player',
     });
     triggerHaptic(crit.isCrit ? 'heavy' : 'medium');

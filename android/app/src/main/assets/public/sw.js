@@ -87,7 +87,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "0f91946c21b614e53df9372f8800f6da"
   }, {
     "url": "index.html",
-    "revision": "bc034677804bb532ee38046789ecdabc"
+    "revision": "3d519059709aaca510d5dc3467140558"
   }, {
     "url": "favicon.ico",
     "revision": "e5f0b7b8e60c9d5775a98f3991047ef0"
@@ -107,7 +107,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/koromon_transparent.png",
     "revision": null
   }, {
-    "url": "assets/index-DwWP5G7h.js",
+    "url": "assets/index-buOLVT17.js",
     "revision": null
   }, {
     "url": "assets/index-CtNjZ4-V.css",

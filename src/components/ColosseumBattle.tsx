@@ -384,6 +384,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       stage: player.stage,
       species,
       moveName: player.signatureMove.name,
+      equippedMoveNames: (player.equippedMoves || []).map((m) => m.name),
+      basicAttackName: 'Strike',
+      opponent: {
+        speciesId: opponent.speciesId,
+        stage: opponent.stage,
+        species: oppSpecies,
+        moveName: opponent.signatureMove.name,
+      },
     });
     setBattleLogs([
       {
@@ -535,6 +543,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           stage: opponentFighter.stage,
           species: oppSpecies,
           kind: atkSpec.motion === 'melee' ? 'lunge' : 'cast',
+          moveName: useRangedBasic ? 'Energy Shot' : 'Strike',
           actor: 'opponent',
         });
         triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
@@ -693,6 +702,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       stage: playerFighter.stage,
       species,
       kind: 'lunge',
+      moveName: 'Strike',
       actor: 'player',
     });
     triggerHaptic(crit.isCrit ? 'heavy' : 'medium');

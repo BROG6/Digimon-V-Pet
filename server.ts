@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
 import http from 'http';
-import { createServer as createViteServer } from 'vite';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -729,6 +728,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
       res.end('export default function registerDevSW() {}\n');
     });
 
+    const { createServer: createViteServer } = await import('vite');
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
       server: {

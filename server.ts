@@ -578,8 +578,14 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
         return res.status(400).json({ success: false, error: 'Missing text to speak.' });
       }
 
-      const safeVoiceName =
-        typeof voiceName === 'string' && ALLOWED_TTS_VOICES.has(voiceName) ? voiceName : 'Puck';
+      const rawVoiceName = typeof voiceName === 'string' ? voiceName.trim() : '';
+      const normalizedVoiceName =
+        rawVoiceName === 'Leda' || rawVoiceName === 'Aoede'
+          ? 'Zephyr'
+          : rawVoiceName === 'Orus'
+          ? 'Charon'
+          : rawVoiceName;
+      const safeVoiceName = ALLOWED_TTS_VOICES.has(normalizedVoiceName) ? normalizedVoiceName : 'Puck';
       const safeStyle =
         typeof style === 'string' && style.trim()
           ? style.trim().slice(0, 420)

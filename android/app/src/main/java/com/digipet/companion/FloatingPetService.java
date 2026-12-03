@@ -508,15 +508,33 @@ public class FloatingPetService extends Service {
             if (voices == null || voices.isEmpty()) return;
 
             String target = targetGender != null ? targetGender.toLowerCase(Locale.US) : "male";
-            boolean wantFemale = "female".equals(target) || "young".equals(target);
+            String preset = voicePresetTag != null ? voicePresetTag.toLowerCase(Locale.US) : "";
+            boolean wantFemale = "female".equals(target) || preset.startsWith("fem-");
+            boolean wantYoung = "young".equals(target);
+            boolean wantDeep = "masc-deep".equals(preset) || "beast-raw".equals(preset) || "mech-digital".equals(preset);
 
-            Voice bestVoice = null;
+            List<Voice> candidates = new ArrayList<>();
+            List<Integer> scores = new ArrayList<>();
             int bestScore = Integer.MIN_VALUE;
 
             for (Voice v : voices) {
                 if (v == null || v.getLocale() == null) continue;
                 String lang = v.getLocale().getLanguage();
                 if (lang == null || !"en".equalsIgnoreCase(lang)) continue;
+
+                Set<String> features = v.getFeatures();
+                if (features != null) {
+                    boolean notInstalled = features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED);
+                    if (!notInstalled) {
+                        for (String f : features) {
+                            if (f != null && f.toLowerCase(Locale.US).contains("notinstalled")) {
+                                notInstalled = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (notInstalled) continue;
+                }
 
                 int score = 0;
                 String country = v.getLocale().getCountry();
@@ -538,11 +556,10 @@ public class FloatingPetService extends Service {
                 }
 
                 String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
-                if (name.contains("network") || name.contains("wavenet") || name.contains("neural")) {
-                    score += 3;
-                }
-                if (name.endsWith("-local") && quality < Voice.QUALITY_HIGH) {
-                    score -= 3;
+                if (v.isNetworkConnectionRequired()) {
+                    score -= 10;
+                } else if (name.endsWith("-local") || name.contains("-local")) {
+                    score += 4;
                 }
 
                 boolean looksMale =
@@ -566,21 +583,46 @@ public class FloatingPetService extends Service {
                     name.contains("female");
 
                 if (wantFemale) {
-                    if (looksFemale) score += 10;
-                    else if (looksMale) score -= 8;
+                    if (looksFemale) score += 12;
+                    else if (looksMale) score -= 10;
+                } else if (wantYoung) {
+                    if (looksMale) score += 7;
+                    else if (looksFemale) score += 2;
+                    else score += 5;
                 } else {
-                    if (looksMale) score += 10;
-                    else if (looksFemale) score -= 8;
+                    if (looksMale) score += 12;
+                    else if (looksFemale) score -= 10;
                 }
 
+                if (wantDeep && (name.contains("iom") || name.contains("tpd") || name.contains("gbd"))) {
+                    score += 2;
+                } else if ("masc-energetic".equals(preset) && (name.contains("iol") || name.contains("iog") || name.contains("rjs"))) {
+                    score += 2;
+                } else if ("fem-bright".equals(preset) && (name.contains("sfg") || name.contains("iob") || name.contains("tpf"))) {
+                    score += 2;
+                } else if (("fem-warm".equals(preset) || "fem-fierce".equals(preset)) && (name.contains("tpc") || name.contains("iof") || name.contains("gba"))) {
+                    score += 2;
+                }
+
+                candidates.add(v);
+                scores.add(score);
                 if (score > bestScore) {
                     bestScore = score;
-                    bestVoice = v;
                 }
             }
 
-            if (bestVoice != null && bestScore > 0) {
-                tts.setVoice(bestVoice);
+            if (!candidates.isEmpty() && bestScore > -15) {
+                List<Voice> topTier = new ArrayList<>();
+                for (int i = 0; i < candidates.size(); i++) {
+                    if (scores.get(i) >= bestScore - 2) {
+                        topTier.add(candidates.get(i));
+                    }
+                }
+                int pickIdx = 0;
+                if (topTier.size() > 1 && currentSpeciesId != null && !currentSpeciesId.isEmpty()) {
+                    pickIdx = Math.abs(currentSpeciesId.toLowerCase(Locale.US).hashCode()) % topTier.size();
+                }
+                tts.setVoice(topTier.get(pickIdx));
             }
         } catch (Exception ignored) {}
     }
@@ -818,13 +860,13 @@ public class FloatingPetService extends Service {
         String neuralName = "Puck";
 
         if ("fresh".equals(stg) || "in-training".equals(stg)) {
-            pitch = 1.30f; rate = 1.07f; gender = "young"; neuralName = "Leda";
+            pitch = 1.30f; rate = 1.07f; gender = "young"; neuralName = "Zephyr";
         } else if ("champion".equals(stg)) {
             pitch = 0.88f; rate = 0.97f; gender = "male"; neuralName = "Fenrir";
         } else if ("ultimate".equals(stg)) {
             pitch = 0.82f; rate = 0.94f; gender = "male"; neuralName = "Charon";
         } else if ("mega".equals(stg)) {
-            pitch = 0.77f; rate = 0.92f; gender = "male"; neuralName = "Orus";
+            pitch = 0.77f; rate = 0.92f; gender = "male"; neuralName = "Charon";
         }
 
         if ("agumon".equals(sp)) { pitch = 1.02f; rate = 1.03f; gender = "male"; neuralName = "Puck"; }
@@ -836,10 +878,10 @@ public class FloatingPetService extends Service {
         else if ("wormmon".equals(sp)) { pitch = 1.16f; rate = 0.96f; gender = "male"; neuralName = "Puck"; }
         else if ("impmon".equals(sp)) { pitch = 1.14f; rate = 1.08f; gender = "male"; neuralName = "Puck"; }
         else if ("demidevilmon".equals(sp) || "demidevimon".equals(sp)) { pitch = 1.24f; rate = 1.09f; gender = "male"; neuralName = "Puck"; }
-        else if ("patamon".equals(sp)) { pitch = 1.30f; rate = 1.06f; gender = "young"; neuralName = "Leda"; }
-        else if ("terriermon".equals(sp)) { pitch = 1.15f; rate = 0.97f; gender = "young"; neuralName = "Leda"; }
+        else if ("patamon".equals(sp)) { pitch = 1.30f; rate = 1.06f; gender = "young"; neuralName = "Zephyr"; }
+        else if ("terriermon".equals(sp)) { pitch = 1.15f; rate = 0.97f; gender = "young"; neuralName = "Zephyr"; }
         else if ("biyomon".equals(sp) || "palmon".equals(sp) || "salamon".equals(sp) || "lalamon".equals(sp)) {
-            pitch = 1.24f; rate = 1.03f; gender = "female"; neuralName = "Aoede";
+            pitch = 1.24f; rate = 1.03f; gender = "female"; neuralName = "Zephyr";
         } else if ("renamon".equals(sp) || "kyubimon".equals(sp) || "taomon".equals(sp) || "sakuyamon".equals(sp)) {
             pitch = 0.96f; rate = 0.92f; gender = "female"; neuralName = "Kore";
         } else if ("gatomon".equals(sp) || "blacktailmon".equals(sp)) {
@@ -847,9 +889,9 @@ public class FloatingPetService extends Service {
         } else if ("angewomon".equals(sp) || "birdramon".equals(sp) || "garudamon".equals(sp) || "phoenixmon".equals(sp) || "rosemon".equals(sp) || "magnadramon".equals(sp)) {
             pitch = 1.03f; rate = 0.94f; gender = "female"; neuralName = "Zephyr";
         } else if ("lillymon".equals(sp)) {
-            pitch = 1.30f; rate = 1.04f; gender = "female"; neuralName = "Leda";
+            pitch = 1.30f; rate = 1.04f; gender = "female"; neuralName = "Zephyr";
         } else if ("angemon".equals(sp) || "magnaangemon".equals(sp) || "seraphimon".equals(sp) || "leomon".equals(sp)) {
-            pitch = 0.78f; rate = 0.91f; gender = "male"; neuralName = "Orus";
+            pitch = 0.78f; rate = 0.91f; gender = "male"; neuralName = "Charon";
         } else if ("greymon".equals(sp) || "metalgreymon".equals(sp) || "wargreymon".equals(sp) || "growlmon".equals(sp) || "wargrowlmon".equals(sp)) {
             pitch = 0.77f; rate = 0.93f; gender = "male"; neuralName = "Charon";
         } else if ("blackwargreymon".equals(sp) || "devimon".equals(sp) || "myotismon".equals(sp) || "malomyotismon".equals(sp) || "machinedramon".equals(sp)) {
@@ -859,7 +901,14 @@ public class FloatingPetService extends Service {
         }
 
         if (neuralVoiceName != null && !neuralVoiceName.trim().isEmpty()) {
-            neuralName = neuralVoiceName.trim();
+            String synced = neuralVoiceName.trim();
+            if ("Leda".equals(synced) || "Aoede".equals(synced)) {
+                neuralName = "Zephyr";
+            } else if ("Orus".equals(synced)) {
+                neuralName = "Charon";
+            } else {
+                neuralName = synced;
+            }
         }
         if (voiceGender != null && !voiceGender.trim().isEmpty()) {
             gender = voiceGender.trim();

@@ -64,14 +64,27 @@ import {
 } from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
+  AdventureTimePreference,
+  TIME_OF_DAY_META,
+  TimeOfDayPhase,
+  loadAdventureTimePref,
+  resolveAdventureTimeOfDay,
+  saveAdventureTimePref,
+} from '../utils/dayNightCycle';
+import {
   AlertTriangle,
+  Clock,
   Compass,
   FastForward,
   Flame,
   Footprints,
   HeartPulse,
+  Moon,
   Shield,
   Sparkles,
+  Sun,
+  Sunrise,
+  Sunset,
   Swords,
   Trophy,
   Volume2,
@@ -160,206 +173,92 @@ const BIOME_SCENES: Record<string, BiomeStyleConfig> = {
   },
 };
 
-const BiomeBackdropArt: React.FC<{ biome: BiomeStyleConfig; animatedWalk?: boolean }> = ({
-  biome,
-  animatedWalk = false,
-}) => {
-  const renderHorizonSlice = (keyPrefix: string) => (
-    <div key={keyPrefix} className="w-1/2 h-full flex items-end justify-around px-2">
-      {biome.props === 'jungle' && (
-        <>
-          <div className="w-16 h-24 rounded-t-full bg-emerald-900/60 border-t border-emerald-500/30" />
-          <div className="w-24 h-28 rounded-t-full bg-teal-900/60 border-t border-emerald-400/30" />
-          <div className="w-20 h-20 rounded-t-full bg-emerald-950/80 border-t border-emerald-500/20" />
-          <div className="w-28 h-26 rounded-t-full bg-emerald-900/55 border-t border-emerald-400/25" />
-        </>
-      )}
-      {biome.props === 'ocean' && (
-        <>
-          <div className="w-8 h-20 rounded-t-full bg-cyan-800/45 border border-cyan-400/25" />
-          <div className="w-12 h-24 rounded-t-2xl bg-teal-800/45 border border-cyan-300/20" />
-          <div className="w-10 h-16 rounded-t-full bg-blue-800/50 border border-sky-400/25" />
-          <div className="w-14 h-22 rounded-t-xl bg-cyan-900/55 border border-cyan-400/25" />
-        </>
-      )}
-      {biome.props === 'tundra' && (
-        <>
-          <div className="w-0 h-0 border-l-[38px] border-r-[38px] border-b-[92px] border-l-transparent border-r-transparent border-b-sky-900/60" />
-          <div className="w-0 h-0 border-l-[48px] border-r-[48px] border-b-[112px] border-l-transparent border-r-transparent border-b-cyan-800/55" />
-          <div className="w-0 h-0 border-l-[34px] border-r-[34px] border-b-[80px] border-l-transparent border-r-transparent border-b-indigo-900/60" />
-        </>
-      )}
-      {biome.props === 'spire' && (
-        <>
-          <div className="w-24 h-10 rounded-full bg-violet-400/20 mb-12" />
-          <div className="w-14 h-28 rounded-t-lg bg-indigo-900/55 border-t border-violet-300/30" />
-          <div className="w-28 h-12 rounded-full bg-slate-200/15 mb-14" />
-          <div className="w-12 h-24 rounded-t-lg bg-violet-900/55 border-t border-violet-300/30" />
-        </>
-      )}
-      {biome.props === 'caldera' && (
-        <>
-          <div className="w-0 h-0 border-l-[42px] border-r-[42px] border-b-[88px] border-l-transparent border-r-transparent border-b-stone-900/90" />
-          <div className="w-0 h-0 border-l-[54px] border-r-[54px] border-b-[108px] border-l-transparent border-r-transparent border-b-red-950/85" />
-          <div className="w-0 h-0 border-l-[36px] border-r-[36px] border-b-[78px] border-l-transparent border-r-transparent border-b-stone-900/85" />
-        </>
-      )}
-      {biome.props === 'factory' && (
-        <>
-          <div className="w-12 h-28 bg-slate-800/80 border border-cyan-400/30 flex flex-col justify-evenly p-1.5">
-            <span className="h-1 bg-cyan-400/50 rounded" />
-            <span className="h-1 bg-emerald-400/40 rounded" />
-            <span className="h-1 bg-cyan-400/50 rounded" />
-          </div>
-          <div className="w-16 h-24 bg-slate-900/80 border border-cyan-500/25 flex flex-col justify-evenly p-1.5">
-            <span className="h-1 bg-amber-400/50 rounded" />
-            <span className="h-1 bg-cyan-400/50 rounded" />
-          </div>
-          <div className="w-14 h-28 bg-slate-800/80 border border-cyan-400/30 flex flex-col justify-evenly p-1.5">
-            <span className="h-1 bg-cyan-400/50 rounded" />
-            <span className="h-1 bg-cyan-400/50 rounded" />
-          </div>
-        </>
-      )}
-      {biome.props === 'citadel' && (
-        <>
-          <div className="w-10 h-28 bg-purple-950/80 border-x border-t border-fuchsia-500/30 rounded-t-sm" />
-          <div className="w-16 h-24 bg-slate-950/85 border-x border-t border-purple-500/30 rounded-t-full" />
-          <div className="w-10 h-28 bg-purple-950/80 border-x border-t border-fuchsia-500/30 rounded-t-sm" />
-        </>
-      )}
-    </div>
-  );
+const BiomeBackdropArt: React.FC<{
+  zoneId: string;
+  timePhase: TimeOfDayPhase;
+  biome: BiomeStyleConfig;
+  animatedWalk?: boolean;
+}> = ({ zoneId, timePhase, biome, animatedWalk = false }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const bgSrc = `/assets/backgrounds/adventure/${zoneId}-${timePhase}.webp`;
 
-  const renderMidPropsSlice = (keyPrefix: string) => (
-    <div key={keyPrefix} className="w-1/2 h-full flex items-end justify-around px-4">
-      {biome.props === 'jungle' && (
-        <>
-          <div className="w-6 h-12 rounded-t-full bg-emerald-700/45" />
-          <div className="w-9 h-9 rounded-t-full bg-lime-700/35" />
-          <div className="w-7 h-14 rounded-t-full bg-emerald-800/45" />
-        </>
-      )}
-      {biome.props === 'ocean' && (
-        <>
-          <div className="w-5 h-10 rounded-t-full bg-cyan-500/30" />
-          <div className="w-7 h-12 rounded-t-lg bg-teal-400/25" />
-          <div className="w-4 h-9 rounded-t-full bg-sky-400/30" />
-        </>
-      )}
-      {biome.props === 'tundra' && (
-        <>
-          <div className="w-0 h-0 border-l-[14px] border-r-[14px] border-b-[32px] border-l-transparent border-r-transparent border-b-sky-300/30" />
-          <div className="w-0 h-0 border-l-[18px] border-r-[18px] border-b-[40px] border-l-transparent border-r-transparent border-b-cyan-200/25" />
-        </>
-      )}
-      {biome.props === 'spire' && (
-        <>
-          <div className="w-8 h-11 bg-violet-400/25 rounded-t-md" />
-          <div className="w-16 h-5 bg-white/15 rounded-full mb-4" />
-        </>
-      )}
-      {biome.props === 'caldera' && (
-        <>
-          <div className="w-7 h-8 bg-stone-800/80 rounded-t-lg border-t border-orange-500/35" />
-          <div className="w-9 h-10 bg-stone-900/85 rounded-t-md border-t border-amber-500/30" />
-        </>
-      )}
-      {biome.props === 'factory' && (
-        <>
-          <div className="w-6 h-12 bg-slate-700/60 border-t-2 border-cyan-400/45" />
-          <div className="w-8 h-9 bg-slate-700/55 border-t-2 border-amber-400/40" />
-        </>
-      )}
-      {biome.props === 'citadel' && (
-        <>
-          <div className="w-5 h-12 bg-fuchsia-900/45 rounded-t-full border-t border-fuchsia-400/35" />
-          <div className="w-7 h-10 bg-purple-900/50 rounded-t-sm" />
-        </>
-      )}
-    </div>
-  );
+  useEffect(() => {
+    setImgFailed(false);
+  }, [bgSrc]);
 
   const renderGroundSlice = (keyPrefix: string) => (
-    <div key={keyPrefix} className="w-1/2 flex justify-around items-center opacity-55 px-2">
-      <span className="w-8 h-1.5 rounded-full bg-white/35" />
-      <span className="w-11 h-1.5 rounded-full bg-white/25" />
-      <span className="w-7 h-1.5 rounded-full bg-white/35" />
-      <span className="w-10 h-1.5 rounded-full bg-white/25" />
-      <span className="w-8 h-1.5 rounded-full bg-white/35" />
+    <div key={keyPrefix} className="w-1/2 flex justify-around items-center opacity-45 px-2">
+      <span className="w-8 h-1 rounded-full bg-white/40" />
+      <span className="w-11 h-1 rounded-full bg-white/25" />
+      <span className="w-7 h-1 rounded-full bg-white/40" />
+      <span className="w-10 h-1 rounded-full bg-white/25" />
+      <span className="w-8 h-1 rounded-full bg-white/40" />
     </div>
   );
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden">
-      {/* Far layer: Distant horizon silhouettes (parallax scroll when walking) */}
-      <div
-        className={`absolute bottom-16 left-0 h-28 flex opacity-65 ${
-          animatedWalk ? 'w-[200%] adv-scroll-far' : 'w-[200%]'
-        }`}
-      >
-        {renderHorizonSlice('far-1')}
-        {renderHorizonSlice('far-2')}
-      </div>
+      {/* Real Biome Time-of-Day Background Artwork */}
+      {!imgFailed && (
+        <img
+          src={bgSrc}
+          alt={`${biome.ambientLabel} (${timePhase})`}
+          onError={() => setImgFailed(true)}
+          className={`absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ${
+            animatedWalk ? 'scale-105' : 'scale-100'
+          }`}
+        />
+      )}
 
-      {/* Midground parallax props */}
-      <div
-        className={`absolute bottom-16 left-0 h-16 flex opacity-80 ${
-          animatedWalk ? 'w-[200%] adv-scroll-mid' : 'w-[200%]'
-        }`}
-      >
-        {renderMidPropsSlice('mid-1')}
-        {renderMidPropsSlice('mid-2')}
-      </div>
+      {/* Readability & Time-of-Day Atmospheric Scrim */}
+      <div className={`absolute inset-0 ${TIME_OF_DAY_META[timePhase].scrimClass}`} />
 
-      {/* Ambient particles */}
+      {/* Subtle Ambient Particles */}
       <div className="absolute inset-0">
         {biome.props === 'jungle' && (
           <>
-            <span className="absolute top-10 left-[18%] w-1.5 h-1.5 rounded-full bg-lime-300/70 animate-pulse" />
-            <span className="absolute top-16 left-[58%] w-1.5 h-1.5 rounded-full bg-emerald-300/70 animate-pulse" />
-            <span className="absolute top-8 left-[80%] w-1 h-1 rounded-full bg-amber-300/70 animate-pulse" />
+            <span className="absolute top-10 left-[18%] w-1.5 h-1.5 rounded-full bg-lime-300/75 animate-pulse" />
+            <span className="absolute top-16 left-[58%] w-1.5 h-1.5 rounded-full bg-emerald-300/75 animate-pulse" />
+            <span className="absolute top-8 left-[80%] w-1 h-1 rounded-full bg-amber-300/75 animate-pulse" />
           </>
         )}
         {biome.props === 'ocean' && (
           <>
-            <span className="absolute top-14 left-[24%] w-2.5 h-2.5 rounded-full border border-cyan-300/60 animate-bounce" />
-            <span className="absolute top-10 left-[62%] w-2 h-2 rounded-full border border-sky-200/60 animate-pulse" />
-            <span className="absolute top-20 left-[82%] w-3 h-3 rounded-full border border-cyan-300/40 animate-bounce" />
+            <span className="absolute top-14 left-[24%] w-2.5 h-2.5 rounded-full border border-cyan-300/65 animate-bounce" />
+            <span className="absolute top-10 left-[62%] w-2 h-2 rounded-full border border-sky-200/65 animate-pulse" />
+            <span className="absolute top-20 left-[82%] w-3 h-3 rounded-full border border-cyan-300/45 animate-bounce" />
           </>
         )}
         {biome.props === 'tundra' && (
           <>
-            <span className="absolute top-8 left-[20%] w-1.5 h-1.5 rounded-full bg-white/80 animate-bounce" />
-            <span className="absolute top-14 left-[50%] w-1.5 h-1.5 rounded-full bg-sky-100/80 animate-pulse" />
-            <span className="absolute top-6 left-[75%] w-2 h-2 rounded-full bg-white/70 animate-bounce" />
+            <span className="absolute top-8 left-[20%] w-1.5 h-1.5 rounded-full bg-white/85 animate-bounce" />
+            <span className="absolute top-14 left-[50%] w-1.5 h-1.5 rounded-full bg-sky-100/85 animate-pulse" />
+            <span className="absolute top-6 left-[75%] w-2 h-2 rounded-full bg-white/75 animate-bounce" />
           </>
         )}
         {biome.props === 'caldera' && (
           <>
             <span className="absolute top-16 left-[28%] w-1.5 h-1.5 rounded-full bg-orange-400/90 animate-pulse" />
-            <span className="absolute top-10 left-[65%] w-1.5 h-1.5 rounded-full bg-amber-400/80 animate-pulse" />
+            <span className="absolute top-10 left-[65%] w-1.5 h-1.5 rounded-full bg-amber-400/85 animate-pulse" />
           </>
         )}
         {(biome.props === 'spire' || biome.props === 'factory' || biome.props === 'citadel') && (
           <>
-            <span className="absolute top-12 left-[22%] w-6 h-[1px] bg-white/30 animate-pulse" />
-            <span className="absolute top-16 left-[64%] w-8 h-[1px] bg-cyan-300/35 animate-pulse" />
+            <span className="absolute top-12 left-[22%] w-6 h-[1px] bg-white/35 animate-pulse" />
+            <span className="absolute top-16 left-[64%] w-8 h-[1px] bg-cyan-300/40 animate-pulse" />
           </>
         )}
       </div>
 
-      {/* Near ground walking path + fast scrolling stepping stones */}
-      <div className={`absolute inset-x-0 bottom-0 h-16 ${biome.trailColor} ${biome.trailEdge} overflow-hidden`}>
-        <div
-          className={`absolute left-0 top-3.5 flex ${
-            animatedWalk ? 'w-[200%] adv-scroll-near' : 'w-[200%]'
-          }`}
-        >
-          {renderGroundSlice('ground-1')}
-          {renderGroundSlice('ground-2')}
+      {/* Scrolling trail ground dashes during walking expedition */}
+      {animatedWalk && (
+        <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-slate-950/85 to-transparent overflow-hidden">
+          <div className="absolute left-0 bottom-3 flex w-[200%] adv-scroll-near">
+            {renderGroundSlice('ground-1')}
+            {renderGroundSlice('ground-2')}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -410,6 +309,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const [lastResult, setLastResult] = useState<AdventureBattleResult | null>(null);
   const completionReportedRef = useRef<boolean>(false);
   const [battleVoiceEnabled, setBattleVoiceEnabled] = useState<boolean>(() => isBattleVoiceCriesEnabled());
+  const [timePref, setTimePref] = useState<AdventureTimePreference>(() => loadAdventureTimePref());
+  const [clockTick, setClockTick] = useState<number>(0);
 
   const prevPlayerHpRef = useRef<number>(0);
   const prevOpponentHpRef = useRef<number>(0);
@@ -422,6 +323,23 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       window.clearTimeout(criticalCryTimerRef.current);
       criticalCryTimerRef.current = null;
     }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const id = window.setInterval(() => setClockTick((t) => t + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, [isOpen]);
+
+  const activeTimePhase: TimeOfDayPhase = useMemo(() => {
+    void clockTick;
+    return resolveAdventureTimeOfDay(timePref);
+  }, [timePref, clockTick]);
+
+  const handleSelectTimePref = (next: AdventureTimePreference) => {
+    sound.playButton();
+    setTimePref(next);
+    saveAdventureTimePref(next);
   };
 
   useEffect(() => {
@@ -506,11 +424,22 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const triggerAttackVfx = (
     attacker: 'player' | 'opponent',
     spec: AttackVisualSpec,
-    opts?: { isCrit?: boolean; isSuperEffective?: boolean; isResisted?: boolean; isSignature?: boolean; moveName?: string }
+    opts?: {
+      attackerSpeciesId?: string;
+      isCrit?: boolean;
+      isSuperEffective?: boolean;
+      isResisted?: boolean;
+      isSignature?: boolean;
+      moveName?: string;
+    }
   ) => {
+    const resolvedSpeciesId =
+      opts?.attackerSpeciesId ??
+      (attacker === 'player' ? playerFighter?.speciesId : opponentFighter?.speciesId);
     setActiveVfx({
       id: Date.now() + Math.random(),
       attacker,
+      attackerSpeciesId: resolvedSpeciesId,
       spec,
       isCrit: opts?.isCrit,
       isSuperEffective: opts?.isSuperEffective,
@@ -1664,6 +1593,46 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 )}
               </div>
 
+              {/* Time-of-Day Cycle Bar */}
+              <div className="bg-slate-950/75 border border-slate-800 rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-chakra text-slate-300">
+                  <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>
+                    Sky Cycle:{' '}
+                    <strong className="text-white">{TIME_OF_DAY_META[activeTimePhase].label}</strong>
+                    {timePref === 'auto' ? ' (Auto Clock)' : ''}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1" role="group" aria-label="Adventure time of day">
+                  {(
+                    [
+                      { id: 'auto', label: 'Auto', Icon: Clock },
+                      { id: 'dawn', label: 'Dawn', Icon: Sunrise },
+                      { id: 'day', label: 'Day', Icon: Sun },
+                      { id: 'sunset', label: 'Sunset', Icon: Sunset },
+                      { id: 'night', label: 'Night', Icon: Moon },
+                    ] as const
+                  ).map(({ id, label, Icon }) => {
+                    const active = timePref === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => handleSelectTimePref(id)}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-lg border font-chakra font-semibold text-xs flex items-center gap-1 cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-amber-400/20 border-amber-400/70 text-amber-200'
+                            : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:text-white hover:border-slate-500'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Environment Biome Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {ADVENTURE_ZONES.map((zone) => {
@@ -1677,21 +1646,29 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   return (
                     <div
                       key={zone.id}
-                      className={`text-left rounded-2xl border p-4 transition-all bg-gradient-to-br ${zone.backdropClass} flex flex-col justify-between gap-3 ${
+                      className={`relative overflow-hidden text-left rounded-2xl border p-4 transition-all bg-gradient-to-br ${zone.backdropClass} flex flex-col justify-between gap-3 ${
                         isBossDefeated
                           ? 'border-emerald-400/50'
                           : 'border-slate-700/80'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <img
+                        src={`/assets/backgrounds/adventure/${zone.id}-${activeTimePhase}.webp`}
+                        alt={`${zone.name} ${activeTimePhase} preview`}
+                        loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover object-center opacity-75 pointer-events-none"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/75 to-slate-950/45 pointer-events-none" />
+
+                      <div className="relative z-10 flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-chakra font-semibold text-slate-300/90">
+                          <div className="text-[11px] font-chakra font-semibold text-slate-200">
                             Zone {String(zone.order).padStart(2, '0')} · {zone.environmentTag}
                           </div>
                           <h3 className="font-chakra font-bold text-white text-lg mt-0.5 truncate">
                             {zone.name}
                           </h3>
-                          <p className="text-xs text-slate-300/80 mt-1 line-clamp-2">{zone.subtitle}</p>
+                          <p className="text-xs text-slate-200/90 mt-1 line-clamp-2">{zone.subtitle}</p>
                         </div>
 
                         {/* Digi Relic Thumbnail (blanked-out silhouette until unlocked; no boss sprite spoilers) */}
@@ -1723,8 +1700,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="pt-2.5 border-t border-white/10 space-y-2.5">
-                        <div className="text-xs text-slate-200 font-chakra tabular-nums">
+                      <div className="relative z-10 pt-2.5 border-t border-white/15 space-y-2.5">
+                        <div className="text-xs text-slate-100 font-chakra tabular-nums">
                           Cleared {zoneCleared}/{zone.waves.length} · Rec. STR {zone.recommendedStrength}+
                           {relic && (
                             <span className="text-amber-300">
@@ -1738,7 +1715,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                           type="button"
                           disabled={pet.stage === 'egg' || persistentCurrentHp <= 0}
                           onClick={() => handleEnterAdventureZone(zone)}
-                          className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-white/20 hover:border-amber-300/70 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed"
+                          className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 border border-white/25 hover:border-amber-300/70 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           <Footprints className="w-4 h-4 text-emerald-300 shrink-0" />
                           <span className="truncate">
@@ -1759,14 +1736,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
               <div
                 className={`relative w-full h-64 sm:h-72 rounded-2xl border border-slate-700 bg-gradient-to-b ${activeBiome.skyGradient} overflow-hidden flex flex-col justify-between p-4`}
               >
-                <BiomeBackdropArt biome={activeBiome} animatedWalk />
+                <BiomeBackdropArt
+                  zoneId={selectedZone.id}
+                  timePhase={activeTimePhase}
+                  biome={activeBiome}
+                  animatedWalk
+                />
 
                 {/* Top Path Banner */}
                 <div className="relative z-20 flex items-center justify-between gap-2">
                   <div className="px-3 py-1 rounded-xl bg-slate-950/85 border border-white/15 font-chakra text-xs text-slate-200 flex items-center gap-1.5">
                     <Footprints className="w-3.5 h-3.5 text-emerald-300 animate-pulse" />
                     <span>
-                      {selectedZone.name} · {activeBiome.ambientLabel}
+                      {selectedZone.name} · {TIME_OF_DAY_META[activeTimePhase].label}
                     </span>
                   </div>
                   <div className="px-2.5 py-1 rounded-xl bg-slate-950/85 border border-white/15 font-pixel text-[9px] text-amber-300 tabular-nums">
@@ -1893,7 +1875,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   arenaShake ? 'battle-arena-shake' : ''
                 }`}
               >
-                <BiomeBackdropArt biome={activeBiome} />
+                <BiomeBackdropArt
+                  zoneId={selectedZone.id}
+                  timePhase={activeTimePhase}
+                  biome={activeBiome}
+                />
 
                 <BattleAttackVfx activeVfx={activeVfx} />
 

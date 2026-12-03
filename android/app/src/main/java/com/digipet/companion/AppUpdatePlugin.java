@@ -930,22 +930,40 @@ public class AppUpdatePlugin extends Plugin {
         });
     }
 
-    private void selectAndroidTtsVoice(TextToSpeech tts, String voiceGender) {
+    private void selectAndroidTtsVoice(TextToSpeech tts, String voiceGender, String presetTag, String speciesId) {
         if (tts == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
             Set<Voice> voices = tts.getVoices();
             if (voices == null || voices.isEmpty()) return;
 
             String target = voiceGender != null ? voiceGender.toLowerCase(Locale.US) : "male";
-            boolean wantFemale = "female".equals(target) || "young".equals(target);
+            String preset = presetTag != null ? presetTag.toLowerCase(Locale.US) : "";
+            boolean wantFemale = "female".equals(target) || preset.startsWith("fem-");
+            boolean wantYoung = "young".equals(target);
+            boolean wantDeep = "masc-deep".equals(preset) || "beast-raw".equals(preset) || "mech-digital".equals(preset);
 
-            Voice bestVoice = null;
+            List<Voice> candidates = new ArrayList<>();
+            List<Integer> scores = new ArrayList<>();
             int bestScore = Integer.MIN_VALUE;
 
             for (Voice v : voices) {
                 if (v == null || v.getLocale() == null) continue;
                 String lang = v.getLocale().getLanguage();
                 if (lang == null || !"en".equalsIgnoreCase(lang)) continue;
+
+                Set<String> features = v.getFeatures();
+                if (features != null) {
+                    boolean notInstalled = features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED);
+                    if (!notInstalled) {
+                        for (String f : features) {
+                            if (f != null && f.toLowerCase(Locale.US).contains("notinstalled")) {
+                                notInstalled = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (notInstalled) continue;
+                }
 
                 int score = 0;
                 String country = v.getLocale().getCountry();
@@ -967,11 +985,11 @@ public class AppUpdatePlugin extends Plugin {
                 }
 
                 String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
-                if (name.contains("network") || name.contains("wavenet") || name.contains("neural")) {
-                    score += 3;
-                }
-                if (name.endsWith("-local") && quality < Voice.QUALITY_HIGH) {
-                    score -= 3;
+                boolean requiresNetwork = v.isNetworkConnectionRequired();
+                if (requiresNetwork) {
+                    score -= 10;
+                } else if (name.endsWith("-local") || name.contains("-local")) {
+                    score += 4;
                 }
 
                 boolean looksMale =
@@ -995,21 +1013,47 @@ public class AppUpdatePlugin extends Plugin {
                     name.contains("female");
 
                 if (wantFemale) {
-                    if (looksFemale) score += 10;
-                    else if (looksMale) score -= 8;
+                    if (looksFemale) score += 12;
+                    else if (looksMale) score -= 10;
+                } else if (wantYoung) {
+                    // Young/baby Digimon use high pitch shift cleanly on bright/youthful male or neutral voices without forcing adult female voices
+                    if (looksMale) score += 7;
+                    else if (looksFemale) score += 2;
+                    else score += 5;
                 } else {
-                    if (looksMale) score += 10;
-                    else if (looksFemale) score -= 8;
+                    if (looksMale) score += 12;
+                    else if (looksFemale) score -= 10;
                 }
 
+                if (wantDeep && (name.contains("iom") || name.contains("tpd") || name.contains("gbd"))) {
+                    score += 2;
+                } else if ("masc-energetic".equals(preset) && (name.contains("iol") || name.contains("iog") || name.contains("rjs"))) {
+                    score += 2;
+                } else if ("fem-bright".equals(preset) && (name.contains("sfg") || name.contains("iob") || name.contains("tpf"))) {
+                    score += 2;
+                } else if (("fem-warm".equals(preset) || "fem-fierce".equals(preset)) && (name.contains("tpc") || name.contains("iof") || name.contains("gba"))) {
+                    score += 2;
+                }
+
+                candidates.add(v);
+                scores.add(score);
                 if (score > bestScore) {
                     bestScore = score;
-                    bestVoice = v;
                 }
             }
 
-            if (bestVoice != null && bestScore > 0) {
-                tts.setVoice(bestVoice);
+            if (!candidates.isEmpty() && bestScore > -15) {
+                List<Voice> topTier = new ArrayList<>();
+                for (int i = 0; i < candidates.size(); i++) {
+                    if (scores.get(i) >= bestScore - 2) {
+                        topTier.add(candidates.get(i));
+                    }
+                }
+                int pickIdx = 0;
+                if (topTier.size() > 1 && speciesId != null && !speciesId.isEmpty()) {
+                    pickIdx = Math.abs(speciesId.toLowerCase(Locale.US).hashCode()) % topTier.size();
+                }
+                tts.setVoice(topTier.get(pickIdx));
             }
         } catch (Exception ignored) {}
     }
@@ -1025,6 +1069,8 @@ public class AppUpdatePlugin extends Plugin {
         final Double rateOpt = call.getDouble("rate", 1.0);
         final Double volOpt = call.getDouble("volume", 1.0);
         final String voiceGender = call.getString("voiceGender", "male");
+        final String presetTag = call.getString("presetTag", "");
+        final String speciesId = call.getString("speciesId", "");
         final float pitch = (float) Math.max(0.55, Math.min(1.65, pitchOpt != null ? pitchOpt : 1.0));
         final float rate = (float) Math.max(0.7, Math.min(1.4, rateOpt != null ? rateOpt : 1.0));
         final float volume = (float) Math.max(0.2, Math.min(1.0, volOpt != null ? volOpt : 1.0));
@@ -1044,7 +1090,7 @@ public class AppUpdatePlugin extends Plugin {
                     return;
                 }
                 try {
-                    selectAndroidTtsVoice(nativeTts, voiceGender);
+                    selectAndroidTtsVoice(nativeTts, voiceGender, presetTag, speciesId);
                     nativeTts.setPitch(pitch);
                     nativeTts.setSpeechRate(rate);
                     Bundle params = new Bundle();

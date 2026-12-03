@@ -70,168 +70,101 @@ interface ColosseumBattleProps {
 
 type ColosseumArenaId =
   | 'cyber-dome'
-  | 'volcanic-ring'
-  | 'celestial-spire'
-  | 'dark-network'
-  | 'glacier-vault';
+  | 'colosseum-ruins'
+  | 'crimson-arena'
+  | 'grand-prix'
+  | 'wooden-dojo'
+  | 'gallery-colosseum';
 
 interface ColosseumArenaTheme {
   id: ColosseumArenaId;
   name: string;
+  imagePath: string;
   skyGradient: string;
   borderClass: string;
-  floorGradient: string;
-  floorEdgeClass: string;
   accentLineColor: string;
 }
 
 const COLOSSEUM_ARENAS: ColosseumArenaTheme[] = [
   {
     id: 'cyber-dome',
-    name: 'Cyber Dome',
+    name: 'Cyber Octagon',
+    imagePath: '/assets/backgrounds/arena/cyber-dome.webp',
     skyGradient: 'from-indigo-950 via-slate-900 to-slate-950',
-    borderClass: 'border-indigo-500/45',
-    floorGradient: 'bg-gradient-to-b from-cyan-950/65 via-indigo-950/90 to-slate-950',
-    floorEdgeClass: 'border-t-2 border-cyan-400/50',
-    accentLineColor: 'rgba(34, 211, 238, 0.25)',
+    borderClass: 'border-cyan-400/45',
+    accentLineColor: 'rgba(34, 211, 238, 0.28)',
   },
   {
-    id: 'volcanic-ring',
-    name: 'Magma Core',
-    skyGradient: 'from-stone-950 via-red-950/85 to-orange-950/75',
-    borderClass: 'border-orange-500/45',
-    floorGradient: 'bg-gradient-to-b from-stone-900/90 via-red-950/90 to-stone-950',
-    floorEdgeClass: 'border-t-2 border-orange-500/60',
-    accentLineColor: 'rgba(249, 115, 22, 0.3)',
-  },
-  {
-    id: 'celestial-spire',
-    name: 'Sky Sanctum',
-    skyGradient: 'from-sky-950 via-indigo-900/80 to-amber-950/45',
+    id: 'colosseum-ruins',
+    name: 'Stone Colosseum',
+    imagePath: '/assets/backgrounds/arena/colosseum-ruins.webp',
+    skyGradient: 'from-stone-950 via-amber-950/70 to-slate-950',
     borderClass: 'border-amber-400/45',
-    floorGradient: 'bg-gradient-to-b from-slate-700/60 via-indigo-950/85 to-slate-950',
-    floorEdgeClass: 'border-t-2 border-amber-300/55',
-    accentLineColor: 'rgba(252, 211, 77, 0.25)',
+    accentLineColor: 'rgba(251, 191, 36, 0.26)',
   },
   {
-    id: 'dark-network',
-    name: 'Dark Mainframe',
-    skyGradient: 'from-purple-950 via-fuchsia-950/70 to-slate-950',
-    borderClass: 'border-fuchsia-500/45',
-    floorGradient: 'bg-gradient-to-b from-purple-950/80 via-slate-950/95 to-black',
-    floorEdgeClass: 'border-t-2 border-fuchsia-400/55',
-    accentLineColor: 'rgba(232, 121, 249, 0.25)',
+    id: 'crimson-arena',
+    name: 'Crimson Hex Dome',
+    imagePath: '/assets/backgrounds/arena/crimson-arena.webp',
+    skyGradient: 'from-rose-950 via-red-950/80 to-slate-950',
+    borderClass: 'border-rose-500/45',
+    accentLineColor: 'rgba(244, 63, 94, 0.28)',
   },
   {
-    id: 'glacier-vault',
-    name: 'Glacier Vault',
-    skyGradient: 'from-slate-950 via-cyan-950/85 to-blue-950',
-    borderClass: 'border-sky-400/45',
-    floorGradient: 'bg-gradient-to-b from-sky-900/55 via-slate-900/90 to-slate-950',
-    floorEdgeClass: 'border-t-2 border-sky-300/60',
-    accentLineColor: 'rgba(125, 211, 252, 0.28)',
+    id: 'grand-prix',
+    name: 'D-1 Grand Prix',
+    imagePath: '/assets/backgrounds/arena/grand-prix.webp',
+    skyGradient: 'from-indigo-950 via-purple-950/80 to-slate-950',
+    borderClass: 'border-indigo-400/45',
+    accentLineColor: 'rgba(129, 140, 248, 0.28)',
+  },
+  {
+    id: 'wooden-dojo',
+    name: 'Wooden Martial Stage',
+    imagePath: '/assets/backgrounds/arena/wooden-dojo.webp',
+    skyGradient: 'from-stone-950 via-amber-950/60 to-slate-950',
+    borderClass: 'border-orange-400/45',
+    accentLineColor: 'rgba(251, 146, 60, 0.26)',
+  },
+  {
+    id: 'gallery-colosseum',
+    name: 'Grand Hall Arena',
+    imagePath: '/assets/backgrounds/arena/gallery-colosseum.webp',
+    skyGradient: 'from-slate-900 via-amber-950/65 to-slate-950',
+    borderClass: 'border-emerald-400/40',
+    accentLineColor: 'rgba(52, 211, 153, 0.25)',
   },
 ];
 
-const ColosseumBackdropArt: React.FC<{ arena: ColosseumArenaTheme }> = ({ arena }) => (
-  <div className="absolute inset-0 pointer-events-none overflow-hidden">
-    {/* Stadium / Biome Midground Architecture */}
-    {arena.id === 'cyber-dome' && (
-      <>
-        <div className="absolute -top-10 left-[14%] w-24 h-44 bg-cyan-400/10 rotate-12" />
-        <div className="absolute -top-10 right-[14%] w-24 h-44 bg-indigo-400/10 -rotate-12" />
-        <div className="absolute top-6 left-1/2 -translate-x-1/2 w-56 h-24 rounded-full border border-cyan-400/20" />
-        <div className="absolute bottom-14 inset-x-0 h-20 flex items-end justify-around opacity-40 px-4">
-          <div className="w-10 h-16 bg-indigo-900/70 border-t border-cyan-400/35 rounded-t-sm" />
-          <div className="w-16 h-12 bg-slate-800/70 border-t border-indigo-400/30 rounded-t-sm" />
-          <div className="w-20 h-14 bg-indigo-950/80 border-t border-cyan-400/35 rounded-t-sm" />
-          <div className="w-16 h-12 bg-slate-800/70 border-t border-indigo-400/30 rounded-t-sm" />
-          <div className="w-10 h-16 bg-indigo-900/70 border-t border-cyan-400/35 rounded-t-sm" />
-        </div>
-      </>
-    )}
+const ColosseumBackdropArt: React.FC<{ arena: ColosseumArenaTheme }> = ({ arena }) => {
+  const [imgFailed, setImgFailed] = useState(false);
 
-    {arena.id === 'volcanic-ring' && (
-      <>
-        <div className="absolute -top-8 left-1/2 -translate-x-1/2 w-72 h-24 rounded-full bg-gradient-to-b from-orange-500/20 to-transparent" />
-        <div className="absolute bottom-14 inset-x-0 h-24 flex items-end justify-around opacity-70 px-2">
-          <div className="w-0 h-0 border-l-[34px] border-r-[34px] border-b-[76px] border-l-transparent border-r-transparent border-b-stone-900/90" />
-          <div className="w-0 h-0 border-l-[46px] border-r-[46px] border-b-[96px] border-l-transparent border-r-transparent border-b-red-950/90" />
-          <div className="w-0 h-0 border-l-[38px] border-r-[38px] border-b-[82px] border-l-transparent border-r-transparent border-b-stone-900/90" />
-        </div>
-        <span className="absolute top-12 left-[20%] w-1.5 h-1.5 rounded-full bg-orange-400/80 animate-pulse" />
-        <span className="absolute top-16 left-[72%] w-1.5 h-1.5 rounded-full bg-amber-300/80 animate-pulse" />
-        <span className="absolute top-9 left-[45%] w-1 h-1 rounded-full bg-rose-400/80 animate-pulse" />
-      </>
-    )}
+  useEffect(() => {
+    setImgFailed(false);
+  }, [arena.imagePath]);
 
-    {arena.id === 'celestial-spire' && (
-      <>
-        <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-64 h-28 rounded-full bg-gradient-to-b from-amber-300/20 to-transparent" />
-        <div className="absolute top-10 left-[14%] w-24 h-7 rounded-full bg-white/10" />
-        <div className="absolute top-14 right-[14%] w-28 h-8 rounded-full bg-amber-100/10" />
-        <div className="absolute bottom-14 inset-x-0 h-24 flex items-end justify-around opacity-55 px-6">
-          <div className="w-7 h-24 bg-slate-300/20 border-x border-t border-amber-200/35 rounded-t-sm" />
-          <div className="w-7 h-18 bg-slate-300/15 border-x border-t border-amber-200/30 rounded-t-sm" />
-          <div className="w-7 h-18 bg-slate-300/15 border-x border-t border-amber-200/30 rounded-t-sm" />
-          <div className="w-7 h-24 bg-slate-300/20 border-x border-t border-amber-200/35 rounded-t-sm" />
-        </div>
-      </>
-    )}
+  return (
+    <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      {!imgFailed && (
+        <img
+          src={arena.imagePath}
+          alt={arena.name}
+          onError={() => setImgFailed(true)}
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+      )}
 
-    {arena.id === 'dark-network' && (
-      <>
-        <div className="absolute top-8 left-[22%] w-16 h-16 rotate-45 border border-fuchsia-400/25" />
-        <div className="absolute top-10 right-[22%] w-14 h-14 rotate-12 border border-purple-400/25" />
-        <div className="absolute bottom-14 inset-x-0 h-24 flex items-end justify-around opacity-55 px-4">
-          <div className="w-10 h-22 bg-purple-950/85 border border-fuchsia-500/35 flex flex-col justify-evenly p-1">
-            <span className="h-1 bg-fuchsia-400/45 rounded" />
-            <span className="h-1 bg-purple-400/40 rounded" />
-            <span className="h-1 bg-fuchsia-400/45 rounded" />
-          </div>
-          <div className="w-12 h-16 bg-slate-950/90 border border-purple-400/30" />
-          <div className="w-10 h-22 bg-purple-950/85 border border-fuchsia-500/35 flex flex-col justify-evenly p-1">
-            <span className="h-1 bg-fuchsia-400/45 rounded" />
-            <span className="h-1 bg-purple-400/40 rounded" />
-            <span className="h-1 bg-fuchsia-400/45 rounded" />
-          </div>
-        </div>
-        <span className="absolute top-12 left-[35%] w-1.5 h-1.5 rounded-full bg-fuchsia-400/75 animate-pulse" />
-        <span className="absolute top-16 left-[64%] w-1.5 h-1.5 rounded-full bg-violet-300/75 animate-pulse" />
-      </>
-    )}
+      {/* Readability Scrim over Arena Backdrop */}
+      <div className="absolute inset-0 bg-gradient-to-b from-slate-950/55 via-slate-950/15 to-slate-950/65" />
 
-    {arena.id === 'glacier-vault' && (
-      <>
-        <div className="absolute -top-6 inset-x-10 h-16 bg-gradient-to-b from-cyan-400/15 via-emerald-300/10 to-transparent" />
-        <div className="absolute bottom-14 inset-x-0 h-24 flex items-end justify-around opacity-65 px-3">
-          <div className="w-0 h-0 border-l-[24px] border-r-[24px] border-b-[72px] border-l-transparent border-r-transparent border-b-sky-800/70" />
-          <div className="w-0 h-0 border-l-[34px] border-r-[34px] border-b-[92px] border-l-transparent border-r-transparent border-b-cyan-800/65" />
-          <div className="w-0 h-0 border-l-[22px] border-r-[22px] border-b-[64px] border-l-transparent border-r-transparent border-b-sky-700/65" />
-          <div className="w-0 h-0 border-l-[32px] border-r-[32px] border-b-[86px] border-l-transparent border-r-transparent border-b-cyan-900/70" />
-        </div>
-        <span className="absolute top-10 left-[22%] w-1.5 h-1.5 rounded-full bg-white/75 animate-pulse" />
-        <span className="absolute top-16 left-[52%] w-1.5 h-1.5 rounded-full bg-sky-200/75 animate-bounce" />
-        <span className="absolute top-9 left-[78%] w-1.5 h-1.5 rounded-full bg-cyan-200/75 animate-pulse" />
-      </>
-    )}
-
-    {/* Arena Floor Ring & Perspective Grid */}
-    <div className={`absolute inset-x-0 bottom-0 h-16 ${arena.floorGradient} ${arena.floorEdgeClass} overflow-hidden`}>
+      {/* Subtle Arena Ring Highlight */}
       <div
-        className="absolute inset-0 opacity-65"
-        style={{
-          backgroundImage: `linear-gradient(to right, ${arena.accentLineColor} 1px, transparent 1px), linear-gradient(to bottom, ${arena.accentLineColor} 1px, transparent 1px)`,
-          backgroundSize: '32px 16px',
-        }}
-      />
-      <div
-        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[82%] h-9 rounded-full border opacity-45"
+        className="absolute left-1/2 bottom-3 -translate-x-1/2 w-[82%] h-9 rounded-full border opacity-35"
         style={{ borderColor: arena.accentLineColor }}
       />
     </div>
-  </div>
-);
+  );
+};
 
 export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   pet,
@@ -245,6 +178,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 }) => {
   const [matchState, setMatchState] = useState<'lobby' | 'matching' | 'battling' | 'victory' | 'defeat'>('lobby');
   const [roomCode, setRoomCode] = useState<string>('');
+  const [selectedArenaChoice, setSelectedArenaChoice] = useState<ColosseumArenaId | 'random'>('random');
   const [arenaTheme, setArenaTheme] = useState<ColosseumArenaTheme>(COLOSSEUM_ARENAS[0]);
   const [playerFighter, setPlayerFighter] = useState<BattleFighter | null>(null);
   const [opponentFighter, setOpponentFighter] = useState<BattleFighter | null>(null);
@@ -292,11 +226,22 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const triggerAttackVfx = (
     attacker: 'player' | 'opponent',
     spec: AttackVisualSpec,
-    opts?: { isCrit?: boolean; isSuperEffective?: boolean; isResisted?: boolean; isSignature?: boolean; moveName?: string }
+    opts?: {
+      attackerSpeciesId?: string;
+      isCrit?: boolean;
+      isSuperEffective?: boolean;
+      isResisted?: boolean;
+      isSignature?: boolean;
+      moveName?: string;
+    }
   ) => {
+    const resolvedSpeciesId =
+      opts?.attackerSpeciesId ??
+      (attacker === 'player' ? playerFighter?.speciesId : opponentFighter?.speciesId);
     setActiveVfx({
       id: Date.now() + Math.random(),
       attacker,
+      attackerSpeciesId: resolvedSpeciesId,
       spec,
       isCrit: opts?.isCrit,
       isSuperEffective: opts?.isSuperEffective,
@@ -415,10 +360,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isPlayer: false,
     };
 
-    const otherArenas = COLOSSEUM_ARENAS.filter((a) => a.id !== arenaTheme.id);
     const chosenArena =
-      otherArenas[Math.floor(Math.random() * otherArenas.length)] ||
-      COLOSSEUM_ARENAS[Math.floor(Math.random() * COLOSSEUM_ARENAS.length)];
+      selectedArenaChoice === 'random'
+        ? (() => {
+            const otherArenas = COLOSSEUM_ARENAS.filter((a) => a.id !== arenaTheme.id);
+            return (
+              otherArenas[Math.floor(Math.random() * otherArenas.length)] ||
+              COLOSSEUM_ARENAS[Math.floor(Math.random() * COLOSSEUM_ARENAS.length)]
+            );
+          })()
+        : COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice) || COLOSSEUM_ARENAS[0];
     setArenaTheme(chosenArena);
 
     prevPlayerHpRef.current = player.currentHp;
@@ -1272,6 +1223,65 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   )}
                 </div>
               )}
+            </div>
+
+            {/* Arena Stage Picker */}
+            <div className="bg-slate-950/75 border border-slate-800 rounded-2xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs font-chakra">
+                <span className="font-bold text-slate-200">Arena Stage</span>
+                <span className="text-indigo-300 font-semibold">
+                  {selectedArenaChoice === 'random'
+                    ? 'Random Rotation (6 Stages)'
+                    : COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice)?.name}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-7 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setSelectedArenaChoice('random');
+                  }}
+                  className={`h-12 rounded-xl border text-[11px] font-chakra font-bold flex items-center justify-center cursor-pointer transition-all ${
+                    selectedArenaChoice === 'random'
+                      ? 'bg-indigo-500/25 border-indigo-400 text-white'
+                      : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  Random
+                </button>
+                {COLOSSEUM_ARENAS.map((arena) => {
+                  const active = selectedArenaChoice === arena.id;
+                  return (
+                    <button
+                      key={arena.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setSelectedArenaChoice(arena.id);
+                        setArenaTheme(arena);
+                      }}
+                      title={arena.name}
+                      className={`relative h-12 rounded-xl border overflow-hidden cursor-pointer transition-all ${
+                        active
+                          ? 'border-amber-400 ring-1 ring-amber-400/70'
+                          : 'border-slate-700/80 hover:border-slate-400'
+                      }`}
+                    >
+                      <img
+                        src={arena.imagePath}
+                        alt={arena.name}
+                        loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
+                      <span className="relative z-10 block px-1 pt-5 text-[9px] font-chakra font-bold text-white truncate">
+                        {arena.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="text-center">

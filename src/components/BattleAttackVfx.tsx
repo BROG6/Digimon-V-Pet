@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { AttackVisualSpec, SignatureVfxStyle } from '../data/battleTechniques';
+import { getBattleVfxSheets, SpriteVfxSheetMeta } from '../data/vfxSpriteCatalog';
 
 export interface ActiveBattleVfx {
   id: number;
   attacker: 'player' | 'opponent';
+  attackerSpeciesId?: string;
   spec: AttackVisualSpec;
   isCrit?: boolean;
   isSuperEffective?: boolean;
@@ -16,6 +18,189 @@ export interface ActiveBattleVfx {
 interface BattleAttackVfxProps {
   activeVfx: ActiveBattleVfx | null;
 }
+
+const SpriteSheetCell: React.FC<{
+  sheet: SpriteVfxSheetMeta;
+  maxBoxPx?: number;
+  flipX?: boolean;
+  loop?: boolean;
+  delayMs?: number;
+  frameDurationMs?: number;
+}> = ({
+  sheet,
+  maxBoxPx = 136,
+  flipX = false,
+  loop = false,
+  delayMs = 0,
+  frameDurationMs = 70,
+}) => {
+  const totalFrames = Math.max(1, sheet.frames);
+  const cols = Math.max(1, sheet.cols);
+  const rows = Math.max(1, sheet.rows);
+  const cellW = sheet.width / cols;
+  const cellH = sheet.height / rows;
+  const scale = Math.min(maxBoxPx / Math.max(1, cellW), maxBoxPx / Math.max(1, cellH), 2.4);
+  const renderW = Math.max(36, Math.round(cellW * scale));
+  const renderH = Math.max(36, Math.round(cellH * scale));
+
+  const [frameIdx, setFrameIdx] = useState(0);
+  const [started, setStarted] = useState(delayMs <= 0);
+
+  useEffect(() => {
+    setFrameIdx(0);
+    setStarted(delayMs <= 0);
+    if (delayMs > 0) {
+      const t = window.setTimeout(() => setStarted(true), delayMs);
+      return () => window.clearTimeout(t);
+    }
+  }, [sheet.file, delayMs]);
+
+  useEffect(() => {
+    if (!started || totalFrames <= 1) return;
+    const interval = window.setInterval(() => {
+      setFrameIdx((prev) => {
+        if (prev + 1 >= totalFrames) {
+          return loop ? 0 : prev;
+        }
+        return prev + 1;
+      });
+    }, frameDurationMs);
+    return () => window.clearInterval(interval);
+  }, [started, totalFrames, loop, frameDurationMs]);
+
+  if (!started) return null;
+
+  const col = frameIdx % cols;
+  const row = Math.floor(frameIdx / cols);
+  const bgPosX = cols > 1 ? `${(col / (cols - 1)) * 100}%` : '0%';
+  const bgPosY = rows > 1 ? `${(row / (rows - 1)) * 100}%` : '0%';
+
+  return (
+    <div
+      className="pixel-art"
+      style={{
+        width: `${renderW}px`,
+        height: `${renderH}px`,
+        backgroundImage: `url(/assets/vfx/${encodeURIComponent(sheet.file)})`,
+        backgroundRepeat: 'no-repeat',
+        backgroundSize: `${cols * 100}% ${rows * 100}%`,
+        backgroundPosition: `${bgPosX} ${bgPosY}`,
+        transform: flipX ? 'scaleX(-1)' : undefined,
+      }}
+    />
+  );
+};
+
+const SpriteSheetVfxLayer: React.FC<{
+  attackerSpeciesId?: string;
+  spec: AttackVisualSpec;
+  fromLeft: boolean;
+  attackerX: string;
+  defenderX: string;
+  isCrit?: boolean;
+  isSignature?: boolean;
+}> = ({
+  attackerSpeciesId,
+  spec,
+  fromLeft,
+  attackerX,
+  defenderX,
+  isCrit,
+  isSignature,
+}) => {
+  const bundle = getBattleVfxSheets(attackerSpeciesId, spec, isSignature);
+  const flipX = !fromLeft;
+  const isMelee = spec.motion === 'melee';
+  const startDelaySec = 0.02;
+  const projDelaySec = isSignature ? 0.14 : 0.04;
+  const hitDelaySec = isSignature ? 0.36 : isMelee ? 0.18 : 0.22;
+
+  return (
+    <div className="absolute inset-0 pointer-events-none z-20">
+      {bundle.start && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.7 }}
+          animate={{ opacity: [0, 1, 0.9, 0], scale: [0.7, 1.12, 1.2, 1.0] }}
+          transition={{ duration: 0.36, delay: startDelaySec, times: [0, 0.22, 0.75, 1] }}
+          style={{ left: attackerX, top: '61%' }}
+          className="absolute -translate-x-1/2 -translate-y-1/2"
+        >
+          <SpriteSheetCell
+            sheet={bundle.start}
+            maxBoxPx={124}
+            flipX={flipX}
+            delayMs={Math.round(startDelaySec * 1000)}
+            frameDurationMs={55}
+          />
+        </motion.div>
+      )}
+
+      {bundle.projectile && (
+        isMelee ? (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.75 }}
+            animate={{ opacity: [0, 1, 0.95, 0], scale: [0.75, 1.15, 1.2, 1.0] }}
+            transition={{ duration: 0.36, delay: projDelaySec + 0.08, times: [0, 0.22, 0.75, 1] }}
+            style={{ left: defenderX, top: '62%' }}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+          >
+            <SpriteSheetCell
+              sheet={bundle.projectile}
+              maxBoxPx={isSignature ? 152 : 128}
+              flipX={flipX}
+              delayMs={Math.round((projDelaySec + 0.08) * 1000)}
+              frameDurationMs={58}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            initial={{ left: attackerX, top: '62%', opacity: 0, scale: 0.75 }}
+            animate={{
+              left: [attackerX, '50%', defenderX, defenderX],
+              top: ['62%', '59%', '62%', '62%'],
+              opacity: [0, 1, 1, 0],
+              scale: [0.8, 1.18, 1.12, 0.85],
+            }}
+            transition={{
+              duration: 0.38,
+              delay: projDelaySec,
+              times: [0, 0.28, 0.84, 1],
+              ease: 'easeOut',
+            }}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+          >
+            <SpriteSheetCell
+              sheet={bundle.projectile}
+              maxBoxPx={isSignature ? 132 : 112}
+              flipX={flipX}
+              loop
+              delayMs={Math.round(projDelaySec * 1000)}
+              frameDurationMs={65}
+            />
+          </motion.div>
+        )
+      )}
+
+      {bundle.hit && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.7 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [0.72, 1.16, 1.25, 1.05] }}
+          transition={{ duration: 0.44, delay: hitDelaySec, times: [0, 0.2, 0.75, 1] }}
+          style={{ left: defenderX, top: '61%' }}
+          className="absolute -translate-x-1/2 -translate-y-1/2"
+        >
+          <SpriteSheetCell
+            sheet={bundle.hit}
+            maxBoxPx={isCrit || isSignature ? 164 : 136}
+            flipX={flipX}
+            delayMs={Math.round(hitDelaySec * 1000)}
+            frameDurationMs={60}
+          />
+        </motion.div>
+      )}
+    </div>
+  );
+};
 
 const SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
 
@@ -1563,7 +1748,16 @@ export const BattleAttackVfx: React.FC<BattleAttackVfxProps> = ({ activeVfx }) =
       className="absolute inset-0 pointer-events-none z-30 overflow-hidden"
     >
       {(() => {
-        const { attacker, spec, isCrit, isSuperEffective, isResisted, isSignature, moveName } = activeVfx;
+        const {
+          attacker,
+          attackerSpeciesId,
+          spec,
+          isCrit,
+          isSuperEffective,
+          isResisted,
+          isSignature,
+          moveName,
+        } = activeVfx;
             const fromLeft = attacker === 'player';
             const attackerX = fromLeft ? '18%' : '82%';
             const defenderX = fromLeft ? '82%' : '18%';
@@ -1589,6 +1783,16 @@ export const BattleAttackVfx: React.FC<BattleAttackVfxProps> = ({ activeVfx }) =
                   isCrit={isCrit}
                   isSignature={isSignature}
                   moveName={moveName}
+                />
+
+                <SpriteSheetVfxLayer
+                  attackerSpeciesId={attackerSpeciesId}
+                  spec={spec}
+                  fromLeft={fromLeft}
+                  attackerX={attackerX}
+                  defenderX={defenderX}
+                  isCrit={isCrit}
+                  isSignature={isSignature}
                 />
 
                 {/* Signature / Technique Move Callout Banner */}

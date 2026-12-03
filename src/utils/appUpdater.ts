@@ -63,6 +63,8 @@ export interface AppUpdatePluginInterface {
     rate?: number;
     volume?: number;
     voiceGender?: string;
+    presetTag?: string;
+    speciesId?: string;
   }): Promise<{ played: boolean; stopped?: boolean }>;
   stopNativeAudio(): Promise<{ success: boolean }>;
   addListener(

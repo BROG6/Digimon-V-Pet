@@ -664,6 +664,10 @@ function resolvePoseFrames(
   const training = config.frames.training || standing;
 
   if (activePose === 'attack_melee') {
+    const dedicatedMelee = config.frames.attack_melee;
+    if (dedicatedMelee && dedicatedMelee.length > 0) {
+      return dedicatedMelee;
+    }
     const baseW = config.stageWidth || standing[0]?.w || training[0]?.w || 48;
     const baseH = config.stageHeight || standing[0]?.h || training[0]?.h || 48;
     const compactTrain = training.filter((f) => {
@@ -700,6 +704,10 @@ function resolvePoseFrames(
   }
 
   if (activePose === 'attack_ranged') {
+    const dedicatedRanged = config.frames.attack_ranged;
+    if (dedicatedRanged && dedicatedRanged.length > 0) {
+      return dedicatedRanged;
+    }
     if (training.length <= 1) return training.length > 0 ? training : standing;
     const splitIdx = Math.max(2, Math.floor(training.length * 0.35));
     const windupPart = sampleEvenly(training.slice(0, splitIdx), 3);
@@ -784,6 +792,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   const [moodPulseKey, setMoodPulseKey] = useState<number>(0);
   const [isMoodVisible, setIsMoodVisible] = useState<boolean>(false);
   const [needCycleIdx, setNeedCycleIdx] = useState<number>(0);
+  const [eggImgFailedId, setEggImgFailedId] = useState<string | null>(null);
 
   const canShowMood =
     showMoodIndicator &&
@@ -1043,6 +1052,8 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
 
     const isHatchAnim = activePose === 'hatching';
     const showCracks = isHatchAnim || isCracking;
+    const resolvedEggId = eggInfo.id && eggInfo.id !== 'egg-default' ? eggInfo.id : 'egg-courage';
+    const usePixelEggAsset = eggImgFailedId !== resolvedEggId;
 
     return (
       <div 
@@ -1081,85 +1092,41 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           }}
           className="relative w-20 h-28 flex items-center justify-center"
         >
-          <div className="absolute -bottom-2 w-20 h-5 bg-black/25 rounded-full" />
-          <svg viewBox="0 0 100 130" className="w-full h-full overflow-visible">
-            <defs>
-              <radialGradient id={`eggGrad-${eggInfo.id}`} cx="35%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.4" />
-                <stop offset="40%" stopColor={eggInfo.eggPrimaryColor} />
-                <stop offset="100%" stopColor={eggInfo.eggPatternColor} />
-              </radialGradient>
-            </defs>
-            <path
-              d="M 50,8 C 25,8 10,45 10,80 C 10,110 26,126 50,126 C 74,126 90,110 90,80 C 90,45 75,8 50,8 Z"
-              fill={lcdMode ? '#1e2b20' : `url(#eggGrad-${eggInfo.id})`}
-              stroke={lcdMode ? '#152017' : '#1e293b'}
-              strokeWidth="4"
+          <div className="absolute -bottom-1.5 w-16 h-4 bg-black/30 rounded-full" />
+          {usePixelEggAsset ? (
+            <img
+              src={`/assets/eggs/${resolvedEggId}.png`}
+              alt={eggInfo.crestName || 'Digi-Egg'}
+              referrerPolicy="no-referrer"
+              onError={() => setEggImgFailedId(resolvedEggId)}
+              draggable={false}
+              className="w-[72px] h-[96px] object-contain pixel-art drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]"
+              style={{
+                imageRendering: 'pixelated',
+                filter: lcdMode ? 'grayscale(100%) contrast(150%) brightness(0.65)' : undefined,
+              }}
             />
-            {!lcdMode && eggInfo.eggPattern === 'flames' && (
-              <g fill={eggInfo.eggPatternColor} opacity="0.85">
-                <path d="M 50,115 Q 40,85 32,95 Q 40,65 50,45 Q 60,65 68,95 Q 60,85 50,115 Z" />
-                <path d="M 24,105 Q 22,80 18,90 Q 25,75 30,65 Q 28,85 24,105 Z" />
-                <path d="M 76,105 Q 78,80 82,90 Q 75,75 70,65 Q 72,85 76,105 Z" />
-              </g>
-            )}
-            {!lcdMode && eggInfo.eggPattern === 'stripes' && (
-              <g stroke={eggInfo.eggPatternColor} strokeWidth="8" strokeLinecap="round" opacity="0.85">
-                <path d="M 20,55 Q 50,65 80,55" fill="none" />
-                <path d="M 14,80 Q 50,92 86,80" fill="none" />
-                <path d="M 22,105 Q 50,115 78,105" fill="none" />
-              </g>
-            )}
-            {!lcdMode && (eggInfo.eggPattern === 'spots' || eggInfo.eggPattern === 'wind') && (
-              <g fill={eggInfo.eggPatternColor} opacity="0.8">
-                <circle cx="34" cy="60" r="8" />
-                <circle cx="66" cy="54" r="7" />
-                <circle cx="52" cy="84" r="10" />
-                <circle cx="30" cy="96" r="6" />
-                <circle cx="70" cy="98" r="7" />
-              </g>
-            )}
-            {!lcdMode && (eggInfo.eggPattern === 'circuit' || eggInfo.eggPattern === 'mech') && (
-              <g stroke={eggInfo.eggPatternColor} strokeWidth="3.5" fill="none" opacity="0.85">
-                <path d="M 22,58 H 42 V 76 H 68" />
-                <path d="M 78,94 H 54 V 110 H 32" />
-                <circle cx="42" cy="58" r="4" fill={eggInfo.eggPatternColor} />
-                <circle cx="68" cy="76" r="4" fill={eggInfo.eggPatternColor} />
-                <circle cx="54" cy="94" r="4" fill={eggInfo.eggPatternColor} />
-              </g>
-            )}
-            {!lcdMode && eggInfo.eggPattern === 'flower' && (
-              <g fill={eggInfo.eggPatternColor} opacity="0.82">
-                <circle cx="50" cy="68" r="6" />
-                <circle cx="50" cy="54" r="6" />
-                <circle cx="50" cy="82" r="6" />
-                <circle cx="36" cy="68" r="6" />
-                <circle cx="64" cy="68" r="6" />
-                <circle cx="50" cy="68" r="5" fill="#fef08a" />
-              </g>
-            )}
-            {!lcdMode && (eggInfo.eggPattern === 'cross' || eggInfo.eggPattern === 'earth') && (
-              <g fill={eggInfo.eggPatternColor} opacity="0.82">
-                <rect x="44" y="46" width="12" height="52" rx="3" />
-                <rect x="26" y="66" width="48" height="12" rx="3" />
-              </g>
-            )}
-            {!lcdMode && (eggInfo.eggPattern === 'star' || eggInfo.eggPattern === 'sacred' || eggInfo.eggPattern === 'moon') && (
-              <g fill={eggInfo.eggPatternColor} opacity="0.85">
-                <polygon points="50,42 56,60 75,60 60,71 66,89 50,78 34,89 40,71 25,60 44,60" />
-                <circle cx="50" cy="103" r="6" />
-              </g>
-            )}
-            {!lcdMode && (eggInfo.eggPattern === 'dragon' || eggInfo.eggPattern === 'ninja' || eggInfo.eggPattern === 'hazard') && (
-              <g stroke={eggInfo.eggPatternColor} strokeWidth="6" strokeLinecap="round" fill="none" opacity="0.88">
-                <path d="M 30,52 L 50,78 L 70,52" />
-                <path d="M 26,84 L 50,108 L 74,84" />
-              </g>
-            )}
-            <ellipse cx="36" cy="38" rx="8" ry="16" transform="rotate(-25, 36, 38)" fill="#ffffff" opacity={lcdMode ? '0' : '0.6'} />
+          ) : (
+            <svg viewBox="0 0 100 130" className="w-full h-full overflow-visible">
+              <defs>
+                <radialGradient id={`eggGrad-${eggInfo.id}`} cx="35%" cy="30%" r="70%">
+                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.4" />
+                  <stop offset="40%" stopColor={eggInfo.eggPrimaryColor} />
+                  <stop offset="100%" stopColor={eggInfo.eggPatternColor} />
+                </radialGradient>
+              </defs>
+              <path
+                d="M 50,8 C 25,8 10,45 10,80 C 10,110 26,126 50,126 C 74,126 90,110 90,80 C 90,45 75,8 50,8 Z"
+                fill={lcdMode ? '#1e2b20' : `url(#eggGrad-${eggInfo.id})`}
+                stroke={lcdMode ? '#152017' : '#1e293b'}
+                strokeWidth="4"
+              />
+            </svg>
+          )}
 
-            {/* Hatching Cracks & Radiant Light */}
-            {showCracks && (
+          {/* Hatching Cracks & Radiant Light Overlay */}
+          {showCracks && (
+            <svg viewBox="0 0 100 130" className="absolute inset-0 w-full h-full overflow-visible pointer-events-none">
               <g fill="none" strokeLinecap="round" strokeLinejoin="round">
                 <path
                   d="M 22,64 L 38,54 L 48,68 L 62,50 L 78,66"
@@ -1173,8 +1140,8 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                   </>
                 )}
               </g>
-            )}
-          </svg>
+            </svg>
+          )}
 
           {/* Flying Shell Sparks during Hatching */}
           {isHatchAnim && (

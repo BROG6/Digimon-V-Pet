@@ -3494,8 +3494,17 @@ async function renderPresetDspWavBase64(
 
   try {
     const { rateTuning, detuneCents } = computeVocalPlaybackTuning(profile, battleMode);
-    // Use a temporary minimal OfflineAudioContext to decode the incoming WAV bytes
-    const decodeCtx = new OfflineCtxCtor(1, 24000, 24000);
+    // Use a temporary minimal OfflineAudioContext to decode the incoming WAV bytes (with WebView-safe sample rate fallbacks)
+    let decodeCtx: OfflineAudioContext;
+    try {
+      decodeCtx = new OfflineCtxCtor(1, 24000, 24000);
+    } catch {
+      try {
+        decodeCtx = new OfflineCtxCtor(1, 44100, 44100);
+      } catch {
+        decodeCtx = new OfflineCtxCtor(1, 48000, 48000);
+      }
+    }
     const decoded = await decodeCtx.decodeAudioData(new Uint8Array(bytes).buffer);
 
     const channels = Math.min(2, Math.max(1, decoded.numberOfChannels));
@@ -4257,6 +4266,8 @@ class DigimonVoicePlaybackController {
         rate,
         volume,
         voiceGender,
+        presetTag: profile.presetTag,
+        speciesId: profile.speciesId,
       });
       if (res?.stopped || this.epoch !== currentEpoch) {
         return true;

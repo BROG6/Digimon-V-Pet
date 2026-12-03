@@ -3407,6 +3407,10 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
   "datamon": {
     "projectile": "Fx_Datamon_Attack_Projectile.png"
   },
+  "demiveemon": {
+    "projectile": "Fx_Chibomon_Attack_Projectile.png",
+    "hit": "Fx_Chibomon_Attack_Projectile_Hit.png"
+  },
   "demimeramon": {
     "projectile": "Fx_DemiMeramon_Attack_Projectile.png"
   },
@@ -3656,6 +3660,10 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
   "mammothmon": {
     "hit": "Fx_Mammothmon_Attack_Hit.png"
   },
+  "marinbullmon": {
+    "projectile": "Fx_MarineBullmon_Attack_Projectile.png",
+    "hit": "Fx_MarineBullmon_Attack_Projectile_Hit.png"
+  },
   "megagargomon": {
     "projectile": "Fx_MegaGargomon_Attack_Projectile_A.png",
     "hit": "Fx_MegaGargomon_Attack_Projectile_Hit_A.png"
@@ -3786,6 +3794,10 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
   },
   "pumpkinmon": {
     "projectile": "Fx_Pumpkinmon_Attack_Projectile.png"
+  },
+  "putimon": {
+    "projectile": "Fx_Puttimon_Attack_Projectile.png",
+    "hit": "Fx_Puttimon_Attack_Projectile_Hit.png"
   },
   "raijiludomon": {
     "projectile": "Fx_RaijiLudomon_Attack_Projectile.png",
@@ -3984,17 +3996,19 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
   }
 };
 
+const AVAILABLE_VFX_FILES = new Set<string>(Object.keys(VFX_SHEETS));
+
 const SKILL_START_BY_ELEMENT: Record<AttackElement, string> = {
   fire: 'Skill_Start_000_A.png',
-  ice: 'Skill_Start_000_B.png',
-  nature: 'Skill_Start_000_E.png',
+  ice: 'Skill_Start_000_D.png',
+  nature: 'Skill_Start_000_D.png',
   air: 'Skill_Start_000_D.png',
   holy: 'Skill_Start_000_A.png',
   dark: 'Skill_Start_000_D.png',
-  weapon: 'Skill_Start_000_B.png',
-  hand: 'Skill_Start_000_E.png',
-  filth: 'Skill_Start_000_E.png',
-  neutral: 'Skill_Start_000_A.png',
+  weapon: 'Skill_Start_000_A.png',
+  hand: 'Skill_Start_000_A.png',
+  filth: 'Skill_Start_000_D.png',
+  neutral: 'Skill_Start_000_D.png',
 };
 
 const FALLBACK_HIT_BY_ELEMENT: Record<AttackElement, string> = {
@@ -4002,26 +4016,31 @@ const FALLBACK_HIT_BY_ELEMENT: Record<AttackElement, string> = {
   ice: 'Fx_Member_AT_Hit_Water.png',
   nature: 'Fx_Member_AT_Hit_Poison.png',
   air: 'Fx_Member_AT_Hit_Lightning_0.png',
-  holy: 'Fx_Battle_Hit_A_Blue.png',
-  dark: 'Fx_Battle_Hit_A_Dark.png',
+  holy: 'Fx_Member_AT_Hit_Normal.png',
+  dark: 'Fx_Member_AT_Hit_Dark_0.png',
   weapon: 'Fx_Member_AT_Hit_Slash_0.png',
-  hand: 'Fx_Battle_Hit_A_Normal.png',
-  filth: 'Fx_Member_AT_Hit_Poison.png',
+  hand: 'Fx_Member_AT_Hit_Normal.png',
+  filth: 'Fx_Numemon_Attack_Hit.png',
   neutral: 'Fx_Member_AT_Hit_Normal.png',
 };
 
 const FALLBACK_PROJECTILE_BY_ELEMENT: Partial<Record<AttackElement, string>> = {
   fire: 'Sheet_Fire1.png',
-  ice: 'Fx_Battle_Wave_Wall.png',
-  nature: 'Fx_Battle_Slash_A_Green.png',
+  ice: 'Fx_Member_AT_Trail_Paritcle_Water.png',
+  nature: 'Fx_Member_AT_Trail_Paritcle_Leaf.png',
   air: 'Sheet_Electricity01.png',
-  holy: 'Sheet_wisp01.png',
-  dark: 'Fx_Battle_Slash_A_Dark.png',
+  holy: 'Fx_Angelwomon_Attack_Projectile.png',
+  dark: 'Sheet_wisp01.png',
   weapon: 'Fx_Battle_Thrust_A_Blue.png',
   hand: 'Fx_Battle_Thrust_A_Normal.png',
   filth: 'Fx_Numemon_Projectile.png',
-  neutral: 'Sheet_Smoke_05.png',
+  neutral: 'Fx_Battle_Thrust_A_Normal.png',
 };
+
+function resolveAvailableVfx(file: string | undefined): SpriteVfxSheetMeta | undefined {
+  if (!file || !AVAILABLE_VFX_FILES.has(file)) return undefined;
+  return VFX_SHEETS[file];
+}
 
 export function getBattleVfxSheets(
   speciesId: string | undefined,
@@ -4032,20 +4051,22 @@ export function getBattleVfxSheets(
   const speciesEntry = SPECIES_VFX_FILES[speciesId || ''] || SPECIES_VFX_FILES[normId];
   const el = spec.element || 'neutral';
 
-  let hitFile = speciesEntry?.hit;
+  let hitFile = speciesEntry?.hit && AVAILABLE_VFX_FILES.has(speciesEntry.hit) ? speciesEntry.hit : undefined;
   if (!hitFile) {
     if (spec.motion === 'melee') {
       if (el === 'dark') hitFile = 'Fx_Battle_Slash_A_Dark.png';
       else if (el === 'nature') hitFile = 'Fx_Battle_Slash_A_Green.png';
-      else if (el === 'ice' || el === 'holy') hitFile = 'Fx_Battle_Slash_A_Blue.png';
-      else if (el === 'weapon') hitFile = 'Fx_Member_AT_Hit_Slash_0.png';
+      else if (el === 'ice' || el === 'holy' || el === 'weapon') hitFile = 'Fx_Battle_Slash_A_Blue.png';
       else hitFile = 'Fx_Battle_Slash_A_Normal.png';
     } else {
       hitFile = FALLBACK_HIT_BY_ELEMENT[el];
     }
   }
 
-  let projFile = speciesEntry?.projectile;
+  let projFile =
+    speciesEntry?.projectile && AVAILABLE_VFX_FILES.has(speciesEntry.projectile)
+      ? speciesEntry.projectile
+      : undefined;
   if (!projFile && spec.motion !== 'melee') {
     projFile = FALLBACK_PROJECTILE_BY_ELEMENT[el];
   } else if (!projFile && spec.motion === 'melee') {
@@ -4057,8 +4078,8 @@ export function getBattleVfxSheets(
   const startFile = isSignature ? SKILL_START_BY_ELEMENT[el] : undefined;
 
   return {
-    start: startFile ? VFX_SHEETS[startFile] : undefined,
-    projectile: projFile ? VFX_SHEETS[projFile] : undefined,
-    hit: (hitFile && VFX_SHEETS[hitFile]) || VFX_SHEETS['Fx_Battle_Hit_A_Normal.png'],
+    start: resolveAvailableVfx(startFile),
+    projectile: resolveAvailableVfx(projFile),
+    hit: resolveAvailableVfx(hitFile) || VFX_SHEETS['Fx_Battle_Hit_A_Normal.png'],
   };
 }

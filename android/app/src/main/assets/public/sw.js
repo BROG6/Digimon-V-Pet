@@ -87,7 +87,7 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": "0f91946c21b614e53df9372f8800f6da"
   }, {
     "url": "index.html",
-    "revision": "b8b0992cd18ea2e84564d41b798bdbb1"
+    "revision": "bc034677804bb532ee38046789ecdabc"
   }, {
     "url": "favicon.ico",
     "revision": "e5f0b7b8e60c9d5775a98f3991047ef0"
@@ -107,10 +107,10 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "url": "assets/koromon_transparent.png",
     "revision": null
   }, {
-    "url": "assets/index-DQMlEF4N.js",
+    "url": "assets/index-DwWP5G7h.js",
     "revision": null
   }, {
-    "url": "assets/index-Bfl7pnJV.css",
+    "url": "assets/index-CtNjZ4-V.css",
     "revision": null
   }, {
     "url": "assets/greymon_transparent.png",
@@ -120,6 +120,60 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/agumon_battle_spirit.png",
+    "revision": null
+  }, {
+    "url": "assets/training/wood-dummy.png",
+    "revision": null
+  }, {
+    "url": "assets/training/waterfall-stream.png",
+    "revision": null
+  }, {
+    "url": "assets/training/waterfall-spray.png",
+    "revision": null
+  }, {
+    "url": "assets/training/waterfall-pool.png",
+    "revision": null
+  }, {
+    "url": "assets/training/waterfall-cliff.png",
+    "revision": null
+  }, {
+    "url": "assets/training/treadmill-unit.png",
+    "revision": null
+  }, {
+    "url": "assets/training/treadmill-screen-fx.png",
+    "revision": null
+  }, {
+    "url": "assets/training/treadmill-belt.png",
+    "revision": null
+  }, {
+    "url": "assets/training/sandbag.png",
+    "revision": null
+  }, {
+    "url": "assets/training/sandbag-pad.png",
+    "revision": null
+  }, {
+    "url": "assets/training/rush-fx.png",
+    "revision": null
+  }, {
+    "url": "assets/training/punch-fist-idle.png",
+    "revision": null
+  }, {
+    "url": "assets/training/punch-fist-fire.png",
+    "revision": null
+  }, {
+    "url": "assets/training/punch-cannon.png",
+    "revision": null
+  }, {
+    "url": "assets/training/punch-base.png",
+    "revision": null
+  }, {
+    "url": "assets/training/impact-star.png",
+    "revision": null
+  }, {
+    "url": "assets/training/boulder.png",
+    "revision": null
+  }, {
+    "url": "assets/training/boulder-dust.png",
     "revision": null
   }, {
     "url": "assets/eggs/egg-wind.png",
@@ -954,213 +1008,6 @@ define(['./workbox-7e5eb42b'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/digidestined/aegiochusmon.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_20261130-055645_Chrome_0ad7d126.jpg",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_20261127-155640_Chrome_1_a7aa5c20.jpg",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_20261127-141903_ea5ec759.jpg",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_20261127-104517_ASUS_Launcher_ba5288e5.jpg",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_20261126-092029_912aa174.jpg",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_20261126-085353_Chrome_3f5b58db.jpg",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_20261125-214754_Chrome_8f560c3e.jpg",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Motimon_5cc21ee4.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Kabuterimon_07cf7d29.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/HerculesKabuterimon_2_89341216.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Zudomon_72c1c161.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Zudomon_3_e91247b4.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Zudomon_2_44e2c173.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Yuramon_3ad2937a.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Yukimibotamon_425de778.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Yokomon_dd201051.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_WereGarurumon_497c1afb.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_WereGarurumon_2_7676d06c.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_WarGreymon_9adf0908.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_WarGreymon_2_721b4ff0.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Vikemon_4cb881d2.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Vikemon_2_c83bcb9e.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Tsunomon_d59ed36b.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Tokomon_c5323292.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Togemon_11c9cc70.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Tentomon_326c02c3.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Tanemon_17517f84.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Seraphimon_7d6ba82a.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Seraphimon_2_bda6d70c.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Salamon_adc16886.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Rosemon_6267595c.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Rosemon_2_95d18dbb.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Punimon_68b4fcb1.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Poyomon_d1a420e7.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Pichimon_eca26270.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Phoenixmon_5_f4ad8760.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Phoenixmon_4_5b0ea9a1.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Phoenixmon_3_3516c5a0.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Patamon_6c39d52c.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Palmon_2070e7b5.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Pabumon_8b4cbbd7.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Nyokimon_e5b120c1.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Nyaromon_923766aa.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_MetalGreymon_2_7f134d73.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_MetalGarurumon_4_3c810c39.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_MegaKabuterimon_42236ae2.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Magnadramon_d8456cbf.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Magnadramon_2_28f0f324.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_MagnaAngemon_4_fba74029.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_MagnaAngemon_3_8e12f61e.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_MagnaAngemon_2_d229b13a.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Lillymon_aba09616.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Koromon_7d75f13c.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Ikkakumon_d7c47668.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Greymon_dcbe93f9.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Gomamon_45ce5d57.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Gatomon_68f5ce70.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Garurumon_2a0bd546.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Garudamon_efb5b727.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Garudamon_3_4b148cfb.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Garudamon_2_0f2faae0.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Gabumon_1beb725f.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Bukamon_b180f25e.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Botamon_fb04c770.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Biyomon_ad3c3232.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Birdramon_6ba0b315.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Angewomon_2_2dca13a6.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Angemon_e4fecf69.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Copy_of_Agumon_Adventure_04d0832a.png",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",

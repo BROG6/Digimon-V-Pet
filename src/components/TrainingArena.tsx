@@ -19,16 +19,22 @@ import { TRAINING_ENERGY_COST } from '../utils/carePacing';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon } from './PixelItemIcons';
 import {
-  PixelAncientTree,
   PixelBlackboardProp,
   PixelBookPencilOverhead,
-  PixelBoulderProp,
   PixelDustPuff,
-  PixelGloveMachine,
   PixelGymSignpost,
   PixelImpactSparks,
-  PixelWaterfallBackdrop,
 } from './PixelGymProps';
+import {
+  SpriteBoulderProp,
+  SpriteImpactStar,
+  SpritePunchingBagProp,
+  SpriteRocketPunchMachine,
+  SpriteTreadmillStation,
+  SpriteWaterfallBackdrop,
+  SpriteWoodDummyProp,
+  TrainingRoomBackdrop,
+} from './TrainingGymSprites';
 import { sound, triggerHaptic } from '../utils/audio';
 import { formatWeatherBonusTag, getRoomWeatherSpec, normalizeRoomWeather } from '../utils/roomWeather';
 import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles } from 'lucide-react';
@@ -67,43 +73,20 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
 }) => {
   const weatherTheme = normalizeRoomWeather(roomWeather);
   return (
-    <div
-      className="relative w-full h-56 rounded-2xl border-2 border-emerald-700/60 overflow-hidden flex items-end justify-center pb-5 px-4 select-none shadow-inner"
-      style={{
-        background:
-          statKey === 'mp'
-            ? 'linear-gradient(180deg, #163042 0%, #1c3d35 55%, #2b3f27 100%)'
-            : 'linear-gradient(180deg, #1d3523 0%, #2a472a 58%, #34522f 100%)',
-      }}
-    >
+    <div className="relative w-full h-56 rounded-2xl border-2 border-emerald-700/60 overflow-hidden flex items-end justify-center pb-4 px-4 select-none shadow-inner bg-slate-950">
+      {/* Authentic Digi-Gym Backdrop (Indoor Dojo / Outdoor Waterfall Clearing) */}
+      <TrainingRoomBackdrop statKey={statKey} />
+
       {/* Subtle DigiRoom Weather Ambience in Gym */}
       {weatherTheme === 'sunny' && (
-        <div className="absolute inset-0 bg-gradient-to-br from-amber-300/15 via-transparent to-transparent pointer-events-none z-[1]" />
+        <div className="absolute inset-0 bg-gradient-to-br from-amber-300/18 via-transparent to-transparent pointer-events-none z-[1]" />
       )}
       {weatherTheme === 'rainy' && (
-        <div className="absolute inset-0 bg-sky-950/30 pointer-events-none z-[1]" />
+        <div className="absolute inset-0 bg-sky-950/35 pointer-events-none z-[1]" />
       )}
       {weatherTheme === 'snowy' && (
-        <div className="absolute inset-0 bg-cyan-100/10 shadow-[inset_0_0_24px_rgba(186,230,253,0.22)] pointer-events-none z-[1]" />
+        <div className="absolute inset-0 bg-cyan-100/15 shadow-[inset_0_0_24px_rgba(186,230,253,0.28)] pointer-events-none z-[1]" />
       )}
-      {/* Digimon World 1 Green Gym Pixel Turf Texture + Back Fence */}
-      <div
-        className="absolute inset-0 opacity-25 pointer-events-none"
-        style={{
-          backgroundImage:
-            'radial-gradient(#86efac 1px, transparent 1px), radial-gradient(#14532d 1px, transparent 1px)',
-          backgroundSize: '12px 12px',
-          backgroundPosition: '0 0, 6px 6px',
-        }}
-      />
-
-      {/* Wooden Gym Perimeter Rail */}
-      <div className="absolute inset-x-0 top-11 h-2 bg-[#5c3a1e]/80 border-y border-[#2d1a0b] pointer-events-none" />
-      <div className="absolute inset-x-4 top-8 flex justify-between pointer-events-none opacity-80">
-        {[0, 1, 2, 3, 4].map((p) => (
-          <div key={p} className="w-2.5 h-8 bg-[#6f4726] border border-[#2d1a0b] rounded-xs" />
-        ))}
-      </div>
 
       {/* Digimon World 1 Wooden Gym Station Signboard */}
       <div className="absolute top-10 left-3 z-10 opacity-95">
@@ -158,7 +141,7 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         />
       )}
 
-      {/* 1. HP: HEAVY BOULDER PUSH (Green Gym) */}
+      {/* 1. HP: HEAVY BOULDER PUSH (Traning_Out_Rock) */}
       {statKey === 'hp' && (
         <div className="relative w-full h-full flex items-end justify-center gap-1 z-10">
           <motion.div
@@ -193,23 +176,20 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
             transition={{ duration: 0.72, ease: 'easeOut' }}
             className="relative flex flex-col items-center"
           >
-            <PixelBoulderProp cracked={isExecuting && hitState === 'critical'} className="w-24 h-auto" />
-            <div className="w-20 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
-            {isExecuting && (
-              <PixelImpactSparks
-                nonce={hitNonce}
-                variant={hitState === 'critical' ? 'emerald' : 'orange'}
-                className="absolute -left-4 top-3 z-30"
-              />
-            )}
+            <SpriteBoulderProp
+              cracked={isExecuting && hitState === 'critical'}
+              isExecuting={isExecuting}
+              hitNonce={hitNonce}
+            />
+            <div className="w-24 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
           </motion.div>
         </div>
       )}
 
-      {/* 2. MP: WATERFALL MEDITATION (Green Gym) */}
+      {/* 2. MP: WATERFALL MEDITATION (Traning_Out_Falls + Fx_Traning_Falls_Water) */}
       {statKey === 'mp' && (
         <div className="relative w-full h-full flex items-end justify-center z-10">
-          <PixelWaterfallBackdrop isExecuting={isExecuting} />
+          <SpriteWaterfallBackdrop isExecuting={isExecuting} />
 
           <motion.div
             animate={
@@ -242,14 +222,14 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         </div>
       )}
 
-      {/* 3. OFFENSE: ANCIENT TREE TRUNK (Green Gym) */}
+      {/* 3. OFFENSE: DIGITAL-CREST HEAVY BAG + DOJO POST (Traning_SandBack + Traning_Out_Arts) */}
       {statKey === 'offense' && (
         <div className="relative w-full h-full flex items-end justify-center gap-3 z-10">
           <motion.div
-            key={`tree-mon-${hitNonce}`}
+            key={`bag-mon-${hitNonce}`}
             animate={
               isExecuting
-                ? { x: [0, 32, -4, 0] }
+                ? { x: [0, 30, -4, 0] }
                 : { x: 0 }
             }
             transition={{ duration: 0.48, ease: 'easeOut' }}
@@ -265,51 +245,22 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
             <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-black/45 blur-[1px]" />
           </motion.div>
 
-          <motion.div
-            key={`tree-${hitNonce}`}
-            animate={
-              isExecuting
-                ? hitState === 'critical'
-                  ? { x: [0, 6, -5, 4, -2, 0], rotate: [0, 4, -3, 2, 0] }
-                  : { x: [0, 3, -2, 0], rotate: [0, 2, -1, 0] }
-                : { x: 0, rotate: 0 }
-            }
-            transition={{ duration: 0.42 }}
-            style={{ transformOrigin: 'bottom center' }}
-            className="relative flex flex-col items-center"
-          >
-            <PixelAncientTree className="w-24 h-auto" />
-            <div className="w-20 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
-            {isExecuting && (
-              <>
-                <PixelImpactSparks
-                  nonce={hitNonce}
-                  variant={hitState === 'critical' ? 'orange' : 'cyan'}
-                  className="absolute -left-5 top-12 z-30"
-                />
-                {/* Falling Pixel Leaves */}
-                <motion.div
-                  initial={{ x: 0, y: -62, opacity: 1 }}
-                  animate={{ x: -20, y: -10, opacity: 0 }}
-                  transition={{ duration: 0.6 }}
-                  className="absolute left-3 top-14 w-2 h-1.5 bg-emerald-400"
-                />
-                <motion.div
-                  initial={{ x: 8, y: -56, opacity: 1 }}
-                  animate={{ x: 22, y: -8, opacity: 0 }}
-                  transition={{ duration: 0.65 }}
-                  className="absolute right-3 top-14 w-2 h-1.5 bg-lime-400"
-                />
-              </>
-            )}
-          </motion.div>
+          <SpritePunchingBagProp
+            isExecuting={isExecuting}
+            hitState={hitState}
+            hitNonce={hitNonce}
+          />
+
+          <div className="hidden sm:flex flex-col items-center ml-2 opacity-90">
+            <SpriteWoodDummyProp />
+            <div className="w-12 h-2 -mt-1 rounded-full bg-black/45 blur-[1px]" />
+          </div>
         </div>
       )}
 
-      {/* 4. DEFENSE: GIANT SPRING PUNCHING GLOVE (Digimon World 1 Machine) */}
+      {/* 4. DEFENSE: ROCKET-FIST CANNON LAUNCHER (Traning_Punch) */}
       {statKey === 'defense' && (
         <div className="relative w-full h-full flex items-end justify-center gap-4 z-10">
-          {/* Wooden Green Gym Guard Barrier Accent */}
           <motion.div
             key={`def-mon-${hitNonce}`}
             animate={
@@ -330,65 +281,39 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
             />
             <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-black/45 blur-[1px]" />
             {isExecuting && (
-              <PixelImpactSparks
+              <SpriteImpactStar
                 nonce={hitNonce}
-                variant="orange"
-                className="absolute -right-5 top-2 z-30"
+                className="absolute -right-6 top-1 z-30"
               />
             )}
           </motion.div>
 
-          <div className="relative flex flex-col items-end mb-2">
-            <PixelGloveMachine isFiring={isExecuting} hitNonce={hitNonce} />
+          <div className="relative flex flex-col items-end mb-1">
+            <SpriteRocketPunchMachine
+              isFiring={isExecuting}
+              hitState={hitState}
+              hitNonce={hitNonce}
+            />
             <div className="w-20 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
           </div>
         </div>
       )}
 
-      {/* 5. SPEED: RUNNING LAPS RIGHT-TO-LEFT WRAP (Green Gym Track) */}
+      {/* 5. SPEED: CYBER TREADMILL SPRINT (Traning_Run_Front + Fx_Traning_Run_Rush) */}
       {statKey === 'speed' && (
-        <div className="relative w-full h-full flex items-end overflow-hidden z-10">
-          {/* Dirt Track Lane Stripes */}
-          <div className="absolute inset-x-2 bottom-4 flex justify-between pointer-events-none opacity-70">
-            {[0, 1, 2, 3, 4, 5, 6].map((stripe) => (
-              <div key={stripe} className="w-7 h-1 bg-amber-200/70" />
-            ))}
-          </div>
-
-          <motion.div
-            key={`speed-lap-${hitNonce}-${isExecuting ? 'run' : 'idle'}`}
-            initial={{ x: '42%', opacity: 1 }}
-            animate={
-              isExecuting
-                ? {
-                    x: ['42%', '112%', '112%', '-22%', '-22%', '112%', '112%', '-22%', '-22%', '42%'],
-                    opacity: [1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
-                  }
-                : { x: '42%', opacity: 1 }
-            }
-            transition={
-              isExecuting
-                ? {
-                    duration: 1.35,
-                    times: [0, 0.22, 0.23, 0.24, 0.25, 0.6, 0.61, 0.62, 0.63, 1],
-                    ease: 'linear',
-                  }
-                : { duration: 0.2 }
-            }
-            className="w-full flex items-end"
-          >
-            <div className="relative flex flex-col items-center">
-              {isExecuting && <PixelDustPuff nonce={hitNonce} direction="left" className="absolute -left-6 bottom-1.5" />}
-              <DigimonSprite
-                species={species}
-                action={isExecuting ? 'walk' : actionSprite}
-                facing="right"
-                scale={1.04}
-              />
-              <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-black/45 blur-[1px]" />
-            </div>
-          </motion.div>
-        </div>
+        <SpriteTreadmillStation
+          isExecuting={isExecuting}
+          hitState={hitState}
+          hitNonce={hitNonce}
+        >
+          <DigimonSprite
+            species={species}
+            action={isExecuting ? 'walk' : actionSprite}
+            facing="right"
+            scale={1.02}
+          />
+          <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-black/50 blur-[1px]" />
+        </SpriteTreadmillStation>
       )}
 
       {/* 6. BRAINS: GREEN GYM BLACKBOARD + OVERHEAD BOOK & PENCIL */}
@@ -1354,11 +1279,11 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                     : selectedStat === 'mp'
                     ? 'Meditate'
                     : selectedStat === 'offense'
-                    ? 'Strike Trunk'
+                    ? 'Strike Bag'
                     : selectedStat === 'defense'
                     ? 'Brace Impact'
                     : selectedStat === 'speed'
-                    ? 'Sprint Laps'
+                    ? 'Sprint Treadmill'
                     : 'Study Tactics'}
                 </span>
               </motion.button>

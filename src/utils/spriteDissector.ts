@@ -23,15 +23,6 @@ let parsedSpritesCache: Record<string, { width: number; height: number; sprites:
 
 async function loadParsedSpritesJson(): Promise<Record<string, any>> {
   if (parsedSpritesCache) return parsedSpritesCache;
-  try {
-    const res = await fetch('/assets/aistudio/parsed_sprites.json');
-    if (res.ok) {
-      parsedSpritesCache = await res.json();
-      return parsedSpritesCache || {};
-    }
-  } catch (err) {
-    console.warn('Could not fetch parsed_sprites.json, relying on canvas auto-dissection:', err);
-  }
   parsedSpritesCache = {};
   return parsedSpritesCache;
 }

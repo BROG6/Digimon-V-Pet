@@ -143,7 +143,8 @@ const SpriteSheetVfxLayer: React.FC<{
   const bundle = getBattleVfxSheets(attackerSpeciesId, spec, isSignature);
   const flipX = !fromLeft;
   const isMelee = spec.motion === 'melee';
-  const filterCss = [bundle.tintFilter, `drop-shadow(0 0 8px ${spec.glowHex}aa)`]
+  const effectiveGlowHex = bundle.glowHex || spec.glowHex;
+  const filterCss = [bundle.tintFilter, `drop-shadow(0 0 8px ${effectiveGlowHex}aa)`]
     .filter(Boolean)
     .join(' ');
 
@@ -152,7 +153,17 @@ const SpriteSheetVfxLayer: React.FC<{
   const startDurSec = isSignature ? 0.56 : 0.45;
   const projDelaySec = isSignature ? (isMelee ? 0.22 : 0.18) : isMelee ? 0.14 : 0.08;
   const projDurSec = isSignature ? 0.68 : 0.56;
-  const hitDelaySec = isSignature ? (isMelee ? 0.52 : 0.68) : isMelee ? 0.36 : 0.48;
+  const hitDelaySec = isSignature
+    ? isMelee
+      ? bundle.projectile
+        ? 0.52
+        : 0.42
+      : 0.68
+    : isMelee
+    ? bundle.projectile
+      ? 0.36
+      : 0.24
+    : 0.48;
   const hitDurSec = isSignature ? 0.88 : 0.68;
 
   return (

@@ -14,6 +14,7 @@ import {
   getRoomWeatherSpec,
   getWeatherTrainingMultiplier,
 } from '../utils/roomWeather';
+import { getPhysicalVfxForSpecies, hasClawPhysicalVfx } from './physicalVfxProfiles';
 
 export const MAX_EQUIPPED_ATTACKS = 4;
 
@@ -1960,21 +1961,26 @@ export function getBasicAttackVisual(
   const palette = ELEMENT_VISUAL_PALETTE[element] || ELEMENT_VISUAL_PALETTE.neutral;
   const sigName = species?.signatureMove?.name || '';
   const speciesHint = `${species?.type || ''} ${sigName}`.toLowerCase();
-  const isSlash =
-    element === 'weapon' ||
-    element === 'dark' ||
-    element === 'nature' ||
-    SLASH_MOVE_REGEX.test(speciesHint) ||
-    /dramon|greymon|garurumon|leomon|bird|eagle|hawk|insect|kabuterimon|kuwagamon|knight|ninja/i.test(
-      species?.name || ''
-    );
+  const isSlash = species?.id
+    ? hasClawPhysicalVfx(species.id)
+    : element === 'weapon' ||
+      element === 'dark' ||
+      element === 'nature' ||
+      SLASH_MOVE_REGEX.test(speciesHint) ||
+      /dramon|greymon|garurumon|leomon|bird|eagle|hawk|insect|kabuterimon|kuwagamon|knight|ninja/i.test(
+        species?.name || ''
+      );
+
+  const physColors = species?.id
+    ? getPhysicalVfxForSpecies(species.id, species.colorTheme)
+    : undefined;
 
   return {
     motion: 'melee',
     element,
     variant: isSlash ? 'slash' : 'punch',
-    colorHex: palette.colorHex,
-    glowHex: palette.glowHex,
+    colorHex: physColors?.colorHex || palette.colorHex,
+    glowHex: physColors?.glowHex || palette.glowHex,
     signatureStyle: isSlash ? 'claw_slash' : 'beast_fist',
     speciesId: species?.id,
   };
@@ -2025,22 +2031,36 @@ export function classifyAttackVisual(
   if (speciesOverride?.motion) {
     motion = speciesOverride.motion;
   } else if (soundType === 'punch') {
-    motion = PURE_PROJECTILE_REGEX.test(name) ? 'ranged' : 'melee';
+    const isExplicitMeleeStrike = /knuckle|punch|fist|claw|jab|kick|headbutt|tackle|bite|paw|chop|slam|smash|hammer/i.test(
+      name
+    );
+    motion = !isExplicitMeleeStrike && PURE_PROJECTILE_REGEX.test(name) ? 'ranged' : 'melee';
   } else {
     const looksMelee = MELEE_MOVE_REGEX.test(name) && !RANGED_MOVE_REGEX.test(name);
     motion = looksMelee ? 'melee' : 'ranged';
   }
 
+  const isPhysicalSlash =
+    motion === 'melee' &&
+    (species?.id && !isSignatureMove
+      ? hasClawPhysicalVfx(species.id)
+      : SLASH_MOVE_REGEX.test(name) || element === 'weapon');
+
   const variant: AttackVfxVariant =
     speciesOverride?.variant ||
     (motion === 'melee'
-      ? SLASH_MOVE_REGEX.test(name) || element === 'weapon'
+      ? isPhysicalSlash
         ? 'slash'
         : 'punch'
       : pickRangedVariant(element, name, soundType));
 
-  const colorHex = speciesOverride?.colorHex || palette.colorHex;
-  const glowHex = speciesOverride?.glowHex || palette.glowHex;
+  const physColors =
+    motion === 'melee' && !isSignatureMove && species?.id
+      ? getPhysicalVfxForSpecies(species.id, species.colorTheme)
+      : undefined;
+
+  const colorHex = speciesOverride?.colorHex || physColors?.colorHex || palette.colorHex;
+  const glowHex = speciesOverride?.glowHex || physColors?.glowHex || palette.glowHex;
   const signatureStyle =
     speciesOverride?.signatureStyle ||
     inferSignatureStyleFromMove(name, element, motion, variant);

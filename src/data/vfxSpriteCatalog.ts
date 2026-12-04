@@ -1,6 +1,7 @@
 // Auto-generated catalog of battle FX sprite sheets in /public/assets/vfx/
 import { AttackElement } from '../types/digimon';
 import { AttackVisualSpec } from './battleTechniques';
+import { getPhysicalVfxForSpecies } from './physicalVfxProfiles';
 
 export interface SpriteVfxSheetMeta {
   file: string;
@@ -16,6 +17,7 @@ export interface BattleVfxSheetBundle {
   projectile?: SpriteVfxSheetMeta;
   hit: SpriteVfxSheetMeta;
   tintFilter?: string;
+  glowHex?: string;
 }
 
 export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
@@ -4101,7 +4103,7 @@ export const SPECIES_VFX_FILES: Record<string, SpeciesVfxEntry> = {
     "hit": "Fx_Kabuterimon_Projectile_Attack_Hit.png"
   },
   "okuwamon": {
-    "projectile": "Fx_Battle_Slash_A_Green.png",
+    "projectile": "Fx_Battle_Slash_A_Normal.png",
     "hit": "Fx_HerculesKabuterimon_Attack_Hit.png"
   },
   "kokabuterimon": {
@@ -4430,28 +4432,57 @@ export function getBattleVfxSheets(
   const speciesEntry = SPECIES_VFX_FILES[speciesId || ''] || SPECIES_VFX_FILES[normId];
   const el = spec.element || 'neutral';
 
+  if (spec.motion === 'melee') {
+    const phys = getPhysicalVfxForSpecies(normId || speciesId, spec.colorHex);
+    const physSheet = resolveAvailableVfx(phys.file) || VFX_SHEETS['Fx_Battle_Hit_A_Normal.png'];
+
+    // Non-signature physical attacks always use the Digimon's color-matched Slash (clawed) or Hit/Thrust (non-clawed)
+    if (!isSignature) {
+      return {
+        hit: physSheet,
+        tintFilter: phys.tintFilter,
+        glowHex: phys.glowHex,
+      };
+    }
+
+    // Signature melee moves keep species-specific VFX when present, or fall back cleanly to physical Slash/Hit/Thrust
+    const sigHitFile =
+      speciesEntry?.hit && AVAILABLE_VFX_FILES.has(speciesEntry.hit) ? speciesEntry.hit : undefined;
+    const sigProjFile =
+      speciesEntry?.projectile && AVAILABLE_VFX_FILES.has(speciesEntry.projectile)
+        ? speciesEntry.projectile
+        : undefined;
+    const startFile = SKILL_START_BY_ELEMENT[el];
+
+    if (sigHitFile || sigProjFile) {
+      return {
+        start: resolveAvailableVfx(startFile),
+        projectile: resolveAvailableVfx(sigProjFile),
+        hit: resolveAvailableVfx(sigHitFile) || physSheet,
+        tintFilter: sigHitFile || sigProjFile ? speciesEntry?.tintFilter : phys.tintFilter,
+        glowHex: sigHitFile || sigProjFile ? undefined : phys.glowHex,
+      };
+    }
+
+    return {
+      start: resolveAvailableVfx(startFile),
+      hit: physSheet,
+      tintFilter: phys.tintFilter,
+      glowHex: phys.glowHex,
+    };
+  }
+
   let hitFile = speciesEntry?.hit && AVAILABLE_VFX_FILES.has(speciesEntry.hit) ? speciesEntry.hit : undefined;
   if (!hitFile) {
-    if (spec.motion === 'melee') {
-      if (el === 'dark') hitFile = 'Fx_Battle_Slash_A_Dark.png';
-      else if (el === 'nature') hitFile = 'Fx_Battle_Slash_A_Green.png';
-      else if (el === 'ice' || el === 'holy' || el === 'weapon') hitFile = 'Fx_Battle_Slash_A_Blue.png';
-      else hitFile = 'Fx_Battle_Slash_A_Normal.png';
-    } else {
-      hitFile = FALLBACK_HIT_BY_ELEMENT[el];
-    }
+    hitFile = FALLBACK_HIT_BY_ELEMENT[el];
   }
 
   let projFile =
     speciesEntry?.projectile && AVAILABLE_VFX_FILES.has(speciesEntry.projectile)
       ? speciesEntry.projectile
       : undefined;
-  if (!projFile && spec.motion !== 'melee') {
+  if (!projFile) {
     projFile = FALLBACK_PROJECTILE_BY_ELEMENT[el];
-  } else if (!projFile && spec.motion === 'melee') {
-    if (el === 'dark') projFile = 'Fx_Battle_Thrust_A_Dark.png';
-    else if (el === 'ice' || el === 'holy' || el === 'weapon') projFile = 'Fx_Battle_Thrust_A_Blue.png';
-    else projFile = 'Fx_Battle_Thrust_A_Normal.png';
   }
 
   const startFile = isSignature ? SKILL_START_BY_ELEMENT[el] : undefined;
@@ -4469,6 +4500,8 @@ export function getPreloadVfxFilesForSpecies(speciesIds: (string | undefined)[])
     'Skill_Start_000_A.png',
     'Skill_Start_000_D.png',
     'Fx_Battle_Hit_A_Normal.png',
+    'Fx_Battle_Hit_A_Blue.png',
+    'Fx_Battle_Hit_A_Dark.png',
     'Fx_Battle_Slash_A_Normal.png',
     'Fx_Battle_Slash_A_Dark.png',
     'Fx_Battle_Slash_A_Green.png',

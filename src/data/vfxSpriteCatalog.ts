@@ -15,6 +15,7 @@ export interface BattleVfxSheetBundle {
   start?: SpriteVfxSheetMeta;
   projectile?: SpriteVfxSheetMeta;
   hit: SpriteVfxSheetMeta;
+  tintFilter?: string;
 }
 
 export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
@@ -350,9 +351,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Bukamon_Attack_Hit.png",
     "width": 150,
     "height": 210,
-    "cols": 1,
+    "cols": 2,
     "rows": 3,
-    "frames": 3
+    "frames": 5
   },
   "Fx_Bukamon_Attack_Projectile.png": {
     "file": "Fx_Bukamon_Attack_Projectile.png",
@@ -423,8 +424,8 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "width": 480,
     "height": 280,
     "cols": 3,
-    "rows": 1,
-    "frames": 3
+    "rows": 2,
+    "frames": 6
   },
   "Fx_Common_Buff_Attack_Slow_0.png": {
     "file": "Fx_Common_Buff_Attack_Slow_0.png",
@@ -526,9 +527,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Common_DotDamage_Fire.png",
     "width": 240,
     "height": 220,
-    "cols": 1,
+    "cols": 3,
     "rows": 2,
-    "frames": 2
+    "frames": 6
   },
   "Fx_Common_DotDamage_Fire_Fog.png": {
     "file": "Fx_Common_DotDamage_Fire_Fog.png",
@@ -879,7 +880,7 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "width": 250,
     "height": 300,
     "cols": 5,
-    "rows": 2,
+    "rows": 1,
     "frames": 5
   },
   "Fx_Flymon_Attack_Projectile.png": {
@@ -982,17 +983,17 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Gekomon_Attack_Hit.png",
     "width": 304,
     "height": 152,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 7
   },
   "Fx_Gekomon_Attack_Projectile.png": {
     "file": "Fx_Gekomon_Attack_Projectile.png",
     "width": 72,
     "height": 68,
     "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "rows": 2,
+    "frames": 4
   },
   "Fx_Gesomon_Projectile.png": {
     "file": "Fx_Gesomon_Projectile.png",
@@ -1119,8 +1120,8 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "width": 240,
     "height": 140,
     "cols": 3,
-    "rows": 1,
-    "frames": 3
+    "rows": 2,
+    "frames": 6
   },
   "Fx_Guardromon_Projectile.png": {
     "file": "Fx_Guardromon_Projectile.png",
@@ -1158,9 +1159,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Hagurumon_Attack_Projectile.png",
     "width": 256,
     "height": 128,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Halsemonon_Attack_Projectile.png": {
     "file": "Fx_Halsemonon_Attack_Projectile.png",
@@ -1430,17 +1431,17 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Kiwimon_Attack_Hit.png",
     "width": 528,
     "height": 260,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Kiwimon_Attack_Projectile.png": {
     "file": "Fx_Kiwimon_Attack_Projectile.png",
     "width": 122,
     "height": 80,
     "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "rows": 2,
+    "frames": 4
   },
   "Fx_Kokatorimon_Attack_Projectile.png": {
     "file": "Fx_Kokatorimon_Attack_Projectile.png",
@@ -1470,9 +1471,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Koromon_Attack_Projectile_Hit.png",
     "width": 150,
     "height": 210,
-    "cols": 1,
+    "cols": 2,
     "rows": 3,
-    "frames": 3
+    "frames": 5
   },
   "Fx_Kyubimon_Attack_Projectile.png": {
     "file": "Fx_Kyubimon_Attack_Projectile.png",
@@ -1526,9 +1527,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Lalamon_Attack_Projectile.png",
     "width": 90,
     "height": 30,
-    "cols": 2,
+    "cols": 3,
     "rows": 1,
-    "frames": 2
+    "frames": 3
   },
   "Fx_Lalamon_Attack_Projectile_Hit.png": {
     "file": "Fx_Lalamon_Attack_Projectile_Hit.png",
@@ -1614,9 +1615,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Machmon_Attack_Projectile.png",
     "width": 60,
     "height": 60,
-    "cols": 1,
+    "cols": 2,
     "rows": 2,
-    "frames": 2
+    "frames": 4
   },
   "Fx_Madleomon_Attack_Projectile.png": {
     "file": "Fx_Madleomon_Attack_Projectile.png",
@@ -1646,9 +1647,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Magnadramon_Attack_Projectile.png",
     "width": 480,
     "height": 240,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Magnadramon_Attack_Projectile_Hit.png": {
     "file": "Fx_Magnadramon_Attack_Projectile_Hit.png",
@@ -1679,8 +1680,8 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "width": 375,
     "height": 232,
     "cols": 3,
-    "rows": 1,
-    "frames": 3
+    "rows": 2,
+    "frames": 6
   },
   "Fx_MegaGargomon_Attack_Projectile_A.png": {
     "file": "Fx_MegaGargomon_Attack_Projectile_A.png",
@@ -1703,8 +1704,8 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "width": 480,
     "height": 320,
     "cols": 3,
-    "rows": 1,
-    "frames": 3
+    "rows": 2,
+    "frames": 6
   },
   "Fx_MegaGargomon_Attack_Projectile_Hit_B.png": {
     "file": "Fx_MegaGargomon_Attack_Projectile_Hit_B.png",
@@ -1775,8 +1776,8 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "width": 172,
     "height": 168,
     "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "rows": 2,
+    "frames": 4
   },
   "Fx_Member_AT_Hit_Fire_0.png": {
     "file": "Fx_Member_AT_Hit_Fire_0.png",
@@ -1790,17 +1791,17 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Member_AT_Hit_Lightning_0.png",
     "width": 244,
     "height": 256,
-    "cols": 1,
+    "cols": 2,
     "rows": 2,
-    "frames": 2
+    "frames": 4
   },
   "Fx_Member_AT_Hit_Lightning_1.png": {
     "file": "Fx_Member_AT_Hit_Lightning_1.png",
     "width": 244,
     "height": 256,
-    "cols": 1,
+    "cols": 2,
     "rows": 2,
-    "frames": 2
+    "frames": 4
   },
   "Fx_Member_AT_Hit_Normal.png": {
     "file": "Fx_Member_AT_Hit_Normal.png",
@@ -1815,16 +1816,16 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "width": 261,
     "height": 186,
     "cols": 3,
-    "rows": 1,
-    "frames": 3
+    "rows": 2,
+    "frames": 6
   },
   "Fx_Member_AT_Hit_Slash_0.png": {
     "file": "Fx_Member_AT_Hit_Slash_0.png",
     "width": 411,
     "height": 268,
     "cols": 3,
-    "rows": 1,
-    "frames": 3
+    "rows": 2,
+    "frames": 6
   },
   "Fx_Member_AT_Hit_Water.png": {
     "file": "Fx_Member_AT_Hit_Water.png",
@@ -2038,9 +2039,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Numemon_Attack_Hit.png",
     "width": 276,
     "height": 166,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Numemon_Projectile.png": {
     "file": "Fx_Numemon_Projectile.png",
@@ -2086,33 +2087,33 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Otamamon_Attack_Hit.png",
     "width": 428,
     "height": 214,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Otamamon_Attack_Projectile.png": {
     "file": "Fx_Otamamon_Attack_Projectile.png",
     "width": 90,
     "height": 78,
     "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "rows": 2,
+    "frames": 4
   },
   "Fx_Pagumon_Attack_Projectile.png": {
     "file": "Fx_Pagumon_Attack_Projectile.png",
     "width": 90,
     "height": 78,
     "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "rows": 2,
+    "frames": 4
   },
   "Fx_Pagumon_Attack_Projectile_Hit.png": {
     "file": "Fx_Pagumon_Attack_Projectile_Hit.png",
     "width": 428,
     "height": 214,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Paildramon_Attack_Hit.png": {
     "file": "Fx_Paildramon_Attack_Hit.png",
@@ -2630,17 +2631,17 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_ShogunGekomon_Attack_Hit.png",
     "width": 320,
     "height": 160,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_ShogunGekomon_Attack_Projectile.png": {
     "file": "Fx_ShogunGekomon_Attack_Projectile.png",
     "width": 216,
     "height": 92,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Silphymon_Attack_Projectile.png": {
     "file": "Fx_Silphymon_Attack_Projectile.png",
@@ -2742,9 +2743,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Solarmon_Attack_Projectile.png",
     "width": 256,
     "height": 128,
-    "cols": 2,
-    "rows": 1,
-    "frames": 2
+    "cols": 4,
+    "rows": 2,
+    "frames": 8
   },
   "Fx_Starmon_Attack_Projectile.png": {
     "file": "Fx_Starmon_Attack_Projectile.png",
@@ -2910,9 +2911,9 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
     "file": "Fx_Tumblemon_Attack_Projectile.png",
     "width": 40,
     "height": 40,
-    "cols": 1,
-    "rows": 1,
-    "frames": 1
+    "cols": 2,
+    "rows": 2,
+    "frames": 4
   },
   "Fx_Tumblemon_Attack_Projectile_Hit.png": {
     "file": "Fx_Tumblemon_Attack_Projectile_Hit.png",
@@ -3324,7 +3325,13 @@ export const VFX_SHEETS: Record<string, SpriteVfxSheetMeta> = {
   }
 };
 
-export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: string }> = {
+export interface SpeciesVfxEntry {
+  projectile?: string;
+  hit?: string;
+  tintFilter?: string;
+}
+
+export const SPECIES_VFX_FILES: Record<string, SpeciesVfxEntry> = {
   "exveemon": {
     "projectile": "Exveemon_Attack_Projectile.png"
   },
@@ -3868,7 +3875,7 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
     "hit": "Fx_Sistermon_Noir_Attack_Hit_A.png"
   },
   "skadimon": {
-    "hit": "Fx_Skadimon_Attack_Hit_A.png"
+    "hit": "Fx_Skadimon_Attack_Hit_B.png"
   },
   "skullknightmon": {
     "hit": "Fx_SkullKnightmon_Attack_Hit.png"
@@ -3884,7 +3891,7 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
     "projectile": "Fx_Starmon_Attack_Projectile.png"
   },
   "stingmon": {
-    "hit": "Fx_Stingmon_Attack_Hit_0.png"
+    "hit": "Fx_Stingmon_Attack_Hit_1.png"
   },
   "sunflowmon": {
     "projectile": "Fx_Sunflowmon_Attack_Projectile.png",
@@ -3945,7 +3952,7 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
     "hit": "Fx_Valkyrimon_Attack_Projectile_Hit.png"
   },
   "vikemon": {
-    "hit": "Fx_Vikemon_Attack_Hit_0.png",
+    "hit": "Fx_Vikemon_Attack_Hit_1.png",
     "projectile": "Fx_Vikemon_Attack_Projectile_0.png"
   },
   "vilemon": {
@@ -3959,7 +3966,7 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
     "hit": "Fx_WarGreymon_Attack_Projectile_Hit.png"
   },
   "wargrowlmon": {
-    "projectile": "Fx_WarGrowlmon_Attack_Projectile_0.png",
+    "projectile": "Fx_WarGrowlmon_Attack_Projectile_1.png",
     "hit": "Fx_WarGrowlmon_Attack_Projectile_Hit.png"
   },
   "warumonzaemon": {
@@ -3993,6 +4000,378 @@ export const SPECIES_VFX_FILES: Record<string, { projectile?: string; hit?: stri
   "zudomon": {
     "hit": "Fx_Zudomon_Attack_Hit_A.png",
     "projectile": "Fx_Zudomon_Attack_Projectile.png"
+  },
+  "alphamon": {
+    "projectile": "Fx_Gallantmon_Attack_Projectile_1.png",
+    "hit": "Fx_Alphamon_Attack_Hit.png"
+  },
+  "megadramon": {
+    "projectile": "Fx_Gigadramon_Projectile.png",
+    "hit": "Fx_MetalGreymon_Attack_Projectile_Hit.png"
+  },
+  "blackagumon": {
+    "projectile": "Fx_Agumon_Attack_Projectile.png",
+    "hit": "Fx_Agumon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(245deg) saturate(1.25) brightness(0.88)"
+  },
+  "darktyrannomon": {
+    "projectile": "Fx_Tyrannomon_Attack_Projectile.png",
+    "hit": "Fx_Tyrannomon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(235deg) saturate(1.2) brightness(0.86)"
+  },
+  "blackwargreymon": {
+    "projectile": "Fx_WarGreymon_Attack_Projectile.png",
+    "hit": "Fx_WarGreymon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(235deg) saturate(1.25) brightness(0.84)"
+  },
+  "blackguilmon": {
+    "projectile": "Fx_Guilmon_Attack_Projectile.png",
+    "hit": "Fx_Guilmon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(245deg) saturate(1.3) brightness(0.86)"
+  },
+  "growlmonorange": {
+    "projectile": "Fx_Growlmon_Attack_Projectile.png",
+    "hit": "Fx_Growlmon_Attack_Projectile_Hit.png"
+  },
+  "blackmegalogrowmon": {
+    "projectile": "Fx_WarGrowlmon_Attack_Projectile_1.png",
+    "hit": "Fx_WarGrowlmon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(230deg) saturate(1.2) brightness(0.85)"
+  },
+  "chaosdukemon": {
+    "projectile": "Fx_Gallantmon_Attack_Projectile_1.png",
+    "hit": "Fx_Gallantmon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(115deg) saturate(1.3) brightness(0.88)"
+  },
+  "psychemon": {
+    "projectile": "Fx_Relemon_Attack_Projectile.png",
+    "hit": "Fx_Gabumon_Attack_Hit.png",
+    "tintFilter": "hue-rotate(95deg) saturate(1.4)"
+  },
+  "saberdramon": {
+    "projectile": "Fx_Birdramon_Attack_Projectile.png",
+    "hit": "Fx_Birdramon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(245deg) saturate(1.2) brightness(0.85)"
+  },
+  "tsukaimon": {
+    "projectile": "Fx_Patamon_Attack_Projcetile.png",
+    "hit": "Fx_Patamon_Attack_Projcetile_Hit.png",
+    "tintFilter": "hue-rotate(230deg) saturate(1.25) brightness(0.88)"
+  },
+  "mikemon": {
+    "projectile": "Fx_Battle_Slash_A_Normal.png",
+    "hit": "Fx_Gatomon_Attack_Hit.png"
+  },
+  "blacktailmon": {
+    "projectile": "Fx_Battle_Slash_A_Dark.png",
+    "hit": "Fx_Gatomon_Attack_Hit.png",
+    "tintFilter": "hue-rotate(220deg) brightness(0.86)"
+  },
+  "redvegiemon": {
+    "projectile": "Sheet_Fire1.png",
+    "hit": "Fx_Greymon_Attack_Projectile_Hit.png"
+  },
+  "doumon": {
+    "projectile": "Fx_Taomon_Attack_Projectile.png",
+    "hit": "Fx_Taomon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(210deg) brightness(0.88)"
+  },
+  "kuzuhamon": {
+    "projectile": "Fx_Sakuyamon_Attack_Projectile_B.png",
+    "hit": "Fx_Sakuyamon_Attack_Projectile_Hit_B.png"
+  },
+  "veemon": {
+    "projectile": "Exveemon_Attack_Projectile.png",
+    "hit": "Fx_Battle_Hit_A_Blue.png"
+  },
+  "magnamon": {
+    "projectile": "Fx_Flamedramon_attack_Projceile.png",
+    "hit": "Fx_Alphamon_Attack_Hit.png"
+  },
+  "zubamon": {
+    "projectile": "Fx_Gallantmon_Attack_Projectile_1.png",
+    "hit": "Fx_ZubaEagermon_Attack_Hit.png"
+  },
+  "kokuwamon": {
+    "projectile": "Sheet_Electricity02.png",
+    "hit": "Fx_Tentomon_Attack_Hit.png"
+  },
+  "kuwagamon": {
+    "projectile": "Fx_Battle_Slash_A_Normal.png",
+    "hit": "Fx_Kabuterimon_Projectile_Attack_Hit.png"
+  },
+  "okuwamon": {
+    "projectile": "Fx_Battle_Slash_A_Green.png",
+    "hit": "Fx_HerculesKabuterimon_Attack_Hit.png"
+  },
+  "kokabuterimon": {
+    "projectile": "Fx_Kabuterimon_Projectile_Attack.png",
+    "hit": "Fx_Kabuterimon_Projectile_Attack_Hit.png"
+  },
+  "devimon": {
+    "projectile": "Fx_Bakemon_Attack_Projectile.png",
+    "hit": "Fx_LadyDevimon_Attack_Hit.png"
+  },
+  "devidramon": {
+    "projectile": "Fx_Bakemon_Attack_Projectile.png",
+    "hit": "Fx_Member_AT_Hit_Dark_0.png"
+  },
+  "malomyotismon": {
+    "projectile": "Fx_Myotismon_Attack_Projectile.png",
+    "hit": "Fx_Armageddemon_Attack_Projectile_Hit.png",
+    "tintFilter": "hue-rotate(30deg) saturate(1.2)"
+  },
+  "phantomon": {
+    "projectile": "Fx_Ghostmon_Projectile.png",
+    "hit": "Fx_Ghostmon_Attack_Hit.png",
+    "tintFilter": "hue-rotate(180deg) brightness(0.9)"
+  },
+  "knightmon": {
+    "projectile": "Fx_Battle_Slash_A_Blue.png",
+    "hit": "Fx_Durandamon_Attack_Hit.png"
+  },
+  "gladimon": {
+    "projectile": "Fx_Battle_Thrust_A_Blue.png",
+    "hit": "Fx_Member_AT_Hit_Slash_0.png"
+  },
+  "apollomon": {
+    "projectile": "Fx_WarGreymon_Adventure_Attack_Projectile.png",
+    "hit": "Fx_WarGreymon_Adventure_Attack_Projectile_Hit.png"
+  },
+  "dianamon": {
+    "projectile": "Fx_Vikemon_Attack_Projectile_0.png",
+    "hit": "Fx_Vikemon_Attack_Hit_1.png"
+  },
+  "minervamon": {
+    "projectile": "Fx_Gallantmon_Attack_Projectile_2.png",
+    "hit": "Fx_Duramon_Attack_Hit.png"
+  },
+  "apocalymon": {
+    "projectile": "Fx_Armageddemon_Attack_Projectile.png",
+    "hit": "Fx_Armageddemon_Attack_Projectile_Hit.png"
+  },
+  "infermon": {
+    "projectile": "Fx_Keramon_Attack_Projectile.png",
+    "hit": "Fx_Armageddemon_Attack_Projectile_Hit.png"
+  },
+  "lavorvomon": {
+    "projectile": "Fx_Lavogaritamon_Attack_Projectile.png",
+    "hit": "Fx_Lavogaritamon_Attack_Projectile_Hit.png"
+  },
+  "shoutmon": {
+    "projectile": "Sheet_Fire1.png",
+    "hit": "Fx_Flarelizamon_Attack_Hit.png"
+  },
+  "gazimon": {
+    "projectile": "Sheet_Electricity03.png",
+    "hit": "Fx_Member_AT_Hit_Dark_0.png"
+  },
+  "aegiomon": {
+    "projectile": "Sheet_Electricity01.png",
+    "hit": "Fx_Member_AT_Hit_Lightning_0.png"
+  },
+  "aegiochusmon": {
+    "projectile": "Sheet_Electricity02.png",
+    "hit": "Fx_Member_AT_Hit_Lightning_1.png"
+  },
+  "clockmon": {
+    "projectile": "Fx_Solarmon_Attack_Projectile.png",
+    "hit": "Fx_Andromon_Attack_Projceile_Hit.png"
+  },
+  "crabmon": {
+    "projectile": "Fx_Bukamon_Attack_Projectile.png",
+    "hit": "Fx_Ikkakumon_Attack_Hit.png"
+  },
+  "ebidramon": {
+    "projectile": "Fx_Gesomon_Projectile.png",
+    "hit": "Fx_Gesomon_Projectile_Hit.png"
+  },
+  "syakomon": {
+    "projectile": "Fx_Sangomon_Attack_Projectile.png",
+    "hit": "Fx_Member_AT_Hit_Water.png"
+  },
+  "gizamon": {
+    "projectile": "Fx_Tobiumon_Attack_Projectile.png",
+    "hit": "Fx_Seadramon_Attack_Projectile_Hit.png"
+  },
+  "gekkomon": {
+    "projectile": "Fx_Gekomon_Attack_Projectile.png",
+    "hit": "Fx_Gekomon_Attack_Hit.png"
+  },
+  "pristimon": {
+    "projectile": "Fx_Koromon_Attack_Projectile.png",
+    "hit": "Fx_Pinamon_Attack_Projectile_Hit.png"
+  },
+  "armadillomon": {
+    "projectile": "Fx_Tumblemon_Attack_Projectile.png",
+    "hit": "Fx_Ankylomon_Attack_Hit.png"
+  },
+  "gotsumon": {
+    "projectile": "Fx_Meteormon_Attack_Projectile.png",
+    "hit": "Fx_Ankylomon_Attack_Hit.png"
+  },
+  "golemon": {
+    "projectile": "Fx_Tumblemon_Attack_Projectile.png",
+    "hit": "Fx_Flarelizamon_Attack_Hit.png"
+  },
+  "ludomon": {
+    "projectile": "Fx_TiaLudomon_Attack_Projectile.png",
+    "hit": "Fx_TiaLudomon_Attack_Projectile_Hit.png"
+  },
+  "monochromon": {
+    "projectile": "Fx_Tyrannomon_Attack_Projectile.png",
+    "hit": "Fx_Tyrannomon_Attack_Projectile_Hit.png"
+  },
+  "triceramon": {
+    "projectile": "Fx_Growlmon_Attack_Projectile.png",
+    "hit": "Fx_Ankylomon_Attack_Hit.png"
+  },
+  "kimeramon": {
+    "projectile": "Fx_MetalGreymon_Attack_Projectile.png",
+    "hit": "Fx_Lavogaritamon_Attack_Projectile_Hit.png"
+  },
+  "loaderliomon": {
+    "projectile": "Fx_Leomon_Attack_Projectile.png",
+    "hit": "Fx_HeavyLeomon_Attack_Hit.png"
+  },
+  "woodmon": {
+    "projectile": "Fx_Cherrymon_Attack_Projectile.png",
+    "hit": "Fx_Palmon_Attack_Hit_B.png"
+  },
+  "puppetmon": {
+    "projectile": "Fx_Guardromon_Projectile.png",
+    "hit": "Fx_Zudomon_Attack_Hit_A.png"
+  },
+  "garbagemon": {
+    "projectile": "Fx_Numemon_Projectile.png",
+    "hit": "Fx_Numemon_Attack_Hit.png"
+  },
+  "kodokugumon": {
+    "projectile": "Fx_Mushroomon_Attack_Projectile.png",
+    "hit": "Fx_Dokugumon_Attack_Hit.png"
+  },
+  "atratusmon": {
+    "projectile": "Fx_Bakemon_Attack_Projectile.png",
+    "hit": "Fx_SkullKnightmon_Attack_Hit.png"
+  },
+  "murasamemon": {
+    "projectile": "Fx_Battle_Slash_A_Dark.png",
+    "hit": "Fx_Oboromon_Attack_Hit.png"
+  },
+  "chiropmon": {
+    "projectile": "Fx_Picodevilmon_Attack_Projectile.png",
+    "hit": "Fx_Myotismon_Attack_Projectile_Hit.png"
+  },
+  "botamon": {
+    "projectile": "Fx_Koromon_Attack_Projectile.png",
+    "hit": "Fx_Koromon_Attack_Projectile_Hit.png"
+  },
+  "punimon": {
+    "projectile": "Fx_Bukamon_Attack_Projectile.png",
+    "hit": "Fx_Member_AT_Hit_Normal.png"
+  },
+  "pabumon": {
+    "projectile": "Fx_Budmon_Attack_Projectile.png",
+    "hit": "Fx_Wormmon_Attack_Projectile_Hit.png"
+  },
+  "yuramon": {
+    "projectile": "Fx_Nyokimon_Attack_Projectile.png",
+    "hit": "Fx_Nyokimon_Attack_Projectile_Hit.png"
+  },
+  "pichimon": {
+    "projectile": "Fx_Bukamon_Attack_Projectile.png",
+    "hit": "Fx_Bukamon_Attack_Hit.png"
+  },
+  "poyomon": {
+    "projectile": "Fx_Patamon_Attack_Projcetile.png",
+    "hit": "Fx_Patamon_Attack_Projcetile_Hit.png"
+  },
+  "leafmon": {
+    "projectile": "Fx_Minomon_Attack_Projectile.png",
+    "hit": "Fx_Wormmon_Attack_Projectile_Hit.png"
+  },
+  "pururumon": {
+    "projectile": "Fx_Poromon_Attack_Projectile.png",
+    "hit": "Fx_Poromon_Attack_Projectile_Hit.png"
+  },
+  "tsubumon": {
+    "projectile": "Fx_Tumblemon_Attack_Projectile.png",
+    "hit": "Fx_Tumblemon_Attack_Projectile_Hit.png"
+  },
+  "jyarimon": {
+    "projectile": "Fx_Chibomon_Attack_Projectile.png",
+    "hit": "Fx_Guilmon_Attack_Projectile_Hit.png"
+  },
+  "zerimon": {
+    "projectile": "Fx_Terriermon_Attack_Projectile.png",
+    "hit": "Fx_Terriermon_Attack_Projectile_Hit.png"
+  },
+  "kuramon": {
+    "projectile": "Fx_Pagumon_Attack_Projectile.png",
+    "hit": "Fx_Pagumon_Attack_Projectile_Hit.png"
+  },
+  "pupumon": {
+    "projectile": "Fx_Minomon_Attack_Projectile.png",
+    "hit": "Fx_Dokugumon_Attack_Hit.png"
+  },
+  "puwamon": {
+    "projectile": "Fx_Pinamon_Attack_Projectile.png",
+    "hit": "Fx_Pinamon_Attack_Projectile_Hit.png"
+  },
+  "sakumon": {
+    "projectile": "Fx_Choromon_Attack_Projectile.png",
+    "hit": "Fx_ZubaEagermon_Attack_Hit.png"
+  },
+  "cotsucomon": {
+    "projectile": "Fx_Tumblemon_Attack_Projectile.png",
+    "hit": "Fx_Tumblemon_Attack_Projectile_Hit.png"
+  },
+  "tsumemon": {
+    "projectile": "Fx_Keramon_Attack_Projectile.png",
+    "hit": "Fx_Member_AT_Hit_Dark_0.png"
+  },
+  "kakkinmon": {
+    "projectile": "Fx_Choromon_Attack_Projectile.png",
+    "hit": "Fx_Choromon_Attack_Projectile_Hit.png"
+  },
+  "sakuttomon": {
+    "projectile": "Fx_Choromon_Attack_Projectile.png",
+    "hit": "Fx_ZubaEagermon_Attack_Hit.png"
+  },
+  "tsunomon": {
+    "hit": "Fx_Gabumon_Attack_Hit.png"
+  },
+  "yokomon": {
+    "projectile": "Fx_Nyokimon_Attack_Projectile.png",
+    "hit": "Fx_Nyokimon_Attack_Projectile_Hit.png"
+  },
+  "motimon": {
+    "projectile": "Fx_Choromon_Attack_Projectile.png",
+    "hit": "Fx_Tentomon_Attack_Hit.png"
+  },
+  "tanemon": {
+    "projectile": "Fx_Budmon_Attack_Projectile.png",
+    "hit": "Fx_Palmon_Attack_Hit_A.png"
+  },
+  "tokomon": {
+    "projectile": "Fx_Patamon_Attack_Projcetile.png",
+    "hit": "Fx_Patamon_Attack_Projcetile_Hit.png"
+  },
+  "nyaromon": {
+    "projectile": "Fx_Salamon_Attack_Projectile_0.png",
+    "hit": "Fx_Salamon_Attack_Projectile_Hit.png"
+  },
+  "upamon": {
+    "projectile": "Sheet_Electricity02.png",
+    "hit": "Fx_Ankylomon_Attack_Hit.png"
+  },
+  "gigimon": {
+    "projectile": "Fx_Guilmon_Attack_Projectile.png",
+    "hit": "Fx_Guilmon_Attack_Projectile_Hit.png"
+  },
+  "gummymon": {
+    "projectile": "Fx_Terriermon_Attack_Projectile.png",
+    "hit": "Fx_Terriermon_Attack_Projectile_Hit.png"
   }
 };
 
@@ -4081,5 +4460,50 @@ export function getBattleVfxSheets(
     start: resolveAvailableVfx(startFile),
     projectile: resolveAvailableVfx(projFile),
     hit: resolveAvailableVfx(hitFile) || VFX_SHEETS['Fx_Battle_Hit_A_Normal.png'],
+    tintFilter: speciesEntry?.tintFilter,
   };
+}
+
+export function getPreloadVfxFilesForSpecies(speciesIds: (string | undefined)[]): string[] {
+  const files = new Set<string>([
+    'Skill_Start_000_A.png',
+    'Skill_Start_000_D.png',
+    'Fx_Battle_Hit_A_Normal.png',
+    'Fx_Battle_Slash_A_Normal.png',
+    'Fx_Battle_Slash_A_Dark.png',
+    'Fx_Battle_Slash_A_Green.png',
+    'Fx_Battle_Slash_A_Blue.png',
+    'Fx_Battle_Thrust_A_Normal.png',
+    'Fx_Battle_Thrust_A_Dark.png',
+    'Fx_Battle_Thrust_A_Blue.png',
+    ...Object.values(FALLBACK_HIT_BY_ELEMENT),
+    ...(Object.values(FALLBACK_PROJECTILE_BY_ELEMENT).filter(Boolean) as string[]),
+  ]);
+
+  for (const id of speciesIds) {
+    if (!id) continue;
+    const normId = id.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const entry = SPECIES_VFX_FILES[id] || SPECIES_VFX_FILES[normId];
+    if (entry?.projectile && AVAILABLE_VFX_FILES.has(entry.projectile)) {
+      files.add(entry.projectile);
+    }
+    if (entry?.hit && AVAILABLE_VFX_FILES.has(entry.hit)) {
+      files.add(entry.hit);
+    }
+  }
+
+  return Array.from(files);
+}
+
+const preloadedVfxUrls = new Set<string>();
+
+export function preloadBattleVfxSheets(speciesIds: (string | undefined)[]): void {
+  if (typeof Image === 'undefined') return;
+  for (const file of getPreloadVfxFilesForSpecies(speciesIds)) {
+    const url = `/assets/vfx/${encodeURIComponent(file)}`;
+    if (preloadedVfxUrls.has(url)) continue;
+    preloadedVfxUrls.add(url);
+    const img = new Image();
+    img.src = url;
+  }
 }

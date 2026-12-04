@@ -2986,19 +2986,12 @@ export function prewarmDigimonBattleCries(opts: {
   const sigName = sanitizeTextForSpeech(opts.moveName || opts.species?.signatureMove?.name || '');
   const basicName = sanitizeTextForSpeech(opts.basicAttackName || 'Strike');
   const playerLines = [
+    basicName ? `${basicName}!` : '',
     sigName ? `${sigName}!` : '',
     ...(opts.equippedMoveNames || [])
       .map((m) => sanitizeTextForSpeech(m))
       .filter(Boolean)
       .map((m) => `${m}!`),
-    basicName ? `${basicName}!` : '',
-    resolveBattleCryLine({
-      speciesId: opts.speciesId,
-      stage: opts.stage,
-      species: opts.species,
-      kind: 'critical',
-      actorKey: `player:${opts.speciesId || 'digimon'}`,
-    }),
   ].filter(Boolean);
 
   Array.from(new Set(playerLines)).forEach((line) => {
@@ -3015,13 +3008,24 @@ export function prewarmDigimonBattleCries(opts: {
       opts.opponent.moveName || opts.opponent.species?.signatureMove?.name || ''
     );
     const oppLines = [
-      oppSig ? `${oppSig}!` : '',
       'Strike!',
+      oppSig ? `${oppSig}!` : '',
       'Energy Shot!',
     ].filter(Boolean);
     Array.from(new Set(oppLines)).forEach((line) => {
       void digimonVoice.prewarmPhrase(line, oppProfile);
     });
+  }
+
+  const critLine = resolveBattleCryLine({
+    speciesId: opts.speciesId,
+    stage: opts.stage,
+    species: opts.species,
+    kind: 'critical',
+    actorKey: `player:${opts.speciesId || 'digimon'}`,
+  });
+  if (critLine) {
+    void digimonVoice.prewarmPhrase(critLine, profile);
   }
 }
 
@@ -3651,6 +3655,8 @@ function pickBestBrowserVoice(
 interface CachedTtsAudio {
   audioBase64: string;
   mimeType: string;
+  decodedBuffer?: AudioBuffer;
+  dspNativeCache?: Map<string, string>;
 }
 
 class DigimonVoicePlaybackController {
@@ -3666,6 +3672,8 @@ class DigimonVoicePlaybackController {
   private stateListeners = new Set<(speaking: boolean) => void>();
   private ttsCache = new Map<string, CachedTtsAudio>();
   private inflightPrewarm = new Map<string, Promise<CachedTtsAudio | null>>();
+  private prewarmQueue: Array<() => Promise<void>> = [];
+  private activePrewarmCount = 0;
   private preferredSpeakUrl: string | null = null;
 
   public primeHtmlAudio(): void {
@@ -3792,7 +3800,8 @@ class DigimonVoicePlaybackController {
     text: string,
     profile: DigimonVoiceProfile,
     battleMode: boolean,
-    externalSignal?: AbortSignal
+    externalSignal?: AbortSignal,
+    timeoutOverrideMs?: number
   ): Promise<CachedTtsAudio | null> {
     const { voiceName, style } = resolveNeuralTtsParams(profile, battleMode);
     const cacheKey = `${voiceName}|${style}|${text}`;
@@ -3801,6 +3810,34 @@ class DigimonVoicePlaybackController {
       this.ttsCache.delete(cacheKey);
       this.ttsCache.set(cacheKey, existing);
       return existing;
+    }
+
+    // Coalesce with an active background prewarm request for the exact same phrase
+    const inflight = timeoutOverrideMs === undefined ? this.inflightPrewarm.get(cacheKey) : undefined;
+    if (inflight) {
+      const waitBudgetMs = battleMode ? 1700 : 12000;
+      const joined = await new Promise<CachedTtsAudio | null>((resolve) => {
+        if (externalSignal?.aborted) {
+          resolve(null);
+          return;
+        }
+        let settled = false;
+        const finish = (val: CachedTtsAudio | null) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(waitTimer);
+          externalSignal?.removeEventListener('abort', onAbort);
+          resolve(val);
+        };
+        const onAbort = () => finish(null);
+        externalSignal?.addEventListener('abort', onAbort, { once: true });
+        const waitTimer = window.setTimeout(() => finish(null), waitBudgetMs);
+        inflight.then(finish).catch(() => finish(null));
+      });
+      if (joined) return joined;
+      if (externalSignal?.aborted) return null;
+      // If prewarm timed out past battleMode wait budget, fall back immediately instead of firing a duplicate cold request
+      if (battleMode) return null;
     }
 
     const bodyJson = JSON.stringify({ text, voiceName, style });
@@ -3844,7 +3881,7 @@ class DigimonVoicePlaybackController {
       for (const url of candidates) {
         if (externalSignal?.aborted) return null;
         const controller = new AbortController();
-        const timeoutMs = battleMode ? 4500 : 20000;
+        const timeoutMs = timeoutOverrideMs ?? (battleMode ? 1700 : 20000);
         const timer = window.setTimeout(() => {
           try {
             controller.abort();
@@ -3874,6 +3911,7 @@ class DigimonVoicePlaybackController {
           }
           const data = await res.json();
           if (data?.success && typeof data.audioBase64 === 'string' && data.audioBase64) {
+            this.preferredSpeakUrl = url;
             const entry: CachedTtsAudio = {
               audioBase64: data.audioBase64,
               mimeType: data.mimeType || 'audio/wav',
@@ -3895,6 +3933,19 @@ class DigimonVoicePlaybackController {
     return null;
   }
 
+  private pumpPrewarmQueue(): void {
+    const MAX_CONCURRENT_PREWARMS = 2;
+    while (this.activePrewarmCount < MAX_CONCURRENT_PREWARMS && this.prewarmQueue.length > 0) {
+      const task = this.prewarmQueue.shift();
+      if (!task) break;
+      this.activePrewarmCount += 1;
+      void task().finally(() => {
+        this.activePrewarmCount = Math.max(0, this.activePrewarmCount - 1);
+        this.pumpPrewarmQueue();
+      });
+    }
+  }
+
   public async prewarmPhrase(text: string, profile: DigimonVoiceProfile): Promise<void> {
     const cleanSpeech = sanitizeTextForSpeech(text);
     if (!cleanSpeech) return;
@@ -3902,7 +3953,26 @@ class DigimonVoicePlaybackController {
     const cacheKey = `${voiceName}|${style}|${cleanSpeech}`;
     if (this.ttsCache.has(cacheKey) || this.inflightPrewarm.has(cacheKey)) return;
 
-    const p = this.fetchNeuralTtsAudio(cleanSpeech, profile, true).finally(() => {
+    const p = new Promise<CachedTtsAudio | null>((resolve) => {
+      this.prewarmQueue.push(async () => {
+        try {
+          const entry = await this.fetchNeuralTtsAudio(cleanSpeech, profile, true, undefined, 12000);
+          if (entry && !Capacitor.isNativePlatform()) {
+            const ctx = sound.getAudioContext();
+            if (ctx && !entry.decodedBuffer) {
+              try {
+                const rawBytes = base64ToUint8Array(entry.audioBase64);
+                entry.decodedBuffer = await ctx.decodeAudioData(new Uint8Array(rawBytes).buffer);
+              } catch {}
+            }
+          }
+          resolve(entry);
+        } catch {
+          resolve(null);
+        }
+      });
+      this.pumpPrewarmQueue();
+    }).finally(() => {
       this.inflightPrewarm.delete(cacheKey);
     });
     this.inflightPrewarm.set(cacheKey, p);
@@ -3948,22 +4018,26 @@ class DigimonVoicePlaybackController {
     onDone: () => void
   ): Promise<boolean> {
     if (this.epoch !== currentEpoch || sound.getMuted()) return false;
-    const bytes = base64ToUint8Array(entry.audioBase64);
     const ctx = sound.getAudioContext();
     const { rateTuning, detuneCents } = computeVocalPlaybackTuning(profile, battleMode);
 
     if (ctx) {
       try {
         if (ctx.state === 'suspended') {
-          await resumeAudioContextWithTimeout(ctx, 350);
+          await resumeAudioContextWithTimeout(ctx, 250);
         }
         if (this.epoch !== currentEpoch || sound.getMuted()) return false;
 
         // Only play via Web Audio when the context is genuinely running;
         // otherwise fall through to HTMLAudioElement / browser TTS instead of playing silently.
         if (ctx.state === 'running') {
-          const wavCopy = new Uint8Array(bytes).buffer;
-          const audioBuffer = await ctx.decodeAudioData(wavCopy);
+          let audioBuffer = entry.decodedBuffer;
+          if (!audioBuffer) {
+            const bytes = base64ToUint8Array(entry.audioBase64);
+            const wavCopy = new Uint8Array(bytes).buffer;
+            audioBuffer = await ctx.decodeAudioData(wavCopy);
+            entry.decodedBuffer = audioBuffer;
+          }
           if (this.epoch !== currentEpoch || sound.getMuted()) return false;
 
           const now = ctx.currentTime;
@@ -4009,6 +4083,8 @@ class DigimonVoicePlaybackController {
         // Fall through to HTMLAudioElement playback
       }
     }
+
+    const bytes = base64ToUint8Array(entry.audioBase64);
 
     // HTMLAudioElement fallback (prefers pre-unlocked element so mobile/WebView autoplay succeeds)
     try {
@@ -4179,11 +4255,7 @@ class DigimonVoicePlaybackController {
         }
       };
 
-      const startTimer = window.setTimeout(() => {
-        this.activeTimers.delete(startTimer);
-        speakNextChunk();
-      }, 35);
-      this.activeTimers.add(startTimer);
+      speakNextChunk();
     };
 
     if (window.speechSynthesis.getVoices().length > 0) {
@@ -4198,7 +4270,7 @@ class DigimonVoicePlaybackController {
         started = true;
         runWithVoices();
       }
-    }, 250);
+    }, 150);
     this.activeTimers.add(waitTimer);
 
     if (typeof window.speechSynthesis.addEventListener === 'function') {
@@ -4225,11 +4297,21 @@ class DigimonVoicePlaybackController {
     if (!Capacitor.isNativePlatform() || this.epoch !== currentEpoch || sound.getMuted()) {
       return false;
     }
-    const { rateTuning, pitchFactor } = computeVocalPlaybackTuning(profile, battleMode);
-    // Apply exact same Web Audio DSP chain (EQ, presence, lowpass, delay/reverb, detune, rate)
-    // via OfflineAudioContext so Android native MediaPlayer matches Web App audio identically.
-    const rawBytes = base64ToUint8Array(entry.audioBase64);
-    const processedBase64 = await renderPresetDspWavBase64(rawBytes, profile, battleMode);
+    const { rateTuning, detuneCents, pitchFactor } = computeVocalPlaybackTuning(profile, battleMode);
+    const dspKey = `${profile.presetTag}|${rateTuning.toFixed(2)}|${detuneCents}|${Math.round(profile.speech.volume * 20)}`;
+    let processedBase64: string | null = entry.dspNativeCache?.get(dspKey) ?? null;
+    if (!processedBase64) {
+      // Apply exact same Web Audio DSP chain (EQ, presence, lowpass, delay/reverb, detune, rate)
+      // via OfflineAudioContext so Android native MediaPlayer matches Web App audio identically.
+      const rawBytes = base64ToUint8Array(entry.audioBase64);
+      processedBase64 = await renderPresetDspWavBase64(rawBytes, profile, battleMode);
+      if (processedBase64) {
+        if (!entry.dspNativeCache) {
+          entry.dspNativeCache = new Map();
+        }
+        entry.dspNativeCache.set(dspKey, processedBase64);
+      }
+    }
     if (this.epoch !== currentEpoch || sound.getMuted()) {
       return false;
     }

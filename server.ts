@@ -534,6 +534,10 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
 
   // In-memory LRU cache for short TTS clips & battle cries (max 120 entries)
   const ttsAudioCache = new Map<string, { audioBase64: string; mimeType: string }>();
+  const inflightTtsGenerations = new Map<
+    string,
+    Promise<{ audioBase64: string; mimeType: string; variant?: string }>
+  >();
   const ALLOWED_TTS_VOICES = new Set(['Puck', 'Zephyr', 'Kore', 'Fenrir', 'Charon']);
 
   const ttsClients = {
@@ -604,111 +608,129 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
         });
       }
 
-      const allVariants: Array<{
-        label: string;
-        model: string;
-        client: GoogleGenAI;
-        useSpeechMetadata: boolean;
-      }> = [
-        ...(ttsClients.v1beta
-          ? [{ label: 'flash-tts-v1beta', model: 'gemini-3.8-flash-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
-          : []),
-        ...(ttsClients.v1beta
-          ? [{ label: 'flash-lite-tts-v1beta', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
-          : []),
-        ...(ttsClients.v1alpha
-          ? [{ label: 'flash-lite-tts-v1alpha', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1alpha, useSpeechMetadata: true }]
-          : []),
-        { label: 'flash-lite-tts-default', model: 'gemini-3.8-flash-lite-tts', client: ai, useSpeechMetadata: true },
-        ...(ttsClients.v1beta
-          ? [{ label: 'flash-lite-tts-prompt', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: false }]
-          : []),
-      ];
-
-      const orderedVariants = preferredTtsVariantLabel
-        ? [
-            ...allVariants.filter((v) => v.label === preferredTtsVariantLabel),
-            ...allVariants.filter((v) => v.label !== preferredTtsVariantLabel),
-          ]
-        : allVariants;
-
-      let response: any = null;
-      let usedVariantLabel: string | undefined;
-      let lastTtsError: any = null;
-      for (const variant of orderedVariants) {
-        try {
-          const partPayload = variant.useSpeechMetadata
-            ? {
-                text: cleanText,
-                speechMetadata: { style: safeStyle },
-              }
-            : {
-                text: `Speak with this delivery (${safeStyle}): ${cleanText}`,
-              };
-
-          response = await Promise.race([
-            variant.client.models.generateContent({
-              model: variant.model,
-              contents: [
-                {
-                  role: 'user',
-                  parts: [partPayload],
-                },
-              ],
-              config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: safeVoiceName },
-                  },
-                },
-              },
-            }),
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Gemini TTS request timed out after 10s (${variant.label})`)), 10000)
-            ),
-          ]);
-          if (response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {
-            preferredTtsVariantLabel = variant.label;
-            usedVariantLabel = variant.label;
-            break;
-          }
-        } catch (err: any) {
-          lastTtsError = err;
-          console.warn(`Gemini TTS attempt (${variant.label}) failed:`, err?.message || err);
-          const status = err?.status || err?.code;
-          if (status === 503 || status === 429) {
-            await new Promise((r) => setTimeout(r, 350));
-          }
-        }
-      }
-
-      if (!response && lastTtsError) {
-        throw lastTtsError;
-      }
-
-      const part = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      const base64Audio = part?.data;
-      const mimeType = part?.mimeType || 'audio/wav';
-
-      if (!base64Audio) {
-        return res.status(502).json({
-          success: false,
-          error: 'No audio returned from speech synthesizer.',
+      const existingInflight = inflightTtsGenerations.get(cacheKey);
+      if (existingInflight) {
+        const joined = await existingInflight;
+        return res.json({
+          success: true,
+          audioBase64: joined.audioBase64,
+          mimeType: joined.mimeType,
+          variant: joined.variant,
+          cached: true,
         });
       }
 
-      if (ttsAudioCache.size >= 120) {
-        const oldest = ttsAudioCache.keys().next().value;
-        if (oldest) ttsAudioCache.delete(oldest);
-      }
-      ttsAudioCache.set(cacheKey, { audioBase64: base64Audio, mimeType });
+      const generationPromise = (async () => {
+        const allVariants: Array<{
+          label: string;
+          model: string;
+          client: GoogleGenAI;
+          useSpeechMetadata: boolean;
+        }> = [
+          ...(ttsClients.v1beta
+            ? [{ label: 'flash-tts-v1beta', model: 'gemini-3.8-flash-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
+            : []),
+          ...(ttsClients.v1beta
+            ? [{ label: 'flash-lite-tts-v1beta', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
+            : []),
+          ...(ttsClients.v1alpha
+            ? [{ label: 'flash-lite-tts-v1alpha', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1alpha, useSpeechMetadata: true }]
+            : []),
+          { label: 'flash-lite-tts-default', model: 'gemini-3.8-flash-lite-tts', client: ai, useSpeechMetadata: true },
+          ...(ttsClients.v1beta
+            ? [{ label: 'flash-lite-tts-prompt', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: false }]
+            : []),
+        ];
+
+        const orderedVariants = preferredTtsVariantLabel
+          ? [
+              ...allVariants.filter((v) => v.label === preferredTtsVariantLabel),
+              ...allVariants.filter((v) => v.label !== preferredTtsVariantLabel),
+            ]
+          : allVariants;
+
+        let response: any = null;
+        let usedVariantLabel: string | undefined;
+        let lastTtsError: any = null;
+        for (const variant of orderedVariants) {
+          try {
+            const partPayload = variant.useSpeechMetadata
+              ? {
+                  text: cleanText,
+                  speechMetadata: { style: safeStyle },
+                }
+              : {
+                  text: `Speak with this delivery (${safeStyle}): ${cleanText}`,
+                };
+
+            response = await Promise.race([
+              variant.client.models.generateContent({
+                model: variant.model,
+                contents: [
+                  {
+                    role: 'user',
+                    parts: [partPayload],
+                  },
+                ],
+                config: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: safeVoiceName },
+                    },
+                  },
+                },
+              }),
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error(`Gemini TTS request timed out after 10s (${variant.label})`)), 10000)
+              ),
+            ]);
+            if (response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {
+              preferredTtsVariantLabel = variant.label;
+              usedVariantLabel = variant.label;
+              break;
+            }
+          } catch (err: any) {
+            lastTtsError = err;
+            console.warn(`Gemini TTS attempt (${variant.label}) failed:`, err?.message || err);
+            const status = err?.status || err?.code;
+            if (status === 503 || status === 429) {
+              await new Promise((r) => setTimeout(r, 350));
+            }
+          }
+        }
+
+        if (!response && lastTtsError) {
+          throw lastTtsError;
+        }
+
+        const part = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        const base64Audio = part?.data;
+        const mimeType = part?.mimeType || 'audio/wav';
+
+        if (!base64Audio) {
+          throw new Error('No audio returned from speech synthesizer.');
+        }
+
+        if (ttsAudioCache.size >= 120) {
+          const oldest = ttsAudioCache.keys().next().value;
+          if (oldest) ttsAudioCache.delete(oldest);
+        }
+        ttsAudioCache.set(cacheKey, { audioBase64: base64Audio, mimeType });
+
+        return { audioBase64: base64Audio, mimeType, variant: usedVariantLabel };
+      })().finally(() => {
+        inflightTtsGenerations.delete(cacheKey);
+      });
+
+      inflightTtsGenerations.set(cacheKey, generationPromise);
+      const result = await generationPromise;
 
       return res.json({
         success: true,
-        audioBase64: base64Audio,
-        mimeType,
-        variant: usedVariantLabel,
+        audioBase64: result.audioBase64,
+        mimeType: result.mimeType,
+        variant: result.variant,
       });
     } catch (err: any) {
       console.warn('Gemini TTS generation error:', err);

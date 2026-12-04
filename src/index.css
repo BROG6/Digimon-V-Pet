@@ -178,35 +178,35 @@
 }
 
 .battle-lunge-right {
-  animation: battleLungeRight 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: battleLungeRight 0.78s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .battle-lunge-left {
-  animation: battleLungeLeft 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: battleLungeLeft 0.78s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .battle-melee-right {
-  animation: battleMeleeRight 0.62s cubic-bezier(0.22, 0.85, 0.26, 1);
+  animation: battleMeleeRight 1.0s cubic-bezier(0.22, 0.85, 0.26, 1);
 }
 
 .battle-melee-left {
-  animation: battleMeleeLeft 0.62s cubic-bezier(0.22, 0.85, 0.26, 1);
+  animation: battleMeleeLeft 1.0s cubic-bezier(0.22, 0.85, 0.26, 1);
 }
 
 .battle-cast-right {
-  animation: battleCastRight 0.64s cubic-bezier(0.22, 0.85, 0.26, 1);
+  animation: battleCastRight 1.0s cubic-bezier(0.22, 0.85, 0.26, 1);
 }
 
 .battle-cast-left {
-  animation: battleCastLeft 0.64s cubic-bezier(0.22, 0.85, 0.26, 1);
+  animation: battleCastLeft 1.0s cubic-bezier(0.22, 0.85, 0.26, 1);
 }
 
 .battle-shake-hit {
-  animation: battleShakeHit 0.52s ease-in-out;
+  animation: battleShakeHit 0.68s ease-in-out;
 }
 
 .battle-arena-shake {
-  animation: battleArenaShake 0.42s ease-in-out;
+  animation: battleArenaShake 0.55s ease-in-out;
 }
 
 .battle-shield-aura {
@@ -218,7 +218,7 @@
 }
 
 .battle-damage-float {
-  animation: battleDamageFloat 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  animation: battleDamageFloat 1.35s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
 /* ==========================================================================

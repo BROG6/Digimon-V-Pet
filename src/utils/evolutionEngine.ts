@@ -1187,6 +1187,7 @@ function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, pl
   const standingFrames = conf?.frames?.standing || [];
   const walkingFrames = conf?.frames?.walking || standingFrames;
   const sleepingFrames = conf?.frames?.sleeping || standingFrames;
+  const eatingFrames = conf?.frames?.eating || standingFrames;
   const activeFrame = walkingFrames[0] || standingFrames[0] || { x: 2, y: 2, w: 48, h: 48 };
   const profile = getPersonalityProfile(speciesId);
   const speciesQuotes = [
@@ -1221,6 +1222,7 @@ function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, pl
     standingFramesJson: JSON.stringify(standingFrames),
     walkingFramesJson: JSON.stringify(walkingFrames),
     sleepingFramesJson: JSON.stringify(sleepingFrames),
+    eatingFramesJson: JSON.stringify(eatingFrames),
     quotesJson: JSON.stringify(speciesQuotes),
     isFlying: isFlyingSpecies(species),
   };
@@ -1330,6 +1332,7 @@ export function buildNativeOverlayPayload(params: {
     standingFramesJson: base.standingFramesJson,
     walkingFramesJson: base.walkingFramesJson,
     sleepingFramesJson: base.sleepingFramesJson,
+    eatingFramesJson: base.eatingFramesJson,
     quotesJson: base.quotesJson,
     isFlying: base.isFlying,
     isSleeping: Boolean(pet.isSleeping || pet.lightsOff),

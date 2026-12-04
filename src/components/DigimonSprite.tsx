@@ -738,7 +738,15 @@ function resolvePoseFrames(
       : activePose === 'hatching' || activePose === 'dead'
       ? 'standing'
       : activePose;
-  return config.frames[poseKey] || standing;
+  const resolved = config.frames[poseKey] || standing;
+  if (
+    activePose === 'sitting' &&
+    resolved.length >= 3 &&
+    Math.abs((resolved[1]?.offsetY || 0) - (resolved[0]?.offsetY || 0)) >= 2
+  ) {
+    return resolved.slice(1);
+  }
+  return resolved;
 }
 
 export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
@@ -909,6 +917,8 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
     const intervalTime =
       activePose === 'eating'
         ? 210
+        : activePose === 'sitting' || activePose === 'pooping'
+        ? 380
         : activePose === 'attack_melee'
         ? 52
         : activePose === 'attack_ranged'

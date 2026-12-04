@@ -348,6 +348,8 @@ public class FloatingPetService extends Service {
     private boolean enterFromTop = false;
     private String pendingForageKind = "meat"; // "meat" or "friends"
     private String carriedItem = "";
+    private long eatAnimUntilMs = 0L;
+    private String activeEatItem = "meat";
     private float hoverPhase = 0f;
     private boolean isDepartingForBattle = false;
     private long battleDepartWalkAtMs = 0L;
@@ -1102,6 +1104,7 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("standingFramesJson")) ed.putString("savedStandingFramesJson", intent.getStringExtra("standingFramesJson"));
         if (intent.hasExtra("walkingFramesJson")) ed.putString("savedWalkingFramesJson", intent.getStringExtra("walkingFramesJson"));
         if (intent.hasExtra("sleepingFramesJson")) ed.putString("savedSleepingFramesJson", intent.getStringExtra("sleepingFramesJson"));
+        if (intent.hasExtra("eatingFramesJson")) ed.putString("savedEatingFramesJson", intent.getStringExtra("eatingFramesJson"));
         if (intent.hasExtra("quotesJson")) ed.putString("savedQuotesJson", intent.getStringExtra("quotesJson"));
         if (intent.hasExtra("gridRowRatiosJson")) ed.putString("savedGridRowRatiosJson", intent.getStringExtra("gridRowRatiosJson"));
         if (intent.hasExtra("isFlying")) ed.putBoolean("savedIsFlying", intent.getBooleanExtra("isFlying", false));
@@ -2762,6 +2765,16 @@ public class FloatingPetService extends Service {
         }
     }
 
+    private void triggerHudEatFeedback(String itemKind, String msg) {
+        activeEatItem = "vitamin".equals(itemKind) ? "vitamin" : "meat";
+        eatAnimUntilMs = System.currentTimeMillis() + 1950L;
+        int dur = msg != null
+            ? Math.max(3200, Math.min(13000, 2600 + msg.length() * 48))
+            : 3200;
+        showNativeBubble(msg, dur, bubbleSpriteHeightDp);
+        syncVisualState("eat", facingRight, "eat:" + activeEatItem, null);
+    }
+
     private void onHudMeatClicked() {
         resetHudAutoHide();
         if (isPetFrozen) {
@@ -2786,7 +2799,7 @@ public class FloatingPetService extends Service {
         OverlayPlugin.rescheduleHungerAlarmsFromOverlay(this, petHunger, hungerHeartMs, lastHungerDropAtMs);
         updateHudStatsText();
         refreshNeedsBubbleState();
-        triggerHudHopFeedback("Yum!! Big Meat hits the spot! (+25 Hunger)");
+        triggerHudEatFeedback("meat", "Yum!! Big Meat hits the spot! (+25 Hunger)");
     }
 
     private void onHudVitClicked() {
@@ -2810,7 +2823,7 @@ public class FloatingPetService extends Service {
         recordCareSyncDelta(0, 1, 0, 0L);
         updateHudStatsText();
         refreshNeedsBubbleState();
-        triggerHudHopFeedback("Vitamin boost! Feeling energized! (+Energy & Happy)");
+        triggerHudEatFeedback("vitamin", "Vitamin boost! Feeling energized! (+Energy & Happy)");
     }
 
     private void onHudPraiseClicked() {
@@ -3651,6 +3664,7 @@ public class FloatingPetService extends Service {
                 obj.optString("standingFramesJson", "[]"),
                 obj.optString("walkingFramesJson", "[]"),
                 obj.optString("sleepingFramesJson", "[]"),
+                obj.optString("eatingFramesJson", "[]"),
                 obj.optString("quotesJson", "[]"),
                 evolvedMsg,
                 isPetSleeping
@@ -3694,10 +3708,14 @@ public class FloatingPetService extends Service {
             advanceOverlayHungerClock(nowMs);
         }
 
-        if (isUserDragging) return;
+        if (isUserDragging) {
+            eatAnimUntilMs = 0L;
+            return;
+        }
 
         // Cold Mode (Fridge): pause roaming/evolution timer just like the Digivice
         if (isPetFrozen && !isDepartingForBattle) {
+            eatAnimUntilMs = 0L;
             if (offScreenPhase == OffScreenPhase.HIDDEN) {
                 setOverlayHidden(false);
                 posX = Math.max(dpToPx(20), (screenW - viewW) * 0.5f);
@@ -3717,6 +3735,7 @@ public class FloatingPetService extends Service {
 
         // Sleep state synced from Digivice: stay on-screen, stationary, and show sleeping animation + Zzz
         if (isPetSleeping && !isDepartingForBattle) {
+            eatAnimUntilMs = 0L;
             if (offScreenPhase == OffScreenPhase.HIDDEN) {
                 refreshScreenMetrics();
                 setOverlayHidden(false);
@@ -3745,6 +3764,13 @@ public class FloatingPetService extends Service {
             syncVisualState("sleep", facingRight, "", null);
             return;
         }
+
+        // Active eating / vitamin chomp sequence from Care HUD
+        if (eatAnimUntilMs > 0L && nowMs < eatAnimUntilMs && !isDepartingForBattle) {
+            syncVisualState("eat", facingRight, "eat:" + activeEatItem, null);
+            return;
+        }
+        eatAnimUntilMs = 0L;
 
         // Hold position steady while Care HUD or Chat Bar is open so buttons don't walk away
         if ((hudVisible || chatVisible) && !isDepartingForBattle) {
@@ -4222,6 +4248,9 @@ public class FloatingPetService extends Service {
             intent != null && intent.getStringExtra("sleepingFramesJson") != null
                 ? intent.getStringExtra("sleepingFramesJson")
                 : syncPrefs.getString("savedSleepingFramesJson", "[]"),
+            intent != null && intent.getStringExtra("eatingFramesJson") != null
+                ? intent.getStringExtra("eatingFramesJson")
+                : syncPrefs.getString("savedEatingFramesJson", "[]"),
             intent != null && intent.getStringExtra("quotesJson") != null
                 ? intent.getStringExtra("quotesJson")
                 : syncPrefs.getString("savedQuotesJson", "[]"),
@@ -4264,7 +4293,8 @@ public class FloatingPetService extends Service {
         int frameRotate,
         String standingFramesJson,
         String walkingFramesJson,
-        String sleepingFramesJson
+        String sleepingFramesJson,
+        String eatingFramesJson
     ) {
         boolean fbRot = (frameRotate == 90 || frameRotate == -90 || frameRotate == 270);
         int fbW = Math.max(1, fbRot ? frameH : frameW);
@@ -4272,9 +4302,10 @@ public class FloatingPetService extends Service {
         int[] standDims = measureMaxSpriteDims(standingFramesJson, fbW, fbH);
         int[] walkDims = measureMaxSpriteDims(walkingFramesJson, fbW, fbH);
         int[] sleepDims = measureMaxSpriteDims(sleepingFramesJson, fbW, fbH);
+        int[] eatDims = measureMaxSpriteDims(eatingFramesJson, fbW, fbH);
 
-        int awakeMaxW = Math.max(stageWidth > 0 ? stageWidth : fbW, Math.max(standDims[0], walkDims[0]));
-        int awakeMaxH = Math.max(stageHeight > 0 ? stageHeight : fbH, Math.max(standDims[1], walkDims[1]));
+        int awakeMaxW = Math.max(stageWidth > 0 ? stageWidth : fbW, Math.max(Math.max(standDims[0], walkDims[0]), eatDims[0]));
+        int awakeMaxH = Math.max(stageHeight > 0 ? stageHeight : fbH, Math.max(Math.max(standDims[1], walkDims[1]), eatDims[1]));
         int sleepMaxW = Math.max(stageWidth > 0 ? stageWidth : fbW, sleepDims[0]);
         int sleepMaxH = Math.max(stageHeight > 0 ? stageHeight : fbH, sleepDims[1]);
 
@@ -4282,7 +4313,7 @@ public class FloatingPetService extends Service {
         int maxAllH = Math.max(awakeMaxH, sleepMaxH);
         double scale = Math.min(1.22, Math.min(168.0 / Math.max(1, maxAllW), 152.0 / Math.max(1, maxAllH)));
 
-        awakeViewW = dpToPx(Math.max(44, Math.min(184, (int) Math.ceil(awakeMaxW * scale) + 10)));
+        awakeViewW = dpToPx(Math.max(58, Math.min(198, (int) Math.ceil(awakeMaxW * scale) + 34)));
         awakeViewH = dpToPx(Math.max(48, Math.min(184, (int) Math.ceil(awakeMaxH * scale) + 20)));
         sleepViewW = dpToPx(Math.max(48, Math.min(184, (int) Math.ceil(sleepMaxW * scale) + 12)));
         sleepViewH = dpToPx(Math.max(48, Math.min(184, (int) Math.ceil(sleepMaxH * scale) + 22)));
@@ -4327,6 +4358,7 @@ public class FloatingPetService extends Service {
         String standingFramesJson,
         String walkingFramesJson,
         String sleepingFramesJson,
+        String eatingFramesJson,
         String quotesJson,
         String evolvedMessage,
         boolean initialIsSleeping
@@ -4339,7 +4371,8 @@ public class FloatingPetService extends Service {
             frameRotate,
             standingFramesJson,
             walkingFramesJson,
-            sleepingFramesJson
+            sleepingFramesJson,
+            eatingFramesJson
         );
         applyWindowDimensionsForSleepState(initialIsSleeping);
 
@@ -4369,6 +4402,24 @@ public class FloatingPetService extends Service {
             "#petWrap.evolving #spriteBox { animation:evoFlash 1.3s ease-in-out; }" +
             "@keyframes evoBurst { 0% { transform:scale(0.4); opacity:0; } 30% { transform:scale(1.45); opacity:1; } 100% { transform:scale(1.9); opacity:0; } }" +
             "@keyframes evoFlash { 0%, 100% { opacity:1; transform:scale(1); } 25% { opacity:0.92; transform:scale(1.18); } 60% { opacity:1; transform:scale(1.08); } }" +
+            "#eatAura { display:none; position:absolute; inset:-6px; border-radius:999px; background:radial-gradient(circle, rgba(251,191,36,0.34) 0%, rgba(251,191,36,0) 70%); z-index:4; pointer-events:none; }" +
+            "#petWrap.eating #eatAura { display:block; animation:eatAuraPulse 0.9s ease-in-out infinite; }" +
+            "#petWrap.eating #frameClip { transform-origin:bottom center; animation:eatChompMotion 0.44s ease-in-out infinite; }" +
+            "@keyframes eatAuraPulse { 0%, 100% { transform:scale(0.95); opacity:0.65; } 50% { transform:scale(1.08); opacity:1; } }" +
+            "@keyframes eatChompMotion { 0%, 100% { transform:translate(0px, 0px) scale(1, 1); } 45% { transform:translate(2px, 1px) scale(1.05, 0.94); } }" +
+            "#eatPropWrap { display:none; position:absolute; right:-15px; top:50%; transform:translateY(-50%); z-index:26; pointer-events:none; }" +
+            "#petWrap.eating #eatPropWrap { display:flex; align-items:center; justify-content:center; animation:eatFoodBob 0.42s ease-in-out infinite; }" +
+            "@keyframes eatFoodBob { 0%, 100% { transform:translateY(-50%) scale(1) rotate(0deg); } 50% { transform:translateY(-56%) scale(1.1) rotate(-12deg); } }" +
+            ".eat-crumb { position:absolute; width:4px; height:4px; border:1px solid #0f172a; border-radius:1px; opacity:0; pointer-events:none; }" +
+            "#eatCrumb1 { background:#fcd34d; top:0px; left:2px; }" +
+            "#eatCrumb2 { background:#fb7185; bottom:1px; left:4px; }" +
+            "#eatPropWrap.bite #eatCrumb1 { animation:crumbFly1 0.38s ease-out forwards; }" +
+            "#eatPropWrap.bite #eatCrumb2 { animation:crumbFly2 0.38s ease-out forwards; }" +
+            "@keyframes crumbFly1 { 0% { transform:translate(0,0) scale(1); opacity:1; } 100% { transform:translate(-10px,-11px) scale(0.45); opacity:0; } }" +
+            "@keyframes crumbFly2 { 0% { transform:translate(2px,2px) scale(1); opacity:1; } 100% { transform:translate(-6px,10px) scale(0.45); opacity:0; } }" +
+            "#eatNomBadge { display:none; position:absolute; top:-14px; left:-10px; font-family:monospace; font-size:9px; font-weight:900; color:#fde047; text-shadow:0 1px 2px rgba(0,0,0,0.95); white-space:nowrap; pointer-events:none; }" +
+            "#eatPropWrap.nom #eatNomBadge { display:block; animation:nomPop 0.44s ease-out forwards; }" +
+            "@keyframes nomPop { 0% { opacity:0; transform:translateY(3px) scale(0.65); } 35% { opacity:1; transform:translateY(-6px) scale(1.08); } 100% { opacity:0; transform:translateY(-14px) scale(0.95); } }" +
             "#sleepBadge { display:none; position:absolute; top:-12px; right:2px; z-index:22; color:#67e8f9; font-family:monospace; font-weight:900; font-size:12px; text-shadow:0 1px 4px rgba(15,23,42,0.95), 0 0 8px rgba(56,189,248,0.7); pointer-events:none; }" +
             "#petWrap.sleeping #sleepBadge { display:block; animation:zzzFloat 1.8s ease-out infinite; }" +
             "#petWrap.sleeping #spriteBox { opacity:0.88; }" +
@@ -4392,6 +4443,7 @@ public class FloatingPetService extends Service {
             "<div id='stage'>" +
             "  <div id='petWrap'>" +
             "    <div id='evoAura'></div>" +
+            "    <div id='eatAura'></div>" +
             "    <div id='bubble'>Ready!</div>" +
             "    <div id='sleepBadge'>Zzz...</div>" +
             "    <div id='carryBadge'>" +
@@ -4406,6 +4458,26 @@ public class FloatingPetService extends Service {
             "    </div>" +
             "    <div id='spriteBox'>" +
             "      <div id='moodBadge'><span id='moodInner'></span></div>" +
+            "      <div id='eatPropWrap'>" +
+            "        <svg id='eatMeatSvg' viewBox='0 0 16 16' width='22' height='22' shape-rendering='crispEdges'>" +
+            "          <rect x='1' y='6' width='3' height='4' fill='#fef3c7'/>" +
+            "          <rect x='0' y='5' width='2' height='2' fill='#fef3c7'/>" +
+            "          <rect x='0' y='9' width='2' height='2' fill='#fef3c7'/>" +
+            "          <rect x='4' y='3' width='9' height='10' rx='2' fill='#9a3412'/>" +
+            "          <rect x='5' y='4' width='7' height='8' fill='#ea580c'/>" +
+            "          <rect x='6' y='5' width='3' height='3' fill='#fdba74'/>" +
+            "          <rect x='12' y='6' width='3' height='4' fill='#fef3c7'/>" +
+            "        </svg>" +
+            "        <svg id='eatVitSvg' style='display:none' viewBox='0 0 16 16' width='20' height='20' shape-rendering='crispEdges'>" +
+            "          <rect x='3' y='5' width='5' height='6' fill='#ef4444'/>" +
+            "          <rect x='4' y='6' width='2' height='2' fill='#fca5a5'/>" +
+            "          <rect x='8' y='5' width='5' height='6' fill='#38bdf8'/>" +
+            "          <rect x='9' y='6' width='2' height='2' fill='#e0f2fe'/>" +
+            "        </svg>" +
+            "        <span id='eatCrumb1' class='eat-crumb'></span>" +
+            "        <span id='eatCrumb2' class='eat-crumb'></span>" +
+            "        <span id='eatNomBadge'><span id='eatNomInner'>NOM!</span></span>" +
+            "      </div>" +
             "      <div id='frameClip'>" +
             "        <div id='innerBox'>" +
             "          <img id='sheetImg' src='" + relSpriteUrl + "' onerror=\"if(this.getAttribute('data-tried')!=='1'){this.setAttribute('data-tried','1');this.src='" + absSpriteUrl + "';}\" />" +
@@ -4427,14 +4499,17 @@ public class FloatingPetService extends Service {
             "var standingFrames = [];" +
             "var walkingFrames = [];" +
             "var sleepingFrames = [];" +
+            "var eatingFrames = [];" +
             "var quotes = [];" +
             "try { standingFrames = " + standingFramesJson + "; } catch(e){}" +
             "try { walkingFrames = " + walkingFramesJson + "; } catch(e){}" +
             "try { sleepingFrames = " + sleepingFramesJson + "; } catch(e){}" +
+            "try { eatingFrames = " + eatingFramesJson + "; } catch(e){}" +
             "try { quotes = " + quotesJson + "; } catch(e){}" +
             "if (!standingFrames || standingFrames.length === 0) standingFrames = [fallbackFrame];" +
             "if (!walkingFrames || walkingFrames.length === 0) walkingFrames = standingFrames;" +
             "if (!sleepingFrames || sleepingFrames.length === 0) sleepingFrames = standingFrames;" +
+            "if (!eatingFrames || eatingFrames.length === 0) eatingFrames = standingFrames;" +
             "if (!quotes || quotes.length === 0) quotes = ['Exploring your home screen!', 'Ready to train!', 'Together forever, Tamer!'];" +
 
             "var petWrap = document.getElementById('petWrap');" +
@@ -4446,13 +4521,17 @@ public class FloatingPetService extends Service {
             "var carryBadge = document.getElementById('carryBadge');" +
             "var moodBadge = document.getElementById('moodBadge');" +
             "var moodInner = document.getElementById('moodInner');" +
+            "var eatPropWrap = document.getElementById('eatPropWrap');" +
+            "var eatMeatSvg = document.getElementById('eatMeatSvg');" +
+            "var eatVitSvg = document.getElementById('eatVitSvg');" +
+            "var eatNomInner = document.getElementById('eatNomInner');" +
             "var moodHunger = " + petHunger + ";" +
             "var moodHappiness = " + petHappiness + ";" +
             "var moodSuppressed = " + (hudVisible ? "true" : "false") + ";" +
 
             "var maxSpriteW = Math.max(stageBoxW || 0, fallbackFrame.w || 48);" +
             "var maxSpriteH = Math.max(stageBoxH || 0, fallbackFrame.h || 48);" +
-            "var allPoseLists = [standingFrames, walkingFrames, sleepingFrames];" +
+            "var allPoseLists = [standingFrames, walkingFrames, sleepingFrames, eatingFrames];" +
             "for (var li = 0; li < allPoseLists.length; li++) {" +
             "  var plist = allPoseLists[li];" +
             "  for (var fi = 0; fi < plist.length; fi++) {" +
@@ -4468,8 +4547,14 @@ public class FloatingPetService extends Service {
             "var scale = Math.min(1.22, 168 / Math.max(1, maxSpriteW), 152 / Math.max(1, maxSpriteH));" +
             "var facingRight = true;" +
             "var isWalking = false;" +
+            "var isEating = false;" +
+            "var activeEatItem = 'meat';" +
             "var walkFrameIdx = 0;" +
             "var standFrameIdx = 0;" +
+            "var eatFrameIdx = 0;" +
+            "var eatBeat = 0;" +
+            "var lastEatFrameAt = 0;" +
+            "var lastEatBeatAt = 0;" +
             "var sleepFrameIdx = isSleeping ? Math.max(0, sleepingFrames.length - 1) : 0;" +
             "var bubbleTimeout = null;" +
 
@@ -4561,12 +4646,27 @@ public class FloatingPetService extends Service {
             "  petWrap.classList.add('hopping');" +
             "};" +
 
+            "function updateEatPropVisuals(beat) {" +
+            "  if (!eatPropWrap) return;" +
+            "  if (eatMeatSvg) eatMeatSvg.style.display = (activeEatItem === 'vitamin') ? 'none' : 'block';" +
+            "  if (eatVitSvg) eatVitSvg.style.display = (activeEatItem === 'vitamin') ? 'block' : 'none';" +
+            "  if (eatNomInner) eatNomInner.style.transform = facingRight ? 'scaleX(1)' : 'scaleX(-1)';" +
+            "  if (eatNomInner) eatNomInner.style.display = 'inline-block';" +
+            "  eatPropWrap.classList.remove('bite', 'nom');" +
+            "  void eatPropWrap.offsetWidth;" +
+            "  if (beat === 1 || beat === 2) eatPropWrap.classList.add('bite');" +
+            "  if (beat === 3) eatPropWrap.classList.add('nom');" +
+            "}" +
+
             "window.setPetVisualState = function(mode, right, carried, speech) {" +
             "  var wasSleeping = isSleeping;" +
+            "  var wasEating = isEating;" +
             "  facingRight = !!right;" +
             "  isSleeping = (mode === 'sleep');" +
-            "  isWalking = !isSleeping && (mode === 'walk');" +
+            "  isEating = !isSleeping && (mode === 'eat');" +
+            "  isWalking = !isSleeping && !isEating && (mode === 'walk');" +
             "  if (moodInner) moodInner.style.transform = facingRight ? 'scaleX(1)' : 'scaleX(-1)';" +
+            "  if (eatNomInner) eatNomInner.style.transform = facingRight ? 'scaleX(1)' : 'scaleX(-1)';" +
             "  if (isSleeping) {" +
             "    petWrap.classList.add('sleeping');" +
             "    if (moodBadge) moodBadge.classList.remove('show');" +
@@ -4574,9 +4674,25 @@ public class FloatingPetService extends Service {
             "  } else {" +
             "    petWrap.classList.remove('sleeping');" +
             "  }" +
-            "  if (carried === 'meat') carryBadge.classList.add('show'); else carryBadge.classList.remove('show');" +
+            "  if (isEating) {" +
+            "    activeEatItem = (carried === 'eat:vitamin') ? 'vitamin' : 'meat';" +
+            "    petWrap.classList.add('eating');" +
+            "    if (!wasEating) {" +
+            "      eatFrameIdx = 0;" +
+            "      eatBeat = 0;" +
+            "      var nowEatMs = Date.now();" +
+            "      lastEatFrameAt = nowEatMs;" +
+            "      lastEatBeatAt = nowEatMs;" +
+            "      updateEatPropVisuals(eatBeat);" +
+            "    }" +
+            "  } else {" +
+            "    petWrap.classList.remove('eating');" +
+            "    if (eatPropWrap) eatPropWrap.classList.remove('bite', 'nom');" +
+            "  }" +
+            "  if (carried === 'meat' && !isEating) carryBadge.classList.add('show'); else carryBadge.classList.remove('show');" +
             "  if (speech) showSpeech(speech);" +
             "  if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
+            "  else if (isEating) renderFrame(eatingFrames[eatFrameIdx % eatingFrames.length]);" +
             "  else renderFrame(isWalking ? walkingFrames[walkFrameIdx] : standingFrames[standFrameIdx]);" +
             "};" +
 
@@ -4602,6 +4718,18 @@ public class FloatingPetService extends Service {
             "  if (isSleeping) {" +
             "    if (sleepFrameIdx < sleepingFrames.length - 1) sleepFrameIdx++;" +
             "    renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
+            "  } else if (isEating) {" +
+            "    var nowEat = Date.now();" +
+            "    if (nowEat - lastEatFrameAt >= 195) {" +
+            "      lastEatFrameAt = nowEat;" +
+            "      eatFrameIdx = (eatFrameIdx + 1) % eatingFrames.length;" +
+            "    }" +
+            "    if (nowEat - lastEatBeatAt >= 420) {" +
+            "      lastEatBeatAt = nowEat;" +
+            "      eatBeat = (eatBeat + 1) % 4;" +
+            "      updateEatPropVisuals(eatBeat);" +
+            "    }" +
+            "    renderFrame(eatingFrames[eatFrameIdx % eatingFrames.length]);" +
             "  } else if (isWalking) {" +
             "    walkFrameIdx = (walkFrameIdx + 1) % walkingFrames.length;" +
             "    renderFrame(walkingFrames[walkFrameIdx]);" +

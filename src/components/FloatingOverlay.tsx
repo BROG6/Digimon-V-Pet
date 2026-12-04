@@ -122,6 +122,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const isDraggingRef = useRef<boolean>(false);
   const isMenuOpenRef = useRef<boolean>(false);
   isMenuOpenRef.current = isMenuOpen;
+  const eatLockUntilRef = useRef<number>(0);
   const speechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const carriedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -439,7 +440,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
     const tick = setInterval(() => {
       const p = physicsRef.current;
-      if (isDraggingRef.current || isMenuOpenRef.current || isChatInputOpen || petVitalsRef.current.isSleeping) {
+      if (isDraggingRef.current || isMenuOpenRef.current || isChatInputOpen || petVitalsRef.current.isSleeping || Date.now() < eatLockUntilRef.current) {
         return;
       }
 
@@ -813,6 +814,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       onFeedMeat();
       return;
     }
+    eatLockUntilRef.current = Date.now() + 2650;
     setActiveEatItem('meat');
     setCurrentAction('eat');
     onFeedMeat();
@@ -829,6 +831,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       onGiveVitamin();
       return;
     }
+    eatLockUntilRef.current = Date.now() + 2650;
     setActiveEatItem('vitamin');
     setCurrentAction('eat');
     onGiveVitamin();

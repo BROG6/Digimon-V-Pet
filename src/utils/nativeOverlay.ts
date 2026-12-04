@@ -16,6 +16,7 @@ export interface OverlayLaunchParams {
   standingFramesJson?: string;
   walkingFramesJson?: string;
   sleepingFramesJson?: string;
+  eatingFramesJson?: string;
   quotesJson?: string;
   isFlying?: boolean;
   isSleeping?: boolean;

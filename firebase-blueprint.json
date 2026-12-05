@@ -94,6 +94,169 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "BattlePin": {
+      "title": "BattlePin",
+      "description": "4-digit private Colosseum PIN lookup mapping a PIN code to an active waiting BattleRoom (no PII).",
+      "type": "object",
+      "properties": {
+        "pin": {
+          "type": "string",
+          "description": "4-digit numeric room PIN matching the document ID.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Target BattleRoom document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room host.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when PIN entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when PIN entry was last claimed or updated."
+        }
+      },
+      "required": ["pin", "roomId", "hostUid", "createdAt", "updatedAt"]
+    },
+    "BattleRoom": {
+      "title": "BattleRoom",
+      "description": "Real-time online Colosseum PvP battle room supporting public matchmaking and private 4-digit PIN lobbies.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Unique room document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the joining challenger, or empty while waiting.",
+          "maxLength": 128
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Room visibility mode.",
+          "enum": ["public", "private"]
+        },
+        "searchBucket": {
+          "type": "string",
+          "description": "Single-field matchmaking index bucket enforcing public waiting visibility.",
+          "enum": ["waiting_public", "private", "active", "closed"]
+        },
+        "pin": {
+          "type": "string",
+          "description": "4-digit PIN for private rooms, or empty string for public rooms.",
+          "maxLength": 4
+        },
+        "arenaId": {
+          "type": "string",
+          "description": "Selected Colosseum arena theme identifier.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "description": "Current lifecycle status of the battle room.",
+          "enum": ["waiting", "battling", "finished", "cancelled"]
+        },
+        "turnNumber": {
+          "type": "integer",
+          "description": "Monotonically increasing turn sequence counter starting at 0."
+        },
+        "activeTurn": {
+          "type": "string",
+          "description": "Role currently permitted to submit the next battle action.",
+          "enum": ["host", "guest"]
+        },
+        "winnerUid": {
+          "type": "string",
+          "description": "UID of the winning player once finished, or empty string.",
+          "maxLength": 128
+        },
+        "finishReason": {
+          "type": "string",
+          "description": "Reason the match ended (ko, forfeit, timeout, cancelled, or empty).",
+          "maxLength": 40
+        },
+        "hostHeartbeatMs": {
+          "type": "integer",
+          "description": "Host liveness heartbeat epoch ms while waiting in lobby."
+        },
+        "hostFighter": {
+          "type": "object",
+          "description": "Host player's Digimon fighter snapshot and vitals (native map)."
+        },
+        "guestFighter": {
+          "type": "object",
+          "description": "Guest challenger's Digimon fighter snapshot and vitals (native map)."
+        },
+        "hostStatus": {
+          "type": "object",
+          "description": "Host fighter's active combat buff/debuff/status map."
+        },
+        "guestStatus": {
+          "type": "object",
+          "description": "Guest fighter's active combat buff/debuff/status map."
+        },
+        "lastAction": {
+          "type": "object",
+          "description": "Most recent battle turn action payload for synchronized VFX, audio, and combat log."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest room mutation."
+        }
+      },
+      "required": [
+        "roomId",
+        "hostUid",
+        "guestUid",
+        "visibility",
+        "searchBucket",
+        "pin",
+        "arenaId",
+        "status",
+        "turnNumber",
+        "activeTurn",
+        "winnerUid",
+        "finishReason",
+        "hostHeartbeatMs",
+        "hostFighter",
+        "hostStatus",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -108,6 +271,18 @@
         "$ref": "#/entities/PetCloudSave"
       },
       "description": "Player's Digimon partner cloud save document (primary doc ID: main)."
+    },
+    "/battleRooms/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/BattleRoom"
+      },
+      "description": "Real-time PvP Colosseum battle rooms for public search matchmaking and private PIN duels."
+    },
+    "/battlePins/{pinCode}": {
+      "schema": {
+        "$ref": "#/entities/BattlePin"
+      },
+      "description": "4-digit private room PIN lookup index (get-only, no list queries)."
     }
   }
 }

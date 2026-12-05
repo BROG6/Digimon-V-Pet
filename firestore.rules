@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidPin(pinCode) {
+      return pinCode is string && pinCode.size() == 4 && pinCode.matches('^[0-9]{4}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -137,6 +141,162 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Validation Blueprint: BattlePin
+    function isValidBattlePin(data, pinCode) {
+      return data.keys().hasAll(['pin', 'roomId', 'hostUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['pin', 'roomId', 'hostUid', 'createdAt', 'updatedAt'])
+        && isValidPin(data.pin)
+        && data.pin == pinCode
+        && isValidId(data.roomId)
+        && isValidId(data.hostUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SignatureMove nested map
+    function isValidSignatureMove(move) {
+      return move is map
+        && move.keys().hasAll(['name', 'power', 'type', 'description'])
+        && move.keys().hasOnly(['name', 'power', 'type', 'description', 'soundType'])
+        && move.name is string && move.name.size() >= 1 && move.name.size() <= 60
+        && move.power is int && move.power >= 0 && move.power <= 9999
+        && move.type is string && move.type.size() >= 1 && move.type.size() <= 24
+        && move.description is string && move.description.size() <= 240
+        && (!('soundType' in move) || move.soundType in ['blast', 'punch', 'laser', 'howl']);
+    }
+
+    // Validation Blueprint: OnlineFighter nested map
+    function isValidOnlineFighter(f) {
+      return f is map
+        && f.keys().hasAll([
+          'uid', 'tamerName', 'name', 'speciesId', 'stage', 'crest', 'element',
+          'currentHp', 'maxHp', 'mp', 'maxMp', 'sp', 'atk', 'def', 'spd', 'brains',
+          'signatureMove', 'equippedMoves'
+        ])
+        && f.keys().hasOnly([
+          'uid', 'tamerName', 'name', 'speciesId', 'stage', 'crest', 'element',
+          'currentHp', 'maxHp', 'mp', 'maxMp', 'sp', 'atk', 'def', 'spd', 'brains',
+          'signatureMove', 'equippedMoves'
+        ])
+        && isValidId(f.uid)
+        && f.tamerName is string && f.tamerName.size() <= 40
+        && f.name is string && f.name.size() >= 1 && f.name.size() <= 40
+        && f.speciesId is string && f.speciesId.size() >= 1 && f.speciesId.size() <= 64
+        && f.stage in ['fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
+        && f.crest is string && f.crest.size() >= 1 && f.crest.size() <= 40
+        && f.element is string && f.element.size() >= 1 && f.element.size() <= 24
+        && f.currentHp is int && f.currentHp >= 0 && f.currentHp <= 99999
+        && f.maxHp is int && f.maxHp >= 1 && f.maxHp <= 99999
+        && f.mp is int && f.mp >= 0 && f.mp <= 99999
+        && f.maxMp is int && f.maxMp >= 1 && f.maxMp <= 99999
+        && f.sp is int && f.sp >= 0 && f.sp <= 100
+        && f.atk is int && f.atk >= 1 && f.atk <= 99999
+        && f.def is int && f.def >= 1 && f.def <= 99999
+        && f.spd is int && f.spd >= 1 && f.spd <= 99999
+        && f.brains is int && f.brains >= 1 && f.brains <= 99999
+        && isValidSignatureMove(f.signatureMove)
+        && f.equippedMoves is list && f.equippedMoves.size() <= 4
+        && (f.equippedMoves.size() == 0 || f.equippedMoves[0] is map);
+    }
+
+    // Validation Blueprint: CombatStatus nested map
+    function isValidCombatStatus(s) {
+      return s is map
+        && s.keys().hasAll(['atkStage', 'defStage', 'spdStage', 'burnTurns', 'poisonTurns', 'stunned', 'defending', 'charged'])
+        && s.keys().hasOnly(['atkStage', 'defStage', 'spdStage', 'burnTurns', 'poisonTurns', 'stunned', 'defending', 'charged'])
+        && s.atkStage is int && s.atkStage >= -2 && s.atkStage <= 2
+        && s.defStage is int && s.defStage >= -2 && s.defStage <= 2
+        && s.spdStage is int && s.spdStage >= -2 && s.spdStage <= 2
+        && s.burnTurns is int && s.burnTurns >= 0 && s.burnTurns <= 20
+        && s.poisonTurns is int && s.poisonTurns >= 0 && s.poisonTurns <= 20
+        && s.stunned is bool
+        && s.defending is bool
+        && s.charged is bool;
+    }
+
+    // Validation Blueprint: BattleAction nested map
+    function isValidBattleAction(a) {
+      return a is map
+        && a.keys().hasAll([
+          'seq', 'actorUid', 'actorRole', 'kind', 'moveId', 'moveName', 'moveElement',
+          'movePower', 'motion', 'damage', 'healHp', 'healMp', 'dotDamage',
+          'dodged', 'isCrit', 'typeMult', 'shieldBroken', 'popupText', 'logText', 'effectTags'
+        ])
+        && a.keys().hasOnly([
+          'seq', 'actorUid', 'actorRole', 'kind', 'moveId', 'moveName', 'moveElement',
+          'movePower', 'motion', 'damage', 'healHp', 'healMp', 'dotDamage',
+          'dodged', 'isCrit', 'typeMult', 'shieldBroken', 'popupText', 'logText', 'effectTags'
+        ])
+        && a.seq is int && a.seq >= 1
+        && isValidId(a.actorUid)
+        && a.actorRole in ['host', 'guest']
+        && a.kind in ['match_start', 'strike', 'signature', 'technique', 'shield', 'charge', 'recovery', 'stun_skip', 'forfeit', 'timeout_claim']
+        && a.moveId is string && a.moveId.size() <= 64
+        && a.moveName is string && a.moveName.size() <= 60
+        && a.moveElement is string && a.moveElement.size() <= 24
+        && a.movePower is int && a.movePower >= 0 && a.movePower <= 9999
+        && a.motion in ['melee', 'ranged', 'none']
+        && a.damage is int && a.damage >= 0 && a.damage <= 99999
+        && a.healHp is int && a.healHp >= 0 && a.healHp <= 99999
+        && a.healMp is int && a.healMp >= 0 && a.healMp <= 99999
+        && a.dotDamage is int && a.dotDamage >= 0 && a.dotDamage <= 99999
+        && a.dodged is bool
+        && a.isCrit is bool
+        && a.typeMult is number && a.typeMult >= 0 && a.typeMult <= 5
+        && a.shieldBroken is bool
+        && a.popupText is string && a.popupText.size() <= 80
+        && a.logText is string && a.logText.size() <= 320
+        && a.effectTags is list && a.effectTags.size() <= 6
+        && (a.effectTags.size() == 0 || a.effectTags[0] is string);
+    }
+
+    // Validation Blueprint: BattleRoom
+    function isValidBattleRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'hostUid', 'guestUid', 'visibility', 'searchBucket', 'pin',
+          'arenaId', 'status', 'turnNumber', 'activeTurn', 'winnerUid', 'finishReason',
+          'hostHeartbeatMs', 'hostFighter', 'hostStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'hostUid', 'guestUid', 'visibility', 'searchBucket', 'pin',
+          'arenaId', 'status', 'turnNumber', 'activeTurn', 'winnerUid', 'finishReason',
+          'hostHeartbeatMs', 'hostFighter', 'guestFighter', 'hostStatus', 'guestStatus',
+          'lastAction', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.hostUid)
+        && data.guestUid is string && data.guestUid.size() <= 128
+        && (data.guestUid == '' || isValidId(data.guestUid))
+        && data.visibility in ['public', 'private']
+        && data.searchBucket in ['waiting_public', 'private', 'active', 'closed']
+        && data.pin is string && data.pin.size() <= 4
+        && (
+          (data.visibility == 'private' && isValidPin(data.pin)) ||
+          (data.visibility == 'public' && data.pin == '')
+        )
+        && data.arenaId is string && data.arenaId.size() >= 1 && data.arenaId.size() <= 40
+        && data.status in ['waiting', 'battling', 'finished', 'cancelled']
+        && (
+          (data.status == 'waiting' && data.visibility == 'public' && data.searchBucket == 'waiting_public') ||
+          (data.status == 'waiting' && data.visibility == 'private' && data.searchBucket == 'private') ||
+          (data.status == 'battling' && data.searchBucket == 'active') ||
+          (data.status in ['finished', 'cancelled'] && data.searchBucket == 'closed')
+        )
+        && data.turnNumber is int && data.turnNumber >= 0
+        && data.activeTurn in ['host', 'guest']
+        && data.winnerUid is string && data.winnerUid.size() <= 128
+        && data.finishReason is string && data.finishReason.size() <= 40
+        && data.hostHeartbeatMs is int && data.hostHeartbeatMs >= 0
+        && isValidOnlineFighter(data.hostFighter)
+        && isValidCombatStatus(data.hostStatus)
+        && (!('guestFighter' in data) || isValidOnlineFighter(data.guestFighter))
+        && (!('guestStatus' in data) || isValidCombatStatus(data.guestStatus))
+        && (!('lastAction' in data) || isValidBattleAction(data.lastAction))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Private User Profile (PII strictly restricted to verified owner)
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -185,6 +345,168 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
         allow delete: if false;
       }
+    }
+
+    // 4-Digit Private Room PIN Lookup (No list queries; PIN creation/reclaim tied to existing BattleRoom)
+    match /battlePins/{pinCode} {
+      allow get: if isVerifiedUser() && isValidPin(pinCode);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidPin(pinCode)
+        && isValidBattlePin(incoming(), pinCode)
+        && incoming().hostUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/battleRooms/$(incoming().roomId));
+      allow update: if isVerifiedUser()
+        && isValidPin(pinCode)
+        && isValidBattlePin(incoming(), pinCode)
+        && incoming().pin == existing().pin
+        && incoming().hostUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['roomId', 'hostUid', 'updatedAt'])
+        && (
+          existing().hostUid == request.auth.uid ||
+          request.time > existing().updatedAt + duration.value(15, 'm') ||
+          !exists(/databases/$(database)/documents/battleRooms/$(existing().roomId)) ||
+          get(/databases/$(database)/documents/battleRooms/$(existing().roomId)).data.status != 'waiting'
+        )
+        && existsAfter(/databases/$(database)/documents/battleRooms/$(incoming().roomId));
+      allow delete: if isVerifiedUser()
+        && isValidPin(pinCode)
+        && existing().hostUid == request.auth.uid;
+    }
+
+    // Real-Time Online Colosseum PvP Battle Rooms
+    match /battleRooms/{roomId} {
+      allow get: if isVerifiedUser()
+        && isValidId(roomId)
+        && (
+          existing().hostUid == request.auth.uid ||
+          existing().guestUid == request.auth.uid ||
+          existing().status == 'waiting'
+        );
+      // Pillar 8: Only public waiting rooms are listable; private PIN rooms can never be listed
+      allow list: if isVerifiedUser()
+        && resource.data.searchBucket == 'waiting_public';
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidBattleRoom(incoming(), roomId)
+        && incoming().hostUid == request.auth.uid
+        && incoming().hostFighter.uid == request.auth.uid
+        && incoming().guestUid == ''
+        && incoming().winnerUid == ''
+        && incoming().finishReason == ''
+        && incoming().status == 'waiting'
+        && incoming().turnNumber == 0
+        && incoming().activeTurn == 'host'
+        && !('guestFighter' in incoming())
+        && !('guestStatus' in incoming())
+        && !('lastAction' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidBattleRoom(incoming(), roomId)
+        && existing().status in ['waiting', 'battling']
+        && incoming().roomId == existing().roomId
+        && incoming().hostUid == existing().hostUid
+        && incoming().visibility == existing().visibility
+        && incoming().pin == existing().pin
+        && incoming().arenaId == existing().arenaId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Host Heartbeat while waiting in lobby
+          (
+            request.auth.uid == existing().hostUid
+            && existing().status == 'waiting'
+            && incoming().status == 'waiting'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostHeartbeatMs', 'updatedAt'])
+          ) ||
+          // Action 2: Host cancels waiting room
+          (
+            request.auth.uid == existing().hostUid
+            && existing().status == 'waiting'
+            && incoming().status == 'cancelled'
+            && incoming().finishReason == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'searchBucket', 'finishReason', 'updatedAt'])
+          ) ||
+          // Action 3: Challenger joins waiting room
+          (
+            request.auth.uid != existing().hostUid
+            && existing().status == 'waiting'
+            && existing().guestUid == ''
+            && incoming().guestUid == request.auth.uid
+            && incoming().status == 'battling'
+            && incoming().turnNumber == 1
+            && 'guestFighter' in incoming()
+            && incoming().guestFighter.uid == request.auth.uid
+            && 'guestStatus' in incoming()
+            && 'lastAction' in incoming()
+            && incoming().lastAction.seq == 1
+            && incoming().lastAction.actorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestUid', 'guestFighter', 'guestStatus', 'status', 'searchBucket',
+              'turnNumber', 'activeTurn', 'lastAction', 'updatedAt'
+            ])
+          ) ||
+          // Action 4: Active turn player submits combat move
+          (
+            existing().status == 'battling'
+            && incoming().guestUid == existing().guestUid
+            && (request.auth.uid == existing().hostUid || request.auth.uid == existing().guestUid)
+            && (
+              (existing().activeTurn == 'host' && request.auth.uid == existing().hostUid) ||
+              (existing().activeTurn == 'guest' && request.auth.uid == existing().guestUid)
+            )
+            && 'guestFighter' in incoming()
+            && incoming().hostFighter.uid == existing().hostFighter.uid
+            && incoming().guestFighter.uid == existing().guestFighter.uid
+            && (
+              (incoming().status == 'battling' && incoming().winnerUid == '' && incoming().finishReason == '') ||
+              (
+                incoming().status == 'finished'
+                && incoming().finishReason == 'ko'
+                && (incoming().winnerUid == existing().hostUid || incoming().winnerUid == existing().guestUid)
+              )
+            )
+            && incoming().turnNumber == existing().turnNumber + 1
+            && 'lastAction' in incoming()
+            && incoming().lastAction.actorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'hostFighter', 'guestFighter', 'hostStatus', 'guestStatus',
+              'turnNumber', 'activeTurn', 'lastAction', 'status', 'winnerUid',
+              'finishReason', 'searchBucket', 'updatedAt'
+            ])
+          ) ||
+          // Action 5: Participant forfeits or claims victory after 45s opponent inactivity
+          (
+            existing().status == 'battling'
+            && incoming().guestUid == existing().guestUid
+            && (request.auth.uid == existing().hostUid || request.auth.uid == existing().guestUid)
+            && incoming().status == 'finished'
+            && 'lastAction' in incoming()
+            && incoming().lastAction.actorUid == request.auth.uid
+            && (
+              (
+                incoming().finishReason == 'forfeit'
+                && incoming().winnerUid != request.auth.uid
+                && (incoming().winnerUid == existing().hostUid || incoming().winnerUid == existing().guestUid)
+              ) ||
+              (
+                incoming().finishReason == 'timeout'
+                && incoming().winnerUid == request.auth.uid
+                && request.time >= existing().updatedAt + duration.value(45, 's')
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'winnerUid', 'finishReason', 'searchBucket', 'lastAction', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
     }
   }
 }

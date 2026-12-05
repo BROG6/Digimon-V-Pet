@@ -51,6 +51,26 @@ import {
   unlockVoiceAudio,
 } from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
+import type { User } from 'firebase/auth';
+import {
+  cancelWaitingBattleRoom,
+  claimOnlineTimeoutVictory,
+  createOnlineBattleRoom,
+  findAndJoinPublicBattle,
+  forfeitOnlineBattleRoom,
+  joinBattleRoomByPin,
+  OnlineBattleAction,
+  OnlineBattleFighter,
+  OnlineBattleRoom,
+  OnlineRole,
+  OnlineRoomVisibility,
+  sanitizeBattleAction,
+  sendBattleRoomHeartbeat,
+  serializeFighterForOnline,
+  submitOnlineBattleTurn,
+  subscribeToBattleRoom,
+  toBattleFighter,
+} from '../utils/onlineBattle';
 import {
   Swords,
   Shield,
@@ -62,6 +82,15 @@ import {
   Compass,
   Volume2,
   VolumeX,
+  Globe,
+  KeyRound,
+  Search,
+  Copy,
+  Check,
+  Clock,
+  Users,
+  Bot,
+  LogIn,
 } from 'lucide-react';
 
 interface ColosseumBattleProps {
@@ -79,6 +108,8 @@ interface ColosseumBattleProps {
   onSyncHp?: (remainingHp: number) => void;
   onUseRecoveryItem?: (tier: HealItemTier) => boolean;
   onOpenAdventure?: () => void;
+  authUser?: User | null;
+  onSignInGoogle?: () => void;
 }
 
 type ColosseumArenaId =
@@ -188,9 +219,25 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onSyncHp,
   onUseRecoveryItem,
   onOpenAdventure,
+  authUser = null,
+  onSignInGoogle,
 }) => {
-  const [matchState, setMatchState] = useState<'lobby' | 'matching' | 'battling' | 'victory' | 'defeat'>('lobby');
+  const [matchState, setMatchState] = useState<
+    'lobby' | 'matching' | 'waiting_room' | 'no_battles' | 'battling' | 'victory' | 'defeat'
+  >('lobby');
+  const [battleMode, setBattleMode] = useState<'offline_cpu' | 'online_pvp'>('offline_cpu');
   const [roomCode, setRoomCode] = useState<string>('');
+  const [pinInput, setPinInput] = useState<string>('');
+  const [copiedPin, setCopiedPin] = useState<boolean>(false);
+  const [onlineRoomId, setOnlineRoomId] = useState<string | null>(null);
+  const [onlineRole, setOnlineRole] = useState<OnlineRole | null>(null);
+  const [onlineRoom, setOnlineRoom] = useState<OnlineBattleRoom | null>(null);
+  const [onlineVisibility, setOnlineVisibility] = useState<OnlineRoomVisibility>('private');
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [isBusyAction, setIsBusyAction] = useState<boolean>(false);
+  const [isSubmittingOnlineMove, setIsSubmittingOnlineMove] = useState<boolean>(false);
+  const [turnIdleSec, setTurnIdleSec] = useState<number>(0);
+
   const [selectedArenaChoice, setSelectedArenaChoice] = useState<ColosseumArenaId | 'random'>('random');
   const [arenaTheme, setArenaTheme] = useState<ColosseumArenaTheme>(COLOSSEUM_ARENAS[0]);
   const [playerFighter, setPlayerFighter] = useState<BattleFighter | null>(null);
@@ -221,6 +268,21 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const playerActionReadyAtRef = useRef<number>(0);
   const opponentTurnLockRef = useRef<boolean>(false);
   const openingFirstTurnRef = useRef<boolean>(true);
+  const lastProcessedOnlineSeqRef = useRef<number>(0);
+  const onlineRoomTimersRef = useRef<number[]>([]);
+  const onlineTurnChangedAtRef = useRef<number>(Date.now());
+  const activeWaitingRef = useRef<{ roomId: string | null; pin: string; role: OnlineRole | null; status: string | null }>({
+    roomId: null,
+    pin: '',
+    role: null,
+    status: null,
+  });
+  activeWaitingRef.current = {
+    roomId: onlineRoomId,
+    pin: roomCode,
+    role: onlineRole,
+    status: onlineRoom?.status || (matchState === 'waiting_room' ? 'waiting' : null),
+  };
   const latestBattleRef = useRef<{
     playerFighter: BattleFighter | null;
     opponentFighter: BattleFighter | null;
@@ -314,13 +376,30 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setTimeout(() => setArenaShake(false), 560);
   };
 
+  const clearOnlineTimers = () => {
+    onlineRoomTimersRef.current.forEach((id) => window.clearTimeout(id));
+    onlineRoomTimersRef.current = [];
+  };
+
   useEffect(() => {
     if (isOpen) {
       clearPendingCriticalCry();
+      clearOnlineTimers();
       digimonVoice.stopSpeaking();
       opponentTurnLockRef.current = false;
       playerActionReadyAtRef.current = 0;
+      lastProcessedOnlineSeqRef.current = 0;
       setMatchState('lobby');
+      setBattleMode('offline_cpu');
+      setOnlineRoomId(null);
+      setOnlineRole(null);
+      setOnlineRoom(null);
+      setRoomCode('');
+      setOnlineError(null);
+      setIsBusyAction(false);
+      setIsSubmittingOnlineMove(false);
+      setCopiedPin(false);
+      setTurnIdleSec(0);
       setPlayerFighter(null);
       setOpponentFighter(null);
       setBattleLogs([]);
@@ -351,8 +430,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       }
     } else {
       clearPendingCriticalCry();
+      clearOnlineTimers();
       opponentTurnLockRef.current = false;
       digimonVoice.stopSpeaking();
+      if (
+        activeWaitingRef.current.roomId &&
+        activeWaitingRef.current.role === 'host' &&
+        activeWaitingRef.current.status === 'waiting'
+      ) {
+        void cancelWaitingBattleRoom(
+          activeWaitingRef.current.roomId,
+          activeWaitingRef.current.pin
+        );
+      }
     }
   }, [isOpen]);
 
@@ -481,6 +571,45 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     ]);
   };
 
+  const buildLocalBattleFighter = (): BattleFighter | null => {
+    if (!species) return null;
+    const stats = getEffectiveBattleStats(pet, species);
+    const startingHp = Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp));
+    const equippedMoves = getEquippedBattleMoves(pet, species);
+    const playerEl = getSpeciesElementType(species);
+    return {
+      id: 'player-fighter',
+      name: pet.nickname || species.name,
+      speciesId: species.id,
+      stage: pet.stage,
+      crest: species.crest || 'courage',
+      element: playerEl,
+      currentHp: startingHp,
+      maxHp: stats.maxHp,
+      mp: stats.maxMp,
+      maxMp: stats.maxMp,
+      sp: 0,
+      atk: stats.offense,
+      def: stats.defense,
+      spd: stats.speed,
+      brains: stats.brains,
+      signatureMove: species.signatureMove,
+      equippedMoves,
+      isPlayer: true,
+    };
+  };
+
+  const resolveChosenArena = (): ColosseumArenaTheme => {
+    if (selectedArenaChoice === 'random') {
+      const otherArenas = COLOSSEUM_ARENAS.filter((a) => a.id !== arenaTheme.id);
+      return (
+        otherArenas[Math.floor(Math.random() * otherArenas.length)] ||
+        COLOSSEUM_ARENAS[Math.floor(Math.random() * COLOSSEUM_ARENAS.length)]
+      );
+    }
+    return COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice) || COLOSSEUM_ARENAS[0];
+  };
+
   const handleStartQuickMatch = () => {
     if (persistentCurrentHp <= 0) {
       sound.playAlert();
@@ -488,6 +617,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }
     unlockVoiceAudio();
     sound.playButton();
+    setBattleMode('offline_cpu');
+    setOnlineRoomId(null);
+    setOnlineRole(null);
+    setOnlineRoom(null);
+    setRoomCode('');
+    setOnlineError(null);
     setupFighters();
     setMatchState('matching');
     setTimeout(() => {
@@ -496,32 +631,609 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         playerActionReadyAtRef.current = Date.now() + 250;
       }
       setIsPlayerTurn(openingFirstTurnRef.current);
-    }, 1400);
+    }, 1100);
   };
 
-  const handleHostRoom = () => {
+  const enterOnlineRoomState = (roomId: string, role: OnlineRole, pin: string, vis: OnlineRoomVisibility) => {
+    clearOnlineTimers();
+    lastProcessedOnlineSeqRef.current = 0;
+    setBattleMode('online_pvp');
+    setOnlineRoomId(roomId);
+    setOnlineRole(role);
+    setRoomCode(pin);
+    setOnlineVisibility(vis);
+    setOnlineError(null);
+    setIsSubmittingOnlineMove(false);
+    setTurnIdleSec(0);
+    onlineTurnChangedAtRef.current = Date.now();
+  };
+
+  const handleHostOnlineRoom = async (visibility: OnlineRoomVisibility) => {
+    if (!authUser) {
+      setOnlineError('Please sign in with Google to host an online battle.');
+      sound.playAlert();
+      return;
+    }
     if (persistentCurrentHp <= 0) {
       sound.playAlert();
       return;
     }
+    const localFighter = buildLocalBattleFighter();
+    if (!localFighter) return;
+
     unlockVoiceAudio();
     sound.playButton();
-    const code = Math.floor(1000 + Math.random() * 9000).toString();
-    setRoomCode(code);
-    setupFighters();
-    setMatchState('matching');
-    setTimeout(() => {
-      setMatchState('battling');
-      if (!openingFirstTurnRef.current) {
-        playerActionReadyAtRef.current = Date.now() + 250;
-      }
-      setIsPlayerTurn(openingFirstTurnRef.current);
-    }, 1600);
+    setIsBusyAction(true);
+    setOnlineError(null);
+
+    try {
+      const chosenArena = resolveChosenArena();
+      setArenaTheme(chosenArena);
+      const tamerName = pet.playerName?.trim() || authUser.displayName?.trim() || 'Tamer';
+      const serialized = serializeFighterForOnline(authUser.uid, tamerName, localFighter);
+
+      const created = await createOnlineBattleRoom({
+        user: authUser,
+        fighter: serialized,
+        visibility,
+        arenaId: chosenArena.id,
+      });
+
+      setPlayerFighter(localFighter);
+      setOpponentFighter(null);
+      setPlayerStatus(createInitialCombatStatus());
+      setOpponentStatus(createInitialCombatStatus());
+      enterOnlineRoomState(created.roomId, 'host', created.pin, visibility);
+      setMatchState('waiting_room');
+    } catch (err) {
+      console.warn('Host online room error:', err);
+      setOnlineError('Unable to create online battle room. Check your connection and try again.');
+      setMatchState('lobby');
+    } finally {
+      setIsBusyAction(false);
+    }
   };
 
-  // Opponent AI Turn (runs once per turn transition & waits cleanly for player anim + voice)
+  const handleSearchOnlineBattle = async () => {
+    if (!authUser) {
+      setOnlineError('Please sign in with Google to search for online battles.');
+      sound.playAlert();
+      return;
+    }
+    if (persistentCurrentHp <= 0) {
+      sound.playAlert();
+      return;
+    }
+    const localFighter = buildLocalBattleFighter();
+    if (!localFighter) return;
+
+    unlockVoiceAudio();
+    sound.playButton();
+    setIsBusyAction(true);
+    setOnlineError(null);
+    setBattleMode('online_pvp');
+    setRoomCode('');
+    setMatchState('matching');
+
+    try {
+      const tamerName = pet.playerName?.trim() || authUser.displayName?.trim() || 'Tamer';
+      const serialized = serializeFighterForOnline(authUser.uid, tamerName, localFighter);
+
+      const startedAt = Date.now();
+      let result = await findAndJoinPublicBattle({ user: authUser, fighter: serialized });
+      if (!result.found) {
+        // Brief second sweep so simultaneous searchers don't miss a newly created lobby
+        await new Promise((r) => window.setTimeout(r, 950));
+        result = await findAndJoinPublicBattle({ user: authUser, fighter: serialized });
+      }
+      const elapsed = Date.now() - startedAt;
+      if (!result.found && elapsed < 1100) {
+        await new Promise((r) => window.setTimeout(r, 1100 - elapsed));
+      }
+
+      if (!result.found) {
+        setMatchState('no_battles');
+        return;
+      }
+
+      enterOnlineRoomState(result.room.roomId, 'guest', result.room.pin, result.room.visibility);
+      setOnlineRoom(result.room);
+    } catch (err) {
+      console.warn('Search online battle error:', err);
+      setOnlineError('Unable to search online battles right now.');
+      setMatchState('lobby');
+    } finally {
+      setIsBusyAction(false);
+    }
+  };
+
+  const handleJoinByPin = async () => {
+    if (!authUser) {
+      setOnlineError('Please sign in with Google to join a PIN battle.');
+      sound.playAlert();
+      return;
+    }
+    if (persistentCurrentHp <= 0) {
+      sound.playAlert();
+      return;
+    }
+    const cleanPin = pinInput.replace(/\D/g, '').slice(0, 4);
+    if (cleanPin.length !== 4) {
+      setOnlineError('Enter a 4-digit room PIN.');
+      sound.playAlert();
+      return;
+    }
+    const localFighter = buildLocalBattleFighter();
+    if (!localFighter) return;
+
+    unlockVoiceAudio();
+    sound.playButton();
+    setIsBusyAction(true);
+    setOnlineError(null);
+
+    try {
+      const tamerName = pet.playerName?.trim() || authUser.displayName?.trim() || 'Tamer';
+      const serialized = serializeFighterForOnline(authUser.uid, tamerName, localFighter);
+      const joined = await joinBattleRoomByPin({
+        pin: cleanPin,
+        user: authUser,
+        fighter: serialized,
+      });
+
+      if (!joined.ok) {
+        setOnlineError(joined.error);
+        sound.playAlert();
+        return;
+      }
+
+      enterOnlineRoomState(joined.room.roomId, 'guest', cleanPin, 'private');
+      setOnlineRoom(joined.room);
+    } catch (err) {
+      console.warn('Join by PIN error:', err);
+      setOnlineError('Could not join room. Check the PIN and your connection.');
+    } finally {
+      setIsBusyAction(false);
+    }
+  };
+
+  const handleCancelWaitingRoom = async () => {
+    sound.playButton();
+    const idToCancel = onlineRoomId;
+    const pinToCancel = roomCode;
+    clearOnlineTimers();
+    setOnlineRoomId(null);
+    setOnlineRole(null);
+    setOnlineRoom(null);
+    setRoomCode('');
+    setBattleMode('offline_cpu');
+    setMatchState('lobby');
+    if (idToCancel) {
+      void cancelWaitingBattleRoom(idToCancel, pinToCancel);
+    }
+  };
+
+  // Host lobby heartbeat every 15s while waiting so active rooms stay fresh in search
   useEffect(() => {
-    if (matchState !== 'battling' || isPlayerTurn) {
+    if (!isOpen || battleMode !== 'online_pvp' || matchState !== 'waiting_room' || !onlineRoomId || onlineRole !== 'host') {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      void sendBattleRoomHeartbeat(onlineRoomId);
+    }, 15_000);
+    return () => window.clearInterval(interval);
+  }, [isOpen, battleMode, matchState, onlineRoomId, onlineRole]);
+
+  // Track opponent turn elapsed seconds so player can claim victory if opponent disconnects (>45s)
+  useEffect(() => {
+    if (!isOpen || battleMode !== 'online_pvp' || matchState !== 'battling' || isPlayerTurn) {
+      setTurnIdleSec(0);
+      return;
+    }
+    const baseMs = onlineRoom?.serverUpdatedAtMs || onlineTurnChangedAtRef.current || Date.now();
+    const tick = () => {
+      setTurnIdleSec(Math.max(0, Math.floor((Date.now() - baseMs) / 1000)));
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen, battleMode, matchState, isPlayerTurn, onlineRoom?.turnNumber, onlineRoom?.serverUpdatedAtMs]);
+
+  // Submit automatic stun-skip when it becomes our turn while stunned in Online PvP
+  useEffect(() => {
+    if (
+      !isOpen ||
+      battleMode !== 'online_pvp' ||
+      matchState !== 'battling' ||
+      !onlineRoom ||
+      !onlineRole ||
+      !authUser ||
+      !isPlayerTurn ||
+      isSubmittingOnlineMove
+    ) {
+      return;
+    }
+    const myCurStatus = onlineRole === 'host' ? onlineRoom.hostStatus : onlineRoom.guestStatus;
+    if (!myCurStatus?.stunned) return;
+
+    const timer = window.setTimeout(async () => {
+      if (!onlineRoom || onlineRoom.status !== 'battling' || onlineRoom.activeTurn !== onlineRole) return;
+      const myOnline = onlineRole === 'host' ? onlineRoom.hostFighter : onlineRoom.guestFighter;
+      const oppOnline = onlineRole === 'host' ? onlineRoom.guestFighter : onlineRoom.hostFighter;
+      if (!myOnline || !oppOnline) return;
+
+      setIsSubmittingOnlineMove(true);
+      setIsPlayerTurn(false);
+
+      const cleared: CombatStatusState = { ...myCurStatus, stunned: false, defending: false };
+      const dot = tickEndOfTurnStatuses(toBattleFighter(myOnline, true), cleared);
+      const nextMyHp = Math.max(0, myOnline.currentHp - dot.totalDotDamage);
+      const updatedMe: OnlineBattleFighter = { ...myOnline, currentHp: nextMyHp };
+      const oppUid = onlineRole === 'host' ? onlineRoom.guestUid : onlineRoom.hostUid;
+      const winnerUid = nextMyHp <= 0 ? oppUid : '';
+
+      const action = sanitizeBattleAction({
+        seq: (onlineRoom.lastAction?.seq || onlineRoom.turnNumber || 1) + 1,
+        actorUid: authUser.uid,
+        actorRole: onlineRole,
+        kind: 'stun_skip',
+        moveId: '',
+        moveName: '',
+        moveElement: '',
+        movePower: 0,
+        motion: 'none',
+        damage: 0,
+        healHp: 0,
+        healMp: 0,
+        dotDamage: dot.totalDotDamage,
+        dodged: false,
+        isCrit: false,
+        typeMult: 1,
+        shieldBroken: false,
+        popupText: 'STUNNED!',
+        logText: `${myOnline.name} is Stunned and misses their turn!${dot.logs.length ? ` (${dot.logs.join(' ')})` : ''}`,
+        effectTags: [],
+      });
+
+      try {
+        await submitOnlineBattleTurn({
+          roomId: onlineRoom.roomId,
+          myUid: authUser.uid,
+          myRole: onlineRole,
+          expectedTurnNumber: onlineRoom.turnNumber,
+          hostFighter: onlineRole === 'host' ? updatedMe : oppOnline,
+          guestFighter: onlineRole === 'guest' ? updatedMe : oppOnline,
+          hostStatus: onlineRole === 'host' ? dot.nextStatus : onlineRoom.hostStatus,
+          guestStatus: onlineRole === 'guest' ? dot.nextStatus : onlineRoom.guestStatus!,
+          nextActiveTurn: onlineRole === 'host' ? 'guest' : 'host',
+          action,
+          winnerUid,
+        });
+      } catch (err) {
+        console.warn('Stun skip sync error:', err);
+        setIsSubmittingOnlineMove(false);
+      }
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [isOpen, battleMode, matchState, onlineRoom, onlineRole, authUser, isPlayerTurn, isSubmittingOnlineMove]);
+
+  // Real-time Firestore room listener for Online PvP
+  useEffect(() => {
+    if (!isOpen || battleMode !== 'online_pvp' || !onlineRoomId || !authUser) return;
+
+    const trackOnlineTimer = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(fn, ms);
+      onlineRoomTimersRef.current.push(id);
+      return id;
+    };
+
+    const unsub = subscribeToBattleRoom(
+      onlineRoomId,
+      (room) => {
+        if (!room) return;
+        setOnlineRoom(room);
+        const myRole: OnlineRole = room.hostUid === authUser.uid ? 'host' : 'guest';
+        setOnlineRole(myRole);
+
+        if (room.status === 'cancelled') {
+          clearOnlineTimers();
+          setOnlineRoomId(null);
+          setMatchState('lobby');
+          return;
+        }
+
+        if (room.status === 'waiting') {
+          setMatchState('waiting_room');
+          return;
+        }
+
+        const myOnline = myRole === 'host' ? room.hostFighter : room.guestFighter;
+        const oppOnline = myRole === 'host' ? room.guestFighter : room.hostFighter;
+        const myOnlineStatus = myRole === 'host' ? room.hostStatus : room.guestStatus;
+        const oppOnlineStatus = myRole === 'host' ? room.guestStatus : room.hostStatus;
+        if (!myOnline || !oppOnline || !myOnlineStatus || !oppOnlineStatus) return;
+
+        const roomArena = COLOSSEUM_ARENAS.find((a) => a.id === room.arenaId) || COLOSSEUM_ARENAS[0];
+        setArenaTheme(roomArena);
+
+        const action = room.lastAction;
+        if (!action || action.seq <= lastProcessedOnlineSeqRef.current) {
+          return;
+        }
+        lastProcessedOnlineSeqRef.current = action.seq;
+        onlineTurnChangedAtRef.current = Date.now();
+        setIsSubmittingOnlineMove(false);
+
+        const nextMyFighter = toBattleFighter(myOnline, true);
+        const nextOppFighter = toBattleFighter(oppOnline, false);
+        const oppSpecies = DIGIMON_DATABASE[oppOnline.speciesId];
+        const mySpecies = species || DIGIMON_DATABASE[myOnline.speciesId];
+
+        if (action.kind === 'match_start') {
+          prevPlayerHpRef.current = nextMyFighter.currentHp;
+          prevOpponentHpRef.current = nextOppFighter.currentHp;
+          playerCriticalSpokenRef.current = false;
+          opponentCriticalSpokenRef.current = false;
+          setPlayerFighter(nextMyFighter);
+          setOpponentFighter(nextOppFighter);
+          setPlayerStatus(myOnlineStatus);
+          setOpponentStatus(oppOnlineStatus);
+          setIsPlayerTurn(room.activeTurn === myRole);
+          setMatchState('battling');
+          prewarmDigimonBattleCries({
+            speciesId: nextMyFighter.speciesId,
+            stage: nextMyFighter.stage,
+            species: mySpecies,
+            moveName: nextMyFighter.signatureMove.name,
+            equippedMoveNames: (nextMyFighter.equippedMoves || []).map((m) => m.name),
+            basicAttackName: 'Strike',
+            opponent: {
+              speciesId: nextOppFighter.speciesId,
+              stage: nextOppFighter.stage,
+              species: oppSpecies,
+              moveName: nextOppFighter.signatureMove.name,
+            },
+          });
+          preloadBattleVfxSheets([nextMyFighter.speciesId, nextOppFighter.speciesId]);
+          setBattleLogs([
+            {
+              id: `online-start-spd-${action.seq}`,
+              text: action.logText,
+              type: 'special',
+            },
+            {
+              id: `online-start-${action.seq}`,
+              text: `Online PvP [${roomArena.name}]: ${nextMyFighter.name} (${myOnline.tamerName}) vs ${nextOppFighter.name} (${oppOnline.tamerName})`,
+              type: 'action',
+            },
+          ]);
+          return;
+        }
+
+        if (action.kind === 'forfeit' || action.kind === 'timeout_claim') {
+          setBattleLogs((logs) => [
+            { id: `online-end-${action.seq}`, text: action.logText, type: 'special' },
+            ...logs,
+          ]);
+          const won = room.winnerUid === authUser.uid;
+          trackOnlineTimer(() => {
+            if (won) sound.playVictory();
+            setMatchState(won ? 'victory' : 'defeat');
+          }, 450);
+          return;
+        }
+
+        const actorSide: 'player' | 'opponent' = action.actorRole === myRole ? 'player' : 'opponent';
+        const targetSide: 'player' | 'opponent' = actorSide === 'player' ? 'opponent' : 'player';
+        const actorFighter = actorSide === 'player' ? nextMyFighter : nextOppFighter;
+        const actorSpecies = actorSide === 'player' ? mySpecies : oppSpecies;
+
+        if (action.kind === 'stun_skip') {
+          showDamagePopup(actorSide, 'STUNNED!', 'text-yellow-300 font-black');
+          if (action.dotDamage > 0) {
+            showDamagePopup(actorSide, `DOT -${action.dotDamage}`, 'text-orange-300 font-bold');
+          }
+          setPlayerFighter(nextMyFighter);
+          setOpponentFighter(nextOppFighter);
+          setPlayerStatus(myOnlineStatus);
+          setOpponentStatus(oppOnlineStatus);
+          setBattleLogs((logs) => [
+            { id: `online-stun-${action.seq}`, text: action.logText, type: 'special' },
+            ...logs,
+          ]);
+          trackOnlineTimer(() => {
+            if (room.status === 'finished') {
+              const won = room.winnerUid === authUser.uid;
+              if (won) sound.playVictory();
+              setMatchState(won ? 'victory' : 'defeat');
+            } else {
+              setIsPlayerTurn(room.activeTurn === myRole);
+            }
+          }, 760);
+          return;
+        }
+
+        if (action.kind === 'shield' || action.kind === 'charge' || action.kind === 'recovery') {
+          if (action.kind === 'shield') {
+            sound.playButton();
+            triggerHaptic('light');
+            if (actorSide === 'player') setPlayerEffect('shield');
+            else setOpponentEffect('shield');
+            showDamagePopup(actorSide, 'SHIELD UP', 'text-cyan-300 font-bold');
+          } else if (action.kind === 'charge') {
+            sound.playMedicine();
+            triggerHaptic('medium');
+            if (actorSide === 'player') setPlayerEffect('charge');
+            else setOpponentEffect('charge');
+            showDamagePopup(actorSide, 'CHARGED!', 'text-amber-300 font-bold');
+          } else {
+            sound.playMedicine();
+            triggerHaptic('medium');
+            if (actorSide === 'player') setPlayerActionAnim('happy');
+            else setOpponentActionAnim('happy');
+            showDamagePopup(actorSide, action.popupText || `+${action.healHp} HP`, 'text-emerald-300 font-extrabold');
+          }
+          setPlayerFighter(nextMyFighter);
+          setOpponentFighter(nextOppFighter);
+          setPlayerStatus(myOnlineStatus);
+          setOpponentStatus(oppOnlineStatus);
+          setBattleLogs((logs) => [
+            { id: `online-act-${action.seq}`, text: action.logText, type: 'action' },
+            ...logs,
+          ]);
+          trackOnlineTimer(() => {
+            setPlayerEffect('none');
+            setOpponentEffect('none');
+            setPlayerActionAnim('idle');
+            setOpponentActionAnim('idle');
+            if (room.status === 'finished') {
+              const won = room.winnerUid === authUser.uid;
+              if (won) sound.playVictory();
+              setMatchState(won ? 'victory' : 'defeat');
+            } else {
+              setIsPlayerTurn(room.activeTurn === myRole);
+            }
+          }, 950);
+          return;
+        }
+
+        // Combat Attack Sync ('strike' | 'signature' | 'technique')
+        const isSignature = action.kind === 'signature';
+        const isTechnique = action.kind === 'technique';
+        const animDurationMs = isSignature ? 1750 : 1250;
+        const hitDelayMs = isSignature ? 680 : 480;
+
+        let atkSpec: AttackVisualSpec;
+        if (isSignature) {
+          atkSpec = classifyAttackVisual(actorFighter.signatureMove, actorSpecies);
+        } else if (isTechnique) {
+          const matchedMove = (actorFighter.equippedMoves || []).find((m) => m.id === action.moveId);
+          atkSpec = classifyAttackVisual(
+            matchedMove || {
+              id: action.moveId || 'tech',
+              name: action.moveName,
+              element: (action.moveElement || 'neutral') as BattleMove['element'],
+              power: action.movePower || 30,
+              mpCost: 10,
+              description: '',
+              soundType: 'blast',
+            },
+            actorSpecies
+          );
+        } else {
+          atkSpec = getBasicAttackVisual(
+            (action.moveElement || actorFighter.element || 'neutral') as BattleMove['element'],
+            actorSpecies
+          );
+        }
+
+        battleSoundLibrary.playAttackSound({
+          spec: atkSpec,
+          isCrit: action.isCrit,
+          isSuperEffective: action.typeMult > 1,
+          isResisted: action.typeMult < 1,
+        });
+        playDigimonBattleCry({
+          speciesId: actorFighter.speciesId,
+          stage: actorFighter.stage,
+          species: actorSpecies,
+          kind: atkSpec.motion === 'melee' ? 'lunge' : 'cast',
+          moveName: action.moveName || 'Strike',
+          isSignatureOrSpecial: isSignature || isTechnique,
+          actor: actorSide,
+        });
+        triggerHaptic(isSignature || action.isCrit ? 'heavy' : 'medium');
+
+        const animVal = atkSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged';
+        const effVal = atkSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast';
+        if (actorSide === 'player') {
+          setPlayerActionAnim(animVal);
+          setPlayerEffect(effVal);
+        } else {
+          setOpponentActionAnim(animVal);
+          setOpponentEffect(effVal);
+        }
+
+        triggerAttackVfx(actorSide, atkSpec, {
+          attackerSpeciesId: actorFighter.speciesId,
+          isCrit: action.isCrit,
+          isSuperEffective: action.typeMult > 1,
+          isResisted: action.typeMult < 1,
+          isSignature,
+          moveName: isSignature || isTechnique ? action.moveName : undefined,
+        });
+
+        setBattleLogs((logs) => [
+          {
+            id: `online-atk-${action.seq}`,
+            text: action.logText,
+            type: isSignature || action.isCrit || action.typeMult > 1 ? 'special' : 'damage',
+          },
+          ...logs,
+        ]);
+
+        trackOnlineTimer(() => {
+          if (action.dodged) {
+            showDamagePopup(targetSide, 'DODGED!', 'text-sky-300 font-black');
+          } else {
+            if (targetSide === 'player') setPlayerEffect('hit');
+            else setOpponentEffect('hit');
+            triggerArenaShake();
+            showDamagePopup(
+              targetSide,
+              action.popupText || `-${action.damage}`,
+              action.isCrit
+                ? 'text-yellow-300 font-black text-sm'
+                : action.typeMult > 1
+                ? 'text-emerald-300 font-extrabold text-sm'
+                : action.typeMult < 1
+                ? 'text-slate-400 font-bold text-sm'
+                : targetSide === 'player'
+                ? 'text-rose-400 font-extrabold'
+                : 'text-orange-400 font-extrabold text-sm'
+            );
+          }
+
+          if (action.dotDamage > 0) {
+            showDamagePopup(actorSide, `DOT -${action.dotDamage}`, 'text-orange-300 font-bold');
+          }
+
+          setPlayerFighter(nextMyFighter);
+          setOpponentFighter(nextOppFighter);
+          setPlayerStatus(myOnlineStatus);
+          setOpponentStatus(oppOnlineStatus);
+        }, hitDelayMs);
+
+        trackOnlineTimer(() => {
+          setPlayerActionAnim('idle');
+          setOpponentActionAnim('idle');
+          setPlayerEffect('none');
+          setOpponentEffect('none');
+          setActiveVfx(null);
+          if (room.status === 'finished') {
+            const won = room.winnerUid === authUser.uid;
+            if (won) sound.playVictory();
+            setMatchState(won ? 'victory' : 'defeat');
+          } else {
+            setIsPlayerTurn(room.activeTurn === myRole);
+          }
+        }, animDurationMs);
+      },
+      (err) => {
+        console.warn('Online room subscription error:', err);
+        setOnlineError('Connection to battle room interrupted.');
+      }
+    );
+
+    return () => {
+      unsub();
+      clearOnlineTimers();
+    };
+  }, [isOpen, battleMode, onlineRoomId, authUser?.uid]);
+
+  // Opponent AI Turn (Offline CPU mode only — runs once per turn transition)
+  useEffect(() => {
+    if (battleMode !== 'offline_cpu' || matchState !== 'battling' || isPlayerTurn) {
       opponentTurnLockRef.current = false;
       return;
     }
@@ -891,17 +1603,20 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       return;
     }
 
-    if (opponentFighter.currentHp <= 0) {
-      clearPendingCriticalCry();
-      digimonVoice.stopSpeaking();
-      sound.playVictory();
-      setMatchState('victory');
-      return;
-    } else if (playerFighter.currentHp <= 0) {
-      clearPendingCriticalCry();
-      digimonVoice.stopSpeaking();
-      setMatchState('defeat');
-      return;
+    // In Online PvP, KO transition is handled cleanly right after the synced hit popup & VFX
+    if (battleMode === 'offline_cpu') {
+      if (opponentFighter.currentHp <= 0) {
+        clearPendingCriticalCry();
+        digimonVoice.stopSpeaking();
+        sound.playVictory();
+        setMatchState('victory');
+        return;
+      } else if (playerFighter.currentHp <= 0) {
+        clearPendingCriticalCry();
+        digimonVoice.stopSpeaking();
+        setMatchState('defeat');
+        return;
+      }
     }
 
     const playerCritThreshold = Math.max(1, Math.round(playerFighter.maxHp * 0.3));
@@ -946,8 +1661,322 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     prevOpponentHpRef.current = opponentFighter.currentHp;
   }, [playerFighter?.currentHp, opponentFighter?.currentHp, matchState]);
 
+  const dispatchOnlineCombatMove = async (params: {
+    kind: 'strike' | 'signature' | 'technique' | 'shield' | 'charge' | 'recovery';
+    move?: BattleMove;
+    recoveryTier?: HealItemTier;
+  }) => {
+    if (
+      !authUser ||
+      !onlineRoom ||
+      !onlineRole ||
+      onlineRoom.status !== 'battling' ||
+      onlineRoom.activeTurn !== onlineRole ||
+      isSubmittingOnlineMove
+    ) {
+      return;
+    }
+    const myOnline = onlineRole === 'host' ? onlineRoom.hostFighter : onlineRoom.guestFighter;
+    const oppOnline = onlineRole === 'host' ? onlineRoom.guestFighter : onlineRoom.hostFighter;
+    const myOnlineStatus = onlineRole === 'host' ? onlineRoom.hostStatus : onlineRoom.guestStatus;
+    const oppOnlineStatus = onlineRole === 'host' ? onlineRoom.guestStatus : onlineRoom.hostStatus;
+    if (!myOnline || !oppOnline || !myOnlineStatus || !oppOnlineStatus) return;
+
+    const myFighterLocal = toBattleFighter(myOnline, true);
+    const oppFighterLocal = toBattleFighter(oppOnline, false);
+    const myName = myOnline.name;
+    const oppName = oppOnline.name;
+    const oppUid = onlineRole === 'host' ? onlineRoom.guestUid : onlineRoom.hostUid;
+    const nextSeq = (onlineRoom.lastAction?.seq || onlineRoom.turnNumber || 1) + 1;
+    const nextTurnRole: OnlineRole = onlineRole === 'host' ? 'guest' : 'host';
+
+    setIsSubmittingOnlineMove(true);
+    setIsPlayerTurn(false);
+
+    let nextMyFighter: OnlineBattleFighter = { ...myOnline };
+    let nextOppFighter: OnlineBattleFighter = { ...oppOnline };
+    let nextMyStatus: CombatStatusState = { ...myOnlineStatus };
+    let nextOppStatus: CombatStatusState = { ...oppOnlineStatus };
+    let actionPayload: OnlineBattleAction;
+
+    if (params.kind === 'shield') {
+      const dot = tickEndOfTurnStatuses(myFighterLocal, { ...myOnlineStatus, defending: true });
+      const nextMyHp = Math.max(0, myOnline.currentHp - dot.totalDotDamage);
+      nextMyFighter = {
+        ...myOnline,
+        sp: Math.min(100, myOnline.sp + 10),
+        mp: Math.min(myOnline.maxMp, myOnline.mp + 12),
+        currentHp: nextMyHp,
+      };
+      nextMyStatus = dot.nextStatus;
+      actionPayload = sanitizeBattleAction({
+        seq: nextSeq,
+        actorUid: authUser.uid,
+        actorRole: onlineRole,
+        kind: 'shield',
+        moveId: '',
+        moveName: 'Digi-Shield',
+        moveElement: 'neutral',
+        movePower: 0,
+        motion: 'none',
+        damage: 0,
+        healHp: 0,
+        healMp: 12,
+        dotDamage: dot.totalDotDamage,
+        dodged: false,
+        isCrit: false,
+        typeMult: 1,
+        shieldBroken: false,
+        popupText: 'SHIELD UP',
+        logText: `${myName} raised Digi-Shield (-60% incoming DMG, +12 MP).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+        effectTags: [],
+      });
+    } else if (params.kind === 'charge') {
+      const dot = tickEndOfTurnStatuses(myFighterLocal, {
+        ...myOnlineStatus,
+        defending: false,
+        charged: true,
+      });
+      const nextMyHp = Math.max(0, myOnline.currentHp - dot.totalDotDamage);
+      nextMyFighter = {
+        ...myOnline,
+        sp: Math.min(100, myOnline.sp + 35),
+        mp: Math.min(myOnline.maxMp, myOnline.mp + 18),
+        currentHp: nextMyHp,
+      };
+      nextMyStatus = dot.nextStatus;
+      actionPayload = sanitizeBattleAction({
+        seq: nextSeq,
+        actorUid: authUser.uid,
+        actorRole: onlineRole,
+        kind: 'charge',
+        moveId: '',
+        moveName: 'Digital Soul',
+        moveElement: 'neutral',
+        movePower: 0,
+        motion: 'none',
+        damage: 0,
+        healHp: 0,
+        healMp: 18,
+        dotDamage: dot.totalDotDamage,
+        dodged: false,
+        isCrit: false,
+        typeMult: 1,
+        shieldBroken: false,
+        popupText: 'CHARGED!',
+        logText: `${myName} gathered Digital Soul (+35 SP, +18 MP & amplified next strike).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+        effectTags: [],
+      });
+    } else if (params.kind === 'recovery' && params.recoveryTier) {
+      const tier = params.recoveryTier;
+      if (getRecoveryStockCount(pet, tier) <= 0) {
+        setIsSubmittingOnlineMove(false);
+        setIsPlayerTurn(true);
+        return;
+      }
+      const spec = HEAL_ITEM_SPECS[tier];
+      if (myOnline.currentHp >= myOnline.maxHp && spec.mpPercent <= 0) {
+        setIsSubmittingOnlineMove(false);
+        setIsPlayerTurn(true);
+        return;
+      }
+      if (onUseRecoveryItem && !onUseRecoveryItem(tier)) {
+        setIsSubmittingOnlineMove(false);
+        setIsPlayerTurn(true);
+        return;
+      }
+      const healHp = getHealAmountForTier(tier, myOnline.maxHp);
+      const healMp = spec.mpPercent >= 1 ? myOnline.maxMp : Math.round(myOnline.maxMp * spec.mpPercent);
+      const dot = tickEndOfTurnStatuses(myFighterLocal, { ...myOnlineStatus, defending: false });
+      const nextMyHp = Math.max(0, Math.min(myOnline.maxHp, myOnline.currentHp + healHp) - dot.totalDotDamage);
+      nextMyFighter = {
+        ...myOnline,
+        currentHp: nextMyHp,
+        mp: healMp > 0 ? Math.min(myOnline.maxMp, myOnline.mp + healMp) : myOnline.mp,
+      };
+      nextMyStatus = dot.nextStatus;
+      actionPayload = sanitizeBattleAction({
+        seq: nextSeq,
+        actorUid: authUser.uid,
+        actorRole: onlineRole,
+        kind: 'recovery',
+        moveId: tier,
+        moveName: spec.name,
+        moveElement: 'holy',
+        movePower: 0,
+        motion: 'none',
+        damage: 0,
+        healHp,
+        healMp,
+        dotDamage: dot.totalDotDamage,
+        dodged: false,
+        isCrit: false,
+        typeMult: 1,
+        shieldBroken: false,
+        popupText: `+${spec.hpPercent >= 1 ? myOnline.maxHp - myOnline.currentHp : healHp} HP`,
+        logText: `${myName} used ${spec.name} (+${healHp} HP${healMp > 0 ? `, +${healMp} MP` : ''})!${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+        effectTags: [],
+      });
+    } else {
+      const isSignature = params.kind === 'signature';
+      const isTechnique = params.kind === 'technique';
+      const move = params.move;
+      if (isSignature && myOnline.sp < 50) {
+        setIsSubmittingOnlineMove(false);
+        setIsPlayerTurn(true);
+        return;
+      }
+      if (isTechnique && (!move || myOnline.mp < move.mpCost)) {
+        setIsSubmittingOnlineMove(false);
+        setIsPlayerTurn(true);
+        return;
+      }
+
+      const activeMyStatus: CombatStatusState = { ...myOnlineStatus, defending: false };
+      const moveEl = isSignature
+        ? mapMoveTypeToElement(myFighterLocal.signatureMove, species)
+        : isTechnique && move
+        ? move.element
+        : myFighterLocal.element || 'neutral';
+      const movePower = isSignature
+        ? myFighterLocal.signatureMove.power
+        : isTechnique && move
+        ? move.power
+        : 0;
+      const tacticalEff = isSignature
+        ? inferSignatureTacticalEffect(myFighterLocal.signatureMove.type)
+        : isTechnique && move
+        ? move.tacticalEffect
+        : undefined;
+
+      const res = resolveTacticalAttack({
+        attacker: myFighterLocal,
+        defender: oppFighterLocal,
+        attackerStatus: activeMyStatus,
+        defenderStatus: oppOnlineStatus,
+        movePower,
+        moveElement: moveEl,
+        isSignature,
+        isTechnique,
+        tacticalEffect: tacticalEff,
+      });
+
+      const moveSpec = isSignature
+        ? classifyAttackVisual(myFighterLocal.signatureMove, species)
+        : isTechnique && move
+        ? classifyAttackVisual(move, species)
+        : getBasicAttackVisual(moveEl, species);
+
+      const dot = tickEndOfTurnStatuses(myFighterLocal, res.nextAttackerStatus);
+      const nextMyHp = Math.max(
+        0,
+        Math.min(myOnline.maxHp, myOnline.currentHp + res.drainHeal - res.recoilDamage) - dot.totalDotDamage
+      );
+      const nextOppHp = res.dodged ? oppOnline.currentHp : Math.max(0, oppOnline.currentHp - res.damage);
+
+      nextMyFighter = {
+        ...myOnline,
+        currentHp: nextMyHp,
+        mp: isTechnique && move
+          ? Math.max(0, myOnline.mp - move.mpCost)
+          : isSignature
+          ? myOnline.mp
+          : Math.min(myOnline.maxMp, myOnline.mp + 8),
+        sp: isSignature
+          ? Math.max(0, myOnline.sp - 50)
+          : isTechnique
+          ? Math.min(100, myOnline.sp + 15)
+          : Math.min(100, myOnline.sp + 20),
+      };
+      nextOppFighter = {
+        ...oppOnline,
+        currentHp: nextOppHp,
+      };
+      nextMyStatus = dot.nextStatus;
+      nextOppStatus = res.nextDefenderStatus;
+
+      const moveName = isSignature
+        ? myFighterLocal.signatureMove.name
+        : isTechnique && move
+        ? move.name
+        : 'Strike';
+      const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+      const popupText = res.dodged
+        ? 'DODGED!'
+        : `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`;
+      const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+      const dotText = dot.logs.length ? ` ${dot.logs.join(' ')}` : '';
+      const logText = res.dodged
+        ? `${myName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${moveName}, but ${oppName} evaded!${dotText}`
+        : isSignature
+        ? `SIGNATURE: ${myName} ${moveSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${moveName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`
+        : isTechnique && move
+        ? `${myName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${moveName} (${ATTACK_ELEMENT_META[moveEl].label}, -${move.mpCost} MP) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`
+        : `${myName} struck for ${res.damage} damage (+8 MP)${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x Type Advantage!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`;
+
+      actionPayload = sanitizeBattleAction({
+        seq: nextSeq,
+        actorUid: authUser.uid,
+        actorRole: onlineRole,
+        kind: params.kind,
+        moveId: isTechnique && move ? move.id : '',
+        moveName,
+        moveElement: moveEl,
+        movePower,
+        motion: moveSpec.motion,
+        damage: res.dodged ? 0 : res.damage,
+        healHp: res.drainHeal,
+        healMp: 0,
+        dotDamage: dot.totalDotDamage,
+        dodged: res.dodged,
+        isCrit: res.isCrit,
+        typeMult: res.typeMult,
+        shieldBroken: res.shieldBroken,
+        popupText,
+        logText,
+        effectTags: res.effectTags,
+      });
+    }
+
+    const winnerUid =
+      nextOppFighter.currentHp <= 0
+        ? authUser.uid
+        : nextMyFighter.currentHp <= 0
+        ? oppUid
+        : '';
+
+    try {
+      const submitted = await submitOnlineBattleTurn({
+        roomId: onlineRoom.roomId,
+        myUid: authUser.uid,
+        myRole: onlineRole,
+        expectedTurnNumber: onlineRoom.turnNumber,
+        hostFighter: onlineRole === 'host' ? nextMyFighter : nextOppFighter,
+        guestFighter: onlineRole === 'guest' ? nextMyFighter : nextOppFighter,
+        hostStatus: onlineRole === 'host' ? nextMyStatus : nextOppStatus,
+        guestStatus: onlineRole === 'guest' ? nextMyStatus : nextOppStatus,
+        nextActiveTurn: nextTurnRole,
+        action: actionPayload,
+        winnerUid,
+      });
+      if (!submitted) {
+        setIsSubmittingOnlineMove(false);
+        setIsPlayerTurn(onlineRoom.activeTurn === onlineRole);
+      }
+    } catch (err) {
+      console.warn('Online turn submission error:', err);
+      setIsSubmittingOnlineMove(false);
+      setIsPlayerTurn(true);
+      setOnlineError('Failed to send move. Please try again.');
+    }
+  };
+
   const handlePlayerAttack = () => {
     if (!isPlayerTurn || !playerFighter || !opponentFighter) return;
+    if (battleMode === 'online_pvp') {
+      void dispatchOnlineCombatMove({ kind: 'strike' });
+      return;
+    }
     playerActionReadyAtRef.current = Date.now() + 1250;
     setIsPlayerTurn(false);
 
@@ -1051,6 +2080,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handlePlayerSpecial = () => {
     if (!isPlayerTurn || !playerFighter || !opponentFighter || playerFighter.sp < 50) return;
+    if (battleMode === 'online_pvp') {
+      void dispatchOnlineCombatMove({ kind: 'signature' });
+      return;
+    }
     playerActionReadyAtRef.current = Date.now() + 1750;
     setIsPlayerTurn(false);
 
@@ -1159,6 +2192,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     if (!isPlayerTurn || !playerFighter || !opponentFighter) return;
     const currentMp = playerFighter.mp ?? 0;
     if (currentMp < move.mpCost) return;
+    if (battleMode === 'online_pvp') {
+      void dispatchOnlineCombatMove({ kind: 'technique', move });
+      return;
+    }
 
     playerActionReadyAtRef.current = Date.now() + 1250;
     setIsPlayerTurn(false);
@@ -1278,6 +2315,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handlePlayerDefend = () => {
     if (!isPlayerTurn || !playerFighter) return;
+    if (battleMode === 'online_pvp') {
+      void dispatchOnlineCombatMove({ kind: 'shield' });
+      return;
+    }
     playerActionReadyAtRef.current = Date.now() + 950;
     setIsPlayerTurn(false);
     sound.playButton();
@@ -1312,6 +2353,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handlePlayerCharge = () => {
     if (!isPlayerTurn || !playerFighter) return;
+    if (battleMode === 'online_pvp') {
+      void dispatchOnlineCombatMove({ kind: 'charge' });
+      return;
+    }
     playerActionReadyAtRef.current = Date.now() + 950;
     setIsPlayerTurn(false);
     sound.playMedicine();
@@ -1346,6 +2391,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handleUseBattleRecovery = (tier: HealItemTier) => {
     if (!isPlayerTurn || !playerFighter) return;
+    if (battleMode === 'online_pvp') {
+      void dispatchOnlineCombatMove({ kind: 'recovery', recoveryTier: tier });
+      return;
+    }
     if (getRecoveryStockCount(pet, tier) <= 0) return;
     const spec = HEAL_ITEM_SPECS[tier];
     if (playerFighter.currentHp >= playerFighter.maxHp && spec.mpPercent <= 0) return;
@@ -1394,17 +2443,23 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handleClaimVictory = () => {
     sound.playEvolution();
+    const isOnline = battleMode === 'online_pvp';
     onBattleEnd(
       true,
-      100,
-      30,
+      isOnline ? 150 : 100,
+      isOnline ? 40 : 30,
       {
         name: opponentFighter?.name || 'Colosseum Rival',
         speciesId: opponentFighter?.speciesId,
       },
       playerFighter ? Math.max(0, playerFighter.currentHp) : undefined
     );
+    clearOnlineTimers();
     setMatchState('lobby');
+    setOnlineRoomId(null);
+    setOnlineRoom(null);
+    setOnlineRole(null);
+    setRoomCode('');
     setPlayerFighter(null);
     setOpponentFighter(null);
     onClose();
@@ -1412,17 +2467,23 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handleClaimDefeat = () => {
     sound.playButton();
+    const isOnline = battleMode === 'online_pvp';
     onBattleEnd(
       false,
-      25,
-      8,
+      isOnline ? 35 : 25,
+      isOnline ? 10 : 8,
       {
         name: opponentFighter?.name || 'Colosseum Rival',
         speciesId: opponentFighter?.speciesId,
       },
-      0
+      playerFighter ? Math.max(0, playerFighter.currentHp) : 0
     );
+    clearOnlineTimers();
     setMatchState('lobby');
+    setOnlineRoomId(null);
+    setOnlineRoom(null);
+    setOnlineRole(null);
+    setRoomCode('');
     setPlayerFighter(null);
     setOpponentFighter(null);
     onClose();
@@ -1430,17 +2491,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handleRematch = () => {
     sound.playButton();
+    const isOnline = battleMode === 'online_pvp';
     onBattleEnd(
       matchState === 'victory',
-      matchState === 'victory' ? 100 : 25,
-      matchState === 'victory' ? 30 : 8,
+      matchState === 'victory' ? (isOnline ? 150 : 100) : isOnline ? 35 : 25,
+      matchState === 'victory' ? (isOnline ? 40 : 30) : isOnline ? 10 : 8,
       {
         name: opponentFighter?.name || 'Colosseum Rival',
         speciesId: opponentFighter?.speciesId,
       },
       matchState === 'victory' && playerFighter ? Math.max(0, playerFighter.currentHp) : 0
     );
+    clearOnlineTimers();
     setMatchState('lobby');
+    setOnlineRoomId(null);
+    setOnlineRoom(null);
+    setOnlineRole(null);
+    setRoomCode('');
+    setBattleMode('offline_cpu');
     setPlayerFighter(null);
     setOpponentFighter(null);
     setBattleLogs([]);
@@ -1448,6 +2516,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handleCloseModal = () => {
     clearPendingCriticalCry();
+    clearOnlineTimers();
     digimonVoice.stopSpeaking();
     if (matchState === 'victory') {
       handleClaimVictory();
@@ -1456,6 +2525,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     if (matchState === 'defeat') {
       handleClaimDefeat();
       return;
+    }
+    if (battleMode === 'online_pvp' && onlineRoomId) {
+      if (matchState === 'waiting_room' && onlineRole === 'host') {
+        void cancelWaitingBattleRoom(onlineRoomId, roomCode);
+      } else if (
+        matchState === 'battling' &&
+        onlineRoom?.status === 'battling' &&
+        authUser &&
+        onlineRole &&
+        playerFighter
+      ) {
+        void forfeitOnlineBattleRoom({
+          roomId: onlineRoomId,
+          myUid: authUser.uid,
+          myRole: onlineRole,
+          myName: playerFighter.name,
+        });
+      }
     }
     if (matchState === 'battling' && playerFighter) {
       onSyncHp?.(Math.max(0, playerFighter.currentHp));
@@ -1629,81 +2716,187 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <div className="text-xs text-emerald-300 font-chakra font-semibold mb-1">
                 Elemental Cycle: Fire &gt; Nature &gt; Air &gt; Ice &gt; Fire (1.5x / 0.75x) · Holy ↔ Dark · Hand ↔ Weapon
               </div>
-              <h4 className="font-chakra font-bold text-white text-xl">Choose Your Battle Format</h4>
+              <h4 className="font-chakra font-bold text-white text-xl">Online &amp; Arena Battles</h4>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* ONLINE PVP SECTION */}
+            <div className="p-4 bg-gradient-to-br from-indigo-950/80 via-slate-900 to-cyan-950/60 border border-cyan-500/45 rounded-2xl space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <h5 className="font-chakra font-bold text-white text-base">Online PvP Colosseum</h5>
+                </div>
+                <span className="text-[10px] font-chakra font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
+                  REAL PLAYERS
+                </span>
+              </div>
+
+              {!authUser ? (
+                <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="text-xs font-chakra text-slate-300 leading-relaxed">
+                    Sign in with Google to challenge friends using a 4-digit Room PIN or search for live online challengers.
+                  </div>
+                  {onSignInGoogle && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        onSignInGoogle();
+                      }}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      <span>Sign in with Google</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {onlineError && (
+                    <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/50 text-rose-200 text-xs font-chakra">
+                      {onlineError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Search for Battle */}
+                    <div className="p-3.5 rounded-xl bg-slate-950/75 border border-indigo-500/35 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <div className="flex items-center gap-1.5 font-chakra font-bold text-sm text-indigo-200">
+                          <Search className="w-4 h-4 text-indigo-400" />
+                          <span>Search for Battle</span>
+                        </div>
+                        <p className="text-[11px] font-chakra text-slate-400 mt-1">
+                          Find an online Tamer currently waiting for a public match, or open a public lobby.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          disabled={persistentCurrentHp <= 0 || isBusyAction}
+                          onClick={handleSearchOnlineBattle}
+                          className="w-full min-h-[42px] bg-indigo-500 hover:bg-indigo-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <Search className="w-4 h-4" />
+                          <span>{persistentCurrentHp <= 0 ? 'Need HP to Battle' : 'Search for Battle'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={persistentCurrentHp <= 0 || isBusyAction}
+                          onClick={() => handleHostOnlineRoom('public')}
+                          className="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-indigo-200 font-chakra text-[11px] font-semibold cursor-pointer"
+                        >
+                          Host Public Match (Wait for Challenger)
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Private Friend Room with 4-Digit PIN */}
+                    <div className="p-3.5 rounded-xl bg-slate-950/75 border border-cyan-500/35 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <div className="flex items-center gap-1.5 font-chakra font-bold text-sm text-cyan-200">
+                          <KeyRound className="w-4 h-4 text-cyan-400" />
+                          <span>Friend Room (PIN)</span>
+                        </div>
+                        <p className="text-[11px] font-chakra text-slate-400 mt-1">
+                          Create a 4-digit PIN room for someone you know, or enter their PIN below.
+                        </p>
+                      </div>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          disabled={persistentCurrentHp <= 0 || isBusyAction}
+                          onClick={() => handleHostOnlineRoom('private')}
+                          className="w-full min-h-[40px] bg-cyan-500 hover:bg-cyan-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer"
+                        >
+                          {persistentCurrentHp <= 0 ? 'Need HP to Battle' : 'Create PIN Room'}
+                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={pinInput}
+                            onChange={(e) => {
+                              setOnlineError(null);
+                              setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
+                            }}
+                            placeholder="4-digit PIN"
+                            aria-label="4-digit room PIN"
+                            className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-white font-pixel text-xs tracking-widest text-center"
+                          />
+                          <button
+                            type="button"
+                            disabled={persistentCurrentHp <= 0 || isBusyAction || pinInput.length !== 4}
+                            onClick={handleJoinByPin}
+                            className="h-10 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs cursor-pointer shrink-0"
+                          >
+                            Join
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* SOLO CPU PRACTICE & WORLD ADVENTURE */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div
                 onClick={handleStartQuickMatch}
-                className={`p-4 sm:p-5 bg-gradient-to-br from-indigo-950/80 to-slate-900 border border-indigo-500/40 rounded-2xl transition-all flex flex-col justify-between ${
-                  persistentCurrentHp <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400 cursor-pointer'
+                className={`p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-2xl transition-all flex items-center justify-between gap-3 ${
+                  persistentCurrentHp <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400/70 cursor-pointer'
                 }`}
-              >
-                <div>
-                  <h5 className="font-chakra font-bold text-white text-lg">Quick Match</h5>
-                  <p className="text-slate-400 text-xs mt-1">
-                    Pair against a stage-matched rival Digimon. Exploit 1.5x advantages &amp; avoid 0.75x resistances!
-                  </p>
-                </div>
-                <button
-                  disabled={persistentCurrentHp <= 0}
-                  className="mt-4 w-full min-h-[44px] bg-indigo-500 hover:bg-indigo-400 disabled:opacity-45 text-slate-950 font-chakra text-sm py-2.5 rounded-xl font-bold cursor-pointer"
-                >
-                  {persistentCurrentHp <= 0 ? 'Need HP to Battle' : 'Find Opponent'}
-                </button>
-              </div>
-
-              <div
-                onClick={handleHostRoom}
-                className={`p-4 sm:p-5 bg-gradient-to-br from-cyan-950/80 to-slate-900 border border-cyan-500/40 rounded-2xl transition-all flex flex-col justify-between ${
-                  persistentCurrentHp <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-cyan-400 cursor-pointer'
-                }`}
-              >
-                <div>
-                  <h5 className="font-chakra font-bold text-white text-lg">Create Battle Room</h5>
-                  <p className="text-slate-400 text-xs mt-1">
-                    Generate a 4-digit Digivice room code to challenge a rival challenger directly.
-                  </p>
-                </div>
-                <button
-                  disabled={persistentCurrentHp <= 0}
-                  className="mt-4 w-full min-h-[44px] bg-cyan-500 hover:bg-cyan-400 disabled:opacity-45 text-slate-950 font-chakra text-sm py-2.5 rounded-xl font-bold cursor-pointer"
-                >
-                  {persistentCurrentHp <= 0 ? 'Need HP to Battle' : 'Host 4-Digit Room'}
-                </button>
-              </div>
-            </div>
-
-            {onOpenAdventure && (
-              <div
-                onClick={() => {
-                  sound.playButton();
-                  onOpenAdventure();
-                }}
-                className="p-4 bg-gradient-to-r from-emerald-950/90 to-slate-900 border border-emerald-500/40 hover:border-emerald-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                    <Compass className="w-6 h-6 text-emerald-300" />
+                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center shrink-0">
+                    <Bot className="w-5 h-5 text-indigo-300" />
                   </div>
                   <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-base">
-                      World Adventure Mode
-                    </h5>
-                    <p className="text-slate-300 text-xs truncate">
-                      7 Biomes · Boss Crest Relics · Farm Stats, Meat & Vitamins
-                    </p>
+                    <h5 className="font-chakra font-bold text-white text-sm">Solo CPU Spar</h5>
+                    <p className="text-slate-400 text-[11px] truncate">Offline AI stage rival battle</p>
                   </div>
                 </div>
-                <button className="min-h-[44px] px-4 py-2 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer whitespace-nowrap">
-                  Enter Adventure
+                <button
+                  type="button"
+                  disabled={persistentCurrentHp <= 0}
+                  className="min-h-[40px] px-3 py-1.5 bg-slate-800 hover:bg-indigo-500 hover:text-slate-950 disabled:opacity-45 text-indigo-200 border border-indigo-500/40 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                >
+                  Fight AI
                 </button>
               </div>
-            )}
+
+              {onOpenAdventure && (
+                <div
+                  onClick={() => {
+                    sound.playButton();
+                    onOpenAdventure();
+                  }}
+                  className="p-3.5 bg-gradient-to-r from-emerald-950/90 to-slate-900 border border-emerald-500/40 hover:border-emerald-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+                      <Compass className="w-5 h-5 text-emerald-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h5 className="font-chakra font-bold text-white text-sm">World Adventure</h5>
+                      <p className="text-slate-300 text-[11px] truncate">7 Biomes · Boss Relics</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="min-h-[40px] px-3 py-1.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                  >
+                    Explore
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* MATCHING STATE */}
+        {/* MATCHING / SEARCHING STATE */}
         {matchState === 'matching' && (
           <div className="py-16 flex flex-col items-center justify-center text-center">
             <motion.div
@@ -1712,17 +2905,174 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               className="w-14 h-14 rounded-full border-4 border-indigo-500 border-t-transparent mb-4"
             />
             <h4 className="font-chakra font-bold text-white text-xl">
-              Connecting to Colosseum...
+              {battleMode === 'online_pvp' ? 'Searching for Online Battles...' : 'Connecting to Colosseum...'}
             </h4>
             <p className="text-slate-400 text-xs mt-1">
-              {roomCode ? `Room #${roomCode} · Pairing rival challenger...` : 'Searching for stage-matched rival...'}
+              {battleMode === 'online_pvp'
+                ? 'Scanning live Colosseum lobbies for open Tamers...'
+                : 'Pairing against stage-matched CPU rival...'}
             </p>
+          </div>
+        )}
+
+        {/* NO BATTLES FOUND STATE */}
+        {matchState === 'no_battles' && (
+          <div className="py-12 px-4 flex flex-col items-center justify-center text-center space-y-4">
+            <div className="w-16 h-16 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-slate-400">
+              <Search className="w-8 h-8" />
+            </div>
+            <div>
+              <h4 className="font-chakra font-bold text-white text-2xl">No Battles Found</h4>
+              <p className="text-slate-400 text-sm mt-1 max-w-sm">
+                No other Tamers are waiting in the public Colosseum right now. Host a public lobby or invite a friend with a PIN!
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 w-full max-w-md pt-1">
+              <button
+                type="button"
+                disabled={persistentCurrentHp <= 0 || isBusyAction}
+                onClick={() => handleHostOnlineRoom('public')}
+                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-sm cursor-pointer"
+              >
+                Host Public Battle
+              </button>
+              <button
+                type="button"
+                disabled={persistentCurrentHp <= 0 || isBusyAction}
+                onClick={handleSearchOnlineBattle}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-chakra font-bold text-sm cursor-pointer"
+              >
+                Search Again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setBattleMode('offline_cpu');
+                  setMatchState('lobby');
+                }}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-chakra font-bold text-sm cursor-pointer"
+              >
+                Back
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* WAITING ROOM STATE (PIN OR PUBLIC LOBBY) */}
+        {matchState === 'waiting_room' && (
+          <div className="py-10 px-4 flex flex-col items-center justify-center text-center space-y-5">
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-chakra font-bold">
+              <Users className="w-4 h-4" />
+              <span>{onlineVisibility === 'private' ? 'PRIVATE PIN BATTLE ROOM' : 'PUBLIC COLOSSEUM LOBBY'}</span>
+            </div>
+
+            {onlineVisibility === 'private' && roomCode ? (
+              <div className="p-5 rounded-2xl bg-slate-950 border-2 border-cyan-500/60 space-y-3 w-full max-w-sm shadow-xl">
+                <div className="text-xs font-chakra text-slate-400 uppercase tracking-wider">
+                  Share Room PIN With Friend
+                </div>
+                <div className="font-pixel text-3xl sm:text-4xl text-cyan-300 tracking-[0.28em] pl-2">
+                  {roomCode}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                      void navigator.clipboard.writeText(roomCode).catch(() => {});
+                    }
+                    setCopiedPin(true);
+                    window.setTimeout(() => setCopiedPin(false), 1800);
+                  }}
+                  className="mx-auto px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedPin ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedPin ? 'PIN Copied!' : 'Copy PIN'}</span>
+                </button>
+              </div>
+            ) : (
+              <motion.div
+                animate={{ rotate: 360 }}
+                transition={{ repeat: Infinity, duration: 2.2, ease: 'linear' }}
+                className="w-12 h-12 rounded-full border-4 border-cyan-400 border-t-transparent"
+              />
+            )}
+
+            <div>
+              <h4 className="font-chakra font-bold text-white text-xl">
+                Waiting for Challenger...
+              </h4>
+              <p className="text-slate-400 text-xs mt-1 max-w-sm">
+                {onlineVisibility === 'private'
+                  ? `As soon as your friend enters PIN ${roomCode}, the match begins automatically.`
+                  : 'Another Tamer using "Search for Battle" will pair with you automatically.'}
+              </p>
+              {playerFighter && (
+                <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800 text-xs font-chakra text-slate-300">
+                  <span className="text-cyan-300 font-bold">{playerFighter.name}</span>
+                  <span>·</span>
+                  <span>HP {playerFighter.currentHp}/{playerFighter.maxHp}</span>
+                  <span>·</span>
+                  <span>{playerFighter.spd} SPD</span>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCancelWaitingRoom}
+              className="min-h-[44px] px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950/80 hover:border-rose-500/50 border border-slate-700 text-slate-200 font-chakra font-bold text-sm cursor-pointer"
+            >
+              Cancel Room
+            </button>
           </div>
         )}
 
         {/* BATTLING STATE */}
         {matchState === 'battling' && playerFighter && opponentFighter && (
           <div className="flex flex-col space-y-3 py-2">
+            {battleMode === 'online_pvp' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-cyan-500/35 text-xs font-chakra">
+                <div className="flex items-center gap-2 text-cyan-200 font-bold">
+                  <Globe className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>
+                    LIVE PVP · {roomCode ? `PIN #${roomCode}` : 'PUBLIC MATCH'}
+                  </span>
+                </div>
+                {!isPlayerTurn && turnIdleSec >= 45 ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!authUser || !onlineRoomId || !onlineRole) return;
+                      sound.playButton();
+                      const res = await claimOnlineTimeoutVictory({
+                        roomId: onlineRoomId,
+                        myUid: authUser.uid,
+                        myRole: onlineRole,
+                        myName: playerFighter.name,
+                      });
+                      if (!res.ok && res.reason) {
+                        setOnlineError(res.reason);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer flex items-center gap-1"
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>Claim Win (Opponent Timed Out)</span>
+                  </button>
+                ) : !isPlayerTurn ? (
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    Waiting for {opponentFighter.name}... {turnIdleSec > 5 ? `(${turnIdleSec}s)` : ''}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-emerald-300 font-semibold">
+                    Your Turn!
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Arena Battle Stage */}
             <div
               className={`relative w-full h-56 sm:h-64 bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} p-3.5 sm:p-4 flex justify-between items-center overflow-hidden [--battle-dash:125px] sm:[--battle-dash:260px] ${
@@ -2114,8 +3464,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               Your Digimon fought strategically and earned triumphant glory in the Digital Colosseum.
             </p>
             <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 flex flex-wrap items-center justify-center gap-5 font-chakra font-bold text-sm tabular-nums">
-              <span className="text-amber-400">+100 Bits</span>
-              <span className="text-cyan-400">+30 DP</span>
+              <span className="text-amber-400">+{battleMode === 'online_pvp' ? 150 : 100} Bits</span>
+              <span className="text-cyan-400">+{battleMode === 'online_pvp' ? 40 : 30} DP</span>
               <span className="text-emerald-400">+1 Battle Win</span>
               {playerFighter && (
                 <span className="text-slate-200">
@@ -2129,7 +3479,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 disabled={Boolean(playerFighter && playerFighter.currentHp <= 0)}
                 className="min-h-[44px] bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-chakra text-sm px-6 py-3 rounded-xl font-bold shadow-lg shadow-indigo-500/30 cursor-pointer"
               >
-                Battle Another Rival
+                {battleMode === 'online_pvp' ? 'Back to Colosseum' : 'Battle Another Rival'}
               </button>
               <button
                 onClick={handleClaimVictory}
@@ -2146,10 +3496,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           <div className="py-10 flex flex-col items-center justify-center text-center">
             <h4 className="font-chakra font-bold text-white text-3xl">Defeated in Combat</h4>
             <p className="text-slate-400 text-sm mt-1 max-w-sm">
-              Your partner was knocked to 0 HP! Use Recovery Disks or rest outside battle to regenerate HP before fighting again.
+              {onlineRoom?.finishReason === 'timeout'
+                ? 'You ran out of time on your turn. Return to recover and try again!'
+                : 'Your partner fell in battle! Use Recovery Disks or rest outside battle to regenerate HP.'}
             </p>
             <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 font-chakra text-sm text-slate-300 tabular-nums">
-              +25 Consolation Bits · +8 DP · Remaining HP: 0/{playerFighter?.maxHp ?? persistentMaxHp}
+              +{battleMode === 'online_pvp' ? 35 : 25} Consolation Bits · +{battleMode === 'online_pvp' ? 10 : 8} DP · Remaining HP: {playerFighter?.currentHp ?? 0}/{playerFighter?.maxHp ?? persistentMaxHp}
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
               <button

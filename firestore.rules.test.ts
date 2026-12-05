@@ -14,12 +14,14 @@ export interface DirtyDozenCase {
   path: string;
   operation: 'get' | 'create' | 'update' | 'list';
   parentUserExists: boolean;
+  referencedRoomExistsAfter?: boolean;
   existingDoc?: Record<string, unknown>;
   payload?: Record<string, unknown>;
   expectedAllowed: boolean;
 }
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]+$/;
+const VALID_PIN_RE = /^[0-9]{4}$/;
 const VALID_STAGES = new Set(['egg', 'fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']);
 
 const ALLOWED_PET_KEYS = new Set([
@@ -40,8 +42,84 @@ const ALLOWED_PET_KEYS = new Set([
   'battleHistory', 'currentWinStreak',
 ]);
 
+const ALLOWED_ROOM_KEYS = new Set([
+  'roomId', 'hostUid', 'guestUid', 'visibility', 'searchBucket', 'pin',
+  'arenaId', 'status', 'turnNumber', 'activeTurn', 'winnerUid', 'finishReason',
+  'hostHeartbeatMs', 'hostFighter', 'guestFighter', 'hostStatus', 'guestStatus',
+  'lastAction', 'createdAt', 'updatedAt',
+]);
+
+const ALLOWED_FIGHTER_KEYS = new Set([
+  'uid', 'tamerName', 'name', 'speciesId', 'stage', 'crest', 'element',
+  'currentHp', 'maxHp', 'mp', 'maxMp', 'sp', 'atk', 'def', 'spd', 'brains',
+  'signatureMove', 'equippedMoves',
+]);
+
 export function simulateSaveRuleCheck(testCase: DirtyDozenCase): boolean {
   if (!testCase.auth || !testCase.auth.emailVerified) return false;
+
+  const pinMatch = testCase.path.match(/^\/battlePins\/([^/]+)$/);
+  if (pinMatch) {
+    if (testCase.operation === 'list') return false;
+    const pinCode = pinMatch[1];
+    if (!VALID_PIN_RE.test(pinCode)) return false;
+    if (testCase.operation === 'get') return true;
+    const data = testCase.payload || {};
+    const keys = Object.keys(data);
+    const req = ['pin', 'roomId', 'hostUid', 'createdAt', 'updatedAt'];
+    if (!req.every((k) => keys.includes(k)) || keys.length !== req.length) return false;
+    if (data.pin !== pinCode || data.hostUid !== testCase.auth.uid) return false;
+    if (data.updatedAt !== 'REQUEST_TIME') return false;
+    if (testCase.operation === 'create' && data.createdAt !== 'REQUEST_TIME') return false;
+    if (!testCase.referencedRoomExistsAfter) return false;
+    return true;
+  }
+
+  if (testCase.path === '/battleRooms' && testCase.operation === 'list') {
+    const existing = testCase.existingDoc || {};
+    return existing.searchBucket === 'waiting_public';
+  }
+
+  const roomMatch = testCase.path.match(/^\/battleRooms\/([^/]+)$/);
+  if (roomMatch) {
+    const roomId = roomMatch[1];
+    if (!VALID_ID_RE.test(roomId) || roomId.length > 128) return false;
+    if (testCase.operation === 'get') {
+      const ex = testCase.existingDoc || {};
+      return ex.hostUid === testCase.auth.uid || ex.guestUid === testCase.auth.uid || ex.status === 'waiting';
+    }
+    const data = testCase.payload || {};
+    for (const k of Object.keys(data)) {
+      if (!ALLOWED_ROOM_KEYS.has(k)) return false;
+    }
+    const hf = data.hostFighter as Record<string, unknown> | undefined;
+    if (!hf || typeof hf !== 'object' || Array.isArray(hf)) return false;
+    for (const k of Object.keys(hf)) {
+      if (!ALLOWED_FIGHTER_KEYS.has(k)) return false;
+    }
+    if (data.roomId !== roomId) return false;
+    if (data.updatedAt !== 'REQUEST_TIME') return false;
+
+    if (testCase.operation === 'create') {
+      if (data.hostUid !== testCase.auth.uid || data.createdAt !== 'REQUEST_TIME') return false;
+      if (data.status !== 'waiting' || data.guestUid !== '') return false;
+      return true;
+    }
+
+    const ex = testCase.existingDoc || {};
+    if (ex.status !== 'waiting' && ex.status !== 'battling') return false;
+    if (data.hostUid !== ex.hostUid || data.createdAt !== ex.createdAt) return false;
+    if (ex.status === 'waiting' && data.status === 'battling') {
+      return testCase.auth.uid !== ex.hostUid && data.guestUid === testCase.auth.uid;
+    }
+    if (ex.status === 'battling') {
+      const expectedUid = ex.activeTurn === 'host' ? ex.hostUid : ex.guestUid;
+      if (testCase.auth.uid !== expectedUid) return false;
+      return Number(data.turnNumber) === Number(ex.turnNumber) + 1;
+    }
+    return false;
+  }
+
   if (testCase.operation === 'list') return false;
 
   const userMatch = testCase.path.match(/^\/users\/([^/]+)$/);
@@ -110,6 +188,58 @@ const VALID_PET = {
   placedFurniture: [],
 };
 
+const VALID_FIGHTER = {
+  uid: 'u1',
+  tamerName: 'Tai',
+  name: 'Agumon',
+  speciesId: 'agumon',
+  stage: 'rookie',
+  crest: 'courage',
+  element: 'fire',
+  currentHp: 120,
+  maxHp: 120,
+  mp: 60,
+  maxMp: 60,
+  sp: 0,
+  atk: 30,
+  def: 20,
+  spd: 25,
+  brains: 22,
+  signatureMove: { name: 'Pepper Breath', power: 36, type: 'fire', description: 'Fire breath' },
+  equippedMoves: [],
+};
+
+const VALID_STATUS = {
+  atkStage: 0,
+  defStage: 0,
+  spdStage: 0,
+  burnTurns: 0,
+  poisonTurns: 0,
+  stunned: false,
+  defending: false,
+  charged: false,
+};
+
+const VALID_ROOM = {
+  roomId: 'r1',
+  hostUid: 'u1',
+  guestUid: '',
+  visibility: 'private',
+  searchBucket: 'private',
+  pin: '4829',
+  arenaId: 'cyber-dome',
+  status: 'waiting',
+  turnNumber: 0,
+  activeTurn: 'host',
+  winnerUid: '',
+  finishReason: '',
+  hostHeartbeatMs: 1700000000000,
+  hostFighter: VALID_FIGHTER,
+  hostStatus: VALID_STATUS,
+  createdAt: 'REQUEST_TIME',
+  updatedAt: 'REQUEST_TIME',
+};
+
 export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
   {
     name: '1. Unauthenticated Write',
@@ -123,19 +253,19 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
   {
     name: '2. Unverified Email Token',
     auth: { uid: 'u1', emailVerified: false },
-    path: '/users/u1',
+    path: '/battleRooms/r1',
     operation: 'create',
     parentUserExists: false,
-    payload: { uid: 'u1', email: 'a@b.com', displayName: 'A', photoURL: '', createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    payload: VALID_ROOM,
     expectedAllowed: false,
   },
   {
-    name: '3. UID Spoofing on Profile',
+    name: '3. UID Spoofing on BattleRoom',
     auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1',
+    path: '/battleRooms/r1',
     operation: 'create',
-    parentUserExists: false,
-    payload: { uid: 'u2', email: 'a@b.com', displayName: 'A', photoURL: '', createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    parentUserExists: true,
+    payload: { ...VALID_ROOM, hostUid: 'u2' },
     expectedAllowed: false,
   },
   {
@@ -147,49 +277,50 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     expectedAllowed: false,
   },
   {
-    name: '5. Path ID Poisoning',
+    name: '5. Path ID Poisoning (PIN)',
     auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1/saves/other-doc',
+    path: '/battlePins/abcd',
     operation: 'create',
     parentUserExists: true,
-    payload: { ownerId: 'u1', schemaVersion: 1, clientUpdatedAt: 1, unlockedSpeciesIds: [], preferences: {}, pet: VALID_PET, createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    referencedRoomExistsAfter: true,
+    payload: { pin: 'abcd', roomId: 'r1', hostUid: 'u1', createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
     expectedAllowed: false,
   },
   {
-    name: '6. Shadow Ghost Field on Save Create',
+    name: '6. Shadow Ghost Field on BattleRoom',
     auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1/saves/main',
+    path: '/battleRooms/r1',
     operation: 'create',
     parentUserExists: true,
-    payload: { ownerId: 'u1', isAdmin: true, schemaVersion: 1, clientUpdatedAt: 1, unlockedSpeciesIds: [], preferences: {}, pet: VALID_PET, createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    payload: { ...VALID_ROOM, isRigged: true },
     expectedAllowed: false,
   },
   {
-    name: '7. Shadow Ghost Field inside Pet Map',
+    name: '7. Shadow Ghost Field inside Fighter Map',
     auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1/saves/main',
+    path: '/battleRooms/r1',
     operation: 'create',
     parentUserExists: true,
-    payload: { ownerId: 'u1', schemaVersion: 1, clientUpdatedAt: 1, unlockedSpeciesIds: [], preferences: {}, pet: { ...VALID_PET, godMode: true }, createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    payload: { ...VALID_ROOM, hostFighter: { ...VALID_FIGHTER, godMode: true } },
     expectedAllowed: false,
   },
   {
-    name: '8. Missing Required Save Keys',
+    name: '8. Private PIN Scraping via List',
     auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1/saves/main',
-    operation: 'create',
+    path: '/battleRooms',
+    operation: 'list',
     parentUserExists: true,
-    payload: { schemaVersion: 1, pet: VALID_PET, createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    existingDoc: { searchBucket: 'private' },
     expectedAllowed: false,
   },
   {
-    name: '9. Immutable Field Tampering',
+    name: '9. Terminal State Tampering on Finished Room',
     auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1/saves/main',
+    path: '/battleRooms/r1',
     operation: 'update',
     parentUserExists: true,
-    existingDoc: { ownerId: 'u1', createdAt: 'OLD_TIME' },
-    payload: { ownerId: 'u1', schemaVersion: 1, clientUpdatedAt: 2, unlockedSpeciesIds: [], preferences: {}, pet: VALID_PET, createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    existingDoc: { ...VALID_ROOM, status: 'finished', turnNumber: 5, guestUid: 'u2' },
+    payload: { ...VALID_ROOM, status: 'battling', turnNumber: 6, guestUid: 'u2' },
     expectedAllowed: false,
   },
   {
@@ -203,21 +334,23 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     expectedAllowed: false,
   },
   {
-    name: '11. Oversized String Poisoning',
-    auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1/saves/main',
-    operation: 'create',
+    name: '11. Out-of-Turn Attack in BattleRoom',
+    auth: { uid: 'u2', emailVerified: true },
+    path: '/battleRooms/r1',
+    operation: 'update',
     parentUserExists: true,
-    payload: { ownerId: 'u1', schemaVersion: 1, clientUpdatedAt: 1, unlockedSpeciesIds: [], preferences: {}, pet: { ...VALID_PET, nickname: 'x'.repeat(80) }, createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    existingDoc: { ...VALID_ROOM, status: 'battling', activeTurn: 'host', turnNumber: 1, guestUid: 'u2' },
+    payload: { ...VALID_ROOM, status: 'battling', activeTurn: 'guest', turnNumber: 2, guestUid: 'u2' },
     expectedAllowed: false,
   },
   {
-    name: '12. Missing Parent Profile (Orphaned Save)',
+    name: '12. Orphaned PIN Without Matching Room',
     auth: { uid: 'u1', emailVerified: true },
-    path: '/users/u1/saves/main',
+    path: '/battlePins/4829',
     operation: 'create',
-    parentUserExists: false,
-    payload: { ownerId: 'u1', schemaVersion: 1, clientUpdatedAt: 1, unlockedSpeciesIds: [], preferences: {}, pet: VALID_PET, createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    parentUserExists: true,
+    referencedRoomExistsAfter: false,
+    payload: { pin: '4829', roomId: 'missing-room', hostUid: 'u1', createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
     expectedAllowed: false,
   },
 ];

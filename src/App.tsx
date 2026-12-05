@@ -4036,6 +4036,8 @@ export default function App() {
         onSyncHp={handleSyncBattleHp}
         onUseRecoveryItem={handleUseRecoveryItem}
         onOpenAdventure={() => handleOpenBattleMenu('adventure')}
+        authUser={authUser}
+        onSignInGoogle={handleSignInGoogle}
       />
 
       <AdventureModal

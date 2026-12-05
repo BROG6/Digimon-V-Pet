@@ -75,8 +75,9 @@ import {
 import { getHideGalleryButtonPref, syncOverridesToRepository } from './utils/customSpriteManager';
 import { Capacitor } from '@capacitor/core';
 import { 
-  checkOverlayPermission, 
+  requestOverlayPermission,
   startNativeFloatingOverlay, 
+  stopNativeFloatingOverlay,
   departNativeOverlayForBattle,
   getNativeOverlayStatus,
   isNativeOverlayActive,
@@ -379,6 +380,7 @@ export default function App() {
   const pendingFloatLaunchRef = useRef<{ presetId: GridLayoutPresetId; nonce: number } | null>(null);
   const pendingTrainingNonceRef = useRef<number | null>(null);
   const exitSafetyTimerRef = useRef<number | null>(null);
+  const webPipWindowRef = useRef<Window | null>(null);
 
   const cloudSyncEnabledRef = useRef<boolean>(false);
   const cloudDocExistsRef = useRef<boolean>(false);
@@ -567,22 +569,82 @@ export default function App() {
     setTimeout(() => setStatusNotification(null), 3000);
   };
 
-  // Overlay launcher opens the unified Display Over Other Apps controller without redundant alerts
-
+  // Top-bar OVER APPS button acts as a direct ON/OFF toggle; full float menu lives in Settings
   const handleLaunchFloatOverApps = async () => {
     sound.playButton();
     try {
-      if (!requireAliveAndHatched()) return;
+      if (pendingFloatLaunchRef.current || pendingTrainingNonceRef.current) return;
 
       if (Capacitor.isNativePlatform()) {
-        const hasPerm = await checkOverlayPermission();
-        setOverlayPermGranted(hasPerm);
+        const status = await getNativeOverlayStatus();
+        setOverlayPermGranted(status.permissionGranted);
+
+        if (status.active || isFloatOverlayActive || holdFloatHiddenForBattle) {
+          await stopNativeFloatingOverlay();
+          setIsFloatOverlayActive(false);
+          setHoldFloatHiddenForBattle(false);
+          setHoldFloatLaunchHidden(false);
+          return;
+        }
+
+        if (!requireAliveAndHatched()) return;
+
+        if (!status.permissionGranted) {
+          await requestOverlayPermission();
+          showNotification('Enable "Display over other apps", then tap OVER APPS again.');
+          return;
+        }
+
+        handleLaunchFloatWithTransition(getSavedGridPreset());
+        return;
       }
 
-      setIsNativePipOpen(true);
+      // Non-native web fallback: toggle active PiP off or show guidance without opening the modal
+      if (isFloatOverlayActive) {
+        if (webPipWindowRef.current) {
+          try {
+            webPipWindowRef.current.close();
+          } catch {}
+          webPipWindowRef.current = null;
+        }
+        if (typeof document !== 'undefined' && document.pictureInPictureElement) {
+          await document.exitPictureInPicture().catch(() => {});
+        }
+        setIsFloatOverlayActive(false);
+        return;
+      }
+
+      if (!requireAliveAndHatched()) return;
+
+      if (typeof window !== 'undefined' && 'documentPictureInPicture' in window) {
+        try {
+          const pipWin = await (window as any).documentPictureInPicture.requestWindow({
+            width: 240,
+            height: 240,
+          });
+          webPipWindowRef.current = pipWin;
+          setIsFloatOverlayActive(true);
+          const container = pipWin.document.createElement('div');
+          container.style.cssText =
+            'width:100%;height:100%;background:#070b14;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace;color:white;padding:12px;box-sizing:border-box;';
+          container.innerHTML = `<div style="font-size:11px;font-weight:bold;color:#38bdf8;margin-bottom:6px;">${
+            currentSpecies?.name ? currentSpecies.name.toUpperCase() : 'DIGIMON'
+          }</div><div style="font-size:9px;color:#34d399;">FLOATING OVER ALL APPS</div>`;
+          pipWin.document.body.appendChild(container);
+          pipWin.addEventListener('pagehide', () => {
+            webPipWindowRef.current = null;
+            setIsFloatOverlayActive(false);
+          });
+          return;
+        } catch {
+          // Fall through to notification if blocked inside iframe preview
+        }
+      }
+
+      showNotification('Float over apps runs on the Android APK. Open Settings → Display Over Apps for PiP options.');
     } catch (err: any) {
       console.error('handleLaunchFloatOverApps error:', err);
-      setIsNativePipOpen(true);
+      showNotification('Unable to toggle floating companion.');
     }
   };
 
@@ -2877,12 +2939,12 @@ export default function App() {
             const isOverlayAway = holdFloatHiddenForBattle;
             const needsPerm = Capacitor.isNativePlatform() && !overlayPermGranted;
             const stateTitle = isOverlayAway
-              ? 'Displaying over other apps: Away during battle'
+              ? 'Displaying over other apps: Away (Tap to turn off)'
               : isOverlayOn
-              ? 'Displaying over other apps: Active (Tap to manage)'
+              ? 'Displaying over other apps: ON (Tap to turn off)'
               : needsPerm
               ? 'Display over other apps permission needed (Tap to enable)'
-              : 'Display over other apps: Ready (Tap to launch)';
+              : 'Display over other apps: OFF (Tap to turn on)';
 
             return (
               <motion.button
@@ -4207,6 +4269,10 @@ export default function App() {
         cloudUser={authUser}
         cloudSyncStatus={cloudSyncStatus}
         onOpenCloudSave={() => setIsCloudModalOpen(true)}
+        onOpenFloatMenu={() => setIsNativePipOpen(true)}
+        isFloatOverlayActive={isFloatOverlayActive && !holdFloatHiddenForBattle}
+        isFloatAway={holdFloatHiddenForBattle}
+        floatPermNeeded={Capacitor.isNativePlatform() && !overlayPermGranted}
       />
 
       <CloudSaveModal

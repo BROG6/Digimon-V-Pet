@@ -4,6 +4,7 @@ import {
   BellOff,
   Cloud,
   Download,
+  ExternalLink,
   Moon,
   Settings,
   Smartphone,
@@ -42,6 +43,10 @@ interface SettingsModalProps {
   cloudUser?: User | null;
   cloudSyncStatus?: CloudSyncStatus;
   onOpenCloudSave?: () => void;
+  onOpenFloatMenu?: () => void;
+  isFloatOverlayActive?: boolean;
+  isFloatAway?: boolean;
+  floatPermNeeded?: boolean;
 }
 
 const PREVIEW_ELEMENTS: AttackElement[] = [
@@ -76,6 +81,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   cloudUser = null,
   cloudSyncStatus = 'idle',
   onOpenCloudSave,
+  onOpenFloatMenu,
+  isFloatOverlayActive = false,
+  isFloatAway = false,
+  floatPermNeeded = false,
 }) => {
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
 
@@ -346,6 +355,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span className="font-pixel text-[10px] text-slate-400 block">
               CARE &amp; DISPLAY
             </span>
+
+            {/* Display Over Other Apps / Float App Menu */}
+            {onOpenFloatMenu && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  onClose();
+                  onOpenFloatMenu();
+                }}
+                className="w-full flex items-center justify-between gap-3 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-indigo-500/35 px-3 py-2.5 text-left transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ExternalLink
+                    className={`w-4 h-4 shrink-0 ${
+                      isFloatAway
+                        ? 'text-cyan-400'
+                        : isFloatOverlayActive
+                        ? 'text-emerald-400'
+                        : floatPermNeeded
+                        ? 'text-amber-400'
+                        : 'text-indigo-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-chakra font-bold text-sm text-slate-100">
+                      Display Over Other Apps
+                    </div>
+                    <div className="text-[11px] font-chakra text-slate-400 truncate">
+                      Float app menu, permissions, grid rows &amp; preview
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`font-pixel text-[9px] px-2 py-1 rounded-lg border shrink-0 ${
+                    isFloatAway
+                      ? 'bg-cyan-950/70 border-cyan-500/50 text-cyan-300'
+                      : isFloatOverlayActive
+                      ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
+                      : floatPermNeeded
+                      ? 'bg-amber-950/70 border-amber-500/50 text-amber-300'
+                      : 'bg-slate-800 border-slate-700 text-indigo-300'
+                  }`}
+                >
+                  {isFloatAway
+                    ? 'AWAY'
+                    : isFloatOverlayActive
+                    ? 'ON'
+                    : floatPermNeeded
+                    ? 'PERM'
+                    : 'OPEN'}
+                </span>
+              </button>
+            )}
 
             {/* Care Alerts */}
             <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2.5">

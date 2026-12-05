@@ -21,16 +21,29 @@ import { DIGIMON_DATABASE, SPECIAL_ITEMS } from '../data/digidex';
 import {
   ATTACK_ELEMENT_META,
   AttackVisualSpec,
+  TACTICAL_EFFECT_META,
   classifyAttackVisual,
+  getBaseBattleStatsForSpecies,
   getBasicAttackVisual,
   getEffectiveBattleStats,
   getElementDamageMultiplier,
   getEquippedBattleMoves,
+  getOpponentTechniquesForSpecies,
   getRangedVolleyVisual,
   getSpeciesElementType,
   mapMoveTypeToElement,
-  rollCriticalHit,
 } from '../data/battleTechniques';
+import {
+  CombatStatusState,
+  chooseSmartAiAction,
+  createInitialCombatStatus,
+  determineOpeningTurn,
+  getEffectiveSpeed,
+  getStatusHudPills,
+  inferSignatureTacticalEffect,
+  resolveTacticalAttack,
+  tickEndOfTurnStatuses,
+} from '../utils/battleMechanics';
 import {
   HEAL_ITEM_ORDER,
   HEAL_ITEM_SPECS,
@@ -294,12 +307,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const [isPlayerTurn, setIsPlayerTurn] = useState<boolean>(true);
   const [playerActionAnim, setPlayerActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick'>('idle');
   const [opponentActionAnim, setOpponentActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick'>('idle');
-  const [isDefending, setIsDefending] = useState<boolean>(false);
-  const [isCharged, setIsCharged] = useState<boolean>(false);
+  const [playerStatus, setPlayerStatus] = useState<CombatStatusState>(() => createInitialCombatStatus());
+  const [opponentStatus, setOpponentStatus] = useState<CombatStatusState>(() => createInitialCombatStatus());
+  const [turnTick, setTurnTick] = useState<number>(0);
+
+  const isDefending = playerStatus.defending;
+  const isCharged = playerStatus.charged;
 
   // Animations & Popups
   const [playerEffect, setPlayerEffect] = useState<'none' | 'lunge' | 'melee_rush' | 'ranged_cast' | 'hit' | 'shield' | 'charge'>('none');
-  const [opponentEffect, setOpponentEffect] = useState<'none' | 'lunge' | 'melee_rush' | 'ranged_cast' | 'hit'>('none');
+  const [opponentEffect, setOpponentEffect] = useState<'none' | 'lunge' | 'melee_rush' | 'ranged_cast' | 'hit' | 'shield' | 'charge'>('none');
   const [activeVfx, setActiveVfx] = useState<ActiveBattleVfx | null>(null);
   const [arenaShake, setArenaShake] = useState<boolean>(false);
   const [damagePopups, setDamagePopups] = useState<{ id: number; target: 'player' | 'opponent'; text: string; color: string }[]>([]);
@@ -323,10 +340,17 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const latestBattleRef = useRef<{
     playerFighter: BattleFighter | null;
     opponentFighter: BattleFighter | null;
-    isDefending: boolean;
+    playerStatus: CombatStatusState;
+    opponentStatus: CombatStatusState;
     activeWave: AdventureWave | null;
-  }>({ playerFighter: null, opponentFighter: null, isDefending: false, activeWave: null });
-  latestBattleRef.current = { playerFighter, opponentFighter, isDefending, activeWave };
+  }>({
+    playerFighter: null,
+    opponentFighter: null,
+    playerStatus: createInitialCombatStatus(),
+    opponentStatus: createInitialCombatStatus(),
+    activeWave: null,
+  });
+  latestBattleRef.current = { playerFighter, opponentFighter, playerStatus, opponentStatus, activeWave };
 
   const clearPendingCriticalCry = () => {
     if (criticalCryTimerRef.current !== null) {
@@ -427,8 +451,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       setOpponentFighter(null);
       setBattleLogs([]);
       setIsPlayerTurn(true);
-      setIsDefending(false);
-      setIsCharged(false);
+      setTurnTick(0);
+      setPlayerStatus(createInitialCombatStatus());
+      setOpponentStatus(createInitialCombatStatus());
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
@@ -507,13 +532,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
   const estimateOpponentStats = (wave: AdventureWave) => {
     const oppSpecies = DIGIMON_DATABASE[wave.speciesId] || DIGIMON_DATABASE['agumon'];
+    const base = getBaseBattleStatsForSpecies(oppSpecies);
     const mult = wave.statMultiplier;
     return {
       oppSpecies,
-      hp: Math.round(oppSpecies.baseHp * mult),
-      atk: Math.round(oppSpecies.baseAtk * mult),
-      def: Math.round(oppSpecies.baseDef * mult),
-      spd: Math.round(oppSpecies.baseSpd * (0.95 + (mult - 0.8) * 0.4)),
+      hp: Math.round(base.maxHp * mult),
+      mp: Math.round(base.maxMp * (0.9 + (mult - 0.8) * 0.35)),
+      atk: Math.round(base.offense * mult),
+      def: Math.round(base.defense * mult),
+      spd: Math.round(base.speed * (0.94 + (mult - 0.8) * 0.35)),
+      brains: Math.round(base.brains * (0.92 + (mult - 0.8) * 0.35)),
     };
   };
 
@@ -546,7 +574,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       isPlayer: true,
     };
 
-    const { oppSpecies, hp, atk: oppAtk, def: oppDef, spd } = estimateOpponentStats(wave);
+    const { oppSpecies, hp, mp: oppMp, atk: oppAtk, def: oppDef, spd, brains: oppBrains } = estimateOpponentStats(wave);
     const oppEl = getSpeciesElementType(oppSpecies);
     const opponent: BattleFighter = {
       id: `adv-opp-${wave.waveNumber}`,
@@ -557,13 +585,15 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       element: oppEl,
       currentHp: hp,
       maxHp: hp,
-      mp: 60,
-      maxMp: 60,
+      mp: oppMp,
+      maxMp: oppMp,
       sp: wave.waveNumber >= 4 ? 35 : 15,
       atk: oppAtk,
       def: oppDef,
       spd,
+      brains: oppBrains,
       signatureMove: oppSpecies.signatureMove,
+      equippedMoves: getOpponentTechniquesForSpecies(oppSpecies),
       isPlayer: false,
     };
 
@@ -592,9 +622,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       },
     });
     preloadBattleVfxSheets([player.speciesId, opponent.speciesId]);
-    setIsPlayerTurn(true);
-    setIsDefending(false);
-    setIsCharged(false);
+
+    const opening = determineOpeningTurn(player.name, player.spd, opponent.name, opponent.spd);
+    setPlayerStatus(createInitialCombatStatus());
+    setOpponentStatus(createInitialCombatStatus());
+    setTurnTick(0);
+    if (!opening.playerFirst) {
+      playerActionReadyAtRef.current = Date.now() + 250;
+    }
+    setIsPlayerTurn(opening.playerFirst);
+
     setPlayerActionAnim('idle');
     setOpponentActionAnim('idle');
     setPlayerEffect('none');
@@ -605,6 +642,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setVitaminsUsed(0);
     setLastResult(null);
     setBattleLogs([
+      {
+        id: 'adv-spd',
+        text: opening.logText,
+        type: 'special',
+      },
       {
         id: 'adv-start',
         text: `${zone.name} · Wave ${wave.waveNumber}: ${wave.bossFlavor}`,
@@ -726,11 +768,49 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       return id;
     };
 
+    const applyPlayerTurnSkipOrReturn = (curPlayerStatus: CombatStatusState) => {
+      const latestPf = latestBattleRef.current.playerFighter;
+      const latestOf = latestBattleRef.current.opponentFighter;
+      if (!latestPf || !latestOf || latestPf.currentHp <= 0 || latestOf.currentHp <= 0) {
+        opponentTurnLockRef.current = false;
+        return;
+      }
+
+      if (curPlayerStatus.stunned) {
+        const clearedStatus: CombatStatusState = { ...curPlayerStatus, stunned: false, defending: false };
+        const dot = tickEndOfTurnStatuses(latestPf, clearedStatus);
+        setPlayerStatus(dot.nextStatus);
+        showDamagePopup('player', 'STUNNED!', 'text-yellow-300 font-black');
+        if (dot.totalDotDamage > 0) {
+          setPlayerFighter((prev) =>
+            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dot.totalDotDamage) } : null
+          );
+        }
+        setBattleLogs((logs) => [
+          {
+            id: `stun-p-${Date.now()}`,
+            text: `${latestPf.name} is Stunned and misses their turn!${dot.logs.length ? ` (${dot.logs.join(' ')})` : ''}`,
+            type: 'special',
+          },
+          ...logs,
+        ]);
+        trackTimer(() => {
+          opponentTurnLockRef.current = false;
+          setTurnTick((t) => t + 1);
+        }, 760);
+        return;
+      }
+
+      opponentTurnLockRef.current = false;
+      setIsPlayerTurn(true);
+    };
+
     const executeOpponentTurn = () => {
       const {
         playerFighter: pf,
         opponentFighter: of,
-        isDefending: defending,
+        playerStatus: pStatus,
+        opponentStatus: oStatus,
         activeWave: wave,
       } = latestBattleRef.current;
       if (!pf || !of || !wave || pf.currentHp <= 0 || of.currentHp <= 0) {
@@ -738,170 +818,272 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         return;
       }
 
-      const stageMods = getStageTierCombatModifiers(pet.stage, wave.stageLabel);
-      const canUseSpecial = of.sp >= 50;
-      const specialChance = wave.waveNumber >= 5 ? 0.72 : wave.waveNumber >= 4 ? 0.58 : 0.45;
-      const shouldUseSpecial = canUseSpecial && Math.random() < specialChance;
-      const oppSpecies = DIGIMON_DATABASE[of.speciesId];
-      const enemyBossCritBonus = wave.waveNumber >= 6 ? 0.06 : wave.waveNumber >= 4 ? 0.03 : 0;
-      const animDurationMs = shouldUseSpecial ? 1750 : 1250;
-      const hitDelayMs = shouldUseSpecial ? 680 : 480;
-
-      if (shouldUseSpecial) {
-        const moveEl = mapMoveTypeToElement(of.signatureMove, oppSpecies);
-        const typeMult = getElementDamageMultiplier(moveEl, pf.element || 'neutral');
-        const crit = rollCriticalHit({
-          attackerSpd: of.spd,
-          defenderSpd: pf.spd,
-          isSpecial: true,
-          bonusChance: enemyBossCritBonus,
-        });
-        const oppSpec = classifyAttackVisual(of.signatureMove, oppSpecies);
-        battleSoundLibrary.playAttackSound({
-          spec: oppSpec,
-          isCrit: crit.isCrit,
-          isSuperEffective: typeMult > 1,
-          isResisted: typeMult < 1,
-        });
-        playDigimonBattleCry({
-          speciesId: of.speciesId,
-          stage: of.stage,
-          species: oppSpecies,
-          kind: oppSpec.motion === 'melee' ? 'lunge' : 'cast',
-          moveName: of.signatureMove.name,
-          isSignatureOrSpecial: true,
-          actor: 'opponent',
-        });
-        triggerHaptic('heavy');
-        setOpponentActionAnim(oppSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
-        setOpponentEffect(oppSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
-        triggerAttackVfx('opponent', oppSpec, {
-          attackerSpeciesId: of.speciesId,
-          isCrit: crit.isCrit,
-          isSuperEffective: typeMult > 1,
-          isResisted: typeMult < 1,
-          isSignature: true,
-          moveName: of.signatureMove.name,
-        });
-
-        const movePower = Math.round(
-          of.signatureMove.power * (0.72 + wave.statMultiplier * 0.22)
-        );
-        const baseDmg = Math.max(
-          9,
-          Math.floor((movePower - (defending ? pf.def * 0.78 : pf.def * 0.34)) * typeMult)
-        );
-        const tierScaled = Math.round(baseDmg * stageMods.enemyDamageMult * crit.multiplier);
-        const finalDamage = defending ? Math.max(4, Math.floor(tierScaled * 0.4)) : tierScaled;
-
-        setOpponentFighter((prev) => (prev ? { ...prev, sp: prev.sp - 50 } : null));
-
-        trackTimer(() => {
-          setPlayerEffect('hit');
-          triggerArenaShake();
-          showDamagePopup(
-            'player',
-            `${crit.isCrit ? 'CRIT! ' : ''}${typeMult > 1 ? '1.5x ' : typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}!`,
-            crit.isCrit
-              ? 'text-yellow-300 font-black'
-              : defending
-              ? 'text-cyan-300'
-              : typeMult < 1
-              ? 'text-slate-300 font-bold'
-              : 'text-rose-400 font-extrabold'
+      if (oStatus.stunned) {
+        const clearedOpp: CombatStatusState = { ...oStatus, stunned: false, defending: false };
+        const dot = tickEndOfTurnStatuses(of, clearedOpp);
+        setOpponentStatus(dot.nextStatus);
+        showDamagePopup('opponent', 'STUNNED!', 'text-yellow-300 font-black');
+        if (dot.totalDotDamage > 0) {
+          setOpponentFighter((prev) =>
+            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dot.totalDotDamage) } : null
           );
-          setPlayerFighter((prev) =>
-            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
-          );
-        }, hitDelayMs);
-
+        }
         setBattleLogs((logs) => [
           {
-            id: `opp-${Date.now()}`,
-            text: `${of.name} ${oppSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${of.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${crit.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${typeMult > 1 ? ' [1.5x ADV!]' : typeMult < 1 ? ' [0.75x Resisted]' : ''}!`,
+            id: `stun-o-${Date.now()}`,
+            text: `${of.name} is Stunned and couldn't move!${dot.logs.length ? ` (${dot.logs.join(' ')})` : ''}`,
             type: 'special',
           },
           ...logs,
         ]);
-      } else {
-        const oppEl = of.element || 'neutral';
-        const typeMult = getElementDamageMultiplier(oppEl, pf.element || 'neutral');
-        const crit = rollCriticalHit({
-          attackerSpd: of.spd,
-          defenderSpd: pf.spd,
-          bonusChance: enemyBossCritBonus,
-        });
-        const sigSpec = classifyAttackVisual(of.signatureMove, oppSpecies);
-        const useRangedBasic = sigSpec.motion === 'melee' && Math.random() < 0.42;
-        const atkSpec = useRangedBasic
-          ? getRangedVolleyVisual(oppEl, `${of.name} Shot`)
-          : getBasicAttackVisual(oppEl, oppSpecies);
-
-        battleSoundLibrary.playAttackSound({
-          spec: atkSpec,
-          isCrit: crit.isCrit,
-          isSuperEffective: typeMult > 1,
-          isResisted: typeMult < 1,
-        });
-        playDigimonBattleCry({
-          speciesId: of.speciesId,
-          stage: of.stage,
-          species: oppSpecies,
-          kind: atkSpec.motion === 'melee' ? 'lunge' : 'cast',
-          moveName: useRangedBasic ? 'Energy Shot' : 'Strike',
-          actor: 'opponent',
-        });
-        triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
-        setOpponentActionAnim(atkSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
-        setOpponentEffect(atkSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
-        triggerAttackVfx('opponent', atkSpec, {
-          attackerSpeciesId: of.speciesId,
-          isCrit: crit.isCrit,
-          isSuperEffective: typeMult > 1,
-          isResisted: typeMult < 1,
-        });
-
-        const baseDmg = Math.max(
-          7,
-          Math.floor((of.atk * 0.72 - (defending ? pf.def * 0.68 : pf.def * 0.3)) * typeMult)
-        );
-        const tierScaled = Math.round(baseDmg * stageMods.enemyDamageMult * crit.multiplier);
-        const finalDamage = defending ? Math.max(3, Math.floor(tierScaled * 0.4)) : tierScaled;
-
-        setOpponentFighter((prev) =>
-          prev ? { ...prev, sp: Math.min(100, prev.sp + (wave.waveNumber >= 4 ? 22 : 18)) } : null
-        );
-
         trackTimer(() => {
-          setPlayerEffect('hit');
-          triggerArenaShake();
-          showDamagePopup(
-            'player',
-            `${crit.isCrit ? 'CRIT! ' : ''}${typeMult > 1 ? '1.5x ' : typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${crit.isCrit ? '!' : ''}`,
-            crit.isCrit
-              ? 'text-yellow-300 font-black'
-              : defending
-              ? 'text-cyan-300'
-              : typeMult < 1
-              ? 'text-slate-300 font-bold'
-              : 'text-rose-400 font-bold'
-          );
-          setPlayerFighter((prev) =>
-            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
-          );
-        }, hitDelayMs);
+          applyPlayerTurnSkipOrReturn({ ...pStatus, defending: false });
+        }, 850);
+        return;
+      }
 
+      const stageMods = getStageTierCombatModifiers(pet.stage, wave.stageLabel);
+      const activeOppStatus: CombatStatusState = { ...oStatus, defending: false };
+      const oppSpecies = DIGIMON_DATABASE[of.speciesId];
+      const enemyBossCritBonus = wave.waveNumber >= 6 ? 0.06 : wave.waveNumber >= 4 ? 0.03 : 0;
+      const aiAction = chooseSmartAiAction({
+        opponent: of,
+        player: pf,
+        oppStatus: activeOppStatus,
+        playerStatus: pStatus,
+        oppSpecies,
+        preferSpecialBias: wave.waveNumber >= 4 ? 0.14 : 0,
+      });
+
+      if (aiAction.kind === 'shield') {
+        sound.playButton();
+        triggerHaptic('light');
+        const nextOpp: CombatStatusState = { ...activeOppStatus, defending: true };
+        const dot = tickEndOfTurnStatuses(of, nextOpp);
+        setOpponentStatus(dot.nextStatus);
+        setOpponentEffect('shield');
+        showDamagePopup('opponent', 'SHIELD UP', 'text-cyan-300 font-bold');
+        setOpponentFighter((prev) =>
+          prev
+            ? {
+                ...prev,
+                sp: Math.min(100, prev.sp + 10),
+                mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 12),
+                currentHp: Math.max(0, prev.currentHp - dot.totalDotDamage),
+              }
+            : null
+        );
         setBattleLogs((logs) => [
           {
             id: `opp-${Date.now()}`,
-            text: `${of.name} ${useRangedBasic ? 'fired an energy shot' : 'attacked'} for ${finalDamage} damage${crit.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${typeMult > 1 ? ' [1.5x ADV]' : typeMult < 1 ? ' [0.75x Resisted]' : ''}.`,
-            type: crit.isCrit ? 'special' : 'damage',
+            text: `${of.name} raised Digi-Shield (-60% incoming DMG, +12 MP).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+            type: 'action',
           },
           ...logs,
         ]);
+        trackTimer(() => {
+          setOpponentEffect('none');
+          applyPlayerTurnSkipOrReturn({ ...pStatus, defending: false });
+        }, 950);
+        return;
       }
 
-      setIsDefending(false);
+      if (aiAction.kind === 'charge') {
+        sound.playMedicine();
+        triggerHaptic('medium');
+        const nextOpp: CombatStatusState = { ...activeOppStatus, charged: true };
+        const dot = tickEndOfTurnStatuses(of, nextOpp);
+        setOpponentStatus(dot.nextStatus);
+        setOpponentEffect('charge');
+        showDamagePopup('opponent', 'CHARGED!', 'text-amber-300 font-bold');
+        setOpponentFighter((prev) =>
+          prev
+            ? {
+                ...prev,
+                sp: Math.min(100, prev.sp + 35),
+                mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 18),
+                currentHp: Math.max(0, prev.currentHp - dot.totalDotDamage),
+              }
+            : null
+        );
+        setBattleLogs((logs) => [
+          {
+            id: `opp-${Date.now()}`,
+            text: `${of.name} gathered battle energy (+35 SP, +18 MP & amplified next hit).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+            type: 'action',
+          },
+          ...logs,
+        ]);
+        trackTimer(() => {
+          setOpponentEffect('none');
+          applyPlayerTurnSkipOrReturn({ ...pStatus, defending: false });
+        }, 950);
+        return;
+      }
+
+      const isSignature = aiAction.kind === 'signature';
+      const isTechnique = aiAction.kind === 'technique';
+      const animDurationMs = isSignature ? 1750 : 1250;
+      const hitDelayMs = isSignature ? 680 : 480;
+
+      const moveEl = isSignature
+        ? mapMoveTypeToElement(of.signatureMove, oppSpecies)
+        : isTechnique
+        ? aiAction.move.element
+        : of.element || 'neutral';
+      const scaledSigPower = Math.round(
+        of.signatureMove.power * (0.76 + wave.statMultiplier * 0.2)
+      );
+      const movePower = isSignature
+        ? scaledSigPower
+        : isTechnique
+        ? aiAction.move.power
+        : 0;
+      const tacticalEff = isSignature
+        ? inferSignatureTacticalEffect(of.signatureMove.type)
+        : isTechnique
+        ? aiAction.move.tacticalEffect
+        : undefined;
+
+      const res = resolveTacticalAttack({
+        attacker: of,
+        defender: pf,
+        attackerStatus: activeOppStatus,
+        defenderStatus: pStatus,
+        movePower,
+        moveElement: moveEl,
+        isSignature,
+        isTechnique,
+        tacticalEffect: tacticalEff,
+        damageScaleMult: stageMods.enemyDamageMult,
+        bonusCritChance: enemyBossCritBonus,
+      });
+
+      const atkSpec = isSignature
+        ? classifyAttackVisual(of.signatureMove, oppSpecies)
+        : isTechnique
+        ? classifyAttackVisual(aiAction.move, oppSpecies)
+        : aiAction.ranged
+        ? getRangedVolleyVisual(moveEl, `${of.name} Shot`)
+        : getBasicAttackVisual(moveEl, oppSpecies);
+
+      const spokenMoveName = isSignature
+        ? of.signatureMove.name
+        : isTechnique
+        ? aiAction.move.name
+        : aiAction.ranged
+        ? 'Energy Shot'
+        : 'Strike';
+
+      battleSoundLibrary.playAttackSound({
+        spec: atkSpec,
+        isCrit: res.isCrit,
+        isSuperEffective: res.typeMult > 1,
+        isResisted: res.typeMult < 1,
+      });
+      playDigimonBattleCry({
+        speciesId: of.speciesId,
+        stage: of.stage,
+        species: oppSpecies,
+        kind: atkSpec.motion === 'melee' ? 'lunge' : 'cast',
+        moveName: spokenMoveName,
+        isSignatureOrSpecial: isSignature || isTechnique,
+        actor: 'opponent',
+      });
+      triggerHaptic(isSignature || res.isCrit ? 'heavy' : 'medium');
+      setOpponentActionAnim(atkSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
+      setOpponentEffect(atkSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
+      triggerAttackVfx('opponent', atkSpec, {
+        attackerSpeciesId: of.speciesId,
+        isCrit: res.isCrit,
+        isSuperEffective: res.typeMult > 1,
+        isResisted: res.typeMult < 1,
+        isSignature,
+        moveName: isSignature || isTechnique ? spokenMoveName : undefined,
+      });
+
+      setOpponentFighter((prev) => {
+        if (!prev) return null;
+        if (isSignature) return { ...prev, sp: Math.max(0, prev.sp - 50) };
+        if (isTechnique) {
+          return {
+            ...prev,
+            mp: Math.max(0, (prev.mp ?? 0) - aiAction.move.mpCost),
+            sp: Math.min(100, prev.sp + 15),
+          };
+        }
+        return {
+          ...prev,
+          sp: Math.min(100, prev.sp + (wave.waveNumber >= 4 ? 22 : 18)),
+          mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 8),
+        };
+      });
+
+      const dotOpp = tickEndOfTurnStatuses(of, res.nextAttackerStatus);
+      const afterAttackPlayerStatus: CombatStatusState = { ...res.nextDefenderStatus, defending: false };
+
+      trackTimer(() => {
+        if (res.dodged) {
+          showDamagePopup('player', 'DODGED!', 'text-sky-300 font-black');
+        } else {
+          setPlayerEffect('hit');
+          triggerArenaShake();
+          const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+          showDamagePopup(
+            'player',
+            `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
+            res.isCrit
+              ? 'text-yellow-300 font-black'
+              : pStatus.defending && !res.shieldBroken
+              ? 'text-cyan-300'
+              : res.typeMult < 1
+              ? 'text-slate-300 font-bold'
+              : 'text-rose-400 font-extrabold'
+          );
+          setPlayerFighter((prev) =>
+            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+          );
+          if (res.drainHeal > 0 || res.recoilDamage > 0) {
+            setOpponentFighter((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal - res.recoilDamage)),
+                  }
+                : null
+            );
+          }
+        }
+        setPlayerStatus(afterAttackPlayerStatus);
+        setOpponentStatus(dotOpp.nextStatus);
+        if (dotOpp.totalDotDamage > 0) {
+          showDamagePopup('opponent', `DOT -${dotOpp.totalDotDamage}`, 'text-orange-300 font-bold');
+          setOpponentFighter((prev) =>
+            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotOpp.totalDotDamage) } : null
+          );
+        }
+      }, hitDelayMs);
+
+      const actionLabel = isSignature
+        ? `${atkSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${of.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label})`
+        : isTechnique
+        ? `used ${aiAction.move.name} (${ATTACK_ELEMENT_META[moveEl].label})`
+        : aiAction.ranged
+        ? 'fired an energy shot'
+        : 'attacked';
+      const effectText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+      const dotText = dotOpp.logs.length ? ` ${dotOpp.logs.join(' ')}` : '';
+      setBattleLogs((logs) => [
+        {
+          id: `opp-${Date.now()}`,
+          text: res.dodged
+            ? `${of.name} ${actionLabel}, but ${pf.name} dodged with superior Speed!${dotText}`
+            : `${of.name} ${actionLabel} for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effectText}${dotText}`,
+          type: isSignature || res.isCrit ? 'special' : 'damage',
+        },
+        ...logs,
+      ]);
+
       trackTimer(() => {
         setOpponentActionAnim('idle');
         setOpponentEffect('none');
@@ -914,8 +1096,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             trackTimer(returnControlWhenQuiet, 100);
             return;
           }
-          opponentTurnLockRef.current = false;
-          setIsPlayerTurn(true);
+          applyPlayerTurnSkipOrReturn(afterAttackPlayerStatus);
         };
         trackTimer(returnControlWhenQuiet, 140);
       }, animDurationMs);
@@ -939,7 +1120,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       timers.forEach((id) => window.clearTimeout(id));
       opponentTurnLockRef.current = false;
     };
-  }, [isPlayerTurn, view, pet.stage]);
+  }, [isPlayerTurn, view, pet.stage, turnTick]);
 
   // Detect Battle Completion & Critical HP Battle Cries
   useEffect(() => {
@@ -1100,22 +1281,23 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setIsPlayerTurn(false);
 
     const stageMods = getStageTierCombatModifiers(pet.stage, activeWave.stageLabel);
-    const chargeMult = isCharged ? 1.6 : 1.0;
-    const typeMult = getElementDamageMultiplier(
-      playerFighter.element || 'neutral',
-      opponentFighter.element || 'neutral'
-    );
-    const crit = rollCriticalHit({
-      attackerSpd: playerFighter.spd,
-      defenderSpd: opponentFighter.spd,
-      isCharged,
+    const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
+    const res = resolveTacticalAttack({
+      attacker: playerFighter,
+      defender: opponentFighter,
+      attackerStatus: activePlayerStatus,
+      defenderStatus: opponentStatus,
+      movePower: 0,
+      moveElement: playerFighter.element || 'neutral',
+      damageScaleMult: stageMods.playerDamageMult,
     });
+
     const atkSpec = getBasicAttackVisual(playerFighter.element || 'neutral', species);
     battleSoundLibrary.playAttackSound({
       spec: atkSpec,
-      isCrit: crit.isCrit,
-      isSuperEffective: typeMult > 1,
-      isResisted: typeMult < 1,
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
     });
     playDigimonBattleCry({
       speciesId: playerFighter.speciesId,
@@ -1125,20 +1307,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       moveName: 'Attack',
       actor: 'player',
     });
-    triggerHaptic(crit.isCrit ? 'heavy' : 'medium');
+    triggerHaptic(res.isCrit ? 'heavy' : 'medium');
     setPlayerActionAnim('attack_melee');
     setPlayerEffect('melee_rush');
     triggerAttackVfx('player', atkSpec, {
-      isCrit: crit.isCrit,
-      isSuperEffective: typeMult > 1,
-      isResisted: typeMult < 1,
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
     });
-
-    const rawDamage = Math.max(
-      12,
-      Math.floor((playerFighter.atk * 0.96 * chargeMult - opponentFighter.def * 0.28) * typeMult * crit.multiplier)
-    );
-    const damage = Math.max(3, Math.floor(rawDamage * stageMods.playerDamageMult));
 
     setPlayerFighter((prev) =>
       prev
@@ -1149,32 +1325,47 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           }
         : null
     );
-    setIsCharged(false);
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
 
     setTimeout(() => {
-      setOpponentEffect('hit');
-      triggerArenaShake();
-      showDamagePopup(
-        'opponent',
-        `${crit.isCrit ? 'CRIT! ' : ''}${typeMult > 1 ? '1.5x ADV! ' : typeMult < 1 ? '0.75x RES ' : ''}-${damage}${crit.isCrit ? '!' : ''}`,
-        crit.isCrit
-          ? 'text-yellow-300 font-black'
-          : typeMult > 1
-          ? 'text-emerald-300 font-extrabold'
-          : typeMult < 1
-          ? 'text-slate-400 font-bold'
-          : 'text-amber-300 font-bold'
-      );
-      setOpponentFighter((prev) =>
-        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - damage) } : null
-      );
+      if (res.dodged) {
+        showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
+      } else {
+        setOpponentEffect('hit');
+        triggerArenaShake();
+        showDamagePopup(
+          'opponent',
+          `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${res.isCrit ? '!' : ''}`,
+          res.isCrit
+            ? 'text-yellow-300 font-black'
+            : res.typeMult > 1
+            ? 'text-emerald-300 font-extrabold'
+            : res.typeMult < 1
+            ? 'text-slate-400 font-bold'
+            : 'text-amber-300 font-bold'
+        );
+        setOpponentFighter((prev) =>
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+        );
+      }
+      setPlayerStatus(dotPlayer.nextStatus);
+      setOpponentStatus(res.nextDefenderStatus);
+      if (dotPlayer.totalDotDamage > 0) {
+        showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
+        setPlayerFighter((prev) =>
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
+        );
+      }
     }, 480);
 
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
     setBattleLogs((logs) => [
       {
         id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} struck ${opponentFighter.name} for ${damage} damage (+8 MP)${crit.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${typeMult > 1 ? ' [1.5x ADV!]' : typeMult < 1 ? ' [0.75x Resisted]' : ''}!`,
-        type: crit.isCrit ? 'special' : 'damage',
+        text: res.dodged
+          ? `${playerFighter.name} struck ${opponentFighter.name}, but it dodged! (+8 MP)${dotText}`
+          : `${playerFighter.name} struck ${opponentFighter.name} for ${res.damage} damage (+8 MP)${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
+        type: res.isCrit ? 'special' : 'damage',
       },
       ...logs,
     ]);
@@ -1193,22 +1384,26 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setIsPlayerTurn(false);
 
     const stageMods = getStageTierCombatModifiers(pet.stage, activeWave.stageLabel);
+    const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
     const moveEl = mapMoveTypeToElement(playerFighter.signatureMove, species);
-    const typeMult = getElementDamageMultiplier(moveEl, opponentFighter.element || 'neutral');
-    const mult = isCharged ? 1.65 : 1.25;
-    const brainsBonus = Math.floor((playerFighter.brains || 20) * 0.14);
-    const crit = rollCriticalHit({
-      attackerSpd: playerFighter.spd,
-      defenderSpd: opponentFighter.spd,
-      isCharged,
-      isSpecial: true,
+    const res = resolveTacticalAttack({
+      attacker: playerFighter,
+      defender: opponentFighter,
+      attackerStatus: activePlayerStatus,
+      defenderStatus: opponentStatus,
+      movePower: playerFighter.signatureMove.power,
+      moveElement: moveEl,
+      isSignature: true,
+      tacticalEffect: inferSignatureTacticalEffect(playerFighter.signatureMove.type),
+      damageScaleMult: stageMods.playerDamageMult,
     });
+
     const moveSpec = classifyAttackVisual(playerFighter.signatureMove, species);
     battleSoundLibrary.playAttackSound({
       spec: moveSpec,
-      isCrit: crit.isCrit,
-      isSuperEffective: typeMult > 1,
-      isResisted: typeMult < 1,
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
     });
     playDigimonBattleCry({
       speciesId: playerFighter.speciesId,
@@ -1223,49 +1418,60 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setPlayerActionAnim(moveSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
     setPlayerEffect(moveSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
     triggerAttackVfx('player', moveSpec, {
-      isCrit: crit.isCrit,
-      isSuperEffective: typeMult > 1,
-      isResisted: typeMult < 1,
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
       isSignature: true,
       moveName: playerFighter.signatureMove.name,
     });
 
-    const rawDamage = Math.max(
-      24,
-      Math.floor(
-        (playerFighter.signatureMove.power * mult + playerFighter.atk * 0.35 + brainsBonus - opponentFighter.def * 0.35) *
-          typeMult *
-          crit.multiplier
-      )
-    );
-    const damage = Math.max(6, Math.floor(rawDamage * stageMods.playerDamageMult));
-
-    setPlayerFighter((prev) => (prev ? { ...prev, sp: prev.sp - 50 } : null));
-    setIsCharged(false);
+    setPlayerFighter((prev) => (prev ? { ...prev, sp: Math.max(0, prev.sp - 50) } : null));
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
 
     setTimeout(() => {
       setOpponentEffect('hit');
       triggerArenaShake();
+      const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
       showDamagePopup(
         'opponent',
-        `${crit.isCrit ? 'CRIT! ' : ''}${typeMult > 1 ? '1.5x ADV! ' : typeMult < 1 ? '0.75x RES ' : ''}-${damage}!`,
-        crit.isCrit
+        `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
+        res.isCrit
           ? 'text-yellow-300 font-black'
-          : typeMult > 1
+          : res.typeMult > 1
           ? 'text-emerald-300 font-extrabold'
-          : typeMult < 1
+          : res.typeMult < 1
           ? 'text-slate-400 font-bold'
           : 'text-orange-400 font-extrabold'
       );
       setOpponentFighter((prev) =>
-        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - damage) } : null
+        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
       );
+      if (res.drainHeal > 0 || res.recoilDamage > 0) {
+        setPlayerFighter((prev) =>
+          prev
+            ? {
+                ...prev,
+                currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal - res.recoilDamage)),
+              }
+            : null
+        );
+      }
+      setPlayerStatus(dotPlayer.nextStatus);
+      setOpponentStatus(res.nextDefenderStatus);
+      if (dotPlayer.totalDotDamage > 0) {
+        showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
+        setPlayerFighter((prev) =>
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
+        );
+      }
     }, 680);
 
+    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
     setBattleLogs((logs) => [
       {
         id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} unleashed ${playerFighter.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label}) for ${damage} damage${crit.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${typeMult > 1 ? ' [1.5x ADV!]' : typeMult < 1 ? ' [0.75x Resisted]' : ''}!`,
+        text: `${playerFighter.name} unleashed ${playerFighter.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label}) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
         type: 'special',
       },
       ...logs,
@@ -1287,21 +1493,25 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     playerActionReadyAtRef.current = Date.now() + 1250;
     setIsPlayerTurn(false);
     const stageMods = getStageTierCombatModifiers(pet.stage, activeWave.stageLabel);
-    const typeMult = getElementDamageMultiplier(move.element, opponentFighter.element || 'neutral');
-    const chargeMult = isCharged ? 1.55 : 1.0;
-    const brainsBonus = Math.floor((playerFighter.brains || 20) * 0.16);
-    const crit = rollCriticalHit({
-      attackerSpd: playerFighter.spd,
-      defenderSpd: opponentFighter.spd,
-      isCharged,
-      isSpecial: true,
+    const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
+    const res = resolveTacticalAttack({
+      attacker: playerFighter,
+      defender: opponentFighter,
+      attackerStatus: activePlayerStatus,
+      defenderStatus: opponentStatus,
+      movePower: move.power,
+      moveElement: move.element,
+      isTechnique: true,
+      tacticalEffect: move.tacticalEffect,
+      damageScaleMult: stageMods.playerDamageMult,
     });
+
     const moveSpec = classifyAttackVisual(move, species);
     battleSoundLibrary.playAttackSound({
       spec: moveSpec,
-      isCrit: crit.isCrit,
-      isSuperEffective: typeMult > 1,
-      isResisted: typeMult < 1,
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
     });
     playDigimonBattleCry({
       speciesId: playerFighter.speciesId,
@@ -1316,21 +1526,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setPlayerActionAnim(moveSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
     setPlayerEffect(moveSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
     triggerAttackVfx('player', moveSpec, {
-      isCrit: crit.isCrit,
-      isSuperEffective: typeMult > 1,
-      isResisted: typeMult < 1,
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
       moveName: move.name,
     });
-
-    const rawDamage = Math.max(
-      18,
-      Math.floor(
-        (move.power * 1.15 * chargeMult + playerFighter.atk * 0.42 + brainsBonus - opponentFighter.def * 0.25) *
-          typeMult *
-          crit.multiplier
-      )
-    );
-    const damage = Math.max(5, Math.floor(rawDamage * stageMods.playerDamageMult));
 
     setPlayerFighter((prev) =>
       prev
@@ -1341,32 +1541,59 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           }
         : null
     );
-    setIsCharged(false);
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
 
     setTimeout(() => {
-      setOpponentEffect('hit');
-      triggerArenaShake();
-      showDamagePopup(
-        'opponent',
-        `${crit.isCrit ? 'CRIT! ' : ''}${typeMult > 1 ? '1.5x ADV! ' : typeMult < 1 ? '0.75x RES ' : ''}-${damage}!`,
-        crit.isCrit
-          ? 'text-yellow-300 font-black'
-          : typeMult > 1
-          ? 'text-emerald-300 font-extrabold'
-          : typeMult < 1
-          ? 'text-slate-400 font-bold'
-          : 'text-cyan-300 font-bold'
-      );
-      setOpponentFighter((prev) =>
-        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - damage) } : null
-      );
+      if (res.dodged) {
+        showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
+      } else {
+        setOpponentEffect('hit');
+        triggerArenaShake();
+        const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+        showDamagePopup(
+          'opponent',
+          `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
+          res.isCrit
+            ? 'text-yellow-300 font-black'
+            : res.typeMult > 1
+            ? 'text-emerald-300 font-extrabold'
+            : res.typeMult < 1
+            ? 'text-slate-400 font-bold'
+            : 'text-cyan-300 font-bold'
+        );
+        setOpponentFighter((prev) =>
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+        );
+        if (res.drainHeal > 0 || res.recoilDamage > 0) {
+          setPlayerFighter((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal - res.recoilDamage)),
+                }
+              : null
+          );
+        }
+      }
+      setPlayerStatus(dotPlayer.nextStatus);
+      setOpponentStatus(res.nextDefenderStatus);
+      if (dotPlayer.totalDotDamage > 0) {
+        showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
+        setPlayerFighter((prev) =>
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
+        );
+      }
     }, 480);
 
+    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
     setBattleLogs((logs) => [
       {
         id: `pl-tech-${Date.now()}`,
-        text: `${playerFighter.name} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${damage} damage${crit.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${typeMult > 1 ? ' [1.5x ADV!]' : typeMult < 1 ? ' [0.75x Resisted]' : ''}!`,
-        type: crit.isCrit || typeMult > 1 ? 'special' : 'damage',
+        text: res.dodged
+          ? `${playerFighter.name} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${move.mpCost} MP), but ${opponentFighter.name} evaded!${dotText}`
+          : `${playerFighter.name} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+        type: res.isCrit || res.typeMult > 1 ? 'special' : 'damage',
       },
       ...logs,
     ]);
@@ -1385,7 +1612,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setIsPlayerTurn(false);
     sound.playButton();
     triggerHaptic('light');
-    setIsDefending(true);
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: true });
+    setPlayerStatus(dotPlayer.nextStatus);
     setPlayerEffect('shield');
     showDamagePopup('player', 'SHIELD', 'text-cyan-300 font-bold');
 
@@ -1395,6 +1623,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             ...prev,
             sp: Math.min(100, prev.sp + 15),
             mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 12),
+            currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage),
           }
         : null
     );
@@ -1402,7 +1631,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setBattleLogs((logs) => [
       {
         id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} braced with Digi-Shield (-60% incoming damage, +12 MP).`,
+        text: `${playerFighter.name} braced with Digi-Shield (-60% incoming damage, +12 MP).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -1417,7 +1646,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setIsPlayerTurn(false);
     sound.playMedicine();
     triggerHaptic('medium');
-    setIsCharged(true);
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: false, charged: true });
+    setPlayerStatus(dotPlayer.nextStatus);
     setPlayerEffect('charge');
     showDamagePopup('player', 'CHARGED', 'text-amber-300 font-bold');
 
@@ -1427,6 +1657,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             ...prev,
             sp: Math.min(100, prev.sp + 35),
             mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 18),
+            currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage),
           }
         : null
     );
@@ -1434,7 +1665,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setBattleLogs((logs) => [
       {
         id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} focused battle energy (+35 SP, +18 MP & boosted next strike).`,
+        text: `${playerFighter.name} focused battle energy (+35 SP, +18 MP & boosted next strike).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -1453,17 +1684,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     triggerHaptic('medium');
     setMeatUsed((m) => m + 1);
     const healAmount = Math.max(25, Math.round(playerFighter.maxHp * 0.45));
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: false });
+    setPlayerStatus(dotPlayer.nextStatus);
     setPlayerActionAnim('happy');
     showDamagePopup('player', `+${healAmount} HP`, 'text-emerald-300 font-extrabold');
 
     setPlayerFighter((prev) =>
-      prev ? { ...prev, currentHp: Math.min(prev.maxHp, prev.currentHp + healAmount) } : null
+      prev ? { ...prev, currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + healAmount) - dotPlayer.totalDotDamage) } : null
     );
 
     setBattleLogs((logs) => [
       {
         id: `pl-heal-${Date.now()}`,
-        text: `${playerFighter.name} ate Big Meat and restored ${healAmount} HP!`,
+        text: `${playerFighter.name} ate Big Meat and restored ${healAmount} HP!${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -1482,6 +1715,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setVitaminsUsed((v) => v + 1);
     const healAmount = Math.max(18, Math.round(playerFighter.maxHp * 0.3));
     const mpRecover = Math.max(15, Math.round((playerFighter.maxMp || 60) * 0.35));
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: false });
+    setPlayerStatus(dotPlayer.nextStatus);
     setPlayerActionAnim('happy');
     showDamagePopup('player', `+${healAmount} HP · +${mpRecover} MP`, 'text-purple-300 font-extrabold');
 
@@ -1489,7 +1724,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       prev
         ? {
             ...prev,
-            currentHp: Math.min(prev.maxHp, prev.currentHp + healAmount),
+            currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + healAmount) - dotPlayer.totalDotDamage),
             mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + mpRecover),
             sp: Math.min(100, prev.sp + 30),
           }
@@ -1499,7 +1734,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setBattleLogs((logs) => [
       {
         id: `pl-vit-${Date.now()}`,
-        text: `${playerFighter.name} took a Vitamin (+${healAmount} HP, +${mpRecover} MP & +30 SP)!`,
+        text: `${playerFighter.name} took a Vitamin (+${healAmount} HP, +${mpRecover} MP & +30 SP)!${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -1523,6 +1758,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     const healHp = getHealAmountForTier(tier, playerFighter.maxHp);
     const maxMp = playerFighter.maxMp || 60;
     const healMp = spec.mpPercent >= 1 ? maxMp : Math.round(maxMp * spec.mpPercent);
+    const dotPlayer = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: false });
+    setPlayerStatus(dotPlayer.nextStatus);
 
     setPlayerActionAnim('happy');
     showDamagePopup(
@@ -1535,7 +1772,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       prev
         ? {
             ...prev,
-            currentHp: Math.min(prev.maxHp, prev.currentHp + healHp),
+            currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + healHp) - dotPlayer.totalDotDamage),
             mp: healMp > 0 ? Math.min(maxMp, (prev.mp ?? 0) + healMp) : prev.mp,
           }
         : null
@@ -1544,7 +1781,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setBattleLogs((logs) => [
       {
         id: `pl-rec-${Date.now()}`,
-        text: `${playerFighter.name} used ${spec.name} (+${healHp} HP${healMp > 0 ? `, +${healMp} MP` : ''})!`,
+        text: `${playerFighter.name} used ${spec.name} (+${healHp} HP${healMp > 0 ? `, +${healMp} MP` : ''})!${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -2017,11 +2254,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
                 {/* Player Fighter */}
                 <div className={`flex flex-col items-center relative ${playerEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}>
-                  <div className="w-32 sm:w-40 bg-slate-950/90 border border-cyan-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
+                  <div className="w-36 sm:w-44 bg-slate-950/90 border border-cyan-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
                     <div className="flex justify-between text-cyan-200 font-bold mb-0.5 gap-1">
                       <span className="truncate">{playerFighter.name}</span>
                       <span className="text-[10px] text-slate-300 shrink-0">
-                        {ATTACK_ELEMENT_META[playerFighter.element || 'neutral'].shortLabel}
+                        {ATTACK_ELEMENT_META[playerFighter.element || 'neutral'].shortLabel} · {getEffectiveSpeed(playerFighter, playerStatus)} SPD
                       </span>
                     </div>
                     <div className="flex justify-between text-[10px] text-slate-300 mb-0.5">
@@ -2048,6 +2285,18 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                         />
                       </div>
                     </div>
+                    {getStatusHudPills(playerStatus).length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {getStatusHudPills(playerStatus).map((pill) => (
+                          <span
+                            key={pill.label}
+                            className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none ${pill.className}`}
+                          >
+                            {pill.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div
@@ -2110,16 +2359,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
                 {/* Opponent Fighter */}
                 <div className={`flex flex-col items-center relative ${opponentEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}>
-                  <div className="w-32 sm:w-40 bg-slate-950/90 border border-rose-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
+                  <div className="w-36 sm:w-44 bg-slate-950/90 border border-rose-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
                     <div className="flex justify-between text-rose-200 font-bold mb-0.5 gap-1">
                       <span className="truncate">{opponentFighter.name}</span>
                       <span className="text-[10px] text-slate-300 shrink-0">
-                        {ATTACK_ELEMENT_META[opponentFighter.element || 'neutral'].shortLabel}
+                        {ATTACK_ELEMENT_META[opponentFighter.element || 'neutral'].shortLabel} · {getEffectiveSpeed(opponentFighter, opponentStatus)} SPD
                       </span>
                     </div>
                     <div className="flex justify-between text-[10px] text-slate-300 mb-0.5">
                       <span>HP {opponentFighter.currentHp}/{opponentFighter.maxHp}</span>
-                      <span className="text-amber-300">SP {opponentFighter.sp}</span>
+                      <span className="text-cyan-300">MP {opponentFighter.mp ?? 0}/{opponentFighter.maxMp ?? 60}</span>
                     </div>
                     <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                       <div
@@ -2127,12 +2376,37 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                         style={{ width: `${(opponentFighter.currentHp / opponentFighter.maxHp) * 100}%` }}
                       />
                     </div>
-                    <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
-                      <div
-                        className="h-full bg-amber-400 transition-all duration-300"
-                        style={{ width: `${opponentFighter.sp}%` }}
-                      />
+                    <div className="grid grid-cols-2 gap-1 mt-1">
+                      <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-cyan-400 transition-all duration-300"
+                          style={{ width: `${((opponentFighter.mp ?? 0) / (opponentFighter.maxMp || 1)) * 100}%` }}
+                        />
+                      </div>
+                      <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-amber-400 transition-all duration-300"
+                          style={{ width: `${opponentFighter.sp}%` }}
+                        />
+                      </div>
                     </div>
+                    {(opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0) && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {opponentFighter.sp >= 50 && (
+                          <span className="px-1 py-0.5 rounded border border-amber-400/70 bg-amber-950/90 text-amber-300 text-[9px] font-bold leading-none">
+                            SIG READY
+                          </span>
+                        )}
+                        {getStatusHudPills(opponentStatus).map((pill) => (
+                          <span
+                            key={pill.label}
+                            className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none ${pill.className}`}
+                          >
+                            {pill.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div
@@ -2162,6 +2436,18 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       />
                     )}
 
+                    {(opponentStatus.defending || opponentEffect === 'shield') && (
+                      <div className="absolute inset-0 -m-3 rounded-full border-2 border-cyan-400 bg-cyan-400/20 battle-shield-aura pointer-events-none z-20 flex items-center justify-center">
+                        <Shield className="w-7 h-7 text-cyan-300" />
+                      </div>
+                    )}
+
+                    {(opponentStatus.charged || opponentEffect === 'charge') && (
+                      <div className="absolute inset-0 -m-3 rounded-full border-2 border-amber-400 bg-amber-400/20 battle-charge-aura pointer-events-none z-20 flex items-center justify-center">
+                        <Zap className="w-7 h-7 text-amber-300" />
+                      </div>
+                    )}
+
                     {damagePopups
                       .filter((p) => p.target === 'opponent')
                       .map((p) => (
@@ -2186,12 +2472,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       opponentFighter.element || 'neutral'
                     );
                     const elMeta = ATTACK_ELEMENT_META[move.element];
+                    const tacticMeta = move.tacticalEffect ? TACTICAL_EFFECT_META[move.tacticalEffect] : null;
                     return (
                       <button
                         key={move.id}
                         disabled={!isPlayerTurn || !hasMp}
                         onClick={() => handleUseLearnedTechnique(move)}
-                        className={`min-h-[50px] px-2.5 py-2 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
+                        className={`min-h-[54px] px-2.5 py-2 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
                           mult > 1
                             ? 'bg-emerald-950/60 hover:bg-emerald-900/60 border-emerald-400/70'
                             : mult < 1
@@ -2213,9 +2500,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                             </span>
                           ) : null}
                         </div>
-                        <div className="flex items-center justify-between text-[10px] font-chakra text-slate-300 w-full mt-0.5">
-                          <span>{elMeta.shortLabel} · {move.power}P</span>
-                          <span className="text-cyan-300 font-semibold">{move.mpCost} MP</span>
+                        <div className="flex items-center justify-between text-[10px] font-chakra text-slate-300 w-full mt-0.5 gap-1">
+                          <span className="truncate">{elMeta.shortLabel} · {move.power}P</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {tacticMeta && (
+                              <span className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none ${tacticMeta.badgeClass}`}>
+                                {tacticMeta.shortLabel}
+                              </span>
+                            )}
+                            <span className="text-cyan-300 font-semibold">{move.mpCost}M</span>
+                          </div>
                         </div>
                       </button>
                     );

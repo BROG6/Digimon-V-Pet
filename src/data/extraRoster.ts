@@ -1,14 +1,5 @@
 import { DigimonSpecies, DigimonStage } from '../types/digimon';
-
-const STAGE_STATS: Record<DigimonStage, { hp: number; atk: number; def: number; spd: number; pwr: number }> = {
-  egg: { hp: 40, atk: 8, def: 8, spd: 8, pwr: 15 },
-  fresh: { hp: 50, atk: 12, def: 9, spd: 11, pwr: 20 },
-  'in-training': { hp: 92, atk: 25, def: 19, spd: 23, pwr: 36 },
-  rookie: { hp: 162, atk: 54, def: 42, spd: 52, pwr: 72 },
-  champion: { hp: 285, atk: 98, def: 80, spd: 78, pwr: 128 },
-  ultimate: { hp: 440, atk: 162, def: 128, spd: 118, pwr: 198 },
-  mega: { hp: 650, atk: 235, def: 192, spd: 165, pwr: 285 },
-};
+import { computeSpeciesBaseStats } from './speciesStats';
 
 type ExtraTuple = [
   id: string,
@@ -96,7 +87,14 @@ for (const [
   soundType,
   description,
 ] of RAW_EXTRA_ROSTER) {
-  const s = STAGE_STATS[stage];
+  const s = computeSpeciesBaseStats({
+    id,
+    stage,
+    crest,
+    attribute,
+    type,
+    moveType,
+  });
   EXTRA_ROSTER_SPECIES[id] = {
     id,
     name,
@@ -107,14 +105,16 @@ for (const [
     type,
     colorTheme,
     description,
-    baseHp: s.hp,
-    baseAtk: s.atk,
-    baseDef: s.def,
-    baseSpd: s.spd,
+    baseHp: s.baseHp,
+    baseMp: s.baseMp,
+    baseAtk: s.baseAtk,
+    baseDef: s.baseDef,
+    baseSpd: s.baseSpd,
+    baseBrains: s.baseBrains,
     signatureMove: {
       name: moveName,
       type: moveType,
-      power: s.pwr,
+      power: s.basePwr,
       description: `${name} unleashes ${moveName}!`,
       soundType,
     },

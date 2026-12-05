@@ -8,6 +8,7 @@ import {
   MAX_PENDULUM_SHAKES,
   PENDULUM_DURATION_MS,
   PendulumTrainingOutcome,
+  TACTICAL_EFFECT_META,
   calculatePendulumTrainingOutcome,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
@@ -1139,7 +1140,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs font-chakra text-slate-300 px-1 gap-2">
               <span>
-                Starts with 1 attack. Train <strong className="text-violet-300">Blackboard (Brains)</strong> to learn your evolution line's moves!
+                Train <strong className="text-violet-300">Blackboard (Brains)</strong> to discover hidden stage techniques! Older learned attacks are always retained.
               </span>
               <span className="font-bold text-amber-300 tabular-nums shrink-0">
                 Equipped {equippedMoves.length}/{MAX_EQUIPPED_ATTACKS}
@@ -1151,7 +1152,10 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                 const isLearned = learnedIds.includes(tech.id);
                 const isEquipped = equippedIds.has(tech.id);
                 const elMeta = ATTACK_ELEMENT_META[tech.element];
+                const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
                 const canEquipMore = equippedMoves.length < MAX_EQUIPPED_ATTACKS;
+                const isRetained = isLearned && tech.brainsThreshold > 0 && tech.minStage !== pet.stage;
+                const stageLabel = tech.minStage === 'in-training' ? 'IN-TRAINING' : tech.minStage.toUpperCase();
 
                 return (
                   <div
@@ -1161,31 +1165,62 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                         ? 'bg-amber-950/35 border-amber-400/60'
                         : isLearned
                         ? 'bg-slate-950/80 border-slate-700/80'
-                        : 'bg-slate-950/45 border-slate-800/70 opacity-65'
+                        : 'bg-slate-950/45 border-slate-800/70 opacity-75'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-chakra font-bold text-white text-sm">
-                          {tech.name}
-                        </span>
-                        <span className="text-[11px] font-chakra font-semibold text-slate-300">
-                          {elMeta.label} · PWR {tech.power} · {tech.mpCost} MP
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-0.5 leading-snug">
-                        {tech.description}
-                        {elMeta.beatsLabel !== 'None (Balanced)' && (
-                          <span className="text-emerald-300/90"> (1.5x vs {elMeta.beatsLabel})</span>
-                        )}
-                      </p>
+                      {!isLearned ? (
+                        <>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-chakra font-bold text-slate-300 text-sm tracking-wide">
+                              ??? Mystery Technique
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-pixel text-violet-300">
+                              {stageLabel}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                            Study at the Blackboard to unlock this hidden {species?.name || 'Digimon'} technique.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-chakra font-bold text-white text-sm">
+                              {tech.name}
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold ${elMeta.badgeClass}`}>
+                              {elMeta.shortLabel}
+                            </span>
+                            {tacticMeta && (
+                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold ${tacticMeta.badgeClass}`}>
+                                {tacticMeta.shortLabel}
+                              </span>
+                            )}
+                            {isRetained && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[10px] font-chakra text-slate-300">
+                                {stageLabel} · Retained
+                              </span>
+                            )}
+                            <span className="text-[11px] font-chakra font-semibold text-slate-300 tabular-nums">
+                              PWR {tech.power} · {tech.mpCost} MP
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-400 mt-0.5 leading-snug">
+                            {tech.description}
+                            {elMeta.beatsLabel !== 'None (Balanced)' && (
+                              <span className="text-emerald-300/90"> (1.5x vs {elMeta.beatsLabel})</span>
+                            )}
+                          </p>
+                        </>
+                      )}
                     </div>
 
                     <div className="shrink-0">
                       {!isLearned ? (
-                        <div className="inline-flex items-center gap-1 text-xs font-chakra text-slate-400 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 text-xs font-chakra text-violet-300/80 whitespace-nowrap">
                           <Lock className="w-3.5 h-3.5" />
-                          <span>Brains {tech.brainsThreshold}</span>
+                          <span>??? Brains</span>
                         </div>
                       ) : onToggleEquipAttack ? (
                         <button

@@ -20,6 +20,7 @@ import {
   ATTACK_ELEMENT_META,
   BATTLE_TECHNIQUE_CATALOG,
   MAX_EQUIPPED_ATTACKS,
+  TACTICAL_EFFECT_META,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
   getLearnedTechniqueIds,
@@ -453,7 +454,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-cyan-500 to-sky-400 rounded-full"
-                    style={{ width: `${Math.min(100, (totalMp / 300) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (totalMp / 450) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -462,14 +463,14 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
                 <div className="flex justify-between items-center text-xs font-pixel">
                   <span className="text-rose-400 flex items-center gap-1">
-                    <Flame className="w-3.5 h-3.5" /> OFFENSE (TREE)
+                    <Flame className="w-3.5 h-3.5" /> OFFENSE (HEAVY BAG)
                   </span>
                   <span className="text-white font-bold">{totalAtk}</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-rose-500 to-amber-400 rounded-full"
-                    style={{ width: `${Math.min(100, (totalAtk / 260) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (totalAtk / 400) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -485,7 +486,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full"
-                    style={{ width: `${Math.min(100, (totalDef / 220) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (totalDef / 380) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -501,7 +502,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-amber-400 to-yellow-300 rounded-full"
-                    style={{ width: `${Math.min(100, (totalSpd / 200) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (totalSpd / 340) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -517,7 +518,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-400 rounded-full"
-                    style={{ width: `${Math.min(100, (totalBrains / 160) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (totalBrains / 420) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -569,6 +570,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   const isEq = equippedIdSet.has(tech.id);
                   const canEquipMore = equippedMoves.length < MAX_EQUIPPED_ATTACKS;
                   const techMeta = ATTACK_ELEMENT_META[tech.element];
+                  const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
                   return (
                     <button
                       key={tech.id}
@@ -585,7 +587,14 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="font-chakra font-bold text-xs truncate">{tech.name}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-chakra font-bold text-xs truncate">{tech.name}</span>
+                          {tacticMeta && (
+                            <span className={`px-1 py-0.5 rounded border text-[9px] font-chakra font-bold ${tacticMeta.badgeClass}`}>
+                              {tacticMeta.shortLabel}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[10px] font-chakra text-slate-400">
                           {techMeta.shortLabel} · {tech.power}P · {tech.mpCost} MP
                         </div>
@@ -602,7 +611,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 })}
               </div>
               <p className="text-[10px] text-slate-400 font-chakra">
-                Digimon start with 1 attack and learn more from their evolution line by training Brains at the Blackboard.
+                Train Brains at the Blackboard to unlock hidden stage moves. Earlier learned techniques remain available across evolutions.
               </p>
             </div>
 

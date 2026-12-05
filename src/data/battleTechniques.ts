@@ -3,6 +3,7 @@ import {
   AttackMove,
   BattleMove,
   BattleStats,
+  BattleTacticalEffect,
   CrestType,
   DigimonSpecies,
   DigimonStage,
@@ -15,6 +16,7 @@ import {
   getWeatherTrainingMultiplier,
 } from '../utils/roomWeather';
 import { getPhysicalVfxForSpecies, hasClawPhysicalVfx } from './physicalVfxProfiles';
+import { STAGE_BASE_STAT_CURVE } from './speciesStats';
 
 export const MAX_EQUIPPED_ATTACKS = 4;
 
@@ -133,8 +135,8 @@ export const GYM_STATIONS: GymStationInfo[] = [
     secondaryStat: 'offense',
     primaryLabel: 'Max HP',
     secondaryLabel: 'Offense',
-    basePrimaryGain: 32,
-    baseSecondaryGain: 3,
+    basePrimaryGain: 36,
+    baseSecondaryGain: 4,
     accentColor: 'text-emerald-300 border-emerald-500/50 bg-emerald-950/50',
     description: 'Push heavy boulders to boost Max HP and add a small Offense gain.',
   },
@@ -146,8 +148,8 @@ export const GYM_STATIONS: GymStationInfo[] = [
     secondaryStat: 'defense',
     primaryLabel: 'Max MP',
     secondaryLabel: 'Defense',
-    basePrimaryGain: 18,
-    baseSecondaryGain: 3,
+    basePrimaryGain: 20,
+    baseSecondaryGain: 4,
     accentColor: 'text-cyan-300 border-cyan-500/50 bg-cyan-950/50',
     description: 'Meditate beneath rushing falls to raise Max MP and add a small Defense gain.',
   },
@@ -159,8 +161,8 @@ export const GYM_STATIONS: GymStationInfo[] = [
     secondaryStat: 'speed',
     primaryLabel: 'Offense',
     secondaryLabel: 'Speed',
-    basePrimaryGain: 7,
-    baseSecondaryGain: 3,
+    basePrimaryGain: 8,
+    baseSecondaryGain: 4,
     accentColor: 'text-rose-300 border-rose-500/50 bg-rose-950/50',
     description: 'Strike the heavy Digital-Crest bag and dojo post to boost Offense and Speed.',
   },
@@ -172,8 +174,8 @@ export const GYM_STATIONS: GymStationInfo[] = [
     secondaryStat: 'brains',
     primaryLabel: 'Defense',
     secondaryLabel: 'Brains',
-    basePrimaryGain: 7,
-    baseSecondaryGain: 3,
+    basePrimaryGain: 8,
+    baseSecondaryGain: 4,
     accentColor: 'text-sky-300 border-sky-500/50 bg-sky-950/50',
     description: 'Brace against rocket-powered fist cannon launches to build Defense and Brains.',
   },
@@ -185,8 +187,8 @@ export const GYM_STATIONS: GymStationInfo[] = [
     secondaryStat: 'hp',
     primaryLabel: 'Speed',
     secondaryLabel: 'Max HP',
-    basePrimaryGain: 7,
-    baseSecondaryGain: 14,
+    basePrimaryGain: 8,
+    baseSecondaryGain: 16,
     accentColor: 'text-amber-300 border-amber-500/50 bg-amber-950/50',
     description: 'Sprint on the Cyber Treadmill to sharpen Speed and add a small Max HP gain.',
   },
@@ -198,19 +200,86 @@ export const GYM_STATIONS: GymStationInfo[] = [
     secondaryStat: 'mp',
     primaryLabel: 'Brains',
     secondaryLabel: 'Max MP',
-    basePrimaryGain: 8,
-    baseSecondaryGain: 8,
+    basePrimaryGain: 10,
+    baseSecondaryGain: 9,
     accentColor: 'text-violet-300 border-violet-500/50 bg-violet-950/50',
-    description: 'Study tactical combat formulas to raise Brains, MP, and learn evolution-line techniques.',
+    description: 'Study tactical combat formulas to raise Brains, MP, and discover hidden stage techniques.',
   },
 ];
 
 export interface LearnableBattleMove extends BattleMove {
   brainsThreshold: number;
+  minStage: DigimonStage;
 }
 
+export const TACTICAL_EFFECT_META: Record<
+  BattleTacticalEffect,
+  { shortLabel: string; badgeClass: string; summary: string }
+> = {
+  burn: {
+    shortLabel: 'Burn',
+    badgeClass: 'text-orange-300 border-orange-500/50 bg-orange-950/70',
+    summary: '55% chance to Burn foe (chip damage & -ATK pressure)',
+  },
+  poison: {
+    shortLabel: 'Poison',
+    badgeClass: 'text-lime-300 border-lime-500/50 bg-lime-950/70',
+    summary: '65% chance to Poison foe for 3 turns',
+  },
+  chill: {
+    shortLabel: 'SPD-',
+    badgeClass: 'text-cyan-300 border-cyan-500/50 bg-cyan-950/70',
+    summary: '65% chance to Chill foe (-1 Speed stage)',
+  },
+  break_def: {
+    shortLabel: 'DEF-',
+    badgeClass: 'text-amber-300 border-amber-500/50 bg-amber-950/70',
+    summary: '65% chance to crack armor (-1 Defense stage)',
+  },
+  break_atk: {
+    shortLabel: 'ATK-',
+    badgeClass: 'text-indigo-300 border-indigo-500/50 bg-indigo-950/70',
+    summary: '65% chance to intimidate foe (-1 Offense stage)',
+  },
+  stun: {
+    shortLabel: 'Stun',
+    badgeClass: 'text-yellow-300 border-yellow-500/50 bg-yellow-950/70',
+    summary: '30% chance to Stun foe (skips next turn)',
+  },
+  drain: {
+    shortLabel: 'Drain',
+    badgeClass: 'text-emerald-300 border-emerald-500/50 bg-emerald-950/70',
+    summary: 'Absorbs 35% of damage dealt as HP',
+  },
+  pierce: {
+    shortLabel: 'Pierce',
+    badgeClass: 'text-sky-300 border-sky-500/50 bg-sky-950/70',
+    summary: 'Bypasses 45% DEF and breaks Shield guard',
+  },
+  recoil: {
+    shortLabel: 'Heavy',
+    badgeClass: 'text-rose-300 border-rose-500/50 bg-rose-950/70',
+    summary: 'High-impact strike with 12% self-recoil',
+  },
+  boost_atk: {
+    shortLabel: 'ATK+',
+    badgeClass: 'text-red-300 border-red-500/50 bg-red-950/70',
+    summary: 'Raises user Offense (+1 ATK stage)',
+  },
+  boost_def: {
+    shortLabel: 'DEF+',
+    badgeClass: 'text-blue-300 border-blue-500/50 bg-blue-950/70',
+    summary: 'Hardens user Defense (+1 DEF stage)',
+  },
+  boost_spd: {
+    shortLabel: 'SPD+',
+    badgeClass: 'text-teal-300 border-teal-500/50 bg-teal-950/70',
+    summary: 'Boosts user agility (+1 SPD stage)',
+  },
+};
+
 export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
-  // Starter (Slot 1 — 0 Brains required)
+  // Starter (Slot 1 — 0 Brains required, Fresh+)
   {
     id: 'spit-fire',
     name: 'Spit Fire',
@@ -218,6 +287,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'burn',
     soundType: 'blast',
     description: 'Basic ember volley strong against Nature and Filth.',
   },
@@ -228,6 +299,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'chill',
     soundType: 'blast',
     description: 'Starter chill-flame breath favored by arctic hound Digimon.',
   },
@@ -238,6 +311,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'boost_spd',
     soundType: 'laser',
     description: 'Swift wind-charged strike effective against Ice-type rivals.',
   },
@@ -248,6 +323,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'stun',
     soundType: 'laser',
     description: 'Crackling carapace discharge that disrupts Ice armor.',
   },
@@ -258,6 +335,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'poison',
     soundType: 'blast',
     description: 'Rapid botanical pellet volley strong against Air foes.',
   },
@@ -268,6 +347,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'chill',
     soundType: 'blast',
     description: 'Pressurized water bubbles that quench Fire attackers.',
   },
@@ -278,6 +359,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'break_atk',
     soundType: 'blast',
     description: 'Compressed wind burst fired from celestial wings.',
   },
@@ -288,6 +371,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'boost_spd',
     soundType: 'punch',
     description: 'Lightning-quick claw flurry strong against Weapon armor.',
   },
@@ -298,6 +383,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'boost_atk',
     soundType: 'punch',
     description: 'Close-range dragon punch that counters mechanical fighters.',
   },
@@ -308,6 +395,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'poison',
     soundType: 'laser',
     description: 'Stealthy shadow dart striking Holy foes at range.',
   },
@@ -318,6 +407,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'boost_def',
     soundType: 'punch',
     description: 'Heavy granite fist built for smashing cybernetic hulls.',
   },
@@ -328,6 +419,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'pierce',
     soundType: 'laser',
     description: 'Precision twin-blaster fire countering Hand-to-Hand brawlers.',
   },
@@ -338,6 +431,8 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 30,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'chill',
     soundType: 'laser',
     description: 'Mystic sharpened leaves swirling toward Air opponents.',
   },
@@ -348,140 +443,266 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 32,
     mpCost: 8,
     brainsThreshold: 0,
+    minStage: 'fresh',
+    tacticalEffect: 'break_def',
     soundType: 'blast',
     description: 'Unpredictable filth volley dealing 1.5x damage to Holy, Dark & Weapon.',
   },
 
-  // Tier 2 (24 Brains via Blackboard)
+  // In-Training Tactical Moves (~36 Brains base, scaled per species)
+  {
+    id: 'focus-roar',
+    name: 'Battle Roar',
+    element: 'hand',
+    power: 34,
+    mpCost: 10,
+    brainsThreshold: 36,
+    minStage: 'in-training',
+    tacticalEffect: 'boost_atk',
+    soundType: 'howl',
+    description: 'Fierce war cry that strikes forward and raises user Offense.',
+  },
+  {
+    id: 'shell-guard',
+    name: 'Shell Guard',
+    element: 'weapon',
+    power: 32,
+    mpCost: 10,
+    brainsThreshold: 35,
+    minStage: 'in-training',
+    tacticalEffect: 'boost_def',
+    soundType: 'punch',
+    description: 'Tucks into hardened plates while counter-ramming to raise Defense.',
+  },
+  {
+    id: 'frost-nip',
+    name: 'Frost Nip',
+    element: 'ice',
+    power: 34,
+    mpCost: 10,
+    brainsThreshold: 36,
+    minStage: 'in-training',
+    tacticalEffect: 'chill',
+    soundType: 'punch',
+    description: 'Freezing bite that slows the opponent down.',
+  },
+  {
+    id: 'swift-step',
+    name: 'Feather Dash',
+    element: 'air',
+    power: 34,
+    mpCost: 10,
+    brainsThreshold: 36,
+    minStage: 'in-training',
+    tacticalEffect: 'boost_spd',
+    soundType: 'punch',
+    description: 'High-agility strike that sharpens user Speed.',
+  },
+  {
+    id: 'shadow-flick',
+    name: 'Dusk Needle',
+    element: 'dark',
+    power: 34,
+    mpCost: 10,
+    brainsThreshold: 37,
+    minStage: 'in-training',
+    tacticalEffect: 'break_atk',
+    soundType: 'laser',
+    description: 'Unnerving dark needle that saps the foe’s attack power.',
+  },
+
+  // Rookie Stage Moves (~64–88 Brains base, scaled per species)
   {
     id: 'claw-combo',
     name: 'Dragon Claw',
     element: 'hand',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 64,
+    minStage: 'rookie',
+    tacticalEffect: 'break_def',
     soundType: 'punch',
-    description: 'Fierce slashing combo taught through combat tactics.',
+    description: 'Fierce slashing combo that cracks armor.',
   },
   {
     id: 'ice-fang',
     name: 'Frost Fang',
     element: 'ice',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 64,
+    minStage: 'rookie',
+    tacticalEffect: 'chill',
     soundType: 'punch',
-    description: 'Subzero biting tackle that freezes Fire-element rivals.',
+    description: 'Subzero biting tackle that chills and slows Fire-element rivals.',
   },
   {
     id: 'static-shock',
     name: 'Feather Spark',
     element: 'air',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 66,
+    minStage: 'rookie',
+    tacticalEffect: 'stun',
     soundType: 'laser',
-    description: 'High-speed wind-lightning discharge strong against Ice.',
+    description: 'High-speed wind-lightning discharge that can stun foes.',
   },
   {
     id: 'gear-cutter',
     name: 'Mantis Claw',
     element: 'weapon',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 66,
+    minStage: 'rookie',
+    tacticalEffect: 'pierce',
     soundType: 'punch',
-    description: 'Alloy blade strike countering Hand-to-Hand brawlers.',
+    description: 'Alloy blade strike piercing heavy guards.',
   },
   {
     id: 'razor-leaf',
     name: 'Thorn Volley',
     element: 'nature',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 65,
+    minStage: 'rookie',
+    tacticalEffect: 'poison',
     soundType: 'laser',
-    description: 'Razor-sharp botanical darts piercing Air defenders.',
+    description: 'Razor-sharp botanical darts laced with toxic sap.',
   },
   {
     id: 'hail-spear',
     name: 'Hail Spear',
     element: 'ice',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 65,
+    minStage: 'rookie',
+    tacticalEffect: 'pierce',
     soundType: 'blast',
-    description: 'Crystalline ice lances quenching Fire-element foes.',
+    description: 'Crystalline ice lances piercing guarded Fire foes.',
   },
   {
     id: 'saint-ray',
     name: 'Saint Ray',
     element: 'holy',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 68,
+    minStage: 'rookie',
+    tacticalEffect: 'break_atk',
     soundType: 'laser',
-    description: 'Purifying beam of light effective against Dark opponents.',
+    description: 'Purifying beam of light dampening enemy aggression.',
   },
   {
     id: 'vee-headbutt',
     name: 'Dragon Fang',
     element: 'hand',
-    power: 38,
-    mpCost: 12,
-    brainsThreshold: 24,
+    power: 44,
+    mpCost: 13,
+    brainsThreshold: 66,
+    minStage: 'rookie',
+    tacticalEffect: 'boost_atk',
     soundType: 'punch',
-    description: 'Armored headlong charge smashing mechanical targets.',
+    description: 'Armored headlong charge pumping up Offense.',
   },
   {
     id: 'blackout-pulse',
     name: 'Shadow Mist',
     element: 'dark',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 68,
+    minStage: 'rookie',
+    tacticalEffect: 'break_atk',
     soundType: 'howl',
-    description: 'Creeping darkness surge hitting Holy foes hard.',
+    description: 'Creeping darkness surge sapping enemy Offense.',
   },
   {
     id: 'angry-rock',
     name: 'Crag Volley',
     element: 'weapon',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 64,
+    minStage: 'rookie',
+    tacticalEffect: 'boost_def',
     soundType: 'blast',
-    description: 'Hardened mineral shells shattering Hand-to-Hand defenses.',
+    description: 'Hardened mineral barrage reinforcing user Defense.',
   },
   {
     id: 'fox-flame',
     name: 'Kitsune Fire',
     element: 'fire',
-    power: 38,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 68,
+    minStage: 'rookie',
+    tacticalEffect: 'burn',
     soundType: 'blast',
-    description: 'Conjured spirit embers burning Nature opponents.',
+    description: 'Conjured spirit embers capable of burning rivals.',
   },
   {
     id: 'sludge-splash',
     name: 'Sludge Splash',
     element: 'filth',
-    power: 40,
+    power: 42,
     mpCost: 12,
-    brainsThreshold: 24,
+    brainsThreshold: 62,
+    minStage: 'rookie',
+    tacticalEffect: 'poison',
     soundType: 'blast',
-    description: 'Sticky sludge wave overwhelming Holy, Dark, and Weapon.',
+    description: 'Sticky toxic sludge overwhelming Holy, Dark, and Weapon.',
+  },
+  {
+    id: 'iron-shell',
+    name: 'Bastion Spin',
+    element: 'weapon',
+    power: 40,
+    mpCost: 13,
+    brainsThreshold: 82,
+    minStage: 'rookie',
+    tacticalEffect: 'boost_def',
+    soundType: 'punch',
+    description: 'Tight armored spin slamming the foe while hardening Defense.',
+  },
+  {
+    id: 'venom-spore',
+    name: 'Venom Spore',
+    element: 'nature',
+    power: 35,
+    mpCost: 10,
+    brainsThreshold: 36,
+    minStage: 'in-training',
+    tacticalEffect: 'poison',
+    soundType: 'blast',
+    description: 'Cloud of botanical spores inflicting steady Poison damage.',
+  },
+  {
+    id: 'battle-cry',
+    name: 'Fury Charge',
+    element: 'fire',
+    power: 46,
+    mpCost: 14,
+    brainsThreshold: 86,
+    minStage: 'rookie',
+    tacticalEffect: 'boost_atk',
+    soundType: 'howl',
+    description: 'Blazing tackle that fuels user fighting spirit (+ATK).',
   },
 
-  // Tier 3 (40 Brains via Blackboard)
+  // Champion Stage Moves (~122–172 Brains base, scaled per species)
   {
     id: 'flame-inferno',
     name: 'Flame Storm',
     element: 'fire',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 124,
+    minStage: 'champion',
+    tacticalEffect: 'burn',
     soundType: 'blast',
     description: 'Roaring vortex of crimson fire sweeping Nature defenders.',
   },
@@ -489,19 +710,23 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     id: 'winter-blast',
     name: 'Winter Blast',
     element: 'ice',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 124,
+    minStage: 'champion',
+    tacticalEffect: 'chill',
     soundType: 'blast',
-    description: 'Freezing blizzard wave extinguishing Fire-type attackers.',
+    description: 'Freezing blizzard wave chilling and slowing Fire attackers.',
   },
   {
     id: 'crimson-wing',
     name: 'Crimson Flare',
     element: 'fire',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 126,
+    minStage: 'champion',
+    tacticalEffect: 'burn',
     soundType: 'blast',
     description: 'Blazing updraft dive scorching forest enemies.',
   },
@@ -509,131 +734,205 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     id: 'horn-impulse',
     name: 'Horn Impulse',
     element: 'air',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 126,
+    minStage: 'champion',
+    tacticalEffect: 'stun',
     soundType: 'laser',
-    description: 'Charged beetle-horn shockwave piercing Ice armor.',
+    description: 'Charged beetle-horn shockwave capable of stunning targets.',
   },
   {
     id: 'emerald-pulse',
     name: 'Root Bind',
     element: 'nature',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 124,
+    minStage: 'champion',
+    tacticalEffect: 'chill',
     soundType: 'blast',
-    description: 'Coiling forest surge grounding agile Air fighters.',
+    description: 'Coiling forest surge ensnaring agile Air fighters.',
   },
   {
     id: 'tidal-wave',
     name: 'Ocean Surge',
     element: 'ice',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 126,
+    minStage: 'champion',
+    tacticalEffect: 'break_atk',
     soundType: 'blast',
     description: 'Crushing abyssal torrent overwhelming Fire rivals.',
   },
   {
     id: 'heaven-knuckle',
-    name: 'Hand of Fate',
+    name: 'Heaven Knuckle',
     element: 'holy',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 128,
+    minStage: 'champion',
+    tacticalEffect: 'break_def',
     soundType: 'punch',
-    description: 'Golden angelic strike punishing Dark Digimon.',
+    description: 'Golden angelic strike shattering Dark barriers.',
   },
   {
     id: 'holy-ring',
     name: 'Sacred Ring',
     element: 'holy',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 52,
+    mpCost: 17,
+    brainsThreshold: 128,
+    minStage: 'champion',
+    tacticalEffect: 'drain',
     soundType: 'laser',
-    description: 'Radiant halo pulse cutting through shadow barriers.',
+    description: 'Radiant halo pulse draining vitality back to the caster.',
   },
   {
     id: 'plasma-shoot',
     name: 'Shining V-Force',
     element: 'holy',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 55,
+    mpCost: 18,
+    brainsThreshold: 132,
+    minStage: 'champion',
+    tacticalEffect: 'pierce',
     soundType: 'laser',
-    description: 'Sacred V-crest energy burst banishing Dark foes.',
+    description: 'Sacred V-crest energy burst piercing shields.',
   },
   {
     id: 'ninja-slash',
     name: 'Crimson Shuriken',
     element: 'weapon',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 53,
+    mpCost: 17,
+    brainsThreshold: 128,
+    minStage: 'champion',
+    tacticalEffect: 'boost_spd',
     soundType: 'laser',
-    description: 'High-speed alloy blades counterswiping Hand fighters.',
+    description: 'High-speed alloy blades accelerating combat tempo.',
   },
   {
     id: 'feather-slash',
     name: 'Sonic Wing',
     element: 'air',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 126,
+    minStage: 'champion',
+    tacticalEffect: 'boost_spd',
     soundType: 'laser',
-    description: 'Razor wind blades slicing straight through Ice armor.',
+    description: 'Razor wind blades boosting agility mid-flight.',
   },
   {
     id: 'quake-stomp',
     name: 'Tectonic Crash',
     element: 'hand',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 55,
+    mpCost: 17,
+    brainsThreshold: 124,
+    minStage: 'champion',
+    tacticalEffect: 'break_def',
     soundType: 'punch',
-    description: 'Ground-splitting impact wrecking steel armor.',
+    description: 'Ground-splitting impact cracking enemy armor.',
   },
   {
     id: 'chrono-breaker',
     name: 'Chrono Gear',
     element: 'weapon',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 130,
+    minStage: 'champion',
+    tacticalEffect: 'chill',
     soundType: 'laser',
-    description: 'Synchronized cybernetic salvo built for heavy combat.',
+    description: 'Synchronized temporal salvo slowing enemy reactions.',
   },
   {
     id: 'talisman-star',
     name: 'Talisman Star',
     element: 'holy',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 54,
+    mpCost: 17,
+    brainsThreshold: 132,
+    minStage: 'champion',
+    tacticalEffect: 'break_atk',
     soundType: 'laser',
-    description: 'Sacred ofuda barrage purifying Dark threats.',
+    description: 'Sacred ofuda barrage sealing enemy Offense.',
   },
   {
     id: 'stink-cloud',
     name: 'Noxious Haze',
     element: 'filth',
-    power: 48,
-    mpCost: 16,
-    brainsThreshold: 40,
+    power: 52,
+    mpCost: 17,
+    brainsThreshold: 118,
+    minStage: 'champion',
+    tacticalEffect: 'poison',
     soundType: 'howl',
     description: 'Toxic cloud catching Holy, Dark, and Weapon off-guard.',
   },
+  {
+    id: 'armor-crusher',
+    name: 'Armor Crusher',
+    element: 'hand',
+    power: 56,
+    mpCost: 19,
+    brainsThreshold: 156,
+    minStage: 'champion',
+    tacticalEffect: 'break_def',
+    soundType: 'punch',
+    description: 'Precision heavy blow built to crack high-DEF tanks.',
+  },
+  {
+    id: 'soul-siphon',
+    name: 'Shadow Drain',
+    element: 'dark',
+    power: 52,
+    mpCost: 19,
+    brainsThreshold: 158,
+    minStage: 'champion',
+    tacticalEffect: 'drain',
+    soundType: 'howl',
+    description: 'Cursed siphon wave stealing 35% of damage dealt as HP.',
+  },
+  {
+    id: 'aegis-wall',
+    name: 'Chrome Bulwark',
+    element: 'weapon',
+    power: 50,
+    mpCost: 18,
+    brainsThreshold: 154,
+    minStage: 'champion',
+    tacticalEffect: 'boost_def',
+    soundType: 'punch',
+    description: 'Shield bash fortifying user Defense against fierce strikers.',
+  },
+  {
+    id: 'flash-gale',
+    name: 'Tailwind Blitz',
+    element: 'air',
+    power: 53,
+    mpCost: 18,
+    brainsThreshold: 156,
+    minStage: 'champion',
+    tacticalEffect: 'boost_spd',
+    soundType: 'laser',
+    description: 'Jetstream strike pushing Speed past rival speedsters.',
+  },
 
-  // Tier 4 (58 Brains via Blackboard)
+  // Ultimate Stage Moves (~202–268 Brains base, scaled per species)
   {
     id: 'flare-rush',
     name: 'Mega Burst',
     element: 'fire',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 204,
+    minStage: 'ultimate',
+    tacticalEffect: 'burn',
     soundType: 'blast',
     description: 'Condensed plasma fireball scorching Nature defenses.',
   },
@@ -641,121 +940,193 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     id: 'howling-blaster',
     name: 'Garuru Blaster',
     element: 'ice',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 204,
+    minStage: 'ultimate',
+    tacticalEffect: 'chill',
     soundType: 'blast',
-    description: 'Cryo cannon volley shutting down Fire opponents.',
+    description: 'Cryo cannon volley slowing Fire opponents.',
   },
   {
     id: 'megalo-spark',
     name: 'Tempest Bolt',
     element: 'air',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 208,
+    minStage: 'ultimate',
+    tacticalEffect: 'stun',
     soundType: 'laser',
-    description: 'High-voltage thunderbolt shattering Ice armor.',
+    description: 'High-voltage thunderbolt that can stun armored enemies.',
   },
   {
     id: 'buster-laser',
     name: 'Giga Cannon',
     element: 'weapon',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 208,
+    minStage: 'ultimate',
+    tacticalEffect: 'pierce',
     soundType: 'laser',
-    description: 'Heavy cybernetic artillery barrage countering Hand-to-Hand.',
+    description: 'Heavy cybernetic artillery barrage piercing shields.',
   },
   {
     id: 'petal-vortex',
     name: 'Flower Tempest',
     element: 'nature',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 204,
+    minStage: 'ultimate',
+    tacticalEffect: 'drain',
     soundType: 'blast',
-    description: 'Cyclone of razor petals sweeping Air contenders.',
+    description: 'Cyclone of razor petals absorbing opponent energy.',
   },
   {
     id: 'vulcan-hammer',
     name: 'Thor Hammer',
     element: 'weapon',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 69,
+    mpCost: 23,
+    brainsThreshold: 206,
+    minStage: 'ultimate',
+    tacticalEffect: 'break_def',
     soundType: 'punch',
-    description: 'Thunder-forged alloy hammer breaking Hand-to-Hand guards.',
+    description: 'Thunder-forged alloy hammer shattering guards.',
   },
   {
     id: 'shining-nova',
     name: 'Shining Nova',
     element: 'holy',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 212,
+    minStage: 'ultimate',
+    tacticalEffect: 'boost_def',
     soundType: 'blast',
-    description: 'Radiant celestial detonation dealing 1.5x to Dark threats.',
+    description: 'Radiant celestial detonation raising user Defense.',
   },
   {
     id: 'tremar-punch',
     name: 'Tremar Smash',
     element: 'hand',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 70,
+    mpCost: 23,
+    brainsThreshold: 206,
+    minStage: 'ultimate',
+    tacticalEffect: 'break_def',
     soundType: 'punch',
-    description: 'Seismic knuckle shockwave built for breaking Weapon armor.',
+    description: 'Seismic knuckle shockwave breaking Weapon armor.',
   },
   {
     id: 'evil-squall',
     name: 'Chaos Cloud',
     element: 'dark',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 210,
+    minStage: 'ultimate',
+    tacticalEffect: 'poison',
     soundType: 'howl',
-    description: 'Abyssal energy storm piercing Holy wards.',
+    description: 'Abyssal toxin storm corrupting Holy wards.',
   },
   {
     id: 'atomic-blaster',
     name: 'Atomic Blaster',
     element: 'fire',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 72,
+    mpCost: 24,
+    brainsThreshold: 212,
+    minStage: 'ultimate',
+    tacticalEffect: 'recoil',
     soundType: 'blast',
-    description: 'crimson Digital Hazard beam vaporizing Nature rivals.',
+    description: 'Crimson Digital Hazard beam with overwhelming power.',
   },
   {
     id: 'amethyst-wind',
-    name: 'Amethyst Mandala',
+    name: 'Amethyst Wind',
     element: 'holy',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 214,
+    minStage: 'ultimate',
+    tacticalEffect: 'break_atk',
     soundType: 'laser',
-    description: 'Spiritual barrier burst shattering Dark illusions.',
+    description: 'Spiritual barrier burst shattering Dark Offense.',
   },
   {
     id: 'love-serenade',
     name: 'Dark Serenade',
     element: 'dark',
-    power: 58,
-    mpCost: 22,
-    brainsThreshold: 58,
+    power: 68,
+    mpCost: 23,
+    brainsThreshold: 204,
+    minStage: 'ultimate',
+    tacticalEffect: 'break_atk',
     soundType: 'howl',
     description: 'Chaotic sonic blast rattling Holy opponents.',
   },
+  {
+    id: 'magma-rupture',
+    name: 'Magma Rupture',
+    element: 'fire',
+    power: 72,
+    mpCost: 25,
+    brainsThreshold: 246,
+    minStage: 'ultimate',
+    tacticalEffect: 'burn',
+    soundType: 'blast',
+    description: 'Erupting molten column leaving heavy burns.',
+  },
+  {
+    id: 'glacier-prison',
+    name: 'Glacier Lance',
+    element: 'ice',
+    power: 70,
+    mpCost: 25,
+    brainsThreshold: 246,
+    minStage: 'ultimate',
+    tacticalEffect: 'pierce',
+    soundType: 'laser',
+    description: 'Absolute-zero lance piercing Shield guards.',
+  },
+  {
+    id: 'phantom-drain',
+    name: 'Grisly Drain',
+    element: 'dark',
+    power: 68,
+    mpCost: 25,
+    brainsThreshold: 248,
+    minStage: 'ultimate',
+    tacticalEffect: 'drain',
+    soundType: 'laser',
+    description: 'Swarming shadow fangs draining enemy HP.',
+  },
+  {
+    id: 'radiant-ward',
+    name: 'Celestial Ward',
+    element: 'holy',
+    power: 68,
+    mpCost: 25,
+    brainsThreshold: 252,
+    minStage: 'ultimate',
+    tacticalEffect: 'boost_def',
+    soundType: 'laser',
+    description: 'Sanctuary burst blessing the user with high Defense.',
+  },
 
-  // Tier 5 (80 Brains via Blackboard)
+  // Mega Stage Moves (~315–405 Brains base, scaled per species)
   {
     id: 'prominence-beam',
     name: 'Prominence Beam',
     element: 'fire',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 84,
+    mpCost: 30,
+    brainsThreshold: 325,
+    minStage: 'mega',
+    tacticalEffect: 'burn',
     soundType: 'laser',
     description: 'Master-tier solar lance incinerating Nature opponents.',
   },
@@ -763,143 +1134,229 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     id: 'aurora-freeze',
     name: 'Aurora Freeze',
     element: 'ice',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 84,
+    mpCost: 30,
+    brainsThreshold: 325,
+    minStage: 'mega',
+    tacticalEffect: 'chill',
     soundType: 'laser',
-    description: 'Crystalline zero-point ray crushing Fire opponents.',
+    description: 'Crystalline zero-point ray crippling opponent Speed.',
   },
   {
     id: 'solar-wing',
     name: 'Starlight Wing',
     element: 'holy',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 84,
+    mpCost: 30,
+    brainsThreshold: 332,
+    minStage: 'mega',
+    tacticalEffect: 'boost_spd',
     soundType: 'blast',
-    description: 'Blinding feather supernova purging Dark foes.',
+    description: 'Blinding feather supernova accelerating user Speed.',
   },
   {
     id: 'megalo-horn',
-    name: 'Super Shocker',
+    name: 'Giga Shocker',
     element: 'air',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 85,
+    mpCost: 30,
+    brainsThreshold: 330,
+    minStage: 'mega',
+    tacticalEffect: 'stun',
     soundType: 'laser',
-    description: 'Ultimate gigawatt horn surge obliterating Ice defenses.',
+    description: 'Ultimate gigawatt horn surge that can stun Mega rivals.',
   },
   {
     id: 'gaia-thorn',
     name: 'Forbidden Thorn',
     element: 'nature',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 84,
+    mpCost: 30,
+    brainsThreshold: 328,
+    minStage: 'mega',
+    tacticalEffect: 'drain',
     soundType: 'blast',
-    description: 'Ancient jungle tempest tearing through Air guardians.',
+    description: 'Ancient jungle tempest draining enemy life force.',
   },
   {
     id: 'testament-light',
-    name: 'Seven Heavens',
+    name: 'Heaven Judgement',
     element: 'holy',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 85,
+    mpCost: 30,
+    brainsThreshold: 340,
+    minStage: 'mega',
+    tacticalEffect: 'pierce',
     soundType: 'blast',
-    description: 'Seven radiant orbs annihilating Dark lords.',
+    description: 'Seven radiant orbs piercing shields and Dark lords.',
   },
   {
     id: 'celestial-flame',
     name: 'Eden Javelin',
     element: 'holy',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 85,
+    mpCost: 30,
+    brainsThreshold: 338,
+    minStage: 'mega',
+    tacticalEffect: 'pierce',
     soundType: 'laser',
-    description: 'Judgment lance of pure light piercing Dark forces.',
+    description: 'Judgment lance of pure light piercing all guards.',
   },
   {
     id: 'miracle-nova',
-    name: 'Extreme Jihad',
+    name: 'Miracle Plasma',
     element: 'holy',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 86,
+    mpCost: 31,
+    brainsThreshold: 345,
+    minStage: 'mega',
+    tacticalEffect: 'boost_atk',
     soundType: 'blast',
-    description: 'Golden Miracle energy detonation reshaping the battlefield.',
+    description: 'Golden Miracle detonation surging Offense.',
   },
   {
     id: 'oblivion-blade',
     name: 'Phantom Blade',
     element: 'dark',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 85,
+    mpCost: 30,
+    brainsThreshold: 335,
+    minStage: 'mega',
+    tacticalEffect: 'pierce',
     soundType: 'laser',
-    description: 'Moonlit shinobi crescent slicing through Holy light.',
+    description: 'Moonlit shinobi crescent slicing right through defenses.',
   },
   {
     id: 'valkyrie-gale',
-    name: 'Fenrir Sword',
+    name: 'Valkyrie Tempest',
     element: 'air',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 85,
+    mpCost: 30,
+    brainsThreshold: 332,
+    minStage: 'mega',
+    tacticalEffect: 'boost_spd',
     soundType: 'laser',
-    description: 'Freezing gale slash cutting down Ice champions.',
+    description: 'Freezing gale slash granting unmatched Speed.',
   },
   {
     id: 'dino-cannon',
     name: 'Terra Cannon',
     element: 'weapon',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 85,
+    mpCost: 30,
+    brainsThreshold: 328,
+    minStage: 'mega',
+    tacticalEffect: 'break_def',
     soundType: 'blast',
-    description: 'Heavy armored artillery battery shattering Hand-to-Hand.',
+    description: 'Heavy armored artillery battery crushing defenses.',
   },
   {
     id: 'hazard-lance',
     name: 'Royal Lance',
     element: 'holy',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 88,
+    mpCost: 32,
+    brainsThreshold: 345,
+    minStage: 'mega',
+    tacticalEffect: 'recoil',
     soundType: 'laser',
     description: 'Final lance discharge unleashing overwhelming Knight force.',
   },
   {
     id: 'infinity-cannon',
-    name: 'Infinity Cannon',
+    name: 'Infinite Artillery',
     element: 'weapon',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 88,
+    mpCost: 32,
+    brainsThreshold: 342,
+    minStage: 'mega',
+    tacticalEffect: 'pierce',
     soundType: 'blast',
-    description: 'Twin Dreadnought railguns firing maximum machine power.',
+    description: 'Twin Dreadnought railguns piercing any Shield.',
   },
   {
     id: 'moonlight-rite',
     name: 'Spirit Dance',
     element: 'dark',
-    power: 70,
-    mpCost: 28,
-    brainsThreshold: 80,
+    power: 84,
+    mpCost: 30,
+    brainsThreshold: 338,
+    minStage: 'mega',
+    tacticalEffect: 'drain',
     soundType: 'howl',
-    description: 'Forbidden spirit rite striking Holy rivals.',
+    description: 'Forbidden spirit rite siphoning enemy HP.',
   },
   {
     id: 'mega-poop-drop',
     name: 'Golden Flush',
     element: 'filth',
-    power: 68,
-    mpCost: 26,
-    brainsThreshold: 80,
+    power: 82,
+    mpCost: 28,
+    brainsThreshold: 310,
+    minStage: 'mega',
+    tacticalEffect: 'poison',
     soundType: 'blast',
     description: 'Supreme filth storm overwhelming Holy, Dark, and Weapon.',
   },
+  {
+    id: 'crimson-cataclysm',
+    name: 'Crimson Cataclysm',
+    element: 'hand',
+    power: 92,
+    mpCost: 34,
+    brainsThreshold: 382,
+    minStage: 'mega',
+    tacticalEffect: 'recoil',
+    soundType: 'punch',
+    description: 'All-out Dragon Warrior strike trading minor recoil for massive impact.',
+  },
+  {
+    id: 'omega-piercer',
+    name: 'Omega Piercer',
+    element: 'weapon',
+    power: 88,
+    mpCost: 33,
+    brainsThreshold: 386,
+    minStage: 'mega',
+    tacticalEffect: 'pierce',
+    soundType: 'laser',
+    description: 'Hyper-focused Chrome Digizoid rail-lance ignoring guards.',
+  },
+  {
+    id: 'abyssal-eclipse',
+    name: 'Abyssal Eclipse',
+    element: 'dark',
+    power: 88,
+    mpCost: 33,
+    brainsThreshold: 390,
+    minStage: 'mega',
+    tacticalEffect: 'break_atk',
+    soundType: 'howl',
+    description: 'Crushing shadow singularity breaking rival Offense.',
+  },
+  {
+    id: 'celestial-sanctuary',
+    name: 'Seraphic Sanctuary',
+    element: 'holy',
+    power: 86,
+    mpCost: 33,
+    brainsThreshold: 392,
+    minStage: 'mega',
+    tacticalEffect: 'boost_def',
+    soundType: 'laser',
+    description: 'Divine cathedral light fortifying Defense while purifying Dark foes.',
+  },
 ];
+
+const STAGE_ORDER_INDEX: Record<DigimonStage, number> = {
+  egg: 0,
+  fresh: 1,
+  'in-training': 2,
+  rookie: 3,
+  champion: 4,
+  ultimate: 5,
+  mega: 6,
+};
 
 export const EVOLUTION_LINE_MOVE_IDS: Record<CrestType | 'filth', [string, string, string, string, string]> = {
   courage: ['spit-fire', 'claw-combo', 'flame-inferno', 'flare-rush', 'prominence-beam'],
@@ -918,6 +1375,121 @@ export const EVOLUTION_LINE_MOVE_IDS: Record<CrestType | 'filth', [string, strin
   mech: ['blazing-fire', 'gear-cutter', 'chrono-breaker', 'buster-laser', 'infinity-cannon'],
   mystic: ['diamond-storm', 'fox-flame', 'talisman-star', 'amethyst-wind', 'moonlight-rite'],
   filth: ['poop-toss', 'sludge-splash', 'stink-cloud', 'love-serenade', 'mega-poop-drop'],
+};
+
+const LINE_STAGE_EXTRAS: Record<CrestType | 'filth', Partial<Record<DigimonStage, string[]>>> = {
+  courage: {
+    'in-training': ['focus-roar'],
+    rookie: ['battle-cry'],
+    champion: ['armor-crusher'],
+    ultimate: ['magma-rupture'],
+    mega: ['crimson-cataclysm'],
+  },
+  friendship: {
+    'in-training': ['frost-nip'],
+    rookie: ['swift-step'],
+    champion: ['flash-gale'],
+    ultimate: ['glacier-prison'],
+    mega: ['omega-piercer'],
+  },
+  love: {
+    'in-training': ['swift-step'],
+    rookie: ['battle-cry'],
+    champion: ['flash-gale'],
+    ultimate: ['radiant-ward'],
+    mega: ['valkyrie-gale'],
+  },
+  knowledge: {
+    'in-training': ['shell-guard'],
+    rookie: ['iron-shell'],
+    champion: ['aegis-wall'],
+    ultimate: ['glacier-prison'],
+    mega: ['omega-piercer'],
+  },
+  sincerity: {
+    'in-training': ['venom-spore'],
+    rookie: ['iron-shell'],
+    champion: ['soul-siphon'],
+    ultimate: ['radiant-ward'],
+    mega: ['abyssal-eclipse'],
+  },
+  reliability: {
+    'in-training': ['shell-guard'],
+    rookie: ['iron-shell'],
+    champion: ['aegis-wall'],
+    ultimate: ['glacier-prison'],
+    mega: ['omega-piercer'],
+  },
+  hope: {
+    'in-training': ['swift-step'],
+    rookie: ['iron-shell'],
+    champion: ['aegis-wall'],
+    ultimate: ['radiant-ward'],
+    mega: ['celestial-sanctuary'],
+  },
+  light: {
+    'in-training': ['swift-step'],
+    rookie: ['iron-shell'],
+    champion: ['aegis-wall'],
+    ultimate: ['radiant-ward'],
+    mega: ['celestial-sanctuary'],
+  },
+  miracles: {
+    'in-training': ['focus-roar'],
+    rookie: ['battle-cry'],
+    champion: ['armor-crusher'],
+    ultimate: ['radiant-ward'],
+    mega: ['crimson-cataclysm'],
+  },
+  shadow: {
+    'in-training': ['shadow-flick'],
+    rookie: ['venom-spore'],
+    champion: ['soul-siphon'],
+    ultimate: ['phantom-drain'],
+    mega: ['abyssal-eclipse'],
+  },
+  wind: {
+    'in-training': ['swift-step'],
+    rookie: ['swift-step'],
+    champion: ['flash-gale'],
+    ultimate: ['magma-rupture'],
+    mega: ['omega-piercer'],
+  },
+  earth: {
+    'in-training': ['shell-guard'],
+    rookie: ['iron-shell'],
+    champion: ['aegis-wall', 'armor-crusher'],
+    ultimate: ['magma-rupture'],
+    mega: ['crimson-cataclysm'],
+  },
+  hazard: {
+    'in-training': ['focus-roar'],
+    rookie: ['battle-cry'],
+    champion: ['soul-siphon'],
+    ultimate: ['magma-rupture'],
+    mega: ['crimson-cataclysm'],
+  },
+  mech: {
+    'in-training': ['shell-guard'],
+    rookie: ['iron-shell'],
+    champion: ['aegis-wall'],
+    ultimate: ['glacier-prison'],
+    mega: ['omega-piercer'],
+  },
+  mystic: {
+    'in-training': ['shadow-flick'],
+    rookie: ['venom-spore'],
+    champion: ['flash-gale'],
+    ultimate: ['phantom-drain'],
+    mega: ['celestial-sanctuary'],
+  },
+  filth: {
+    'in-training': ['venom-spore'],
+    rookie: ['blackout-pulse'],
+    champion: ['soul-siphon'],
+    ultimate: ['phantom-drain'],
+    mega: ['abyssal-eclipse'],
+  },
 };
 
 const MOVE_BY_ID: Record<string, LearnableBattleMove> = Object.fromEntries(
@@ -952,7 +1524,7 @@ export function isFilthSpecies(species?: DigimonSpecies): boolean {
 }
 
 export function resolveEvolutionLineKey(
-  pet?: Pick<PetState, 'eggId' | 'currentSpeciesId'>,
+  pet?: Partial<Pick<PetState, 'eggId' | 'currentSpeciesId'>>,
   species?: DigimonSpecies
 ): CrestType | 'filth' {
   if (isFilthSpecies(species)) return 'filth';
@@ -968,13 +1540,188 @@ export function resolveEvolutionLineKey(
   return 'courage';
 }
 
+function hashThresholdSeed(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Computes a hidden, species-specific Brains threshold well above stage baselines.
+ * Higher-tier / higher-power moves scale steeper, and every Digimon species has a unique requirement.
+ */
+export function getMoveBrainsThresholdForSpecies(
+  move: LearnableBattleMove,
+  species?: DigimonSpecies
+): number {
+  if (move.brainsThreshold <= 0) return 0;
+  const speciesKey = species?.id || 'default';
+  const seed = hashThresholdSeed(`${speciesKey}:${move.id}`);
+  const variance = 0.88 + ((seed % 1000) / 999) * 0.28; // 0.88x .. 1.16x per species+move
+
+  let affinityMult = 1.0;
+  if (species) {
+    const spEl = getSpeciesElementType(species);
+    if (spEl === move.element) {
+      affinityMult = 0.93;
+    } else if (getElementDamageMultiplier(move.element, spEl) < 1) {
+      affinityMult = 1.07;
+    }
+  }
+
+  return Math.max(18, Math.round(move.brainsThreshold * variance * affinityMult));
+}
+
+function getSpeciesFlavorMoveIds(species: DigimonSpecies | undefined, stageRank: number): string[] {
+  if (!species) return [];
+  const ids: string[] = [];
+  const typeLower = species.type.toLowerCase();
+  const moveType = species.signatureMove.type;
+
+  // Armored / Earth / Ankylosaur species (e.g. Armadillomon, Ankylomon, Gotsumon, Ludomon)
+  if (/armor|mineral|ankylosaur|shell|machine|rock|torto/.test(typeLower) || /armadillo|anki|gotsu|ludo|tarto|shakkou/.test(species.id)) {
+    if (stageRank >= 2) ids.push('shell-guard');
+    if (stageRank >= 3) ids.push('iron-shell', 'angry-rock');
+    if (stageRank >= 4) ids.push('aegis-wall', 'quake-stomp');
+    if (stageRank >= 5) ids.push('tremar-punch');
+    if (stageRank >= 6) ids.push('dino-cannon');
+  }
+
+  if (moveType === 'dark' || /devil|fallen|undead|ghost|vampire/.test(typeLower)) {
+    if (stageRank >= 2) ids.push('shadow-flick');
+    if (stageRank >= 3) ids.push('blackout-pulse');
+    if (stageRank >= 4) ids.push('soul-siphon');
+    if (stageRank >= 5) ids.push('evil-squall', 'phantom-drain');
+    if (stageRank >= 6) ids.push('oblivion-blade', 'abyssal-eclipse');
+  } else if (moveType === 'holy' || /angel|seraph|holy/.test(typeLower)) {
+    if (stageRank >= 3) ids.push('saint-ray');
+    if (stageRank >= 4) ids.push('holy-ring');
+    if (stageRank >= 5) ids.push('shining-nova', 'radiant-ward');
+    if (stageRank >= 6) ids.push('celestial-sanctuary');
+  } else if (moveType === 'fire' || /dragon|dinosaur|reptile|flame/.test(typeLower)) {
+    if (stageRank >= 2) ids.push('focus-roar');
+    if (stageRank >= 3) ids.push('battle-cry', 'claw-combo');
+    if (stageRank >= 4) ids.push('flame-inferno', 'armor-crusher');
+    if (stageRank >= 5) ids.push('magma-rupture');
+    if (stageRank >= 6) ids.push('crimson-cataclysm');
+  } else if (moveType === 'ice' || moveType === 'water') {
+    if (stageRank >= 2) ids.push('frost-nip');
+    if (stageRank >= 3) ids.push('ice-fang', 'hail-spear');
+    if (stageRank >= 4) ids.push('winter-blast');
+    if (stageRank >= 5) ids.push('glacier-prison');
+    if (stageRank >= 6) ids.push('aurora-freeze');
+  } else if (moveType === 'nature' || /plant|insect|vegetation/.test(typeLower)) {
+    if (stageRank >= 2) ids.push('venom-spore');
+    if (stageRank >= 3) ids.push('razor-leaf');
+    if (stageRank >= 4) ids.push('emerald-pulse');
+    if (stageRank >= 5) ids.push('petal-vortex');
+    if (stageRank >= 6) ids.push('gaia-thorn');
+  }
+
+  return ids;
+}
+
 export function getTechniquePoolForLine(
-  pet?: Pick<PetState, 'eggId' | 'currentSpeciesId'>,
+  pet?: Partial<Pick<PetState, 'eggId' | 'currentSpeciesId' | 'stage' | 'learnedAttackIds'>>,
   species?: DigimonSpecies
 ): LearnableBattleMove[] {
   const lineKey = resolveEvolutionLineKey(pet, species);
-  const ids = EVOLUTION_LINE_MOVE_IDS[lineKey] || EVOLUTION_LINE_MOVE_IDS.courage;
-  return ids.map((id) => MOVE_BY_ID[id]).filter((m): m is LearnableBattleMove => Boolean(m));
+  const currentStage: DigimonStage = species?.stage || pet?.stage || 'rookie';
+  const currentRank = STAGE_ORDER_INDEX[currentStage] ?? 3;
+
+  const baseLineIds = EVOLUTION_LINE_MOVE_IDS[lineKey] || EVOLUTION_LINE_MOVE_IDS.courage;
+  const stageExtras = LINE_STAGE_EXTRAS[lineKey] || {};
+
+  const orderedCandidateIds: string[] = [...baseLineIds];
+  for (const [stg, extraList] of Object.entries(stageExtras)) {
+    const rank = STAGE_ORDER_INDEX[stg as DigimonStage] ?? 6;
+    if (rank <= currentRank && extraList) {
+      orderedCandidateIds.push(...extraList);
+    }
+  }
+  orderedCandidateIds.push(...getSpeciesFlavorMoveIds(species, currentRank));
+
+  const seen = new Set<string>();
+  const eligible: LearnableBattleMove[] = [];
+
+  for (const id of orderedCandidateIds) {
+    if (seen.has(id)) continue;
+    const move = MOVE_BY_ID[id];
+    if (!move) continue;
+    const moveRank = STAGE_ORDER_INDEX[move.minStage] ?? 1;
+    if (moveRank <= currentRank || move.brainsThreshold === 0) {
+      seen.add(id);
+      eligible.push(move);
+    }
+  }
+
+  // Always retain any previously learned move from earlier stages or divergent branches
+  if (Array.isArray(pet?.learnedAttackIds)) {
+    for (const id of pet.learnedAttackIds) {
+      if (seen.has(id)) continue;
+      const move = MOVE_BY_ID[id];
+      if (move) {
+        seen.add(id);
+        eligible.push(move);
+      }
+    }
+  }
+
+  return eligible.sort((a, b) => {
+    if (a.brainsThreshold === 0 && b.brainsThreshold !== 0) return -1;
+    if (b.brainsThreshold === 0 && a.brainsThreshold !== 0) return 1;
+    const rankDiff = (STAGE_ORDER_INDEX[a.minStage] ?? 1) - (STAGE_ORDER_INDEX[b.minStage] ?? 1);
+    if (rankDiff !== 0) return rankDiff;
+    return getMoveBrainsThresholdForSpecies(a, species) - getMoveBrainsThresholdForSpecies(b, species);
+  });
+}
+
+/**
+ * Selects up to 4 stage-appropriate tactical moves for an AI opponent species,
+ * favoring its species element, archetype flavor, and evolution stage.
+ */
+export function getOpponentTechniquesForSpecies(species?: DigimonSpecies): LearnableBattleMove[] {
+  if (!species) return [BATTLE_TECHNIQUE_CATALOG[0]];
+  const pool = getTechniquePoolForLine(
+    { eggId: `egg-${species.crest}`, currentSpeciesId: species.id, stage: species.stage },
+    species
+  );
+  const currentRank = STAGE_ORDER_INDEX[species.stage] ?? 3;
+  const spElement = getSpeciesElementType(species);
+
+  const scored = pool.map((m) => {
+    const mRank = STAGE_ORDER_INDEX[m.minStage] ?? 1;
+    const recencyScore = mRank === currentRank ? 40 : mRank === currentRank - 1 ? 24 : 10;
+    const elementScore = m.element === spElement ? 16 : 6;
+    const tacticScore = m.tacticalEffect ? 8 : 0;
+    return { move: m, score: recencyScore + elementScore + tacticScore + m.power * 0.25 };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const chosen: LearnableBattleMove[] = [];
+  const usedIds = new Set<string>();
+  const usedEffects = new Set<string>();
+
+  for (const entry of scored) {
+    if (chosen.length >= 4) break;
+    // Prefer tactical variety when selecting the top 4 moves
+    const effKey = entry.move.tacticalEffect || entry.move.element;
+    if (chosen.length < 3 && usedEffects.has(effKey) && scored.length > 4) continue;
+    usedIds.add(entry.move.id);
+    usedEffects.add(effKey);
+    chosen.push(entry.move);
+  }
+  for (const entry of scored) {
+    if (chosen.length >= 4) break;
+    if (!usedIds.has(entry.move.id)) {
+      usedIds.add(entry.move.id);
+      chosen.push(entry.move);
+    }
+  }
+  return chosen.length > 0 ? chosen : [BATTLE_TECHNIQUE_CATALOG[0]];
 }
 
 export function mapMoveTypeToElement(
@@ -1161,43 +1908,24 @@ export function getStationPreferenceMultiplier(
 
 const STAGE_TRAINING_MULT: Record<DigimonStage, number> = {
   egg: 0.6,
-  fresh: 0.7,
-  'in-training': 0.9,
-  rookie: 1.0,
-  champion: 1.25,
-  ultimate: 1.5,
-  mega: 1.8,
-};
-
-const STAGE_BASE_MP: Record<DigimonStage, number> = {
-  egg: 30,
-  fresh: 40,
-  'in-training': 55,
-  rookie: 75,
-  champion: 105,
-  ultimate: 140,
-  mega: 180,
-};
-
-const STAGE_BASE_BRAINS: Record<DigimonStage, number> = {
-  egg: 8,
-  fresh: 10,
-  'in-training': 16,
-  rookie: 26,
-  champion: 42,
-  ultimate: 64,
-  mega: 88,
+  fresh: 0.75,
+  'in-training': 0.95,
+  rookie: 1.15,
+  champion: 1.4,
+  ultimate: 1.7,
+  mega: 2.0,
 };
 
 export function getBaseBattleStatsForSpecies(species?: DigimonSpecies): BattleStats {
   const stage: DigimonStage = species?.stage || 'fresh';
+  const fallback = STAGE_BASE_STAT_CURVE[stage] || STAGE_BASE_STAT_CURVE.fresh;
   return {
-    maxHp: species?.baseHp || 90,
-    maxMp: STAGE_BASE_MP[stage] ?? 70,
-    offense: species?.baseAtk || 22,
-    defense: species?.baseDef || 18,
-    speed: species?.baseSpd || 20,
-    brains: STAGE_BASE_BRAINS[stage] ?? 20,
+    maxHp: species?.baseHp ?? fallback.hp,
+    maxMp: species?.baseMp ?? fallback.mp,
+    offense: species?.baseAtk ?? fallback.atk,
+    defense: species?.baseDef ?? fallback.def,
+    speed: species?.baseSpd ?? fallback.spd,
+    brains: species?.baseBrains ?? fallback.brains,
   };
 }
 
@@ -1246,10 +1974,9 @@ export function getStarterTechniqueIdsForSpecies(
 
 export function getLearnedTechniqueIds(pet: PetState, species?: DigimonSpecies): string[] {
   const pool = getTechniquePoolForLine(pet, species);
-  const poolIds = new Set(pool.map((m) => m.id));
   const starterId = pool[0]?.id || 'spit-fire';
   const stored = Array.isArray(pet.learnedAttackIds)
-    ? pet.learnedAttackIds.filter((id) => poolIds.has(id))
+    ? pet.learnedAttackIds.filter((id) => Boolean(MOVE_BY_ID[id]))
     : [];
   return Array.from(new Set([starterId, ...stored]));
 }
@@ -1336,15 +2063,15 @@ export function calculateTrainingOutcome(
   const alreadyLearned = new Set(getLearnedTechniqueIds(pet, species));
   const newlyLearnedMoves: LearnableBattleMove[] = [];
 
-  // Learn attacks strictly from training Brains at the Blackboard (1 evolution-line attack unlocked at a time)
+  // Learn attacks strictly by raising Brains at the Blackboard past each hidden species threshold
   if (statKey === 'brains') {
-    const nextUnlearned = linePool.find((tech) => !alreadyLearned.has(tech.id));
-    if (nextUnlearned) {
-      const meetsThreshold = nextStats.brains >= nextUnlearned.brainsThreshold;
-      const closeOnGoodHit = hits >= 2 && nextStats.brains + 6 >= nextUnlearned.brainsThreshold;
-      if (meetsThreshold || closeOnGoodHit) {
-        newlyLearnedMoves.push(nextUnlearned);
-      }
+    const eligible = linePool.filter(
+      (tech) =>
+        !alreadyLearned.has(tech.id) &&
+        nextStats.brains >= getMoveBrainsThresholdForSpecies(tech, species)
+    );
+    for (const move of eligible.slice(0, 2)) {
+      newlyLearnedMoves.push(move);
     }
   }
 

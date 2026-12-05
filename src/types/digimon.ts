@@ -113,6 +113,20 @@ export interface BattleStats {
   brains: number;
 }
 
+export type BattleTacticalEffect =
+  | 'burn'
+  | 'poison'
+  | 'chill'
+  | 'break_def'
+  | 'break_atk'
+  | 'stun'
+  | 'drain'
+  | 'pierce'
+  | 'recoil'
+  | 'boost_atk'
+  | 'boost_def'
+  | 'boost_spd';
+
 export interface BattleMove {
   id: string;
   name: string;
@@ -123,6 +137,7 @@ export interface BattleMove {
   soundType: 'blast' | 'punch' | 'laser' | 'howl';
   minStage?: DigimonStage;
   learnHint?: string;
+  tacticalEffect?: BattleTacticalEffect;
 }
 
 export interface AttackMove {
@@ -133,6 +148,7 @@ export interface AttackMove {
   power: number;
   description: string;
   soundType: 'blast' | 'punch' | 'laser' | 'howl';
+  tacticalEffect?: BattleTacticalEffect;
 }
 
 export interface EvolutionTarget {
@@ -163,9 +179,11 @@ export interface DigimonSpecies {
   colorTheme: string;
   description: string;
   baseHp: number;
+  baseMp?: number;
   baseAtk: number;
   baseDef: number;
   baseSpd: number;
+  baseBrains?: number;
   signatureMove: AttackMove;
   nextEvolutions?: EvolutionTarget[];
 }

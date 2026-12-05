@@ -6,7 +6,7 @@
 3. **Immutable Ownership & Server Timestamps**: `ownerId`, `hostUid`, and `createdAt` cannot change after creation. `createdAt` on create and `updatedAt` on create/update must equal `request.time`.
 4. **Strict Key & Type Enforcement**: No shadow/ghost fields allowed on `UserProfile`, `PetCloudSave`, `preferences`, `pet`, `BattleRoom`, `hostFighter`, `guestFighter`, `hostStatus`, `guestStatus`, `lastAction`, or `BattlePin`. All strings have `.size()` upper bounds and lists have strict `.size()` limits to prevent Denial-of-Wallet storage abuse.
 5. **Secure List Queries & Private PIN Isolation**:
-   - `/battlePins/{pinCode}` forbids `list` (`allow list: if false`) and restricts doc IDs to 4 numeric digits (`^[0-9]{4}$`). Creating or reclaiming a PIN requires `existsAfter(/databases/$(database)/documents/battleRooms/$(incoming().roomId))`.
+   - `/battlePins/{pinCode}` forbids `list` (`allow list: if false`) and restricts doc IDs to 4 numeric digits (`^[0-9]{4}$`). Creating or reclaiming a PIN requires an existing `'waiting'` private `BattleRoom` owned by `request.auth.uid` whose `pin == pinCode` (`isOwnWaitingPinRoom`).
    - `/battleRooms` `allow list` explicitly evaluates `resource.data.searchBucket == 'waiting_public'` so private PIN rooms (`searchBucket == 'private'`) and in-progress/finished matches can never be scraped.
 6. **Turn Ownership & Terminal State Locking**:
    - Once a `BattleRoom` transitions to `'finished'` or `'cancelled'`, NO further mutations are permitted.

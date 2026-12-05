@@ -58,6 +58,7 @@ import {
   createOnlineBattleRoom,
   findAndJoinPublicBattle,
   forfeitOnlineBattleRoom,
+  formatOnlineBattleError,
   joinBattleRoomByPin,
   OnlineBattleAction,
   OnlineBattleFighter,
@@ -89,7 +90,6 @@ import {
   Check,
   Clock,
   Users,
-  Bot,
   LogIn,
 } from 'lucide-react';
 
@@ -687,7 +687,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setMatchState('waiting_room');
     } catch (err) {
       console.warn('Host online room error:', err);
-      setOnlineError('Unable to create online battle room. Check your connection and try again.');
+      setOnlineError(
+        formatOnlineBattleError(
+          err,
+          'Unable to create online battle room. Check your connection and try again.'
+        )
+      );
       setMatchState('lobby');
     } finally {
       setIsBusyAction(false);
@@ -740,7 +745,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setOnlineRoom(result.room);
     } catch (err) {
       console.warn('Search online battle error:', err);
-      setOnlineError('Unable to search online battles right now.');
+      setOnlineError(
+        formatOnlineBattleError(err, 'Unable to search online battles right now.')
+      );
       setMatchState('lobby');
     } finally {
       setIsBusyAction(false);
@@ -790,7 +797,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setOnlineRoom(joined.room);
     } catch (err) {
       console.warn('Join by PIN error:', err);
-      setOnlineError('Could not join room. Check the PIN and your connection.');
+      setOnlineError(
+        formatOnlineBattleError(
+          err,
+          'Could not join room. Check the PIN and your connection.'
+        )
+      );
     } finally {
       setIsBusyAction(false);
     }
@@ -2716,7 +2728,60 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <div className="text-xs text-emerald-300 font-chakra font-semibold mb-1">
                 Elemental Cycle: Fire &gt; Nature &gt; Air &gt; Ice &gt; Fire (1.5x / 0.75x) · Holy ↔ Dark · Hand ↔ Weapon
               </div>
-              <h4 className="font-chakra font-bold text-white text-xl">Online &amp; Arena Battles</h4>
+              <h4 className="font-chakra font-bold text-white text-xl">Arena &amp; Online Battles</h4>
+            </div>
+
+            {/* ARENA BATTLE & WORLD ADVENTURE */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div
+                onClick={handleStartQuickMatch}
+                className={`p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-2xl transition-all flex items-center justify-between gap-3 ${
+                  persistentCurrentHp <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400/70 cursor-pointer'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center shrink-0">
+                    <Swords className="w-5 h-5 text-indigo-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <h5 className="font-chakra font-bold text-white text-sm">Arena Battle</h5>
+                    <p className="text-slate-400 text-[11px] truncate">Colosseum stage rival battle</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={persistentCurrentHp <= 0}
+                  className="min-h-[40px] px-3.5 py-1.5 bg-slate-800 hover:bg-indigo-500 hover:text-slate-950 disabled:opacity-45 text-indigo-200 border border-indigo-500/40 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                >
+                  Fight
+                </button>
+              </div>
+
+              {onOpenAdventure && (
+                <div
+                  onClick={() => {
+                    sound.playButton();
+                    onOpenAdventure();
+                  }}
+                  className="p-3.5 bg-gradient-to-r from-emerald-950/90 to-slate-900 border border-emerald-500/40 hover:border-emerald-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+                      <Compass className="w-5 h-5 text-emerald-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h5 className="font-chakra font-bold text-white text-sm">World Adventure</h5>
+                      <p className="text-slate-300 text-[11px] truncate">7 Biomes · Boss Relics</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="min-h-[40px] px-3 py-1.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                  >
+                    Explore
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* ONLINE PVP SECTION */}
@@ -2837,59 +2902,6 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
-
-            {/* SOLO CPU PRACTICE & WORLD ADVENTURE */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div
-                onClick={handleStartQuickMatch}
-                className={`p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-2xl transition-all flex items-center justify-between gap-3 ${
-                  persistentCurrentHp <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400/70 cursor-pointer'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center shrink-0">
-                    <Bot className="w-5 h-5 text-indigo-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-sm">Solo CPU Spar</h5>
-                    <p className="text-slate-400 text-[11px] truncate">Offline AI stage rival battle</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={persistentCurrentHp <= 0}
-                  className="min-h-[40px] px-3 py-1.5 bg-slate-800 hover:bg-indigo-500 hover:text-slate-950 disabled:opacity-45 text-indigo-200 border border-indigo-500/40 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-                >
-                  Fight AI
-                </button>
-              </div>
-
-              {onOpenAdventure && (
-                <div
-                  onClick={() => {
-                    sound.playButton();
-                    onOpenAdventure();
-                  }}
-                  className="p-3.5 bg-gradient-to-r from-emerald-950/90 to-slate-900 border border-emerald-500/40 hover:border-emerald-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                      <Compass className="w-5 h-5 text-emerald-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h5 className="font-chakra font-bold text-white text-sm">World Adventure</h5>
-                      <p className="text-slate-300 text-[11px] truncate">7 Biomes · Boss Relics</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="min-h-[40px] px-3 py-1.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-                  >
-                    Explore
-                  </button>
                 </div>
               )}
             </div>

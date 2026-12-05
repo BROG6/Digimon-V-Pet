@@ -347,6 +347,14 @@ service cloud.firestore {
       }
     }
 
+    function isOwnWaitingPinRoom(roomId, pinCode) {
+      return exists(/databases/$(database)/documents/battleRooms/$(roomId))
+        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.hostUid == request.auth.uid
+        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.visibility == 'private'
+        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.pin == pinCode
+        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.status == 'waiting';
+    }
+
     // 4-Digit Private Room PIN Lookup (No list queries; PIN creation/reclaim tied to existing BattleRoom)
     match /battlePins/{pinCode} {
       allow get: if isVerifiedUser() && isValidPin(pinCode);
@@ -357,7 +365,7 @@ service cloud.firestore {
         && incoming().hostUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/battleRooms/$(incoming().roomId));
+        && isOwnWaitingPinRoom(incoming().roomId, pinCode);
       allow update: if isVerifiedUser()
         && isValidPin(pinCode)
         && isValidBattlePin(incoming(), pinCode)
@@ -372,7 +380,7 @@ service cloud.firestore {
           !exists(/databases/$(database)/documents/battleRooms/$(existing().roomId)) ||
           get(/databases/$(database)/documents/battleRooms/$(existing().roomId)).data.status != 'waiting'
         )
-        && existsAfter(/databases/$(database)/documents/battleRooms/$(incoming().roomId));
+        && isOwnWaitingPinRoom(incoming().roomId, pinCode);
       allow delete: if isVerifiedUser()
         && isValidPin(pinCode)
         && existing().hostUid == request.auth.uid;

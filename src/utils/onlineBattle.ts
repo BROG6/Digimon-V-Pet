@@ -15,7 +15,6 @@ import {
   Unsubscribe,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { BattleFighter, BattleMove, DigimonStage } from '../types/digimon';
@@ -352,8 +351,12 @@ export async function createOnlineBattleRoom(params: {
     }
   }
 
-  // Private PIN room: claim an unused or stale 4-digit PIN atomically with the room
+  // Private PIN room: claim an unused or stale 4-digit PIN cleanly after creating the room
   for (let attempt = 0; attempt < 10; attempt++) {
+    const candidateRoomId = attempt === 0 ? roomId : generateRoomId();
+    const candidateRoomRef = attempt === 0 ? roomRef : doc(db, 'battleRooms', candidateRoomId);
+    const candidateRoomPath = `battleRooms/${candidateRoomId}`;
+
     const pin = generateFourDigitPin();
     const pinPath = `battlePins/${pin}`;
     const pinRef = doc(db, 'battlePins', pin);
@@ -365,61 +368,69 @@ export async function createOnlineBattleRoom(params: {
       handleFirestoreError(error, OperationType.GET, pinPath);
     }
 
-    if (!existingPinSnap.exists()) {
-      const batch = writeBatch(db);
-      batch.set(roomRef, { ...baseRoom, pin });
-      batch.set(pinRef, {
-        pin,
-        roomId,
-        hostUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      try {
-        await batch.commit();
-        return { roomId, pin };
-      } catch (error) {
-        if (attempt === 9) {
-          handleFirestoreError(error, OperationType.WRITE, pinPath);
+    let isReclaim = false;
+    if (existingPinSnap.exists()) {
+      const pinData = existingPinSnap.data() as {
+        roomId?: string;
+        hostUid?: string;
+        updatedAt?: unknown;
+      };
+      const pinUpdatedMs =
+        pinData.updatedAt instanceof Timestamp ? pinData.updatedAt.toMillis() : 0;
+      const isPinExpired = pinUpdatedMs > 0 && Date.now() - pinUpdatedMs > PIN_STALE_MS;
+
+      let canReclaim = pinData.hostUid === user.uid || isPinExpired;
+      if (!canReclaim && pinData.roomId) {
+        try {
+          const oldRoomSnap = await getDoc(doc(db, 'battleRooms', pinData.roomId));
+          if (!oldRoomSnap.exists() || oldRoomSnap.data()?.status !== 'waiting') {
+            canReclaim = true;
+          }
+        } catch {
+          canReclaim = false;
         }
-        continue;
       }
+      if (!canReclaim) continue;
+      isReclaim = true;
     }
 
-    const pinData = existingPinSnap.data() as {
-      roomId?: string;
-      hostUid?: string;
-      updatedAt?: unknown;
-    };
-    const pinUpdatedMs =
-      pinData.updatedAt instanceof Timestamp ? pinData.updatedAt.toMillis() : 0;
-    const isPinExpired = pinUpdatedMs > 0 && Date.now() - pinUpdatedMs > PIN_STALE_MS;
-
-    let canReclaim = pinData.hostUid === user.uid || isPinExpired;
-    if (!canReclaim && pinData.roomId) {
-      try {
-        const oldRoomSnap = await getDoc(doc(db, 'battleRooms', pinData.roomId));
-        if (!oldRoomSnap.exists() || oldRoomSnap.data()?.status !== 'waiting') {
-          canReclaim = true;
-        }
-      } catch {
-        canReclaim = false;
-      }
-    }
-
-    if (!canReclaim) continue;
-
-    const batch = writeBatch(db);
-    batch.set(roomRef, { ...baseRoom, pin });
-    batch.update(pinRef, {
-      roomId,
-      hostUid: user.uid,
-      updatedAt: serverTimestamp(),
-    });
     try {
-      await batch.commit();
-      return { roomId, pin };
+      await setDoc(candidateRoomRef, {
+        ...baseRoom,
+        roomId: candidateRoomId,
+        pin,
+      });
     } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, candidateRoomPath);
+    }
+
+    try {
+      if (!isReclaim) {
+        await setDoc(pinRef, {
+          pin,
+          roomId: candidateRoomId,
+          hostUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(pinRef, {
+          roomId: candidateRoomId,
+          hostUid: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return { roomId: candidateRoomId, pin };
+    } catch (error) {
+      try {
+        await updateDoc(candidateRoomRef, {
+          status: 'cancelled',
+          searchBucket: 'closed',
+          finishReason: 'cancelled',
+          updatedAt: serverTimestamp(),
+        });
+      } catch {}
+
       if (attempt === 9) {
         handleFirestoreError(error, OperationType.WRITE, pinPath);
       }
@@ -427,6 +438,46 @@ export async function createOnlineBattleRoom(params: {
   }
 
   throw new Error('Unable to allocate a 4-digit battle room PIN. Please try again.');
+}
+
+export function formatOnlineBattleError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  let detail = raw;
+  let path = '';
+  let emailVerified: boolean | null | undefined;
+
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: string;
+        path?: string;
+        authInfo?: { emailVerified?: boolean | null };
+      };
+      if (parsed.error) detail = parsed.error;
+      if (parsed.path) path = parsed.path;
+      emailVerified = parsed.authInfo?.emailVerified;
+    } catch {}
+  }
+
+  const lower = detail.toLowerCase();
+  if (lower.includes('quota exceeded')) {
+    return 'Online PvP daily Firestore quota was reached. Please try again after midnight Pacific.';
+  }
+  if (lower.includes('offline') || lower.includes('network') || lower.includes('unavailable')) {
+    return 'Network unavailable. Check your internet connection and try again.';
+  }
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    if (emailVerified === false) {
+      return 'Your Google account email must be verified before creating an online battle room.';
+    }
+    return path
+      ? `Online battle permission error on ${path}. Please sign out and sign back in, then try again.`
+      : 'Online battle permission error. Please sign out and sign back in, then try again.';
+  }
+  if (detail && detail.length > 0 && detail.length < 180 && !detail.startsWith('{')) {
+    return detail;
+  }
+  return fallback;
 }
 
 export async function sendBattleRoomHeartbeat(roomId: string): Promise<void> {

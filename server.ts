@@ -349,6 +349,9 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
             .slice(0, 220);
           if (cleanDir) personaLines.push(`- Character Mannerisms: ${cleanDir}`);
         }
+        if (voicePersona.growlCue) {
+          personaLines.push(`- Vocal Growl Cue (keep subtle in spoken tone): ${String(voicePersona.growlCue).slice(0, 140)}`);
+        }
         if (Array.isArray(voicePersona.catchphrases) && voicePersona.catchphrases.length > 0) {
           const phrases = voicePersona.catchphrases
             .map((p: unknown) => String(p || '').trim())
@@ -568,7 +571,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
         });
       }
 
-      const { text, voiceName, style } = req.body || {};
+      const { text, voiceName, voiceId, style } = req.body || {};
       const cleanText = String(text || '')
         .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
         .replace(/\*([^*]+)\*/g, '$1')
@@ -581,13 +584,18 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
         return res.status(400).json({ success: false, error: 'Missing text to speak.' });
       }
 
+      const rawVoiceId = typeof voiceId === 'string' ? voiceId.trim() : '';
       const rawVoiceName = typeof voiceName === 'string' ? voiceName.trim() : '';
-      const normalizedVoiceName =
-        rawVoiceName === 'Leda' || rawVoiceName === 'Aoede'
-          ? 'Zephyr'
-          : rawVoiceName === 'Orus'
-          ? 'Charon'
+      const candidateVoice =
+        rawVoiceId && !/^voice_.*_custom_id$/i.test(rawVoiceId) && ALLOWED_TTS_VOICES.has(rawVoiceId)
+          ? rawVoiceId
           : rawVoiceName;
+      const normalizedVoiceName =
+        candidateVoice === 'Leda' || candidateVoice === 'Aoede'
+          ? 'Zephyr'
+          : candidateVoice === 'Orus'
+          ? 'Charon'
+          : candidateVoice;
       const safeVoiceName = ALLOWED_TTS_VOICES.has(normalizedVoiceName) ? normalizedVoiceName : 'Puck';
       const safeStyle =
         typeof style === 'string' && style.trim()

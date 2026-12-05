@@ -254,6 +254,8 @@ public class OverlayPlugin extends Plugin {
         String voiceGender = call.getString("voiceGender", "male");
         boolean hasSoundMuted = call.getData() != null && call.getData().has("soundMuted");
         boolean soundMuted = Boolean.TRUE.equals(call.getBoolean("soundMuted", false));
+        boolean enterFromEdge = Boolean.TRUE.equals(call.getBoolean("enterFromEdge", false));
+        boolean enterFromLeft = !Boolean.FALSE.equals(call.getBoolean("enterFromLeft", true));
 
         android.content.SharedPreferences syncPrefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
@@ -368,6 +370,8 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("evolvedMessage", evolvedMessage != null ? evolvedMessage : "");
         serviceIntent.putExtra("nextEvoTriggerMsStr", nextEvoTriggerMsStr != null ? nextEvoTriggerMsStr : "0");
         serviceIntent.putExtra("nextEvoPayloadJson", nextEvoPayloadJson != null ? nextEvoPayloadJson : "");
+        serviceIntent.putExtra("enterFromEdge", enterFromEdge);
+        serviceIntent.putExtra("enterFromLeft", enterFromLeft);
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

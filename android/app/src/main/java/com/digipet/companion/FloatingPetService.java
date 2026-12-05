@@ -1599,7 +1599,11 @@ public class FloatingPetService extends Service {
         webView.setHorizontalScrollBarEnabled(false);
         webView.addJavascriptInterface(new NativeBubbleBridge(), "NativeBubbleBridge");
 
-        loadWebViewFromIntent(intent, pendingEvolvedMessage);
+        boolean enterFromEdge = intent != null && intent.getBooleanExtra("enterFromEdge", false);
+        boolean enterFromLeft = intent == null || intent.getBooleanExtra("enterFromLeft", true);
+        boolean initialWalkEntry = enterFromEdge && !isPetSleeping && !isPetFrozen;
+
+        loadWebViewFromIntent(intent, pendingEvolvedMessage, initialWalkEntry, enterFromLeft);
         pendingEvolvedMessage = "";
         int initTargetW = isPetSleeping ? sleepViewW : awakeViewW;
         int initTargetH = isPetSleeping ? sleepViewH : awakeViewH;
@@ -1621,19 +1625,37 @@ public class FloatingPetService extends Service {
         params.gravity = Gravity.TOP | Gravity.START;
         currentRowIndex = Math.max(0, rowYs.length - 1);
         lastOffScreenAtMs = System.currentTimeMillis();
-        posX = Math.max(dpToPx(8), (screenW - viewW) * 0.5f);
-        if (isPetSleeping) {
-            posY = isFlyingPet ? (screenH * 0.45f) : getTopYForFootY(rowYs[currentRowIndex]);
-            petState = PetState.IDLE;
-            stateUntilMs = System.currentTimeMillis() + 1400L;
-        } else if (isFlyingPet) {
-            posY = screenH * 0.38f;
-            petState = PetState.FLYING;
-            pickNextFlyWaypoint();
+        if (initialWalkEntry) {
+            facingRight = enterFromLeft;
+            enterFromTop = false;
+            carriedItem = "";
+            clearItemAtMs = 0L;
+            offScreenPhase = OffScreenPhase.ENTERING;
+            petState = PetState.OFF_SCREEN;
+            posY = isFlyingPet ? (screenH * 0.38f) : getTopYForFootY(rowYs[currentRowIndex]);
+            targetY = posY;
+            posX = enterFromLeft ? (-viewW - dpToPx(6)) : (screenW + dpToPx(6));
+            targetX = enterFromLeft
+                ? Math.max(dpToPx(36), Math.round((screenW - viewW) * 0.36f))
+                : Math.max(dpToPx(36), Math.round((screenW - viewW) * 0.64f));
+            lastJsAnimMode = "walk";
+            lastJsFacingRight = facingRight;
         } else {
-            posY = getTopYForFootY(rowYs[currentRowIndex]);
-            petState = PetState.IDLE;
-            stateUntilMs = System.currentTimeMillis() + 1400L;
+            facingRight = true;
+            posX = Math.max(dpToPx(8), (screenW - viewW) * 0.5f);
+            if (isPetSleeping) {
+                posY = isFlyingPet ? (screenH * 0.45f) : getTopYForFootY(rowYs[currentRowIndex]);
+                petState = PetState.IDLE;
+                stateUntilMs = System.currentTimeMillis() + 1400L;
+            } else if (isFlyingPet) {
+                posY = screenH * 0.38f;
+                petState = PetState.FLYING;
+                pickNextFlyWaypoint();
+            } else {
+                posY = getTopYForFootY(rowYs[currentRowIndex]);
+                petState = PetState.IDLE;
+                stateUntilMs = System.currentTimeMillis() + 1400L;
+            }
         }
         params.x = Math.round(posX);
         params.y = Math.round(posY);
@@ -3486,7 +3508,7 @@ public class FloatingPetService extends Service {
 
         if (!newKey.equals(loadedSpeciesKey) || hasEvoMessage) {
             lastJsAnimMode = "";
-            loadWebViewFromIntent(intent, pendingEvolvedMessage);
+            loadWebViewFromIntent(intent, pendingEvolvedMessage, false, facingRight);
             pendingEvolvedMessage = "";
             // Ensure visible when evolving in-place unless actively hidden off-screen
             if (offScreenPhase == OffScreenPhase.HIDDEN && (hasEvoMessage || isPetSleeping)) {
@@ -4003,7 +4025,16 @@ public class FloatingPetService extends Service {
         battleDepartWalkAtMs = System.currentTimeMillis() + 550L;
 
         String departMsg;
-        if ("adventure".equals(reason)) {
+        if ("training".equals(reason)) {
+            int pick = random.nextInt(3);
+            if (pick == 0) {
+                departMsg = "Going to Training! 🏋️";
+            } else if (pick == 1) {
+                departMsg = "Off to the Dojo to train! 💪";
+            } else {
+                departMsg = "Time to train! Wish me luck! 💪";
+            }
+        } else if ("adventure".equals(reason)) {
             departMsg = random.nextBoolean()
                 ? "Going on an adventure! 🗺️"
                 : "Heading out on an adventure! ⚔️";
@@ -4129,6 +4160,7 @@ public class FloatingPetService extends Service {
                         facingRight = dx > 0f;
                         posX += dx > 0f ? speed : -speed;
                         applyWindowPosition();
+                        syncVisualState("walk", facingRight, carriedItem, null);
                     }
                 }
                 break;
@@ -4217,7 +4249,7 @@ public class FloatingPetService extends Service {
         webView.evaluateJavascript(js, null);
     }
 
-    private void loadWebViewFromIntent(Intent intent, String evolvedMessage) {
+    private void loadWebViewFromIntent(Intent intent, String evolvedMessage, boolean initialIsWalking, boolean initialFacingRight) {
         SharedPreferences syncPrefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
         String speciesName = intent != null && intent.getStringExtra("speciesName") != null
             ? intent.getStringExtra("speciesName")
@@ -4255,7 +4287,9 @@ public class FloatingPetService extends Service {
                 ? intent.getStringExtra("quotesJson")
                 : syncPrefs.getString("savedQuotesJson", "[]"),
             evolvedMessage,
-            isPetSleeping
+            isPetSleeping,
+            initialIsWalking,
+            initialFacingRight
         );
     }
 
@@ -4362,6 +4396,52 @@ public class FloatingPetService extends Service {
         String quotesJson,
         String evolvedMessage,
         boolean initialIsSleeping
+    ) {
+        loadWebViewFromFields(
+            rawSpriteUrl,
+            sheetWidth,
+            sheetHeight,
+            stageWidth,
+            stageHeight,
+            groundOffset,
+            frameX,
+            frameY,
+            frameW,
+            frameH,
+            frameRotate,
+            standingFramesJson,
+            walkingFramesJson,
+            sleepingFramesJson,
+            eatingFramesJson,
+            quotesJson,
+            evolvedMessage,
+            initialIsSleeping,
+            false,
+            facingRight
+        );
+    }
+
+    private void loadWebViewFromFields(
+        String rawSpriteUrl,
+        int sheetWidth,
+        int sheetHeight,
+        int stageWidth,
+        int stageHeight,
+        int groundOffset,
+        int frameX,
+        int frameY,
+        int frameW,
+        int frameH,
+        int frameRotate,
+        String standingFramesJson,
+        String walkingFramesJson,
+        String sleepingFramesJson,
+        String eatingFramesJson,
+        String quotesJson,
+        String evolvedMessage,
+        boolean initialIsSleeping,
+        boolean initialIsWalking,
+        boolean initialFacingRight
     ) {
         computeSpriteWindowDimensions(
             stageWidth,
@@ -4545,8 +4625,8 @@ public class FloatingPetService extends Service {
             "  }" +
             "}" +
             "var scale = Math.min(1.22, 168 / Math.max(1, maxSpriteW), 152 / Math.max(1, maxSpriteH));" +
-            "var facingRight = true;" +
-            "var isWalking = false;" +
+            "var facingRight = " + (initialFacingRight ? "true" : "false") + ";" +
+            "var isWalking = " + (initialIsWalking ? "true" : "false") + ";" +
             "var isEating = false;" +
             "var activeEatItem = 'meat';" +
             "var walkFrameIdx = 0;" +
@@ -4742,6 +4822,8 @@ public class FloatingPetService extends Service {
             "if (isSleeping) {" +
             "  petWrap.classList.add('sleeping');" +
             "  renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
+            "} else if (isWalking) {" +
+            "  renderFrame(walkingFrames[0]);" +
             "} else {" +
             "  renderFrame(standingFrames[0]);" +
             "}" +

@@ -46,6 +46,15 @@ interface DigiviceHUDProps {
   canEvolve: boolean;
   isNightTime?: boolean;
   isFloatingActive?: boolean;
+  isTrainingOpen?: boolean;
+  holdHidden?: boolean;
+  exitAction?: {
+    type: 'float' | 'training';
+    nonce: number;
+    bubbleText?: string;
+    exitToRight?: boolean;
+  } | null;
+  onExitActionComplete?: (type: 'float' | 'training', nonce: number, exitedRight: boolean) => void;
   externalAction?: { pose: DigimonPose | 'flushing'; nonce: number; eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' } | null;
   onPetDigimon?: () => void;
 }
@@ -174,6 +183,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   canEvolve,
   isNightTime = false,
   isFloatingActive = false,
+  isTrainingOpen = false,
+  holdHidden = false,
+  exitAction = null,
+  onExitActionComplete,
   externalAction,
   onPetDigimon,
 }) => {
@@ -195,7 +208,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const evoElig = checkEvolutionEligibility(pet, species);
 
   // AUTONOMOUS MOVEMENT ENGINE INSIDE LCD SCREEN
-  const isHiddenOnFloat = Boolean(isFloatingActive && !pet.isDead && pet.stage !== 'egg');
+  const [isExitingAway, setIsExitingAway] = useState<boolean>(false);
+  const [exitBubbleText, setExitBubbleText] = useState<string | null>(null);
+  const isAwayForFloat = Boolean((isFloatingActive || holdHidden) && !pet.isDead && pet.stage !== 'egg');
+  const isAwayForTraining = Boolean(isTrainingOpen && !pet.isDead && pet.stage !== 'egg');
+  const isHiddenOnFloat = !isExitingAway && (isAwayForFloat || isAwayForTraining);
   const [monX, setMonX] = useState<number>(50); // percentage 15% to 85%
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [internalPose, setInternalPose] = useState<DigimonPose>('standing');
@@ -209,6 +226,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const isActionLockedRef = useRef<boolean>(false);
   const actionTimersRef = useRef<number[]>([]);
   const walkInTimersRef = useRef<number[]>([]);
+  const exitTimersRef = useRef<number[]>([]);
+  const lastHandledExitNonceRef = useRef<number>(0);
   const wasHiddenOnFloatRef = useRef<boolean>(isHiddenOnFloat);
   const walkInDeferredRef = useRef<boolean>(false);
 
@@ -265,6 +284,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
   // Handle direct icon click (works for mouse, touch, and hardware buttons)
   const handleIconClick = (idx: number, id: string) => {
+    if (isExitingAway) return;
     sound.playButton();
     setSelectedMenuIdx(idx);
     if (id === 'stats') {
@@ -288,6 +308,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     } else if (id === 'room') {
       onOpenRoom();
     }
+  };
+
+  const clearExitTimers = () => {
+    exitTimersRef.current.forEach((t) => window.clearTimeout(t));
+    exitTimersRef.current = [];
   };
 
   const clearWalkInTimers = () => {
@@ -327,7 +352,69 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     walkInTimersRef.current.push(t1, t2, t3);
   };
 
-  // Handle float overlay transitions: disappear from LCD while active, walk back in on dismiss
+  // Handle exit sequences (walk off LCD to float overlay or training)
+  useEffect(() => {
+    if (!exitAction?.nonce || exitAction.nonce === lastHandledExitNonceRef.current) return;
+    lastHandledExitNonceRef.current = exitAction.nonce;
+
+    const { type, nonce, bubbleText, exitToRight } = exitAction;
+    clearExitTimers();
+    clearWalkInTimers();
+    actionTimersRef.current.forEach((t) => window.clearTimeout(t));
+    actionTimersRef.current = [];
+
+    if (pet.isDead || pet.stage === 'egg') {
+      onExitActionComplete?.(type, nonce, true);
+      return;
+    }
+
+    const exitRight = typeof exitToRight === 'boolean' ? exitToRight : monX >= 35;
+    isActionLockedRef.current = true;
+    isMovingRef.current = true;
+    setActiveSubMenu('screen');
+    setSuppressLeftTransition(false);
+    setIsExitingAway(true);
+    setFacing(exitRight ? 'right' : 'left');
+
+    if (type === 'training') {
+      setExitBubbleText(bubbleText || 'Going to Training!');
+      setInternalPose('standing');
+
+      const tWalk = window.setTimeout(() => {
+        setInternalPose('walking');
+        setMonX(exitRight ? 126 : -26);
+      }, 420);
+
+      const tDone = window.setTimeout(() => {
+        setExitBubbleText(null);
+        setIsExitingAway(false);
+        isActionLockedRef.current = false;
+        isMovingRef.current = false;
+        onExitActionComplete?.(type, nonce, exitRight);
+      }, 1360);
+
+      exitTimersRef.current.push(tWalk, tDone);
+    } else {
+      setExitBubbleText(null);
+      setInternalPose('walking');
+
+      const tWalk = window.setTimeout(() => {
+        setMonX(exitRight ? 126 : -26);
+      }, 40);
+
+      const tDone = window.setTimeout(() => {
+        setIsExitingAway(false);
+        isActionLockedRef.current = false;
+        isMovingRef.current = false;
+        onExitActionComplete?.(type, nonce, exitRight);
+      }, 980);
+
+      exitTimersRef.current.push(tWalk, tDone);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exitAction?.nonce]);
+
+  // Handle float / training transitions: disappear from LCD while away, walk back in on return
   useEffect(() => {
     const wasHidden = wasHiddenOnFloatRef.current;
 
@@ -338,6 +425,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       isActionLockedRef.current = false;
       isMovingRef.current = false;
       setSuppressLeftTransition(false);
+      return;
+    }
+
+    if (isExitingAway) {
       return;
     }
 
@@ -356,11 +447,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       triggerWalkBackIn();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHiddenOnFloat, activeSubMenu]);
+  }, [isHiddenOnFloat, isExitingAway, activeSubMenu]);
 
   // Autonomous Digimon movement loop inside LCD
   useEffect(() => {
-    if (isHiddenOnFloat || isActionLockedRef.current) {
+    if (isHiddenOnFloat || isExitingAway || isActionLockedRef.current) {
       return;
     }
     if (pet.isDead) {
@@ -436,6 +527,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
   // Button A: Cycle selection forward
   const handleNextMenu = () => {
+    if (isExitingAway) return;
     sound.playButton();
     if (activeSubMenu === 'stats') {
       setStatsPage((prev) => (prev + 1) % 3);
@@ -447,12 +539,14 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
   // Button B: Confirm selection
   const handleSelectMenu = () => {
+    if (isExitingAway) return;
     const item = menuItems[selectedMenuIdx];
     handleIconClick(selectedMenuIdx, item.id);
   };
 
   // Button C: Cancel / Back to main LCD screen
   const handleCancel = () => {
+    if (isExitingAway) return;
     sound.playButton();
     if (activeSubMenu !== 'screen') {
       setActiveSubMenu('screen');
@@ -462,6 +556,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   };
 
   const playPoseSequence = (pose: DigimonPose | 'flushing', eatItem: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' = 'meat') => {
+    clearExitTimers();
+    setIsExitingAway(false);
+    setExitBubbleText(null);
     clearWalkInTimers();
     setSuppressLeftTransition(false);
     actionTimersRef.current.forEach((t) => clearTimeout(t));
@@ -529,6 +626,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     return () => {
       actionTimersRef.current.forEach((t) => clearTimeout(t));
       clearWalkInTimers();
+      clearExitTimers();
     };
   }, []);
 
@@ -923,12 +1021,37 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     )}
                   </AnimatePresence>
 
-                  {/* Center stage: Digimon Sprite walking and moving across full LCD width (hidden while float overlay is active) */}
+                  {/* Center stage: Digimon Sprite walking and moving across full LCD width (hidden while float overlay or training is active) */}
                   <div className="relative flex-1 w-full pb-0.5">
+                    <AnimatePresence>
+                      {exitBubbleText && !isHiddenOnFloat && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.72, y: 4 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.72, y: 4 }}
+                          className="absolute top-0.5 z-40 pointer-events-none select-none transition-[left] duration-[900ms] ease-linear"
+                          style={{
+                            left: `${Math.max(32, Math.min(68, monX))}%`,
+                            transform: 'translateX(-50%)',
+                          }}
+                        >
+                          <div className="relative bg-white/95 text-slate-950 border-2 border-slate-950 rounded-xl px-2.5 py-1 shadow-lg text-[8px] font-pixel font-bold whitespace-nowrap leading-tight">
+                            <span>{exitBubbleText}</span>
+                            <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[5px] border-x-transparent border-t-[6px] border-t-slate-950" />
+                            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[4px] border-x-transparent border-t-[5px] border-t-white" />
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
                     {!isHiddenOnFloat && (
                       <div
                         className={`absolute bottom-0.5 flex flex-col items-center z-10 ${
-                          suppressLeftTransition ? '' : 'transition-[left] duration-[1600ms] ease-linear'
+                          suppressLeftTransition
+                            ? ''
+                            : isExitingAway
+                            ? 'transition-[left] duration-[900ms] ease-linear'
+                            : 'transition-[left] duration-[1600ms] ease-linear'
                         }`}
                         style={{
                           left: `${pet.stage === 'egg' || pet.isDead ? 50 : monX}%`,
@@ -1001,7 +1124,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     <span className="uppercase">
                       {pet.isDead
                         ? 'STATUS: DECEASED'
-                        : isHiddenOnFloat
+                        : isAwayForTraining
+                        ? 'STATUS: TRAINING'
+                        : isAwayForFloat
                         ? 'STATUS: AWAY'
                         : pet.isFrozen
                         ? 'STATUS: FROZEN'

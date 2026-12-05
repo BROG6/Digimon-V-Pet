@@ -32,6 +32,7 @@ interface NativePipOverlayProps {
   onClose: () => void;
   onOpenGridAlignment?: () => void;
   onOverlayStatusChange?: (status: { active: boolean; permissionGranted: boolean }) => void;
+  onLaunchFloatWithTransition?: (gridPreset: GridLayoutPresetId) => void;
 }
 
 export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
@@ -41,6 +42,7 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
   onClose,
   onOpenGridAlignment,
   onOverlayStatusChange,
+  onLaunchFloatWithTransition,
 }) => {
   const [isPipActive, setIsPipActive] = useState<boolean>(false);
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
@@ -444,11 +446,19 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
           return;
         }
 
+        if (onLaunchFloatWithTransition) {
+          onLaunchFloatWithTransition(gridPreset);
+          onClose();
+          return;
+        }
+
         const ok = await startNativeFloatingOverlay(
           buildNativeOverlayPayload({
             pet,
             species,
             presetId: gridPreset,
+            enterFromEdge: true,
+            enterFromLeft: true,
           })
         );
 

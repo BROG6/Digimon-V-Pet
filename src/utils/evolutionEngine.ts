@@ -1235,8 +1235,10 @@ export function buildNativeOverlayPayload(params: {
   previewRowIndex?: number;
   nowMs?: number;
   evolvedMessage?: string;
+  enterFromEdge?: boolean;
+  enterFromLeft?: boolean;
 }): OverlayLaunchParams {
-  const { pet, species, presetId, previewRowIndex, nowMs = Date.now(), evolvedMessage } = params;
+  const { pet, species, presetId, previewRowIndex, nowMs = Date.now(), evolvedMessage, enterFromEdge, enterFromLeft } = params;
   const base = buildSpeciesOverlayVisualFields(species, pet.playerName);
   const timing = computeNaturalEvoTiming(pet, species, nowMs);
   const eggInfo = DIGI_EGGS.find((e) => e.id === pet.eggId) || DIGI_EGGS[0];
@@ -1360,5 +1362,7 @@ export function buildNativeOverlayPayload(params: {
     evolvedMessage: evolvedMessage || '',
     nextEvoTriggerMsStr,
     nextEvoPayloadJson,
+    enterFromEdge: Boolean(enterFromEdge),
+    enterFromLeft: enterFromLeft !== false,
   };
 }

@@ -48,12 +48,18 @@ import { PwaInstallModal } from './components/PwaInstallModal';
 import { NativePipOverlay } from './components/NativePipOverlay';
 import { DigiChat } from './components/DigiChat';
 import { DigimonTalkModal } from './components/DigimonTalkModal';
-import { unlockVoiceAudio, VOICE_OVERRIDE_CHANGED_EVENT } from './utils/digimonVoice';
+import {
+  digimonVoice,
+  resolveDigimonVoiceProfile,
+  unlockVoiceAudio,
+  VOICE_OVERRIDE_CHANGED_EVENT,
+} from './utils/digimonVoice';
 import { DigimonGallery } from './components/DigimonGallery';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { GridAlignmentModal } from './components/GridAlignmentModal';
 import { SettingsModal } from './components/SettingsModal';
 import {
+  GridLayoutPresetId,
   GRID_RATIOS_CHANGED_EVENT,
   getSavedGridPreset,
   hasCustomRowRatios,
@@ -362,7 +368,17 @@ export default function App() {
   const [isFloatOverlayActive, setIsFloatOverlayActive] = useState<boolean>(false);
   const [overlayPermGranted, setOverlayPermGranted] = useState<boolean>(() => !Capacitor.isNativePlatform());
   const [holdFloatHiddenForBattle, setHoldFloatHiddenForBattle] = useState<boolean>(false);
+  const [holdFloatLaunchHidden, setHoldFloatLaunchHidden] = useState<boolean>(false);
+  const [hudExitAction, setHudExitAction] = useState<{
+    type: 'float' | 'training';
+    nonce: number;
+    bubbleText?: string;
+    exitToRight?: boolean;
+  } | null>(null);
   const [celebrationBurst, setCelebrationBurst] = useState<{ key: number; colors?: string[] } | null>(null);
+  const pendingFloatLaunchRef = useRef<{ presetId: GridLayoutPresetId; nonce: number } | null>(null);
+  const pendingTrainingNonceRef = useRef<number | null>(null);
+  const exitSafetyTimerRef = useRef<number | null>(null);
 
   const cloudSyncEnabledRef = useRef<boolean>(false);
   const cloudDocExistsRef = useRef<boolean>(false);
@@ -1422,10 +1438,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (holdFloatHiddenForBattle && !isColosseumOpen && !isAdventureOpen && !isFloatOverlayActive) {
+    if (holdFloatHiddenForBattle && !isColosseumOpen && !isAdventureOpen && !isTrainingOpen && !isFloatOverlayActive) {
       setHoldFloatHiddenForBattle(false);
     }
-  }, [holdFloatHiddenForBattle, isColosseumOpen, isAdventureOpen, isFloatOverlayActive]);
+  }, [holdFloatHiddenForBattle, isColosseumOpen, isAdventureOpen, isTrainingOpen, isFloatOverlayActive]);
 
   useEffect(() => {
     const onVoiceOverrideChanged = () => {
@@ -1549,6 +1565,135 @@ export default function App() {
       setIsAdventureOpen(true);
     } else {
       setIsColosseumOpen(true);
+    }
+  };
+
+  const clearExitSafetyTimer = () => {
+    if (exitSafetyTimerRef.current !== null) {
+      window.clearTimeout(exitSafetyTimerRef.current);
+      exitSafetyTimerRef.current = null;
+    }
+  };
+
+  const launchNativeOverlayNow = async (presetId: GridLayoutPresetId, enterFromLeft: boolean) => {
+    setHoldFloatLaunchHidden(true);
+    try {
+      const ok = await startNativeFloatingOverlay(
+        buildNativeOverlayPayload({
+          pet: petRef.current,
+          species: DIGIMON_DATABASE[petRef.current.currentSpeciesId],
+          presetId,
+          enterFromEdge: true,
+          enterFromLeft,
+        })
+      );
+      if (ok) {
+        setIsFloatOverlayActive(true);
+      } else {
+        showNotification('Unable to start overlay. Verify "Display over other apps" in Settings.');
+      }
+    } catch (err) {
+      console.warn('launchNativeOverlayNow error:', err);
+      showNotification('Unable to start floating companion.');
+    } finally {
+      setHoldFloatLaunchHidden(false);
+    }
+  };
+
+  const handleLaunchFloatWithTransition = (presetId: GridLayoutPresetId) => {
+    if (!requireAliveAndHatched()) return;
+    if (pendingFloatLaunchRef.current || pendingTrainingNonceRef.current) return;
+
+    const nonce = Date.now() + Math.random();
+    pendingFloatLaunchRef.current = { presetId, nonce };
+    clearExitSafetyTimer();
+    exitSafetyTimerRef.current = window.setTimeout(() => {
+      if (pendingFloatLaunchRef.current?.nonce === nonce) {
+        const pending = pendingFloatLaunchRef.current;
+        pendingFloatLaunchRef.current = null;
+        void launchNativeOverlayNow(pending.presetId, true);
+      }
+    }, 2200);
+
+    setHudExitAction({
+      type: 'float',
+      nonce,
+      exitToRight: true,
+    });
+  };
+
+  const handleOpenTraining = () => {
+    if (!requireAliveAndHatched()) return;
+    if (pendingTrainingNonceRef.current || pendingFloatLaunchRef.current || isTrainingOpen) return;
+
+    sound.playButton();
+    triggerHaptic('light');
+    setIsStatsOpen(false);
+    setIsShopOpen(false);
+    setIsRoomOpen(false);
+    setIsDigidexOpen(false);
+
+    if (isFloatOverlayActive) {
+      setHoldFloatHiddenForBattle(true);
+      departNativeOverlayForBattle('training')
+        .then((started) => {
+          if (!started) {
+            isNativeOverlayActive().then((stillActive) => {
+              setIsFloatOverlayActive(stillActive);
+            });
+          }
+        })
+        .catch(() => {});
+      window.setTimeout(() => {
+        setIsTrainingOpen(true);
+      }, 850);
+      return;
+    }
+
+    const lines = ['Going to Training!', 'Going to Training!', 'Time for Training!'];
+    const spokenLine = lines[Math.floor(Math.random() * lines.length)];
+
+    unlockVoiceAudio();
+    const canAutoSpeak = (() => {
+      try {
+        return localStorage.getItem('digipet_voice_autospeak') !== 'false';
+      } catch {
+        return true;
+      }
+    })();
+    if (!sound.getMuted() && canAutoSpeak) {
+      const profile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, currentSpecies);
+      digimonVoice.speak(spokenLine, profile);
+    }
+
+    const nonce = Date.now() + Math.random();
+    pendingTrainingNonceRef.current = nonce;
+    clearExitSafetyTimer();
+    exitSafetyTimerRef.current = window.setTimeout(() => {
+      if (pendingTrainingNonceRef.current === nonce) {
+        pendingTrainingNonceRef.current = null;
+        setIsTrainingOpen(true);
+      }
+    }, 2400);
+
+    setHudExitAction({
+      type: 'training',
+      nonce,
+      bubbleText: spokenLine,
+    });
+  };
+
+  const handleHudExitComplete = (type: 'float' | 'training', nonce: number, exitedRight: boolean) => {
+    clearExitSafetyTimer();
+    if (type === 'float') {
+      if (pendingFloatLaunchRef.current?.nonce !== nonce) return;
+      const pending = pendingFloatLaunchRef.current;
+      pendingFloatLaunchRef.current = null;
+      void launchNativeOverlayNow(pending.presetId, exitedRight);
+    } else if (type === 'training') {
+      if (pendingTrainingNonceRef.current !== nonce) return;
+      pendingTrainingNonceRef.current = null;
+      setIsTrainingOpen(true);
     }
   };
 
@@ -3248,10 +3393,7 @@ export default function App() {
           onToggleLights={handleToggleLights}
           onToggleFridge={handleToggleFridge}
           onCureSick={handleCureSick}
-          onOpenTraining={() => {
-            if (!requireAliveAndHatched()) return;
-            setIsTrainingOpen(true);
-          }}
+          onOpenTraining={handleOpenTraining}
           onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
           onOpenRoom={() => setIsRoomOpen(true)}
           onOpenDigidex={() => setIsDigidexOpen(true)}
@@ -3262,6 +3404,10 @@ export default function App() {
           canEvolve={evolutionCheck.can && pet.stage !== 'egg'}
           isNightTime={isNightMode}
           isFloatingActive={isFloatOverlayActive || holdFloatHiddenForBattle}
+          isTrainingOpen={isTrainingOpen}
+          holdHidden={holdFloatLaunchHidden}
+          exitAction={hudExitAction}
+          onExitActionComplete={handleHudExitComplete}
           externalAction={hudAction}
           onPetDigimon={handlePetDigimon}
         />
@@ -3741,12 +3887,7 @@ export default function App() {
 
           {/* 3. DOJO */}
           <button
-            onClick={() => {
-              if (!requireAliveAndHatched()) return;
-              sound.playButton();
-              triggerHaptic('light');
-              setIsTrainingOpen(true);
-            }}
+            onClick={handleOpenTraining}
             className="flex flex-col items-center justify-center py-1 rounded-xl hover:bg-slate-800 active:scale-90 transition-transform cursor-pointer text-emerald-400"
           >
             <Dumbbell className="w-4.5 h-4.5 text-emerald-400" />
@@ -3878,10 +4019,7 @@ export default function App() {
         pet={pet}
         species={currentSpecies}
         egg={pet.stage === 'egg' ? currentEgg : undefined}
-        onOpenTraining={() => {
-          if (!requireAliveAndHatched()) return;
-          setIsTrainingOpen(true);
-        }}
+        onOpenTraining={handleOpenTraining}
         onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
         onOpenDigidex={() => setIsDigidexOpen(true)}
         onOpenTamerRank={() => setIsTamerRankOpen(true)}
@@ -3940,6 +4078,7 @@ export default function App() {
           setIsFloatOverlayActive(active);
           setOverlayPermGranted(permissionGranted);
         }}
+        onLaunchFloatWithTransition={handleLaunchFloatWithTransition}
       />
 
       <GridAlignmentModal

@@ -167,7 +167,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     lastOffScreenAtMs: number;
     exitToRight: boolean;
     enterFromTop: boolean;
-    forageKind: 'forage_meat' | 'visit_friends';
+    forageKind: 'initial_entry' | 'forage_meat' | 'visit_friends';
     cyclesSinceForage: number;
     hoverPhase: number;
   }>({
@@ -265,9 +265,17 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     }, readMs);
   };
 
+  const wasOverlayActiveRef = useRef<boolean>(false);
+
   // Main 5-State Overlay Engine Loop (~30fps)
   useEffect(() => {
-    if (!isOverlayActive) return;
+    if (!isOverlayActive) {
+      wasOverlayActiveRef.current = false;
+      return;
+    }
+
+    const justActivated = !wasOverlayActiveRef.current;
+    wasOverlayActiveRef.current = true;
 
     const getBounds = () => {
       const w = typeof window !== 'undefined' ? window.innerWidth : 380;
@@ -405,10 +413,22 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
     const finishReEntry = (now: number) => {
       const p = physicsRef.current;
+      const wasInitialEntry = p.forageKind === 'initial_entry';
       p.offScreenPhase = 'none';
       p.lastOffScreenAtMs = now;
-      p.petState = 'IDLE';
+      p.petState = isFlying ? 'FLYING' : 'IDLE';
       p.stateUntilMs = now + 2200;
+
+      if (wasInitialEntry) {
+        p.forageKind = 'forage_meat';
+        setCurrentAction(petVitalsRef.current.isSick ? 'sick' : 'idle');
+        if (isFlying) {
+          pickFlyWaypoint(p);
+          setCurrentAction('walk');
+        }
+        return;
+      }
+
       setCurrentAction(petVitalsRef.current.isSick ? 'sick' : 'happy');
 
       if (p.forageKind === 'forage_meat') {
@@ -426,14 +446,35 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       sound.playAlert();
     };
 
-    // Ensure grounded pet starts cleanly snapped onto a row
-    if (!isFlying) {
+    if (justActivated && !pet.isFrozen) {
+      const p = physicsRef.current;
+      const { w, h, rowYs } = getBounds();
+      p.petState = 'OFF_SCREEN';
+      p.offScreenPhase = 'entering';
+      p.enterFromTop = false;
+      p.forageKind = 'initial_entry';
+      p.posX = -SPRITE_BOX_WIDTH - 12;
+      if (isFlying) {
+        p.posY = h * 0.38;
+        p.targetY = p.posY;
+      } else {
+        p.rowIndex = Math.max(0, rowYs.length - 1);
+        p.posY = (rowYs[p.rowIndex] ?? h - 120) - SPRITE_FOOT_OFFSET;
+        p.targetY = p.posY;
+      }
+      p.targetX = Math.max(36, Math.round((w - SPRITE_BOX_WIDTH) * 0.36));
+      xMotion.set(p.posX);
+      yMotion.set(p.posY);
+      setIsOffScreenHidden(false);
+      setFacing('right');
+      setCurrentAction('walk');
+    } else if (!isFlying && physicsRef.current.petState !== 'OFF_SCREEN') {
       const { rowYs } = getBounds();
       const snapped = snapToNearestSurfaceRow(physicsRef.current.posY + SPRITE_FOOT_OFFSET, rowYs);
       physicsRef.current.rowIndex = snapped.rowIndex;
       physicsRef.current.posY = snapped.y - SPRITE_FOOT_OFFSET;
       yMotion.set(physicsRef.current.posY);
-    } else if (physicsRef.current.petState !== 'FLYING') {
+    } else if (isFlying && physicsRef.current.petState !== 'FLYING' && physicsRef.current.petState !== 'OFF_SCREEN') {
       physicsRef.current.petState = 'FLYING';
       pickFlyWaypoint(physicsRef.current);
     }

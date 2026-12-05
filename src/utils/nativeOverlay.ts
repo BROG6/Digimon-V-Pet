@@ -64,6 +64,8 @@ export interface OverlayLaunchParams {
   neuralPlaybackPitch?: number;
   voiceGender?: string;
   soundMuted?: boolean;
+  enterFromEdge?: boolean;
+  enterFromLeft?: boolean;
 }
 
 export interface OverlayPluginInterface {
@@ -71,7 +73,7 @@ export interface OverlayPluginInterface {
   requestPermission(): Promise<{ success: boolean; prompted?: boolean }>;
   startOverlay(options: OverlayLaunchParams): Promise<{ success: boolean }>;
   stopOverlay(): Promise<{ success: boolean }>;
-  departForBattle(options?: { reason?: 'battle' | 'adventure' }): Promise<{ started: boolean }>;
+  departForBattle(options?: { reason?: 'battle' | 'adventure' | 'training' }): Promise<{ started: boolean }>;
   isOverlayActive(): Promise<{ active: boolean; permissionGranted?: boolean }>;
   addListener(
     eventName: 'overlayStateChanged',
@@ -160,7 +162,7 @@ export async function stopNativeFloatingOverlay(): Promise<boolean> {
 }
 
 export async function departNativeOverlayForBattle(
-  reason: 'battle' | 'adventure' = 'battle'
+  reason: 'battle' | 'adventure' | 'training' = 'battle'
 ): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   try {

@@ -88,8 +88,8 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         <div className="absolute inset-0 bg-cyan-100/15 shadow-[inset_0_0_24px_rgba(186,230,253,0.28)] pointer-events-none z-[1]" />
       )}
 
-      {/* Digimon World 1 Wooden Gym Station Signboard */}
-      <div className="absolute top-10 left-3 z-10 opacity-95">
+      {/* Wooden Gym Station Signpost */}
+      <div className="absolute top-10 left-3 z-20 opacity-95">
         <PixelGymSignpost label={STATION_SIGN_LABELS[statKey]} />
       </div>
 
@@ -312,16 +312,16 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
             facing="right"
             scale={1.02}
           />
-          <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-black/50 blur-[1px]" />
+          <div className="w-12 h-2 -mt-1.5 rounded-full bg-black/55 blur-[1px]" />
         </SpriteTreadmillStation>
       )}
 
       {/* 6. BRAINS: GREEN GYM BLACKBOARD + OVERHEAD BOOK & PENCIL */}
       {statKey === 'brains' && (
-        <div className="relative w-full h-full flex items-end justify-center gap-4 z-10">
+        <div className="relative w-full h-full flex items-end justify-center gap-3 sm:gap-4 z-10">
           <div className="relative flex flex-col items-center">
-            <PixelBlackboardProp className="w-28 h-auto" />
-            <div className="w-24 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
+            <PixelBlackboardProp className="w-36 sm:w-40 h-auto" />
+            <div className="w-32 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
           </div>
 
           <div className="relative flex flex-col items-center">

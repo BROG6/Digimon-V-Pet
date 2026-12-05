@@ -3,45 +3,24 @@ import { motion } from 'motion/react';
 import { PixelGridIcon } from './PixelItemIcons';
 
 // ============================================================================
-// 1. DIGIMON WORLD 1 GREEN GYM SIGNPOST (Wooden Gym Plaque)
+// 1. WOODEN GYM SIGNPOST (All Training Stations)
 // ============================================================================
-const SIGNPOST_PALETTE: Record<string, string> = {
-  K: '#1c1208',
-  W: '#b4783e',
-  M: '#8a5527',
-  D: '#5d3616',
-  P: '#e2d9c2',
-  S: '#c4b89c',
-};
-
-const SIGNPOST_GRID = [
-  'KKKKKKKKKKKKKKKKKKKK',
-  'KWWWWWWWWWWWWWWWWWWK',
-  'KWPPPPPPPPPPPPPPPPDK',
-  'KWPPPPPPPPPPPPPPPPSK',
-  'KWPPPPPPPPPPPPPPPPSK',
-  'KWPPPPPPPPPPPPPPPPSK',
-  'KWSSSSSSSSSSSSSSSSDK',
-  'KDDDDDDDDDDDDDDDDDDK',
-  'KKKKKKKKKKKKKKKKKKKK',
-  '........KMMK........',
-  '........KMDK........',
-  '........KMDK........',
-  '........KMDK........',
-  '........KDDK........',
-  '.......KKKKKK.......',
-];
-
 export const PixelGymSignpost: React.FC<{ label: string; className?: string }> = ({
   label,
   className = '',
 }) => (
   <div className={`relative inline-flex flex-col items-center select-none pointer-events-none ${className}`}>
-    <div className="relative">
-      <PixelGridIcon grid={SIGNPOST_GRID} palette={SIGNPOST_PALETTE} className="w-16 h-12" />
-      <span className="absolute inset-x-0 top-[5px] text-center font-pixel text-[8px] font-bold text-[#2b1a0a] tracking-tight">
-        {label}
-      </span>
+    <div className="relative w-14 sm:w-16">
+      <img
+        src="/assets/training/wooden-signpost.png"
+        alt={`${label} Station Signpost`}
+        className="w-full h-auto block drop-shadow-[0_3px_5px_rgba(0,0,0,0.55)]"
+      />
+      <div className="absolute inset-x-[15%] top-[11%] h-[31%] flex items-center justify-center">
+        <span className="font-pixel text-[8px] sm:text-[9px] font-bold text-[#3b200c] tracking-tight leading-none drop-shadow-[0_1px_0_rgba(255,235,205,0.65)]">
+          {label}
+        </span>
+      </div>
     </div>
   </div>
 );
@@ -303,41 +282,15 @@ export const PixelGloveMachine: React.FC<{
 // ============================================================================
 // 6. BRAINS STATION: BLACKBOARD & PIXEL BOOK + PENCIL (Digimon World 1)
 // ============================================================================
-const BOARD_PALETTE: Record<string, string> = {
-  K: '#140c05',
-  W: '#b4783e', // Wood frame highlight
-  M: '#7c4a21', // Wood midtone
-  D: '#4a2b11', // Wood dark
-  G: '#14532d', // Chalkboard slate
-  g: '#166534', // Board inner sheen
-  C: '#f8fafc', // White chalk
-  Y: '#fde047', // Yellow chalk
-  R: '#fb7185', // Red chalk mark
-};
-
-const BLACKBOARD_GRID = [
-  'KKKKKKKKKKKKKKKKKKKKKKKKKK',
-  'KWWWWWWWWWWWWWWWWWWWWWWWWK',
-  'KWGGGGGGGGGGGGGGGGGGGGGGDK',
-  'KWGGCCCGGGGYGGGGGGGGGGGGDK',
-  'KWGCCCCGGGGGYYGCCCGGGGGGDK',
-  'KWGGGGGGGGGGGYGGGGGGGGGGDK',
-  'KWGGYYYYGGGGGGGGGRRRGGGGDK',
-  'KWGGYGGGGCCCGGGGRGGGGGGGDK',
-  'KWGGGGGGGGGGGGGGGGGGGGGGDK',
-  'KWggggggggggggggggggggggDK',
-  'KMMMMMMMMMMMMMMMMMMMMMMMMK',
-  'KDDDDDDDDDDDDDDDDDDDDDDDDK',
-  'KKKKKKKKKKKKKKKKKKKKKKKKKK',
-  '...KMMK............KMMK...',
-  '...KMDK............KMDK...',
-  '...KDDK............KDDK...',
-  '..KKKKKK..........KKKKKK..',
-];
-
 export const PixelBlackboardProp: React.FC<{ className?: string }> = ({
-  className = 'w-28 h-auto',
-}) => <PixelGridIcon grid={BLACKBOARD_GRID} palette={BOARD_PALETTE} className={className} label="Blackboard" />;
+  className = 'w-36 h-auto',
+}) => (
+  <img
+    src="/assets/training/blackboard.png"
+    alt="Training Blackboard"
+    className={`select-none pointer-events-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)] ${className}`}
+  />
+);
 
 const BOOK_PALETTE: Record<string, string> = {
   K: '#0f172a',

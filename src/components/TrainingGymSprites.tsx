@@ -288,79 +288,88 @@ export const SpriteTreadmillStation: React.FC<{
 
   return (
     <div className="relative w-full h-full flex items-end justify-center pb-0.5 z-10 select-none">
-      {/* Assembled Treadmill Machine (flipped so monitor stands on the right and Digimon faces right toward it) */}
+      {/* Assembled Treadmill Machine: Running Belt on Left, Monitor Unit on Right facing Left */}
       <div className="relative flex items-end justify-center">
-        {/* Digimon standing ON the conveyor belt */}
-        <div className="relative z-20 flex flex-col items-center mb-4 -mr-3">
-          {isExecuting && (
-            <div
-              className="absolute -left-16 bottom-1 w-24 h-7 pointer-events-none z-30"
-              style={{
-                backgroundImage: 'url(/assets/training/rush-fx.png)',
-                backgroundSize: '100% 300%',
-                backgroundPosition: `0% ${rushFrame * 50}%`,
-                backgroundRepeat: 'no-repeat',
-                ...PIXEL_STYLE,
-              }}
-            />
-          )}
+        {/* Running Belt Deck + Digimon standing directly ON TOP of the belt */}
+        <div className="relative z-10 w-36 sm:w-40 h-7 -mr-4 mb-0.5 overflow-visible">
+          {/* Belt Track (flipped horizontally so rear roller pulley sits on the far-left tail) */}
+          <img
+            src="/assets/training/treadmill-belt.png"
+            alt=""
+            className="w-full h-full object-fill pointer-events-none"
+            style={{ ...PIXEL_STYLE, transform: 'scaleX(-1)' }}
+          />
+
+          {/* Animated cyan conveyor tread chevrons moving right-to-left beneath right-facing runner */}
           <motion.div
-            key={`treadmill-mon-${hitNonce}-${isExecuting ? 'run' : 'idle'}`}
-            animate={
-              isExecuting
-                ? {
-                    y: hitState === 'critical' ? [0, -5, 0, -5, 0, -4, 0] : [0, -3, 0, -3, 0],
-                    x: hitState === 'critical' ? [0, 6, 3, 7, 0] : [0, -4, 2, 0],
-                  }
-                : { y: 0, x: 0 }
-            }
-            transition={{ duration: isExecuting ? 0.9 : 0.2, ease: 'easeInOut' }}
-            className="flex flex-col items-center"
-          >
-            {children}
-          </motion.div>
+            animate={{ backgroundPositionX: isExecuting ? ['0px', '-32px'] : ['0px', '-8px'] }}
+            transition={{ repeat: Infinity, duration: isExecuting ? 0.22 : 1.5, ease: 'linear' }}
+            className="absolute inset-x-2 top-2 h-1.5 opacity-85 overflow-hidden pointer-events-none"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(90deg, rgba(34,211,238,0.85) 0px, rgba(34,211,238,0.85) 6px, transparent 6px, transparent 16px)',
+            }}
+          />
+
+          {/* Digimon centered directly on the treadmill running surface */}
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-[17px] z-20 flex flex-col items-center pointer-events-none">
+            {isExecuting && (
+              <div
+                className="absolute -left-16 bottom-1 w-20 h-6 pointer-events-none z-10"
+                style={{
+                  backgroundImage: 'url(/assets/training/rush-fx.png)',
+                  backgroundSize: '100% 300%',
+                  backgroundPosition: `0% ${rushFrame * 50}%`,
+                  backgroundRepeat: 'no-repeat',
+                  ...PIXEL_STYLE,
+                }}
+              />
+            )}
+            <motion.div
+              key={`treadmill-mon-${hitNonce}-${isExecuting ? 'run' : 'idle'}`}
+              animate={
+                isExecuting
+                  ? {
+                      y: hitState === 'critical' ? [0, -5, 0, -5, 0, -4, 0] : [0, -3, 0, -3, 0],
+                      x: hitState === 'critical' ? [0, 5, 2, 6, 0] : [0, -3, 2, 0],
+                    }
+                  : { y: 0, x: 0 }
+              }
+              transition={{ duration: isExecuting ? 0.9 : 0.2, ease: 'easeInOut' }}
+              className="relative z-20 flex flex-col items-center"
+            >
+              {children}
+            </motion.div>
+          </div>
         </div>
 
-        {/* Treadmill Belt Track extending left under the Digimon */}
-        <div className="relative flex items-end pointer-events-none" style={{ transform: 'scaleX(-1)' }}>
-          {/* Main Motor & Holographic Monitor Housing */}
-          <div className="relative z-10">
-            <img
-              src="/assets/training/treadmill-unit.png"
-              alt="Cyber Treadmill"
-              className="w-24 h-auto drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]"
-              style={PIXEL_STYLE}
-            />
-            {/* Glowing Holographic Screen Pulse */}
-            <motion.img
-              src="/assets/training/treadmill-screen-fx.png"
-              alt=""
-              animate={{ opacity: isExecuting ? [0.55, 1, 0.55] : [0.28, 0.55, 0.28] }}
-              transition={{ repeat: Infinity, duration: isExecuting ? 0.35 : 1.4 }}
-              className="absolute left-3 top-2 w-7 h-auto pointer-events-none"
-              style={PIXEL_STYLE}
-            />
-          </div>
-
-          {/* Running Belt Deck */}
-          <div className="relative -ml-3 mb-0.5 w-32 h-7 overflow-hidden">
-            <img
-              src="/assets/training/treadmill-belt.png"
-              alt=""
-              className="w-full h-full object-fill"
-              style={PIXEL_STYLE}
-            />
-            {/* Animated cyan conveyor tread chevrons */}
-            <motion.div
-              animate={{ backgroundPositionX: isExecuting ? ['0px', '32px'] : ['0px', '8px'] }}
-              transition={{ repeat: Infinity, duration: isExecuting ? 0.22 : 1.5, ease: 'linear' }}
-              className="absolute inset-x-1 top-2 h-1.5 opacity-85"
-              style={{
-                backgroundImage:
-                  'repeating-linear-gradient(90deg, rgba(34,211,238,0.85) 0px, rgba(34,211,238,0.85) 6px, transparent 6px, transparent 16px)',
-              }}
-            />
-          </div>
+        {/* Main Motor & Holographic Monitor Housing (unflipped so screen faces LEFT toward the runner) */}
+        <div className="relative z-20 pointer-events-none">
+          <img
+            src="/assets/training/treadmill-unit.png"
+            alt="Cyber Treadmill"
+            className="w-24 h-auto drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]"
+            style={PIXEL_STYLE}
+          />
+          {/* Glowing Holographic HUD aligned cleanly inside the left-facing angled screen bezel */}
+          <motion.div
+            animate={{ opacity: isExecuting ? [0.6, 1, 0.65] : [0.3, 0.55, 0.3] }}
+            transition={{ repeat: Infinity, duration: isExecuting ? 0.35 : 1.4 }}
+            className="absolute pointer-events-none flex flex-col justify-center gap-1 px-1"
+            style={{
+              left: '54%',
+              top: '4%',
+              width: '20%',
+              height: '37%',
+              clipPath: 'polygon(0% 9%, 100% 0%, 100% 100%, 0% 92%)',
+              background:
+                'linear-gradient(180deg, rgba(34,211,238,0.45) 0%, rgba(14,165,233,0.22) 55%, rgba(34,211,238,0.5) 100%)',
+            }}
+          >
+            <div className="w-full h-[2px] bg-cyan-200/85" />
+            <div className="w-3/4 h-[2px] bg-cyan-300/75" />
+            <div className="w-full h-[2px] bg-sky-200/80" />
+          </motion.div>
         </div>
       </div>
     </div>

@@ -317,13 +317,20 @@ export async function createOnlineBattleRoom(params: {
   arenaId: string;
 }): Promise<{ roomId: string; pin: string }> {
   const { user, fighter, visibility, arenaId } = params;
+  const activeUser = auth.currentUser || user;
+  try {
+    await activeUser.getIdToken();
+  } catch {}
+  const activeFighter: OnlineBattleFighter =
+    fighter.uid === activeUser.uid ? fighter : { ...fighter, uid: activeUser.uid };
+
   const roomId = generateRoomId();
   const roomRef = doc(db, 'battleRooms', roomId);
   const safeArenaId = clampStr(arenaId, 40, 'cyber-dome') || 'cyber-dome';
 
   const baseRoom = {
     roomId,
-    hostUid: user.uid,
+    hostUid: activeUser.uid,
     guestUid: '',
     visibility,
     searchBucket: visibility === 'public' ? ('waiting_public' as const) : ('private' as const),
@@ -335,7 +342,7 @@ export async function createOnlineBattleRoom(params: {
     winnerUid: '',
     finishReason: '',
     hostHeartbeatMs: Date.now(),
-    hostFighter: fighter,
+    hostFighter: activeFighter,
     hostStatus: createInitialCombatStatus(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -379,7 +386,7 @@ export async function createOnlineBattleRoom(params: {
         pinData.updatedAt instanceof Timestamp ? pinData.updatedAt.toMillis() : 0;
       const isPinExpired = pinUpdatedMs > 0 && Date.now() - pinUpdatedMs > PIN_STALE_MS;
 
-      let canReclaim = pinData.hostUid === user.uid || isPinExpired;
+      let canReclaim = pinData.hostUid === activeUser.uid || isPinExpired;
       if (!canReclaim && pinData.roomId) {
         try {
           const oldRoomSnap = await getDoc(doc(db, 'battleRooms', pinData.roomId));
@@ -409,14 +416,14 @@ export async function createOnlineBattleRoom(params: {
         await setDoc(pinRef, {
           pin,
           roomId: candidateRoomId,
-          hostUid: user.uid,
+          hostUid: activeUser.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       } else {
         await updateDoc(pinRef, {
           roomId: candidateRoomId,
-          hostUid: user.uid,
+          hostUid: activeUser.uid,
           updatedAt: serverTimestamp(),
         });
       }
@@ -445,17 +452,22 @@ export function formatOnlineBattleError(err: unknown, fallback: string): string 
   let detail = raw;
   let path = '';
   let emailVerified: boolean | null | undefined;
+  let userId: string | null | undefined;
+  let op: string | undefined;
 
   if (raw.startsWith('{')) {
     try {
       const parsed = JSON.parse(raw) as {
         error?: string;
         path?: string;
-        authInfo?: { emailVerified?: boolean | null };
+        operationType?: string;
+        authInfo?: { userId?: string | null; emailVerified?: boolean | null };
       };
       if (parsed.error) detail = parsed.error;
       if (parsed.path) path = parsed.path;
+      op = parsed.operationType;
       emailVerified = parsed.authInfo?.emailVerified;
+      userId = parsed.authInfo?.userId;
     } catch {}
   }
 
@@ -467,12 +479,16 @@ export function formatOnlineBattleError(err: unknown, fallback: string): string 
     return 'Network unavailable. Check your internet connection and try again.';
   }
   if (lower.includes('permission') || lower.includes('insufficient')) {
+    if (!userId) {
+      return 'Not signed in to Google Auth. Please sign in with Google and try again.';
+    }
     if (emailVerified === false) {
       return 'Your Google account email must be verified before creating an online battle room.';
     }
+    const diag = `op:${op || 'write'}, verified:${String(emailVerified)}`;
     return path
-      ? `Online battle permission error on ${path}. Please sign out and sign back in, then try again.`
-      : 'Online battle permission error. Please sign out and sign back in, then try again.';
+      ? `Online battle permission error on ${path} (${diag}).`
+      : `Online battle permission error (${diag}).`;
   }
   if (detail && detail.length > 0 && detail.length < 180 && !detail.startsWith('{')) {
     return detail;

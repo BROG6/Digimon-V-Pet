@@ -77,8 +77,8 @@ export default defineConfig(({ command }) => {
                 enabled: false,
               },
               workbox: {
-                globPatterns: ['**/*.{js,css,html,ico,png,svg,jpeg,jpg}'],
-                globIgnores: ['assets/vfx/**', 'assets/digidestined/*_*.png'],
+                globPatterns: ['**/*.{js,css,html,ico,png,webp,svg,jpeg,jpg}'],
+                globIgnores: ['assets/vfx/**', 'assets/digidestined/*_*.*'],
                 maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
                 navigateFallbackDenylist: [/^\/api\//, /^\/auth-bridge/],
               },

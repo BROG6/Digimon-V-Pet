@@ -10,7 +10,7 @@ import {
   stopNativeFloatingOverlay, 
   getNativeOverlayStatus,
 } from '../utils/nativeOverlay';
-import { getEffectiveSpriteConfig } from '../utils/customSpriteManager';
+import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
 import { DigimonSpriteConfig, SpriteFrame } from '../utils/newDigimonSprites';
 import {
   GridLayoutPresetId,
@@ -72,15 +72,16 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
       configRef.current = config;
 
       if (config?.sheetPath) {
+        const normalizedPath = normalizeDigidestinedSheetPath(config.sheetPath);
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.src = config.sheetPath;
+        img.src = normalizedPath;
         img.onload = () => {
           spriteImageRef.current = img;
           setIsImgLoaded(true);
         };
         img.onerror = () => {
-          console.warn('Failed to load sprite sheet for PiP:', config.sheetPath);
+          console.warn('Failed to load sprite sheet for PiP:', normalizedPath);
           setIsImgLoaded(false);
         };
       } else {
@@ -498,7 +499,7 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
           'width: 100%; height: 100%; background: #070b14; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: monospace; color: white; padding: 12px; box-sizing: border-box; overflow: hidden;';
 
         const config = configRef.current;
-        const spriteSrc = config?.sheetPath || '';
+        const spriteSrc = normalizeDigidestinedSheetPath(config?.sheetPath);
         const walkFrame0 = config?.frames?.walking?.[0] || config?.frames?.standing?.[0];
 
         container.innerHTML = `

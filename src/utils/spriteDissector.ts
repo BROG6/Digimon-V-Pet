@@ -53,9 +53,13 @@ function computeIoU(
  * Dissects a spritesheet into individual isolated sprite images and bounding boxes
  */
 export async function dissectSpritesheet(
-  sheetPath: string,
+  rawSheetPath: string,
   knownFrames?: SpriteFrame[]
 ): Promise<DissectedSprite[]> {
+  const sheetPath =
+    rawSheetPath.includes('/assets/digidestined/') && rawSheetPath.endsWith('.png')
+      ? `${rawSheetPath.slice(0, -4)}.webp`
+      : rawSheetPath;
   const cacheKey = sheetPath;
   if (dissectionCache.has(cacheKey)) {
     return dissectionCache.get(cacheKey)!;

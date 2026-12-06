@@ -48,130 +48,130 @@ const SLASH_SHEET_BY_COLOR: Record<
   PhysicalVfxColor,
   { file: string; tintFilter?: string }
 > = {
-  // Fx_Battle_Slash_A_Normal.png is vibrant red + bright yellow sparks
-  red: { file: 'Fx_Battle_Slash_A_Normal.png' },
+  // Fx_Battle_Slash_A_Normal.webp is vibrant red + bright yellow sparks
+  red: { file: 'Fx_Battle_Slash_A_Normal.webp' },
   orange: {
-    file: 'Fx_Battle_Slash_A_Normal.png',
+    file: 'Fx_Battle_Slash_A_Normal.webp',
     tintFilter: 'hue-rotate(24deg) saturate(1.15)',
   },
   yellow: {
-    file: 'Fx_Battle_Slash_A_Normal.png',
+    file: 'Fx_Battle_Slash_A_Normal.webp',
     tintFilter: 'hue-rotate(46deg) saturate(1.25) brightness(1.12)',
   },
   brown: {
-    file: 'Fx_Battle_Slash_A_Normal.png',
+    file: 'Fx_Battle_Slash_A_Normal.webp',
     tintFilter: 'hue-rotate(22deg) saturate(0.72) brightness(0.78)',
   },
   pink: {
-    file: 'Fx_Battle_Slash_A_Normal.png',
+    file: 'Fx_Battle_Slash_A_Normal.webp',
     tintFilter: 'hue-rotate(-34deg) saturate(1.15) brightness(1.08)',
   },
-  // Fx_Battle_Slash_A_Green.png is pure green
-  green: { file: 'Fx_Battle_Slash_A_Green.png' },
-  // Fx_Battle_Slash_A_Blue.png is vivid blue/cyan
-  blue: { file: 'Fx_Battle_Slash_A_Blue.png' },
+  // Fx_Battle_Slash_A_Green.webp is pure green
+  green: { file: 'Fx_Battle_Slash_A_Green.webp' },
+  // Fx_Battle_Slash_A_Blue.webp is vivid blue/cyan
+  blue: { file: 'Fx_Battle_Slash_A_Blue.webp' },
   teal: {
-    file: 'Fx_Battle_Slash_A_Blue.png',
+    file: 'Fx_Battle_Slash_A_Blue.webp',
     tintFilter: 'hue-rotate(-40deg) saturate(1.05)',
   },
   purple: {
-    file: 'Fx_Battle_Slash_A_Blue.png',
+    file: 'Fx_Battle_Slash_A_Blue.webp',
     tintFilter: 'hue-rotate(58deg) saturate(1.15)',
   },
   white: {
-    file: 'Fx_Battle_Slash_A_Blue.png',
+    file: 'Fx_Battle_Slash_A_Blue.webp',
     tintFilter: 'saturate(0.28) brightness(1.24)',
   },
-  // Fx_Battle_Slash_A_Dark.png is black-cored dark crimson
-  dark: { file: 'Fx_Battle_Slash_A_Dark.png' },
+  // Fx_Battle_Slash_A_Dark.webp is black-cored dark crimson
+  dark: { file: 'Fx_Battle_Slash_A_Dark.webp' },
 };
 
 const HIT_SHEET_BY_COLOR: Record<
   PhysicalVfxColor,
   { file: string; tintFilter?: string }
 > = {
-  // Fx_Battle_Hit_A_Normal.png is yellow/gold
-  yellow: { file: 'Fx_Battle_Hit_A_Normal.png' },
+  // Fx_Battle_Hit_A_Normal.webp is yellow/gold
+  yellow: { file: 'Fx_Battle_Hit_A_Normal.webp' },
   orange: {
-    file: 'Fx_Battle_Hit_A_Normal.png',
+    file: 'Fx_Battle_Hit_A_Normal.webp',
     tintFilter: 'hue-rotate(-24deg) saturate(1.35)',
   },
   red: {
-    file: 'Fx_Battle_Hit_A_Normal.png',
+    file: 'Fx_Battle_Hit_A_Normal.webp',
     tintFilter: 'hue-rotate(-46deg) saturate(1.5) brightness(0.95)',
   },
   brown: {
-    file: 'Fx_Battle_Hit_A_Normal.png',
+    file: 'Fx_Battle_Hit_A_Normal.webp',
     tintFilter: 'hue-rotate(-20deg) saturate(0.82) brightness(0.78)',
   },
   green: {
-    file: 'Fx_Battle_Hit_A_Normal.png',
+    file: 'Fx_Battle_Hit_A_Normal.webp',
     tintFilter: 'hue-rotate(68deg) saturate(1.25) brightness(0.96)',
   },
   pink: {
-    file: 'Fx_Battle_Hit_A_Normal.png',
+    file: 'Fx_Battle_Hit_A_Normal.webp',
     tintFilter: 'hue-rotate(-82deg) saturate(1.35) brightness(1.06)',
   },
-  // Fx_Battle_Hit_A_Blue.png is bright cyan/blue
-  blue: { file: 'Fx_Battle_Hit_A_Blue.png' },
+  // Fx_Battle_Hit_A_Blue.webp is bright cyan/blue
+  blue: { file: 'Fx_Battle_Hit_A_Blue.webp' },
   teal: {
-    file: 'Fx_Battle_Hit_A_Blue.png',
+    file: 'Fx_Battle_Hit_A_Blue.webp',
     tintFilter: 'hue-rotate(-22deg) saturate(1.1)',
   },
   purple: {
-    file: 'Fx_Battle_Hit_A_Blue.png',
+    file: 'Fx_Battle_Hit_A_Blue.webp',
     tintFilter: 'hue-rotate(68deg) saturate(1.15)',
   },
   white: {
-    file: 'Fx_Battle_Hit_A_Blue.png',
+    file: 'Fx_Battle_Hit_A_Blue.webp',
     tintFilter: 'saturate(0.22) brightness(1.24)',
   },
-  // Fx_Battle_Hit_A_Dark.png is black + dark purple
-  dark: { file: 'Fx_Battle_Hit_A_Dark.png' },
+  // Fx_Battle_Hit_A_Dark.webp is black + dark purple
+  dark: { file: 'Fx_Battle_Hit_A_Dark.webp' },
 };
 
 const THRUST_SHEET_BY_COLOR: Record<
   PhysicalVfxColor,
   { file: string; tintFilter?: string }
 > = {
-  // Fx_Battle_Thrust_A_Normal.png is gold rays + cyan ring
-  yellow: { file: 'Fx_Battle_Thrust_A_Normal.png' },
+  // Fx_Battle_Thrust_A_Normal.webp is gold rays + cyan ring
+  yellow: { file: 'Fx_Battle_Thrust_A_Normal.webp' },
   orange: {
-    file: 'Fx_Battle_Thrust_A_Normal.png',
+    file: 'Fx_Battle_Thrust_A_Normal.webp',
     tintFilter: 'hue-rotate(-26deg) saturate(1.35)',
   },
   red: {
-    file: 'Fx_Battle_Thrust_A_Normal.png',
+    file: 'Fx_Battle_Thrust_A_Normal.webp',
     tintFilter: 'hue-rotate(-48deg) saturate(1.45) brightness(0.95)',
   },
   brown: {
-    file: 'Fx_Battle_Thrust_A_Normal.png',
+    file: 'Fx_Battle_Thrust_A_Normal.webp',
     tintFilter: 'hue-rotate(-22deg) saturate(0.8) brightness(0.78)',
   },
   green: {
-    file: 'Fx_Battle_Thrust_A_Normal.png',
+    file: 'Fx_Battle_Thrust_A_Normal.webp',
     tintFilter: 'hue-rotate(68deg) saturate(1.25)',
   },
   pink: {
-    file: 'Fx_Battle_Thrust_A_Normal.png',
+    file: 'Fx_Battle_Thrust_A_Normal.webp',
     tintFilter: 'hue-rotate(-82deg) saturate(1.35) brightness(1.06)',
   },
-  // Fx_Battle_Thrust_A_Blue.png is blue rays + gold ring
-  blue: { file: 'Fx_Battle_Thrust_A_Blue.png' },
+  // Fx_Battle_Thrust_A_Blue.webp is blue rays + gold ring
+  blue: { file: 'Fx_Battle_Thrust_A_Blue.webp' },
   teal: {
-    file: 'Fx_Battle_Thrust_A_Blue.png',
+    file: 'Fx_Battle_Thrust_A_Blue.webp',
     tintFilter: 'hue-rotate(-24deg) saturate(1.1)',
   },
   purple: {
-    file: 'Fx_Battle_Thrust_A_Blue.png',
+    file: 'Fx_Battle_Thrust_A_Blue.webp',
     tintFilter: 'hue-rotate(68deg) saturate(1.15)',
   },
   white: {
-    file: 'Fx_Battle_Thrust_A_Blue.png',
+    file: 'Fx_Battle_Thrust_A_Blue.webp',
     tintFilter: 'saturate(0.26) brightness(1.24)',
   },
-  // Fx_Battle_Thrust_A_Dark.png is dark navy/black rays + crimson ring
-  dark: { file: 'Fx_Battle_Thrust_A_Dark.png' },
+  // Fx_Battle_Thrust_A_Dark.webp is dark navy/black rays + crimson ring
+  dark: { file: 'Fx_Battle_Thrust_A_Dark.webp' },
 };
 
 /**

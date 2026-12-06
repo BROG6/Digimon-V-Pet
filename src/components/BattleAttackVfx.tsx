@@ -57,7 +57,8 @@ const SpriteSheetCell: React.FC<{
     (totalFrames > 1
       ? Math.max(45, Math.min(115, Math.floor((animDurationMs * 0.92) / totalFrames)))
       : animDurationMs);
-  const sheetUrl = `/assets/vfx/${encodeURIComponent(sheet.file)}`;
+  const resolvedVfxFile = sheet.file.endsWith('.png') ? `${sheet.file.slice(0, -4)}.webp` : sheet.file;
+  const sheetUrl = `/assets/vfx/${encodeURIComponent(resolvedVfxFile)}`;
 
   const [frameIdx, setFrameIdx] = useState(0);
   const [started, setStarted] = useState(delayMs <= 0);

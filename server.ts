@@ -239,7 +239,7 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
       }
 
       const mergedOverrides = { ...currentOverrides, ...overrides };
-      fs.writeFileSync(OVERRIDES_FILE, JSON.stringify(mergedOverrides, null, 2), 'utf-8');
+      fs.writeFileSync(OVERRIDES_FILE, JSON.stringify(mergedOverrides), 'utf-8');
 
       // 2. Update NEW_DIGIMON_SPRITES in newDigimonSprites.ts so git commits and exports contain the fixed states
       let codeUpdated = false;

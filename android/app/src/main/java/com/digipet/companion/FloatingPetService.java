@@ -3589,7 +3589,7 @@ public class FloatingPetService extends Service {
             : "Digimon";
         String sUrl = intent.getStringExtra("spriteUrl") != null
             ? intent.getStringExtra("spriteUrl")
-            : "assets/digidestined/agumon.png";
+            : "assets/digidestined/agumon.webp";
         String newKey = sName + "|" + sUrl;
         boolean hasEvoMessage = pendingEvolvedMessage != null && !pendingEvolvedMessage.isEmpty();
 
@@ -3708,7 +3708,7 @@ public class FloatingPetService extends Service {
             JSONObject obj = new JSONObject(rawPayload);
             String targetSpeciesId = obj.optString("speciesId", "");
             String targetName = obj.optString("speciesName", "Digimon");
-            String spriteUrl = obj.optString("spriteUrl", "assets/digidestined/agumon.png");
+            String spriteUrl = obj.optString("spriteUrl", "assets/digidestined/agumon.webp");
             String evolvedMsg = obj.optString("evolvedMessage", "Digivolved into " + targetName + "!");
             boolean nextFlying = obj.optBoolean("isFlying", isFlyingPet);
             String nextStage = obj.optString("stage", petStage);
@@ -4343,7 +4343,7 @@ public class FloatingPetService extends Service {
             : syncPrefs.getString("savedSpeciesName", "Digimon");
         String rawSpriteUrl = intent != null && intent.getStringExtra("spriteUrl") != null
             ? intent.getStringExtra("spriteUrl")
-            : syncPrefs.getString("savedSpriteUrl", "assets/digidestined/agumon.png");
+            : syncPrefs.getString("savedSpriteUrl", "assets/digidestined/agumon.webp");
         loadedSpeciesKey = speciesName + "|" + rawSpriteUrl;
 
         loadWebViewFromFields(
@@ -4543,11 +4543,14 @@ public class FloatingPetService extends Service {
         );
         applyWindowDimensionsForSleepState(initialIsSleeping);
 
-        String relSpriteUrl = rawSpriteUrl != null ? rawSpriteUrl : "assets/digidestined/agumon.png";
+        String relSpriteUrl = rawSpriteUrl != null ? rawSpriteUrl : "assets/digidestined/agumon.webp";
         if (relSpriteUrl.startsWith("file:///android_asset/public/")) {
             relSpriteUrl = relSpriteUrl.substring("file:///android_asset/public/".length());
         } else if (relSpriteUrl.startsWith("/")) {
             relSpriteUrl = relSpriteUrl.substring(1);
+        }
+        if (relSpriteUrl.contains("assets/digidestined/") && relSpriteUrl.endsWith(".png")) {
+            relSpriteUrl = relSpriteUrl.substring(0, relSpriteUrl.length() - 4) + ".webp";
         }
         String absSpriteUrl = "file:///android_asset/public/" + relSpriteUrl;
 

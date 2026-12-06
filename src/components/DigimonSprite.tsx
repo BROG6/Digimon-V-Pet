@@ -6,7 +6,7 @@ import {
   BOTAMON_FRAMES 
 } from '../utils/battleSpiritSprites';
 import { NEW_DIGIMON_SPRITES, SpriteFrame } from '../utils/newDigimonSprites';
-import { getEffectiveSpriteConfig } from '../utils/customSpriteManager';
+import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
 import { PixelBerryIcon, PixelMeatIcon, PixelMushroomIcon, PixelSirloinIcon, PixelVitaminIcon } from './PixelItemIcons';
 
 // Cached HTMLImageElement loader so spritesheet frames blit onto native-pixel canvases
@@ -14,7 +14,8 @@ import { PixelBerryIcon, PixelMeatIcon, PixelMushroomIcon, PixelSirloinIcon, Pix
 const spriteImageCache = new Map<string, HTMLImageElement>();
 const spriteImageListeners = new Map<string, Set<() => void>>();
 
-function acquireSpriteImage(src: string, onLoad: () => void): HTMLImageElement | null {
+function acquireSpriteImage(rawSrc: string, onLoad: () => void): HTMLImageElement | null {
+  const src = normalizeDigidestinedSheetPath(rawSrc);
   if (typeof window === 'undefined' || !src) return null;
   const cached = spriteImageCache.get(src);
   if (cached) {
@@ -55,7 +56,8 @@ function acquireSpriteImage(src: string, onLoad: () => void): HTMLImageElement |
   return null;
 }
 
-function unsubscribeSpriteImage(src: string, onLoad: () => void) {
+function unsubscribeSpriteImage(rawSrc: string, onLoad: () => void) {
+  const src = normalizeDigidestinedSheetPath(rawSrc);
   const listeners = spriteImageListeners.get(src);
   if (listeners) {
     listeners.delete(onLoad);
@@ -73,10 +75,11 @@ const frameDataUrlCache = new Map<string, CachedFrameResult>();
 let scratchFrameCanvas: HTMLCanvasElement | null = null;
 
 function getCroppedFrameDataUrl(
-  sheetSrc: string,
+  rawSheetSrc: string,
   frame: SpriteFrame,
   filter?: string
 ): CachedFrameResult {
+  const sheetSrc = normalizeDigidestinedSheetPath(rawSheetSrc);
   if (typeof document === 'undefined' || !sheetSrc || frame.w <= 0 || frame.h <= 0) {
     return { url: null, filterApplied: false, tainted: false };
   }
@@ -202,21 +205,23 @@ const PixelSpriteCanvasFallback: React.FC<PixelSpriteCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [imageReadyTick, setImageReadyTick] = useState(0);
 
+  const resolvedSheetSrc = normalizeDigidestinedSheetPath(sheetSrc);
+
   useEffect(() => {
-    if (!sheetSrc) return;
+    if (!resolvedSheetSrc) return;
     let cancelled = false;
     const notify = () => {
       if (!cancelled) setImageReadyTick((t) => t + 1);
     };
-    const ready = acquireSpriteImage(sheetSrc, notify);
+    const ready = acquireSpriteImage(resolvedSheetSrc, notify);
     if (ready) {
       setImageReadyTick((t) => t + 1);
     }
     return () => {
       cancelled = true;
-      unsubscribeSpriteImage(sheetSrc, notify);
+      unsubscribeSpriteImage(resolvedSheetSrc, notify);
     };
-  }, [sheetSrc]);
+  }, [resolvedSheetSrc]);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -225,7 +230,7 @@ const PixelSpriteCanvasFallback: React.FC<PixelSpriteCanvasProps> = ({
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvasW, canvasH);
-    const img = spriteImageCache.get(sheetSrc);
+    const img = spriteImageCache.get(resolvedSheetSrc);
     if (!img || !img.complete || img.naturalWidth === 0 || frame.w <= 0 || frame.h <= 0) {
       return;
     }

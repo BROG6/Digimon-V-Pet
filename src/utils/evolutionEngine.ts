@@ -15,7 +15,7 @@ import {
   resolveValidSpeciesId,
   SPECIAL_ITEMS,
 } from '../data/digidex';
-import { getEffectiveSpriteConfig } from './customSpriteManager';
+import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from './customSpriteManager';
 import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getPersonalityProfile, personalizeQuoteForPlayer } from './digimonPersonality';
 import { getGridRowRatios, GridLayoutPresetId, isFlyingSpecies } from './petOverlayEngine';
@@ -1208,7 +1208,7 @@ function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, pl
     speciesType: species?.type || 'Digital Monster',
     description: species?.description || '',
     signatureMove: species?.signatureMove?.name || '',
-    spriteUrl: conf?.sheetPath || '/assets/digidestined/agumon.png',
+    spriteUrl: normalizeDigidestinedSheetPath(conf?.sheetPath) || '/assets/digidestined/agumon.webp',
     sheetWidth: conf?.sheetWidth || 200,
     sheetHeight: conf?.sheetHeight || 200,
     stageWidth: conf?.stageWidth || 0,

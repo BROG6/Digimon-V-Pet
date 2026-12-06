@@ -188,7 +188,10 @@ public class OverlayPlugin extends Plugin {
         }
 
         String speciesName = call.getString("speciesName", "Agumon");
-        String spriteUrl = call.getString("spriteUrl", "file:///android_asset/public/assets/digidestined/agumon.png");
+        String spriteUrl = call.getString("spriteUrl", "file:///android_asset/public/assets/digidestined/agumon.webp");
+        if (spriteUrl != null && spriteUrl.contains("assets/digidestined/") && spriteUrl.endsWith(".png")) {
+            spriteUrl = spriteUrl.substring(0, spriteUrl.length() - 4) + ".webp";
+        }
         Integer sheetWidth = call.getInt("sheetWidth", 200);
         Integer sheetHeight = call.getInt("sheetHeight", 200);
         Integer stageWidth = call.getInt("stageWidth", 0);

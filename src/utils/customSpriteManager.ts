@@ -12,9 +12,38 @@ export interface AvailableSpritesheet {
   displayName: string;
 }
 
+export function normalizeDigidestinedSheetPath(path?: string): string {
+  if (!path) return '';
+  if (path.includes('/assets/digidestined/') && path.endsWith('.png')) {
+    return `${path.slice(0, -4)}.webp`;
+  }
+  return path;
+}
+
+export function normalizeSpriteConfigPaths(config: DigimonSpriteConfig): DigimonSpriteConfig {
+  if (!config) return config;
+  const normalizedSheetPath = normalizeDigidestinedSheetPath(config.sheetPath);
+  const frames = { ...config.frames };
+  for (const poseKey of Object.keys(frames) as Array<keyof typeof frames>) {
+    const list = frames[poseKey];
+    if (Array.isArray(list)) {
+      frames[poseKey] = list.map((f) =>
+        f && f.sheetPath
+          ? { ...f, sheetPath: normalizeDigidestinedSheetPath(f.sheetPath) }
+          : f
+      );
+    }
+  }
+  return {
+    ...config,
+    sheetPath: normalizedSheetPath || config.sheetPath,
+    frames,
+  };
+}
+
 const DIGIDESTINED_SPRITESHEETS: AvailableSpritesheet[] = Object.keys(NEW_DIGIMON_SPRITES).map((id) => ({
-  filename: `${id}.png`,
-  path: `/assets/digidestined/${id}.png`,
+  filename: `${id}.webp`,
+  path: `/assets/digidestined/${id}.webp`,
   speciesKeywords: [id],
   displayName: `${id.charAt(0).toUpperCase() + id.slice(1)} (Original Digidestined)`,
 }));
@@ -22,26 +51,26 @@ const DIGIDESTINED_SPRITESHEETS: AvailableSpritesheet[] = Object.keys(NEW_DIGIMO
 export const ALL_AVAILABLE_SPRITESHEETS: AvailableSpritesheet[] = [
   ...DIGIDESTINED_SPRITESHEETS,
   // Alternate & multi-sheet variants stored in /assets/digidestined/
-  { filename: 'wargreymon_2.png', path: '/assets/digidestined/wargreymon_2.png', speciesKeywords: ['wargreymon'], displayName: 'WarGreymon (Sheet 2 - Alt)' },
-  { filename: 'garudamon_2.png', path: '/assets/digidestined/garudamon_2.png', speciesKeywords: ['garudamon'], displayName: 'Garudamon (Sheet 2)' },
-  { filename: 'garudamon_3.png', path: '/assets/digidestined/garudamon_3.png', speciesKeywords: ['garudamon'], displayName: 'Garudamon (Sheet 3)' },
-  { filename: 'phoenixmon_3.png', path: '/assets/digidestined/phoenixmon_3.png', speciesKeywords: ['phoenixmon'], displayName: 'Phoenixmon (Sheet 3)' },
-  { filename: 'phoenixmon_4.png', path: '/assets/digidestined/phoenixmon_4.png', speciesKeywords: ['phoenixmon'], displayName: 'Phoenixmon (Sheet 4)' },
-  { filename: 'phoenixmon_5.png', path: '/assets/digidestined/phoenixmon_5.png', speciesKeywords: ['phoenixmon'], displayName: 'Phoenixmon (Sheet 5)' },
-  { filename: 'magnaangemon_2.png', path: '/assets/digidestined/magnaangemon_2.png', speciesKeywords: ['magnaangemon'], displayName: 'MagnaAngemon (Sheet 2)' },
-  { filename: 'magnaangemon_3.png', path: '/assets/digidestined/magnaangemon_3.png', speciesKeywords: ['magnaangemon'], displayName: 'MagnaAngemon (Sheet 3)' },
-  { filename: 'magnaangemon_4.png', path: '/assets/digidestined/magnaangemon_4.png', speciesKeywords: ['magnaangemon'], displayName: 'MagnaAngemon (Sheet 4)' },
-  { filename: 'angewomon_2.png', path: '/assets/digidestined/angewomon_2.png', speciesKeywords: ['angewomon'], displayName: 'Angewomon (Sheet 2)' },
-  { filename: 'magnadramon_2.png', path: '/assets/digidestined/magnadramon_2.png', speciesKeywords: ['magnadramon'], displayName: 'Magnadramon (Sheet 2)' },
-  { filename: 'rosemon_2.png', path: '/assets/digidestined/rosemon_2.png', speciesKeywords: ['rosemon'], displayName: 'Rosemon (Sheet 2)' },
-  { filename: 'seraphimon_2.png', path: '/assets/digidestined/seraphimon_2.png', speciesKeywords: ['seraphimon'], displayName: 'Seraphimon (Sheet 2)' },
-  { filename: 'vikemon_2.png', path: '/assets/digidestined/vikemon_2.png', speciesKeywords: ['vikemon'], displayName: 'Vikemon (Sheet 2)' },
-  { filename: 'weregarurumon_2.png', path: '/assets/digidestined/weregarurumon_2.png', speciesKeywords: ['weregarurumon'], displayName: 'WereGarurumon (Sheet 2)' },
-  { filename: 'zudomon_2.png', path: '/assets/digidestined/zudomon_2.png', speciesKeywords: ['zudomon'], displayName: 'Zudomon (Sheet 2)' },
-  { filename: 'zudomon_3.png', path: '/assets/digidestined/zudomon_3.png', speciesKeywords: ['zudomon'], displayName: 'Zudomon (Sheet 3)' },
-  { filename: 'herculeskabuterimon_2.png', path: '/assets/digidestined/herculeskabuterimon_2.png', speciesKeywords: ['herculeskabuterimon'], displayName: 'HerculesKabuterimon (Sheet 2)' },
-  { filename: 'metalgarurumon_4.png', path: '/assets/digidestined/metalgarurumon_4.png', speciesKeywords: ['metalgarurumon'], displayName: 'MetalGarurumon (Sheet 4)' },
-  { filename: 'metalgreymon_2.png', path: '/assets/digidestined/metalgreymon_2.png', speciesKeywords: ['metalgreymon'], displayName: 'MetalGreymon (Sheet 2)' },
+  { filename: 'wargreymon_2.webp', path: '/assets/digidestined/wargreymon_2.webp', speciesKeywords: ['wargreymon'], displayName: 'WarGreymon (Sheet 2 - Alt)' },
+  { filename: 'garudamon_2.webp', path: '/assets/digidestined/garudamon_2.webp', speciesKeywords: ['garudamon'], displayName: 'Garudamon (Sheet 2)' },
+  { filename: 'garudamon_3.webp', path: '/assets/digidestined/garudamon_3.webp', speciesKeywords: ['garudamon'], displayName: 'Garudamon (Sheet 3)' },
+  { filename: 'phoenixmon_3.webp', path: '/assets/digidestined/phoenixmon_3.webp', speciesKeywords: ['phoenixmon'], displayName: 'Phoenixmon (Sheet 3)' },
+  { filename: 'phoenixmon_4.webp', path: '/assets/digidestined/phoenixmon_4.webp', speciesKeywords: ['phoenixmon'], displayName: 'Phoenixmon (Sheet 4)' },
+  { filename: 'phoenixmon_5.webp', path: '/assets/digidestined/phoenixmon_5.webp', speciesKeywords: ['phoenixmon'], displayName: 'Phoenixmon (Sheet 5)' },
+  { filename: 'magnaangemon_2.webp', path: '/assets/digidestined/magnaangemon_2.webp', speciesKeywords: ['magnaangemon'], displayName: 'MagnaAngemon (Sheet 2)' },
+  { filename: 'magnaangemon_3.webp', path: '/assets/digidestined/magnaangemon_3.webp', speciesKeywords: ['magnaangemon'], displayName: 'MagnaAngemon (Sheet 3)' },
+  { filename: 'magnaangemon_4.webp', path: '/assets/digidestined/magnaangemon_4.webp', speciesKeywords: ['magnaangemon'], displayName: 'MagnaAngemon (Sheet 4)' },
+  { filename: 'angewomon_2.webp', path: '/assets/digidestined/angewomon_2.webp', speciesKeywords: ['angewomon'], displayName: 'Angewomon (Sheet 2)' },
+  { filename: 'magnadramon_2.webp', path: '/assets/digidestined/magnadramon_2.webp', speciesKeywords: ['magnadramon'], displayName: 'Magnadramon (Sheet 2)' },
+  { filename: 'rosemon_2.webp', path: '/assets/digidestined/rosemon_2.webp', speciesKeywords: ['rosemon'], displayName: 'Rosemon (Sheet 2)' },
+  { filename: 'seraphimon_2.webp', path: '/assets/digidestined/seraphimon_2.webp', speciesKeywords: ['seraphimon'], displayName: 'Seraphimon (Sheet 2)' },
+  { filename: 'vikemon_2.webp', path: '/assets/digidestined/vikemon_2.webp', speciesKeywords: ['vikemon'], displayName: 'Vikemon (Sheet 2)' },
+  { filename: 'weregarurumon_2.webp', path: '/assets/digidestined/weregarurumon_2.webp', speciesKeywords: ['weregarurumon'], displayName: 'WereGarurumon (Sheet 2)' },
+  { filename: 'zudomon_2.webp', path: '/assets/digidestined/zudomon_2.webp', speciesKeywords: ['zudomon'], displayName: 'Zudomon (Sheet 2)' },
+  { filename: 'zudomon_3.webp', path: '/assets/digidestined/zudomon_3.webp', speciesKeywords: ['zudomon'], displayName: 'Zudomon (Sheet 3)' },
+  { filename: 'herculeskabuterimon_2.webp', path: '/assets/digidestined/herculeskabuterimon_2.webp', speciesKeywords: ['herculeskabuterimon'], displayName: 'HerculesKabuterimon (Sheet 2)' },
+  { filename: 'metalgarurumon_4.webp', path: '/assets/digidestined/metalgarurumon_4.webp', speciesKeywords: ['metalgarurumon'], displayName: 'MetalGarurumon (Sheet 4)' },
+  { filename: 'metalgreymon_2.webp', path: '/assets/digidestined/metalgreymon_2.webp', speciesKeywords: ['metalgreymon'], displayName: 'MetalGreymon (Sheet 2)' },
 ];
 
 export function getMatchingSpritesheets(speciesId: string): AvailableSpritesheet[] {
@@ -73,15 +102,18 @@ export function loadStoredOverrides(): Record<string, DigimonSpriteConfig> {
   }
 
   // Merge: baked overrides from repository first, overlaid by local browser tweaks
-  cachedOverrides = {
+  const rawMerged: Record<string, DigimonSpriteConfig> = {
     ...(bakedSpriteOverrides as Record<string, DigimonSpriteConfig>),
     ...localData,
   };
+  cachedOverrides = {};
 
-  // Directly stamp into master NEW_DIGIMON_SPRITES record
-  for (const [speciesId, config] of Object.entries(cachedOverrides)) {
+  // Directly stamp into master NEW_DIGIMON_SPRITES record with normalized paths
+  for (const [speciesId, config] of Object.entries(rawMerged)) {
     if (config) {
-      NEW_DIGIMON_SPRITES[speciesId] = config;
+      const normalized = normalizeSpriteConfigPaths(config);
+      cachedOverrides[speciesId] = normalized;
+      NEW_DIGIMON_SPRITES[speciesId] = normalized;
     }
   }
 
@@ -112,12 +144,13 @@ export function getEffectiveSpriteConfig(speciesId: string): DigimonSpriteConfig
 }
 
 export function saveCustomSpriteConfig(speciesId: string, config: DigimonSpriteConfig): void {
+  const normalized = normalizeSpriteConfigPaths(config);
   // Immediately update NEW_DIGIMON_SPRITES in memory so it is the permanent new master sprite
-  NEW_DIGIMON_SPRITES[speciesId] = config;
+  NEW_DIGIMON_SPRITES[speciesId] = normalized;
 
   if (typeof window === 'undefined') return;
   const current = loadStoredOverrides();
-  current[speciesId] = config;
+  current[speciesId] = normalized;
   cachedOverrides = { ...current };
 
   try {

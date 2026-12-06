@@ -24,6 +24,10 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -65,6 +69,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -293,6 +298,7 @@ public class FloatingPetService extends Service {
     private File overlayAudioTempFile = null;
     private volatile long overlayAudioEpoch = 0L;
     private volatile String preferredOverlaySpeakUrl = null;
+    private final Map<String, Long> failedOverlaySpeakHostsUntil = new HashMap<>();
     private final Map<String, byte[]> overlayAudioCache = new LinkedHashMap<String, byte[]>(24, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
@@ -442,34 +448,92 @@ public class FloatingPetService extends Service {
         initOverlayTts();
     }
 
+    private boolean isOverlayGoogleTtsInstalled() {
+        try {
+            getPackageManager().getPackageInfo("com.google.android.tts", 0);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isOverlayOnline() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network net = cm.getActiveNetwork();
+                if (net == null) return false;
+                NetworkCapabilities nc = cm.getNetworkCapabilities(net);
+                return nc != null && (
+                    nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    || nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                );
+            } else {
+                NetworkInfo info = cm.getActiveNetworkInfo();
+                return info != null && info.isConnected();
+            }
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    private void onOverlayTtsReady() {
+        overlayTtsReady = true;
+        try {
+            if (overlayTts != null && overlayTts.isLanguageAvailable(Locale.US) >= TextToSpeech.LANG_AVAILABLE) {
+                overlayTts.setLanguage(Locale.US);
+            }
+        } catch (Exception ignored) {}
+        final String queued = pendingOverlayTtsText;
+        pendingOverlayTtsText = null;
+        if (queued != null && !queued.isEmpty()) {
+            physicsHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    speakOverlayMessage(queued);
+                }
+            });
+        }
+    }
+
     private void initOverlayTts() {
         if (overlayTts != null) return;
         try {
-            overlayTts = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
+            final TextToSpeech.OnInitListener fallbackListener = new TextToSpeech.OnInitListener() {
                 @Override
                 public void onInit(int status) {
                     if (status == TextToSpeech.SUCCESS && overlayTts != null) {
-                        overlayTtsReady = true;
-                        try {
-                            if (overlayTts.isLanguageAvailable(Locale.US) >= TextToSpeech.LANG_AVAILABLE) {
-                                overlayTts.setLanguage(Locale.US);
-                            }
-                        } catch (Exception ignored) {}
-                        final String queued = pendingOverlayTtsText;
-                        pendingOverlayTtsText = null;
-                        if (queued != null && !queued.isEmpty()) {
-                            physicsHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    speakOverlayMessage(queued);
-                                }
-                            });
-                        }
+                        onOverlayTtsReady();
                     } else {
                         overlayTtsReady = false;
                     }
                 }
-            });
+            };
+            if (isOverlayGoogleTtsInstalled()) {
+                overlayTts = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
+                    @Override
+                    public void onInit(int status) {
+                        if (status == TextToSpeech.SUCCESS && overlayTts != null) {
+                            onOverlayTtsReady();
+                        } else {
+                            try {
+                                if (overlayTts != null) overlayTts.shutdown();
+                            } catch (Exception ignored) {}
+                            try {
+                                overlayTts = new TextToSpeech(getApplicationContext(), fallbackListener);
+                            } catch (Exception ignored) {
+                                overlayTts = null;
+                                overlayTtsReady = false;
+                            }
+                        }
+                    }
+                }, "com.google.android.tts");
+            } else {
+                overlayTts = new TextToSpeech(getApplicationContext(), fallbackListener);
+            }
         } catch (Exception ignored) {
             overlayTts = null;
             overlayTtsReady = false;
@@ -558,10 +622,11 @@ public class FloatingPetService extends Service {
                 }
 
                 String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
+                boolean online = isOverlayOnline();
                 if (v.isNetworkConnectionRequired()) {
-                    score -= 10;
+                    score += online ? 12 : -25;
                 } else if (name.endsWith("-local") || name.contains("-local")) {
-                    score += 4;
+                    score += online ? 0 : 6;
                 }
 
                 boolean looksMale =
@@ -688,8 +753,8 @@ public class FloatingPetService extends Service {
                 conn.setRequestProperty("Accept", "application/json");
                 conn.setRequestProperty("User-Agent", "DigiPet-Android/1.2");
                 conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(20000);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(18000);
                 conn.setDoOutput(true);
                 byte[] outBytes = (bodyJson != null ? bodyJson : "{}").getBytes("UTF-8");
                 conn.setFixedLengthStreamingMode(outBytes.length);
@@ -714,12 +779,20 @@ public class FloatingPetService extends Service {
                         redirects++;
                         continue;
                     }
+                    synchronized (failedOverlaySpeakHostsUntil) {
+                        failedOverlaySpeakHostsUntil.put(targetUrl, System.currentTimeMillis() + 60_000L);
+                    }
                     return null;
                 }
                 break;
             }
 
             if (conn == null || code < 200 || code >= 300) {
+                if (code == 401 || code == 403 || code == 404) {
+                    synchronized (failedOverlaySpeakHostsUntil) {
+                        failedOverlaySpeakHostsUntil.put(targetUrl, System.currentTimeMillis() + 60_000L);
+                    }
+                }
                 return null;
             }
 
@@ -1000,11 +1073,25 @@ public class FloatingPetService extends Service {
             @Override
             public void run() {
                 byte[] wavBytes = null;
-                for (String endpoint : speakEndpoints) {
+                long nowMs = System.currentTimeMillis();
+                List<String> eligibleEndpoints = new ArrayList<>();
+                synchronized (failedOverlaySpeakHostsUntil) {
+                    for (String endpoint : speakEndpoints) {
+                        Long until = failedOverlaySpeakHostsUntil.get(endpoint);
+                        if (until == null || nowMs >= until) {
+                            eligibleEndpoints.add(endpoint);
+                        }
+                    }
+                }
+                List<String> attemptPool = eligibleEndpoints.isEmpty() ? speakEndpoints : eligibleEndpoints;
+                for (String endpoint : attemptPool) {
                     if (myEpoch != overlayAudioEpoch || !isRunning) return;
                     wavBytes = postSpeakRequest(endpoint, requestBodyJson);
                     if (wavBytes != null) {
                         preferredOverlaySpeakUrl = endpoint;
+                        synchronized (failedOverlaySpeakHostsUntil) {
+                            failedOverlaySpeakHostsUntil.remove(endpoint);
+                        }
                         synchronized (overlayAudioCache) {
                             overlayAudioCache.put(cacheKey, wavBytes);
                         }

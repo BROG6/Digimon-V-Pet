@@ -561,6 +561,16 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
   };
   let preferredTtsVariantLabel: string | null = null;
 
+  // Health check so native mobile clients can verify neural voice endpoint availability quickly
+  app.get('/api/digimon/speak/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      tts: Boolean(ai),
+      preferredVariant: preferredTtsVariantLabel || 'flash-lite-tts-v1beta',
+    });
+  });
+
   // API: Neural Text-to-Speech for Digimon Voice Chat & Battle Cries
   app.post('/api/digimon/speak', async (req, res) => {
     try {
@@ -629,6 +639,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
       }
 
       const generationPromise = (async () => {
+        // Default to low-latency gemini-3.8-flash-lite-tts on v1beta first (~2s) so chat & battle cries don't stall on cold start
         const allVariants: Array<{
           label: string;
           model: string;
@@ -636,10 +647,10 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
           useSpeechMetadata: boolean;
         }> = [
           ...(ttsClients.v1beta
-            ? [{ label: 'flash-tts-v1beta', model: 'gemini-3.8-flash-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
+            ? [{ label: 'flash-lite-tts-v1beta', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
             : []),
           ...(ttsClients.v1beta
-            ? [{ label: 'flash-lite-tts-v1beta', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
+            ? [{ label: 'flash-tts-v1beta', model: 'gemini-3.8-flash-tts', client: ttsClients.v1beta, useSpeechMetadata: true }]
             : []),
           ...(ttsClients.v1alpha
             ? [{ label: 'flash-lite-tts-v1alpha', model: 'gemini-3.8-flash-lite-tts', client: ttsClients.v1alpha, useSpeechMetadata: true }]
@@ -690,7 +701,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
                 },
               }),
               new Promise<never>((_, reject) =>
-                setTimeout(() => reject(new Error(`Gemini TTS request timed out after 10s (${variant.label})`)), 10000)
+                setTimeout(() => reject(new Error(`Gemini TTS request timed out after 7.5s (${variant.label})`)), 7500)
               ),
             ]);
             if (response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {

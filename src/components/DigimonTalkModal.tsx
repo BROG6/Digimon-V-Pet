@@ -14,6 +14,7 @@ import {
   DigimonVoiceProfile,
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
+  NeuralVoiceStatus,
   resolveDigimonVoicePreviewLine,
   resolveDigimonVoiceProfile,
   setDigimonVoiceOverride,
@@ -103,6 +104,9 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   const [serverUrlDraft, setServerUrlDraft] = useState<string>(() => getCustomUpdateUrl());
   const [showVoiceTuning, setShowVoiceTuning] = useState<boolean>(false);
   const [voiceOverrideRev, setVoiceOverrideRev] = useState<number>(0);
+  const [neuralVoiceStatus, setNeuralVoiceStatus] = useState<NeuralVoiceStatus>(() =>
+    digimonVoice.getNeuralVoiceStatus()
+  );
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionHandle | null>(null);
@@ -182,11 +186,19 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
     [clearContinuousTimer]
   );
 
-  // Keep local speaking indicator synchronized with controller
+  // Keep local speaking & neural voice status indicators synchronized with controller
   useEffect(() => {
-    return digimonVoice.subscribe((speaking) => {
+    const unsubSpeak = digimonVoice.subscribe((speaking) => {
       setIsSpeaking(speaking);
     });
+    const unsubStatus = digimonVoice.subscribeNeuralStatus((status) => {
+      setNeuralVoiceStatus(status);
+    });
+    setNeuralVoiceStatus(digimonVoice.getNeuralVoiceStatus());
+    return () => {
+      unsubSpeak();
+      unsubStatus();
+    };
   }, []);
 
   // Stop speech if global sound gets muted and keep header icon reactive
@@ -1146,45 +1158,51 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
           )}
         </div>
 
-        {/* Native APK Server URL Helper (shown only if connection failed on native device) */}
-        {connectionError && Capacitor.isNativePlatform() && (
-          <div className="mb-2 p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] space-y-2">
-            <div className="flex items-center justify-between gap-2 text-amber-200">
-              <span className="truncate">Need a public Server URL for mobile AI Chat</span>
-              <button
-                type="button"
-                onClick={() => setShowServerConfig((v) => !v)}
-                className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-pixel text-[8px] flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <Globe className="w-2.5 h-2.5" />
-                <span>{showServerConfig ? 'HIDE' : 'SET URL'}</span>
-              </button>
-            </div>
-            {showServerConfig && (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="url"
-                  value={serverUrlDraft}
-                  onChange={(e) => setServerUrlDraft(e.target.value)}
-                  placeholder="https://your-shared-app-url.run.app"
-                  className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-cyan-400"
-                />
+        {/* Native APK Server URL Helper (shown if chat connection failed or neural voice endpoint returned 404/401) */}
+        {(connectionError || neuralVoiceStatus === 'server-missing-route') &&
+          Capacitor.isNativePlatform() && (
+            <div className="mb-2 p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] space-y-2">
+              <div className="flex items-center justify-between gap-2 text-amber-200">
+                <span className="truncate">
+                  {connectionError
+                    ? 'Need a public Server URL for mobile AI Chat'
+                    : 'Using device voice — deploy latest server or set Server URL for Web Voices'}
+                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    setCustomUpdateUrl(serverUrlDraft.trim());
-                    setShowServerConfig(false);
-                    setConnectionError(null);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-pixel text-[8px] font-bold shrink-0 cursor-pointer"
+                  onClick={() => setShowServerConfig((v) => !v)}
+                  className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-pixel text-[8px] flex items-center gap-1 shrink-0 cursor-pointer"
                 >
-                  SAVE
+                  <Globe className="w-2.5 h-2.5" />
+                  <span>{showServerConfig ? 'HIDE' : 'SET URL'}</span>
                 </button>
               </div>
-            )}
-          </div>
-        )}
+              {showServerConfig && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="url"
+                    value={serverUrlDraft}
+                    onChange={(e) => setServerUrlDraft(e.target.value)}
+                    placeholder="https://your-shared-app-url.run.app"
+                    className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      setCustomUpdateUrl(serverUrlDraft.trim());
+                      digimonVoice.resetSpeakHostCooldowns();
+                      setShowServerConfig(false);
+                      setConnectionError(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-pixel text-[8px] font-bold shrink-0 cursor-pointer"
+                  >
+                    SAVE
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
         {/* Quick Prompts */}
         <div className="flex flex-wrap gap-1.5 mb-2">

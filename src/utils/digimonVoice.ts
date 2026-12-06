@@ -6,8 +6,15 @@
 
 import { Capacitor } from '@capacitor/core';
 import { DigimonSpecies, DigimonStage } from '../types/digimon';
-import { AppUpdatePlugin, resolveSpeakEndpointCandidates } from './appUpdater';
+import {
+  AppUpdatePlugin,
+  getPreferredSpeakUrl,
+  resolveSpeakEndpointCandidates,
+  setPreferredSpeakUrl,
+} from './appUpdater';
 import { sound } from './audio';
+
+export type NeuralVoiceStatus = 'unknown' | 'active' | 'server-missing-route' | 'offline';
 
 export type VoiceEnergyLevel = 'calm' | 'warm' | 'spirited' | 'explosive';
 
@@ -3781,11 +3788,41 @@ class DigimonVoicePlaybackController {
   private primedHtmlAudio: HTMLAudioElement | null = null;
   private htmlAudioPrimed = false;
   private stateListeners = new Set<(speaking: boolean) => void>();
+  private statusListeners = new Set<(status: NeuralVoiceStatus) => void>();
   private ttsCache = new Map<string, CachedTtsAudio>();
   private inflightPrewarm = new Map<string, Promise<CachedTtsAudio | null>>();
   private prewarmQueue: Array<() => Promise<void>> = [];
   private activePrewarmCount = 0;
-  private preferredSpeakUrl: string | null = null;
+  private preferredSpeakUrl: string | null = getPreferredSpeakUrl() || null;
+  private failedSpeakHostUntil = new Map<string, number>();
+  private neuralStatus: NeuralVoiceStatus = 'unknown';
+
+  public getNeuralVoiceStatus(): NeuralVoiceStatus {
+    return this.neuralStatus;
+  }
+
+  public subscribeNeuralStatus(listener: (status: NeuralVoiceStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  }
+
+  private setNeuralStatus(next: NeuralVoiceStatus) {
+    if (this.neuralStatus === next) return;
+    this.neuralStatus = next;
+    this.statusListeners.forEach((cb) => {
+      try {
+        cb(next);
+      } catch {}
+    });
+  }
+
+  public resetSpeakHostCooldowns(): void {
+    this.failedSpeakHostUntil.clear();
+    this.preferredSpeakUrl = getPreferredSpeakUrl() || null;
+    this.setNeuralStatus('unknown');
+  }
 
   public primeHtmlAudio(): void {
     if (typeof Audio === 'undefined' || sound.getMuted()) return;
@@ -3953,24 +3990,39 @@ class DigimonVoicePlaybackController {
 
     const bodyJson = JSON.stringify({ text, voiceName, voiceId, style });
     const rawCandidates = resolveSpeakEndpointCandidates();
+    const nowMs = Date.now();
+    const nonCooled = rawCandidates.filter((u) => (this.failedSpeakHostUntil.get(u) ?? 0) <= nowMs);
+    const activePool = nonCooled.length > 0 ? nonCooled : rawCandidates;
     const candidates =
-      this.preferredSpeakUrl && rawCandidates.includes(this.preferredSpeakUrl)
+      this.preferredSpeakUrl && activePool.includes(this.preferredSpeakUrl)
         ? [
             this.preferredSpeakUrl,
-            ...rawCandidates.filter((u) => u !== this.preferredSpeakUrl),
+            ...activePool.filter((u) => u !== this.preferredSpeakUrl),
           ]
-        : rawCandidates;
+        : activePool;
+
+    let sawAuthOrMissingRoute = false;
+    let nativePluginHandled = false;
 
     if (Capacitor.isNativePlatform()) {
+      const nativeTimeoutMs = timeoutOverrideMs ?? (battleMode ? 2400 : 18000);
       for (const url of candidates) {
         if (externalSignal?.aborted) return null;
         try {
-          const nativeRes = await AppUpdatePlugin.httpPost({ url, body: bodyJson });
+          const nativeRes = await AppUpdatePlugin.httpPost({
+            url,
+            body: bodyJson,
+            timeoutMs: nativeTimeoutMs,
+          });
+          nativePluginHandled = true;
           if (externalSignal?.aborted) return null;
           if (nativeRes?.ok && nativeRes?.data) {
             const parsed = JSON.parse(nativeRes.data);
             if (parsed?.success && typeof parsed.audioBase64 === 'string' && parsed.audioBase64) {
               this.preferredSpeakUrl = url;
+              setPreferredSpeakUrl(url);
+              this.failedSpeakHostUntil.delete(url);
+              this.setNeuralStatus('active');
               const entry: CachedTtsAudio = {
                 audioBase64: parsed.audioBase64,
                 mimeType: parsed.mimeType || 'audio/wav',
@@ -3979,12 +4031,30 @@ class DigimonVoicePlaybackController {
               return entry;
             }
           }
+          const st = Number(nativeRes?.status || 0);
+          if (st === 401 || st === 403 || st === 404) {
+            sawAuthOrMissingRoute = true;
+            this.failedSpeakHostUntil.set(url, Date.now() + 60_000);
+            if (this.preferredSpeakUrl === url) {
+              this.preferredSpeakUrl = null;
+              setPreferredSpeakUrl('');
+            }
+          }
           // Continue trying any remaining candidate endpoints on 4xx/5xx/bad payload
-        } catch {
-          // try next candidate
+        } catch (nativeErr: any) {
+          const nativeMsg = String(nativeErr?.message || '');
+          const isUnimplemented =
+            nativeErr?.code === 'UNIMPLEMENTED' ||
+            nativeMsg.toLowerCase().includes('not implemented');
+          if (!isUnimplemented) {
+            nativePluginHandled = true;
+          }
         }
       }
-      return null;
+      if (nativePluginHandled) {
+        this.setNeuralStatus(sawAuthOrMissingRoute ? 'server-missing-route' : 'offline');
+        return null;
+      }
     }
 
     const maxAttempts = battleMode ? 1 : 2;
@@ -3992,7 +4062,7 @@ class DigimonVoicePlaybackController {
       for (const url of candidates) {
         if (externalSignal?.aborted) return null;
         const controller = new AbortController();
-        const timeoutMs = timeoutOverrideMs ?? (battleMode ? 1700 : 20000);
+        const timeoutMs = timeoutOverrideMs ?? (battleMode ? 2200 : 20000);
         const timer = window.setTimeout(() => {
           try {
             controller.abort();
@@ -4018,11 +4088,22 @@ class DigimonVoicePlaybackController {
           if (externalSignal?.aborted) return null;
 
           if (!res.ok) {
+            if (res.status === 401 || res.status === 403 || res.status === 404) {
+              sawAuthOrMissingRoute = true;
+              this.failedSpeakHostUntil.set(url, Date.now() + 60_000);
+              if (this.preferredSpeakUrl === url) {
+                this.preferredSpeakUrl = null;
+                setPreferredSpeakUrl('');
+              }
+            }
             continue;
           }
           const data = await res.json();
           if (data?.success && typeof data.audioBase64 === 'string' && data.audioBase64) {
             this.preferredSpeakUrl = url;
+            setPreferredSpeakUrl(url);
+            this.failedSpeakHostUntil.delete(url);
+            this.setNeuralStatus('active');
             const entry: CachedTtsAudio = {
               audioBase64: data.audioBase64,
               mimeType: data.mimeType || 'audio/wav',
@@ -4041,6 +4122,7 @@ class DigimonVoicePlaybackController {
         await new Promise((r) => setTimeout(r, 300));
       }
     }
+    this.setNeuralStatus(sawAuthOrMissingRoute ? 'server-missing-route' : 'offline');
     return null;
   }
 
@@ -4068,7 +4150,7 @@ class DigimonVoicePlaybackController {
       this.prewarmQueue.push(async () => {
         try {
           const entry = await this.fetchNeuralTtsAudio(cleanSpeech, profile, true, undefined, 12000);
-          if (entry && !Capacitor.isNativePlatform()) {
+          if (entry) {
             const ctx = sound.getAudioContext();
             if (ctx && !entry.decodedBuffer) {
               try {
@@ -4135,7 +4217,7 @@ class DigimonVoicePlaybackController {
     if (ctx) {
       try {
         if (ctx.state === 'suspended') {
-          await resumeAudioContextWithTimeout(ctx, 250);
+          await resumeAudioContextWithTimeout(ctx, 450);
         }
         if (this.epoch !== currentEpoch || sound.getMuted()) return false;
 
@@ -4555,6 +4637,19 @@ class DigimonVoicePlaybackController {
       }
 
       if (ttsEntry) {
+        // Play through WebView Web Audio DSP chain FIRST so Native Android matches Web App voices identically
+        const played = await this.playDecodedWavClip(
+          ttsEntry,
+          profile,
+          currentEpoch,
+          battleMode,
+          finishIfCurrent
+        );
+        if (played) return;
+        if (this.epoch !== currentEpoch || sound.getMuted()) {
+          finishIfCurrent();
+          return;
+        }
         if (Capacitor.isNativePlatform()) {
           const playedNative = await this.playNativeWavClip(
             ttsEntry,
@@ -4568,18 +4663,6 @@ class DigimonVoicePlaybackController {
             finishIfCurrent();
             return;
           }
-        }
-        const played = await this.playDecodedWavClip(
-          ttsEntry,
-          profile,
-          currentEpoch,
-          battleMode,
-          finishIfCurrent
-        );
-        if (played) return;
-        if (this.epoch !== currentEpoch || sound.getMuted()) {
-          finishIfCurrent();
-          return;
         }
       }
 

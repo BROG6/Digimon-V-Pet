@@ -46,7 +46,7 @@ export interface AppUpdatePluginInterface {
     installedPrompted?: boolean;
     resolvedUrl?: string;
   }>;
-  httpPost(options: { url: string; body: string }): Promise<{ ok: boolean; status: number; data: string }>;
+  httpPost(options: { url: string; body: string; timeoutMs?: number }): Promise<{ ok: boolean; status: number; data: string }>;
   openExternalUrl(options: { url: string }): Promise<{ success: boolean }>;
   consumeAuthCallback(): Promise<{ url: string }>;
   reloadWebAssets(): Promise<{ success: boolean }>;
@@ -87,6 +87,7 @@ const NOTIFIED_VERSION_KEY = 'digipet_last_notified_version_v1';
 const DISMISSED_VERSION_KEY = 'digipet_dismissed_update_version_v1';
 export const GITHUB_REPO_KEY = 'digipet_github_repo_v3';
 export const USE_GITHUB_RELEASES_KEY = 'digipet_use_github_releases_v2';
+const PREFERRED_SPEAK_URL_KEY = 'digipet_preferred_speak_url_v1';
 
 // Official Cloud Run deployment URLs for DigiPet
 export const DEFAULT_PRODUCTION_URL =
@@ -234,11 +235,34 @@ export function resolveTalkEndpointCandidates(): string[] {
   return resolveApiEndpointCandidates('/api/digimon/talk');
 }
 
+export function getPreferredSpeakUrl(): string {
+  try {
+    return localStorage.getItem(PREFERRED_SPEAK_URL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setPreferredSpeakUrl(url: string): void {
+  try {
+    if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('/'))) {
+      localStorage.setItem(PREFERRED_SPEAK_URL_KEY, url);
+    } else {
+      localStorage.removeItem(PREFERRED_SPEAK_URL_KEY);
+    }
+  } catch {}
+}
+
 /**
  * Returns ordered candidate URLs for the `/api/digimon/speak` neural TTS endpoint.
  */
 export function resolveSpeakEndpointCandidates(): string[] {
-  return resolveApiEndpointCandidates('/api/digimon/speak');
+  const base = resolveApiEndpointCandidates('/api/digimon/speak');
+  const preferred = getPreferredSpeakUrl();
+  if (preferred && base.includes(preferred)) {
+    return [preferred, ...base.filter((u) => u !== preferred)];
+  }
+  return base;
 }
 
 export async function getLocalAppInfo(): Promise<AppInfo> {
@@ -887,6 +911,7 @@ export function getCustomUpdateUrl(): string {
 export function setCustomUpdateUrl(url: string): void {
   try {
     localStorage.setItem(CUSTOM_URL_KEY, url.trim());
+    localStorage.removeItem(PREFERRED_SPEAK_URL_KEY);
   } catch {}
 }
 

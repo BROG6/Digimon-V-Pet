@@ -7,6 +7,10 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -452,6 +456,9 @@ public class AppUpdatePlugin extends Plugin {
             call.reject("URL is required");
             return;
         }
+        final int requestedTimeout = call.getInt("timeoutMs", 25000);
+        final int readTimeoutMs = Math.max(2000, Math.min(35000, requestedTimeout));
+        final int connectTimeoutMs = Math.min(8000, readTimeoutMs);
         final String targetUrl = rewriteLocalhost(rawUrl);
         new Thread(() -> {
             HttpURLConnection conn = null;
@@ -467,8 +474,8 @@ public class AppUpdatePlugin extends Plugin {
                     conn.setRequestProperty("Accept", "application/json");
                     conn.setRequestProperty("User-Agent", "DigiPet-Android/1.2");
                     conn.setInstanceFollowRedirects(false);
-                    conn.setConnectTimeout(15000);
-                    conn.setReadTimeout(35000);
+                    conn.setConnectTimeout(connectTimeoutMs);
+                    conn.setReadTimeout(readTimeoutMs);
                     conn.setDoOutput(true);
                     byte[] outBytes = (body != null ? body : "{}").getBytes("UTF-8");
                     conn.setFixedLengthStreamingMode(outBytes.length);
@@ -633,6 +640,109 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
+    private static boolean isGoogleTtsInstalled(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            ctx.getPackageManager().getPackageInfo("com.google.android.tts", 0);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isDeviceOnline(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network net = cm.getActiveNetwork();
+                if (net == null) return false;
+                NetworkCapabilities nc = cm.getNetworkCapabilities(net);
+                return nc != null && (
+                    nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    || nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                );
+            } else {
+                NetworkInfo info = cm.getActiveNetworkInfo();
+                return info != null && info.isConnected();
+            }
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    private void configureInitializedTts(TextToSpeech ttsInstance) {
+        try {
+            int langRes = ttsInstance.isLanguageAvailable(Locale.US);
+            if (langRes >= TextToSpeech.LANG_AVAILABLE) {
+                ttsInstance.setLanguage(Locale.US);
+            }
+        } catch (Exception ignored) {}
+        ttsInstance.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override
+            public void onStart(String utteranceId) {}
+
+            @Override
+            public void onDone(String utteranceId) {
+                mainHandler.post(() -> {
+                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
+                        if (activeTtsTimeoutRunnable != null) {
+                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                            activeTtsTimeoutRunnable = null;
+                        }
+                        activeTtsUtteranceId = null;
+                        PluginCall call = activeTtsCall;
+                        activeTtsCall = null;
+                        resolveAudioCallSafely(call, true, false);
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String utteranceId) {
+                mainHandler.post(() -> {
+                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
+                        if (activeTtsTimeoutRunnable != null) {
+                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                            activeTtsTimeoutRunnable = null;
+                        }
+                        activeTtsUtteranceId = null;
+                        PluginCall call = activeTtsCall;
+                        activeTtsCall = null;
+                        if (call != null) {
+                            call.reject("Android TextToSpeech playback error");
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onStop(String utteranceId, boolean interrupted) {
+                mainHandler.post(() -> {
+                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
+                        if (activeTtsTimeoutRunnable != null) {
+                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
+                            activeTtsTimeoutRunnable = null;
+                        }
+                        activeTtsUtteranceId = null;
+                        PluginCall call = activeTtsCall;
+                        activeTtsCall = null;
+                        resolveAudioCallSafely(call, false, true);
+                    }
+                });
+            }
+        });
+    }
+
+    private void finishTtsWaiters() {
+        List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
+        pendingTtsWaiters.clear();
+        for (Runnable w : waiters) w.run();
+    }
+
     private void ensureTtsInitialized(Runnable onComplete) {
         mainHandler.post(() -> {
             if (ttsReady || ttsFailed) {
@@ -648,9 +758,7 @@ public class AppUpdatePlugin extends Plugin {
             if (ctx == null) {
                 ttsInitializing = false;
                 ttsFailed = true;
-                List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
-                pendingTtsWaiters.clear();
-                for (Runnable w : waiters) w.run();
+                finishTtsWaiters();
                 return;
             }
 
@@ -658,95 +766,59 @@ public class AppUpdatePlugin extends Plugin {
                 if (ttsInitializing && !ttsReady) {
                     ttsInitializing = false;
                     ttsFailed = true;
-                    List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
-                    pendingTtsWaiters.clear();
-                    for (Runnable w : waiters) w.run();
+                    finishTtsWaiters();
                 }
             };
-            mainHandler.postDelayed(initTimeout, 2500L);
+            mainHandler.postDelayed(initTimeout, 3000L);
+
+            final boolean preferGoogleEngine = isGoogleTtsInstalled(ctx);
+            final TextToSpeech.OnInitListener defaultListener = status -> mainHandler.post(() -> {
+                mainHandler.removeCallbacks(initTimeout);
+                ttsInitializing = false;
+                if (status == TextToSpeech.SUCCESS && nativeTts != null) {
+                    ttsReady = true;
+                    ttsFailed = false;
+                    configureInitializedTts(nativeTts);
+                } else {
+                    ttsReady = false;
+                    ttsFailed = true;
+                }
+                finishTtsWaiters();
+            });
 
             try {
-                nativeTts = new TextToSpeech(ctx, status -> mainHandler.post(() -> {
-                    mainHandler.removeCallbacks(initTimeout);
-                    ttsInitializing = false;
-                    if (status == TextToSpeech.SUCCESS && nativeTts != null) {
-                        ttsReady = true;
-                        ttsFailed = false;
-                        try {
-                            int langRes = nativeTts.isLanguageAvailable(Locale.US);
-                            if (langRes >= TextToSpeech.LANG_AVAILABLE) {
-                                nativeTts.setLanguage(Locale.US);
+                if (preferGoogleEngine) {
+                    nativeTts = new TextToSpeech(ctx, status -> mainHandler.post(() -> {
+                        if (status == TextToSpeech.SUCCESS && nativeTts != null) {
+                            mainHandler.removeCallbacks(initTimeout);
+                            ttsInitializing = false;
+                            ttsReady = true;
+                            ttsFailed = false;
+                            configureInitializedTts(nativeTts);
+                            finishTtsWaiters();
+                        } else {
+                            // Fall back cleanly to system default TTS engine if Google engine init failed
+                            try {
+                                if (nativeTts != null) nativeTts.shutdown();
+                            } catch (Exception ignored) {}
+                            try {
+                                nativeTts = new TextToSpeech(ctx, defaultListener);
+                            } catch (Exception e2) {
+                                mainHandler.removeCallbacks(initTimeout);
+                                ttsInitializing = false;
+                                ttsFailed = true;
+                                finishTtsWaiters();
                             }
-                        } catch (Exception ignored) {}
-                        nativeTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                            @Override
-                            public void onStart(String utteranceId) {}
-
-                            @Override
-                            public void onDone(String utteranceId) {
-                                mainHandler.post(() -> {
-                                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
-                                        if (activeTtsTimeoutRunnable != null) {
-                                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
-                                            activeTtsTimeoutRunnable = null;
-                                        }
-                                        activeTtsUtteranceId = null;
-                                        PluginCall call = activeTtsCall;
-                                        activeTtsCall = null;
-                                        resolveAudioCallSafely(call, true, false);
-                                    }
-                                });
-                            }
-
-                            @Override
-                            public void onError(String utteranceId) {
-                                mainHandler.post(() -> {
-                                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
-                                        if (activeTtsTimeoutRunnable != null) {
-                                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
-                                            activeTtsTimeoutRunnable = null;
-                                        }
-                                        activeTtsUtteranceId = null;
-                                        PluginCall call = activeTtsCall;
-                                        activeTtsCall = null;
-                                        if (call != null) {
-                                            call.reject("Android TextToSpeech playback error");
-                                        }
-                                    }
-                                });
-                            }
-
-                            @Override
-                            public void onStop(String utteranceId, boolean interrupted) {
-                                mainHandler.post(() -> {
-                                    if (utteranceId != null && utteranceId.equals(activeTtsUtteranceId)) {
-                                        if (activeTtsTimeoutRunnable != null) {
-                                            mainHandler.removeCallbacks(activeTtsTimeoutRunnable);
-                                            activeTtsTimeoutRunnable = null;
-                                        }
-                                        activeTtsUtteranceId = null;
-                                        PluginCall call = activeTtsCall;
-                                        activeTtsCall = null;
-                                        resolveAudioCallSafely(call, false, true);
-                                    }
-                                });
-                            }
-                        });
-                    } else {
-                        ttsReady = false;
-                        ttsFailed = true;
-                    }
-                    List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
-                    pendingTtsWaiters.clear();
-                    for (Runnable w : waiters) w.run();
-                }));
+                        }
+                    }), "com.google.android.tts");
+                } else {
+                    nativeTts = new TextToSpeech(ctx, defaultListener);
+                }
             } catch (Exception e) {
                 mainHandler.removeCallbacks(initTimeout);
                 ttsInitializing = false;
                 ttsFailed = true;
-                List<Runnable> waiters = new ArrayList<>(pendingTtsWaiters);
-                pendingTtsWaiters.clear();
-                for (Runnable w : waiters) w.run();
+                finishTtsWaiters();
             }
         });
     }
@@ -986,10 +1058,12 @@ public class AppUpdatePlugin extends Plugin {
 
                 String name = v.getName() != null ? v.getName().toLowerCase(Locale.US) : "";
                 boolean requiresNetwork = v.isNetworkConnectionRequired();
+                boolean online = isDeviceOnline(getContext());
                 if (requiresNetwork) {
-                    score -= 10;
+                    // When online, prefer Google's natural neural -network voices over robotic offline voices
+                    score += online ? 12 : -25;
                 } else if (name.endsWith("-local") || name.contains("-local")) {
-                    score += 4;
+                    score += online ? 0 : 6;
                 }
 
                 boolean looksMale =

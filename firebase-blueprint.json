@@ -257,6 +257,77 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "TamerLoungeMessage": {
+      "title": "TamerLoungeMessage",
+      "description": "Public Tamers Lounge chatroom message shared between authenticated players (strictly no PII).",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "description": "Unique chat message document ID matching the path parameter.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the message author.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "tamerName": {
+          "type": "string",
+          "description": "Public tamer nickname chosen by the player.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "digimonName": {
+          "type": "string",
+          "description": "Active Digimon partner display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "speciesId": {
+          "type": "string",
+          "description": "Active Digimon species identifier for rendering partner sprite.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stage": {
+          "type": "string",
+          "description": "Active Digimon partner stage.",
+          "enum": ["egg", "fresh", "in-training", "rookie", "champion", "ultimate", "mega"]
+        },
+        "topic": {
+          "type": "string",
+          "description": "Chat channel topic for tips, general chat, or battle room PINs.",
+          "enum": ["general", "tips", "battle_pin"]
+        },
+        "text": {
+          "type": "string",
+          "description": "Chat message body.",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was posted."
+        }
+      },
+      "required": [
+        "messageId",
+        "senderUid",
+        "tamerName",
+        "digimonName",
+        "speciesId",
+        "stage",
+        "topic",
+        "text",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -283,6 +354,12 @@
         "$ref": "#/entities/BattlePin"
       },
       "description": "4-digit private room PIN lookup index (get-only, no list queries)."
+    },
+    "/tamerLoungeMessages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/TamerLoungeMessage"
+      },
+      "description": "Real-time multiplayer Tamers Lounge chatroom messages (no PII, bounded list queries)."
     }
   }
 }

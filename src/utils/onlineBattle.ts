@@ -310,6 +310,25 @@ function hydrateRoomDoc(raw: Record<string, unknown>): OnlineBattleRoom {
   };
 }
 
+async function ensureVerifiedAuthUser(
+  fallbackUser: User
+): Promise<{ user: User; tokenVerified: boolean }> {
+  const activeUser = auth.currentUser || fallbackUser;
+  let tokenVerified = Boolean(activeUser.emailVerified);
+  try {
+    let res = await activeUser.getIdTokenResult();
+    tokenVerified = res.claims?.email_verified === true;
+    if (!tokenVerified) {
+      await activeUser.getIdToken(true);
+      res = await activeUser.getIdTokenResult();
+      tokenVerified = res.claims?.email_verified === true;
+    }
+  } catch {
+    // Fallback to JS property if token claim inspection fails
+  }
+  return { user: activeUser, tokenVerified };
+}
+
 export async function createOnlineBattleRoom(params: {
   user: User;
   fighter: OnlineBattleFighter;
@@ -317,10 +336,10 @@ export async function createOnlineBattleRoom(params: {
   arenaId: string;
 }): Promise<{ roomId: string; pin: string }> {
   const { user, fighter, visibility, arenaId } = params;
-  const activeUser = auth.currentUser || user;
-  try {
-    await activeUser.getIdToken();
-  } catch {}
+  const { user: activeUser, tokenVerified } = await ensureVerifiedAuthUser(user);
+  if (!tokenVerified) {
+    throw new Error('Your Google account email claim is not verified. Please sign out and sign back in.');
+  }
   const activeFighter: OnlineBattleFighter =
     fighter.uid === activeUser.uid ? fighter : { ...fighter, uid: activeUser.uid };
 
@@ -557,6 +576,9 @@ export async function joinBattleRoomById(params: {
   fighter: OnlineBattleFighter;
 }): Promise<{ ok: true; room: OnlineBattleRoom } | { ok: false; error: string }> {
   const { roomId, user, fighter } = params;
+  const { user: activeUser } = await ensureVerifiedAuthUser(user);
+  const activeFighter: OnlineBattleFighter =
+    fighter.uid === activeUser.uid ? fighter : { ...fighter, uid: activeUser.uid };
   const path = `battleRooms/${roomId}`;
   const roomRef = doc(db, 'battleRooms', roomId);
 
@@ -570,7 +592,7 @@ export async function joinBattleRoomById(params: {
       if (room.status !== 'waiting' || room.guestUid) {
         return { ok: false as const, error: 'That battle room is already full or closed.' };
       }
-      if (room.hostUid === user.uid) {
+      if (room.hostUid === activeUser.uid) {
         return {
           ok: false as const,
           error: 'You cannot join your own room using the same Google account.',
@@ -580,14 +602,14 @@ export async function joinBattleRoomById(params: {
       const opening = determineOpeningTurn(
         room.hostFighter.name,
         room.hostFighter.spd,
-        fighter.name,
-        fighter.spd
+        activeFighter.name,
+        activeFighter.spd
       );
       const firstTurn: OnlineRole = opening.playerFirst ? 'host' : 'guest';
       const guestStatus = createInitialCombatStatus();
       const startAction = sanitizeBattleAction({
         seq: 1,
-        actorUid: user.uid,
+        actorUid: activeUser.uid,
         actorRole: 'guest',
         kind: 'match_start',
         moveId: '',
@@ -609,8 +631,8 @@ export async function joinBattleRoomById(params: {
       });
 
       tx.update(roomRef, {
-        guestUid: user.uid,
-        guestFighter: fighter,
+        guestUid: activeUser.uid,
+        guestFighter: activeFighter,
         guestStatus,
         status: 'battling',
         searchBucket: 'active',
@@ -624,8 +646,8 @@ export async function joinBattleRoomById(params: {
         ok: true as const,
         room: {
           ...room,
-          guestUid: user.uid,
-          guestFighter: fighter,
+          guestUid: activeUser.uid,
+          guestFighter: activeFighter,
           guestStatus,
           status: 'battling' as const,
           searchBucket: 'active' as const,
@@ -647,6 +669,7 @@ export async function findAndJoinPublicBattle(params: {
   fighter: OnlineBattleFighter;
 }): Promise<{ found: true; room: OnlineBattleRoom } | { found: false }> {
   const { user, fighter } = params;
+  const { user: activeUser } = await ensureVerifiedAuthUser(user);
   const path = 'battleRooms';
 
   let docs;
@@ -667,7 +690,7 @@ export async function findAndJoinPublicBattle(params: {
     .map((d) => hydrateRoomDoc(d.data() as Record<string, unknown>))
     .filter((room) => {
       if (room.status !== 'waiting' || room.guestUid) return false;
-      if (room.hostUid === user.uid) return false;
+      if (room.hostUid === activeUser.uid) return false;
       const serverAgeOk =
         typeof room.serverUpdatedAtMs === 'number' &&
         now - room.serverUpdatedAtMs <= PUBLIC_ROOM_STALE_MS;
@@ -681,7 +704,7 @@ export async function findAndJoinPublicBattle(params: {
   for (const candidate of candidates) {
     const joined = await joinBattleRoomById({
       roomId: candidate.roomId,
-      user,
+      user: activeUser,
       fighter,
     });
     if (joined.ok) {
@@ -701,6 +724,7 @@ export async function joinBattleRoomByPin(params: {
   if (!/^\d{4}$/.test(cleanPin)) {
     return { ok: false, error: 'Please enter a valid 4-digit room PIN.' };
   }
+  await ensureVerifiedAuthUser(params.user);
 
   const pinPath = `battlePins/${cleanPin}`;
   let pinSnap;

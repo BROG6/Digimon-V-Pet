@@ -1,14 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   BellOff,
+  BookOpen,
   Cloud,
   Download,
   ExternalLink,
+  Lock,
   Moon,
+  RotateCcw,
   Settings,
   Smartphone,
   Sparkles,
+  Star,
   Sun,
   Swords,
   Volume2,
@@ -47,6 +51,12 @@ interface SettingsModalProps {
   isFloatOverlayActive?: boolean;
   isFloatAway?: boolean;
   floatPermNeeded?: boolean;
+  onOpenFreePlayDigidex?: () => void;
+  isFreePlayActive?: boolean;
+  freePlaySpeciesName?: string;
+  freePlayStage?: string;
+  onExitFreePlay?: () => void;
+  onMakeFreePlayPermanent?: () => void;
 }
 
 const PREVIEW_ELEMENTS: AttackElement[] = [
@@ -85,8 +95,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isFloatOverlayActive = false,
   isFloatAway = false,
   floatPermNeeded = false,
+  onOpenFreePlayDigidex,
+  isFreePlayActive = false,
+  freePlaySpeciesName = '',
+  freePlayStage = '',
+  onExitFreePlay,
+  onMakeFreePlayPermanent,
 }) => {
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
+  const [confirmPermanent, setConfirmPermanent] = useState<boolean>(false);
+
+  useEffect(() => {
+    setConfirmPermanent(false);
+  }, [isOpen, isFreePlayActive]);
 
   if (!isOpen) return null;
 
@@ -349,6 +370,141 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
           </section>
+
+          {/* Free-Play Digidex Sandbox Section */}
+          {onOpenFreePlayDigidex && (
+            <section className="rounded-2xl bg-slate-950/75 border border-amber-500/35 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-pixel text-[10px] text-amber-300 flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                  FREE-PLAY DIGIDEX
+                </span>
+                {isFreePlayActive && (
+                  <span className="text-[9px] font-pixel px-2 py-0.5 rounded-md border bg-amber-950/80 border-amber-500/50 text-amber-200 flex items-center gap-1">
+                    <Lock className="w-2.5 h-2.5" />
+                    SANDBOX ON
+                  </span>
+                )}
+              </div>
+
+              {isFreePlayActive ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl bg-amber-950/30 border border-amber-500/40 px-3 py-2.5">
+                    <div className="font-chakra font-bold text-sm text-amber-100">
+                      {freePlaySpeciesName || 'Digimon'}{' '}
+                      <span className="text-xs text-amber-300 uppercase">
+                        ({freePlayStage || 'Stage'} · Locked)
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-chakra text-slate-300">
+                      Your normal Digivice save is safely backed up unless you make this partner permanent.
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        onClose();
+                        onOpenFreePlayDigidex();
+                      }}
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/45 text-cyan-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                      <span>Switch Digimon</span>
+                    </button>
+
+                    {onExitFreePlay && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onExitFreePlay();
+                          onClose();
+                        }}
+                        className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-950/75 hover:bg-emerald-900/75 border border-emerald-500/50 text-emerald-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                        <span>Exit &amp; Restore Save</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {onMakeFreePlayPermanent && (
+                    !confirmPermanent ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          setConfirmPermanent(true);
+                        }}
+                        className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-amber-950/60 hover:bg-amber-900/60 border border-amber-500/45 text-amber-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Star className="w-3.5 h-3.5 shrink-0" />
+                        <span>Make This Digimon Permanent</span>
+                      </button>
+                    ) : (
+                      <div className="rounded-xl bg-rose-950/45 border border-rose-500/50 p-2.5 space-y-2">
+                        <p className="text-[11px] font-chakra text-rose-100 leading-snug">
+                          Replace your normal Digivice save with this stage-locked Digimon? Your old backed-up partner will be overwritten.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              setConfirmPermanent(false);
+                            }}
+                            className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-chakra font-bold text-xs cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              onMakeFreePlayPermanent();
+                              setConfirmPermanent(false);
+                              onClose();
+                            }}
+                            className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-chakra font-bold text-xs cursor-pointer"
+                          >
+                            Confirm Permanent
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenFreePlayDigidex();
+                  }}
+                  className="w-full min-h-[44px] flex items-center justify-between gap-3 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-amber-500/35 px-3 py-2.5 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-chakra font-bold text-sm text-slate-100">
+                        Open Free-Play Digidex
+                      </div>
+                      <div className="text-[11px] font-chakra text-slate-400 truncate">
+                        Play any Digimon stage-locked (spoiler warning · keeps save safe)
+                      </div>
+                    </div>
+                  </div>
+                  <span className="font-pixel text-[9px] px-2 py-1 rounded-lg bg-amber-950/75 border border-amber-500/45 text-amber-300 shrink-0">
+                    OPEN
+                  </span>
+                </button>
+              )}
+            </section>
+          )}
 
           {/* Care & Display Preferences */}
           <section className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-2.5">

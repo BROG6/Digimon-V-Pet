@@ -24,9 +24,12 @@ import {
 } from './data/digidex';
 import {
   calculateTrainingOutcome,
+  getBaseBattleStatsForSpecies,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
   getLearnedTechniqueIds,
+  getOpponentTechniquesForSpecies,
+  getStarterTechniqueIdsForSpecies,
   MAX_EQUIPPED_ATTACKS,
   PendulumTrainingOutcome,
 } from './data/battleTechniques';
@@ -58,6 +61,7 @@ import { DigimonGallery } from './components/DigimonGallery';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { GridAlignmentModal } from './components/GridAlignmentModal';
 import { SettingsModal } from './components/SettingsModal';
+import { FreePlayDigidexModal } from './components/FreePlayDigidexModal';
 import {
   GridLayoutPresetId,
   GRID_RATIOS_CHANGED_EVENT,
@@ -197,14 +201,66 @@ import {
 } from 'lucide-react';
 
 const STORAGE_KEY = 'digipet_vpet_save_v1';
+const FREEPLAY_BACKUP_KEY = 'digipet_freeplay_backup_v1';
+const FREEPLAY_ACTIVE_KEY = 'digipet_freeplay_active_v1';
+
+function readInitialFreePlayBootstrap(): {
+  active: boolean;
+  backupPet: PetState | null;
+  activePet: PetState | null;
+} {
+  try {
+    const activeRaw = localStorage.getItem(FREEPLAY_ACTIVE_KEY);
+    const backupRaw = localStorage.getItem(FREEPLAY_BACKUP_KEY);
+    if (activeRaw && backupRaw) {
+      const activeParsed = JSON.parse(activeRaw);
+      const backupParsed = JSON.parse(backupRaw);
+      if (activeParsed?.currentSpeciesId && DIGIMON_DATABASE[activeParsed.currentSpeciesId]) {
+        return {
+          active: true,
+          backupPet: backupParsed as PetState,
+          activePet: activeParsed as PetState,
+        };
+      }
+    }
+  } catch {}
+  return { active: false, backupPet: null, activePet: null };
+}
 
 export default function App() {
   const [dayNightPref, setDayNightPref] = useState<DayNightPreference>(() => loadDayNightPref());
   const [isNightMode, setIsNightMode] = useState<boolean>(() => resolveNightMode(loadDayNightPref()));
+  const initialFreePlayRef = useRef<ReturnType<typeof readInitialFreePlayBootstrap> | null>(null);
+  if (initialFreePlayRef.current === null) {
+    initialFreePlayRef.current = readInitialFreePlayBootstrap();
+  }
+  const [isFreePlayActive, setIsFreePlayActive] = useState<boolean>(
+    () => Boolean(initialFreePlayRef.current?.active)
+  );
+  const [freePlayBackupPet, setFreePlayBackupPet] = useState<PetState | null>(
+    () => initialFreePlayRef.current?.backupPet || null
+  );
+  const [isFreePlayDigidexOpen, setIsFreePlayDigidexOpen] = useState<boolean>(false);
 
   // Master Pet State
   const [pet, setPet] = useState<PetState>(() => {
     const initialNight = resolveNightMode(loadDayNightPref());
+    if (initialFreePlayRef.current?.active && initialFreePlayRef.current.activePet) {
+      const fp = initialFreePlayRef.current.activePet;
+      const validSpeciesId = resolveValidSpeciesId(fp.currentSpeciesId);
+      const resolvedSpecies = DIGIMON_DATABASE[validSpeciesId];
+      return {
+        ...fp,
+        currentSpeciesId: validSpeciesId,
+        stage: fp.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || fp.stage),
+        evolutionLocked: true,
+        activeRoomTheme: syncRoomThemeForLightCycle(
+          fp.activeRoomTheme || 'file-island',
+          initialNight
+        ),
+        roomWeather: normalizeRoomWeather(fp.roomWeather),
+      };
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -389,6 +445,8 @@ export default function App() {
   const lastCloudFingerprintRef = useRef<string>('');
   const dirtyCloudSaveRef = useRef<boolean>(false);
   const isApplyingCloudRef = useRef<boolean>(false);
+  const isFreePlayActiveRef = useRef<boolean>(isFreePlayActive);
+  isFreePlayActiveRef.current = isFreePlayActive;
   const petRef = useRef<PetState>(pet);
   petRef.current = pet;
 
@@ -648,12 +706,16 @@ export default function App() {
     }
   };
 
-  // Save to localStorage
+  // Save to localStorage (isolated from normal Digivice save while Free-Play Sandbox is active)
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(pet));
+      if (isFreePlayActive) {
+        localStorage.setItem(FREEPLAY_ACTIVE_KEY, JSON.stringify(pet));
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(pet));
+      }
     } catch (e) {}
-  }, [pet]);
+  }, [pet, isFreePlayActive]);
 
   const buildCloudSaveFingerprint = (p: PetState) =>
     JSON.stringify({
@@ -754,6 +816,9 @@ export default function App() {
   };
 
   const performCloudSave = async (uid: string, overridePet?: PetState): Promise<boolean> => {
+    if (isFreePlayActiveRef.current && !overridePet) {
+      return false;
+    }
     const targetPet = overridePet || petRef.current;
     const nextClientAt = Math.max(Date.now(), lastWrittenClientAtRef.current + 1);
     setCloudSyncStatus('syncing');
@@ -814,6 +879,16 @@ export default function App() {
         await ensureUserProfileDoc(user);
         const existingCloud = await loadCloudSaveDoc(user.uid);
         if (cancelled) return;
+
+        if (isFreePlayActiveRef.current) {
+          cloudDocExistsRef.current = Boolean(existingCloud.exists && existingCloud.data);
+          if (existingCloud.data) setCloudSnapshot(existingCloud.data);
+          cloudSyncEnabledRef.current = false;
+          setCloudHasConflict(false);
+          setCloudSyncStatus('idle');
+          setCloudSyncListenerReady(true);
+          return;
+        }
 
         if (!existingCloud.exists || !existingCloud.data) {
           cloudDocExistsRef.current = false;
@@ -881,6 +956,7 @@ export default function App() {
         cloudDocExistsRef.current = true;
         if (fromPendingWrites) return;
         if (
+          !isFreePlayActiveRef.current &&
           cloudSyncEnabledRef.current &&
           !cloudHasConflict &&
           snap.clientUpdatedAt > lastWrittenClientAtRef.current &&
@@ -901,7 +977,13 @@ export default function App() {
 
   // Debounced Cloud Auto-Save whenever meaningful gameplay state or preferences change
   useEffect(() => {
-    if (!authUser || !cloudSyncEnabledRef.current || cloudHasConflict || isApplyingCloudRef.current) {
+    if (
+      isFreePlayActive ||
+      !authUser ||
+      !cloudSyncEnabledRef.current ||
+      cloudHasConflict ||
+      isApplyingCloudRef.current
+    ) {
       return;
     }
     const nextFingerprint = buildCloudSaveFingerprint(pet);
@@ -912,18 +994,25 @@ export default function App() {
     dirtyCloudSaveRef.current = true;
 
     const timer = window.setTimeout(() => {
-      if (authUser && cloudSyncEnabledRef.current && !cloudHasConflict && dirtyCloudSaveRef.current) {
+      if (
+        !isFreePlayActiveRef.current &&
+        authUser &&
+        cloudSyncEnabledRef.current &&
+        !cloudHasConflict &&
+        dirtyCloudSaveRef.current
+      ) {
         void performCloudSave(authUser.uid);
       }
     }, 2500);
 
     return () => window.clearTimeout(timer);
-  }, [pet, dayNightPref, alertsEnabled, battleSfxEnabled, authUser, cloudHasConflict]);
+  }, [pet, dayNightPref, alertsEnabled, battleSfxEnabled, authUser, cloudHasConflict, isFreePlayActive]);
 
   // Flush any pending cloud save when the app moves to background
   useEffect(() => {
     const onHiddenFlush = () => {
       if (
+        !isFreePlayActiveRef.current &&
         document.visibilityState === 'hidden' &&
         authUser &&
         cloudSyncEnabledRef.current &&
@@ -956,7 +1045,13 @@ export default function App() {
 
   const handleSignOutGoogle = async () => {
     try {
-      if (authUser && cloudSyncEnabledRef.current && !cloudHasConflict && dirtyCloudSaveRef.current) {
+      if (
+        !isFreePlayActiveRef.current &&
+        authUser &&
+        cloudSyncEnabledRef.current &&
+        !cloudHasConflict &&
+        dirtyCloudSaveRef.current
+      ) {
         await performCloudSave(authUser.uid);
       }
       await signOutGoogleAccount();
@@ -968,6 +1063,10 @@ export default function App() {
 
   const handleSaveNowToCloud = async () => {
     if (!authUser) return;
+    if (isFreePlayActiveRef.current) {
+      showNotification('Exit Free Play or make it permanent in Settings before syncing to Cloud.');
+      return;
+    }
     const ok = await performCloudSave(authUser.uid);
     if (ok) {
       showNotification('☁️ Saved Digimon progress to Google Cloud!');
@@ -976,6 +1075,10 @@ export default function App() {
 
   const handleRestoreFromCloud = async () => {
     if (!authUser || !cloudSnapshot) return;
+    if (isFreePlayActiveRef.current) {
+      showNotification('Exit Free Play first before restoring a Cloud Save.');
+      return;
+    }
     applyCloudSnapshotToDevice(cloudSnapshot, authUser.uid);
     setCloudSyncStatus('synced');
     showNotification('☁️ Restored your Digimon save from Google Cloud!');
@@ -983,6 +1086,10 @@ export default function App() {
 
   const handleResolveUseCloud = () => {
     if (!authUser || !cloudSnapshot) return;
+    if (isFreePlayActiveRef.current) {
+      showNotification('Exit Free Play first before loading a Cloud Save.');
+      return;
+    }
     applyCloudSnapshotToDevice(cloudSnapshot, authUser.uid);
     cloudSyncEnabledRef.current = true;
     setCloudHasConflict(false);
@@ -993,6 +1100,10 @@ export default function App() {
 
   const handleResolveKeepLocal = async () => {
     if (!authUser) return;
+    if (isFreePlayActiveRef.current) {
+      showNotification('Exit Free Play or make it permanent before saving to Cloud.');
+      return;
+    }
     cloudSyncEnabledRef.current = true;
     setCloudHasConflict(false);
     const ok = await performCloudSave(authUser.uid);
@@ -2822,8 +2933,150 @@ export default function App() {
       currentWinStreak: prev.currentWinStreak ?? 0,
       unlockedSpeciesIds: loadUnlockedSpeciesIds(prev.unlockedSpeciesIds || []),
     }));
+    if (isFreePlayActive) {
+      try {
+        localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
+        localStorage.removeItem(FREEPLAY_BACKUP_KEY);
+      } catch {}
+      setIsFreePlayActive(false);
+      setFreePlayBackupPet(null);
+    }
     setIsEggModalOpen(false);
     showNotification(`🥚 Selected Egg #${String(egg.eggNumber).padStart(2, '0')} (${egg.crestName})! Hatches in 1 minute.`);
+  };
+
+  const handleSelectFreePlaySpecies = (chosen: DigimonSpecies) => {
+    if (chosen.stage === 'egg') return;
+    const now = Date.now();
+    const baseSource = isFreePlayActive && freePlayBackupPet ? freePlayBackupPet : petRef.current;
+
+    if (!isFreePlayActive) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(baseSource));
+        localStorage.setItem(FREEPLAY_BACKUP_KEY, JSON.stringify(baseSource));
+      } catch {}
+      setFreePlayBackupPet(baseSource);
+    }
+
+    const eggId = chosen.eggIds?.[0] || `egg-${chosen.crest}`;
+    const baseStats = getBaseBattleStatsForSpecies(chosen);
+    const starterMoves = getStarterTechniqueIdsForSpecies(chosen, eggId);
+    const stageMoves = getOpponentTechniquesForSpecies(chosen).map((m) => m.id);
+    const learnedIds = Array.from(new Set([...starterMoves, ...stageMoves]));
+    const equippedIds = stageMoves.slice(0, MAX_EQUIPPED_ATTACKS);
+
+    const sandboxPet: PetState = {
+      ...baseSource,
+      eggId,
+      currentSpeciesId: chosen.id,
+      stage: chosen.stage,
+      nickname: '',
+      birthTimestamp: now,
+      stageEnteredAt: now,
+      evoGoalMetAt: undefined,
+      evolutionLocked: true,
+      isDead: false,
+      diedAt: undefined,
+      deathReason: undefined,
+      sickSince: undefined,
+      neglectTicks: 0,
+      hunger: 95,
+      energy: 100,
+      happiness: 100,
+      discipline: 75,
+      weight: chosen.stage === 'fresh' ? 10 : chosen.stage === 'in-training' ? 18 : chosen.stage === 'rookie' ? 28 : chosen.stage === 'champion' ? 42 : chosen.stage === 'ultimate' ? 58 : 75,
+      strength: Math.max(20, Math.round(baseStats.offense * 0.45)),
+      dpPoints: Math.max(20, Math.round(baseStats.maxMp * 0.5)),
+      effort: 0,
+      isSick: false,
+      isSleeping: false,
+      lightsOff: false,
+      isFrozen: false,
+      frozenAt: undefined,
+      poopCount: 0,
+      careMistakes: 0,
+      lastCareCheck: now,
+      lastHungerDropAt: now,
+      lastPoopAt: now,
+      lastEnergyRegenAt: now,
+      lastHpRegenAt: now,
+      careCallStartedAt: undefined,
+      sleepCallStartedAt: undefined,
+      battleStats: baseStats,
+      currentHp: baseStats.maxHp,
+      learnedAttackIds: learnedIds,
+      equippedAttackIds: equippedIds,
+      unlockedSpeciesIds: baseSource.unlockedSpeciesIds || loadUnlockedSpeciesIds(),
+    };
+
+    eggHatchInProgressRef.current = false;
+    setIsHatchingEgg(false);
+    try {
+      localStorage.setItem(FREEPLAY_ACTIVE_KEY, JSON.stringify(sandboxPet));
+    } catch {}
+    setIsFreePlayActive(true);
+    setPet(sandboxPet);
+    showNotification(`🎮 Free Play: ${chosen.name} (${chosen.stage.toUpperCase()} · Stage Locked). Your normal save is untouched!`);
+  };
+
+  const handleExitFreePlay = () => {
+    let restored: PetState | null = freePlayBackupPet;
+    if (!restored) {
+      try {
+        const rawBackup = localStorage.getItem(FREEPLAY_BACKUP_KEY) || localStorage.getItem(STORAGE_KEY);
+        if (rawBackup) restored = JSON.parse(rawBackup) as PetState;
+      } catch {}
+    }
+
+    try {
+      localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
+      localStorage.removeItem(FREEPLAY_BACKUP_KEY);
+      if (restored) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+      }
+    } catch {}
+
+    setIsFreePlayActive(false);
+    setFreePlayBackupPet(null);
+    if (restored) {
+      const validSpeciesId = resolveValidSpeciesId(restored.currentSpeciesId);
+      const resolvedSpecies = DIGIMON_DATABASE[validSpeciesId];
+      setPet({
+        ...restored,
+        currentSpeciesId: validSpeciesId,
+        stage: restored.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || restored.stage),
+      });
+    }
+    showNotification('💾 Exited Free Play — restored your normal Digivice save!');
+  };
+
+  const handleMakeFreePlayPermanent = () => {
+    const current = petRef.current;
+    const baseUnlocked = freePlayBackupPet?.unlockedSpeciesIds || current.unlockedSpeciesIds || [];
+    const updatedUnlocked =
+      current.stage !== 'egg'
+        ? recordUnlockedSpeciesId(current.currentSpeciesId, baseUnlocked)
+        : baseUnlocked;
+
+    const permanentPet: PetState = {
+      ...current,
+      evolutionLocked: true,
+      unlockedSpeciesIds: updatedUnlocked,
+    };
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(permanentPet));
+      localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
+      localStorage.removeItem(FREEPLAY_BACKUP_KEY);
+    } catch {}
+
+    setIsFreePlayActive(false);
+    setFreePlayBackupPet(null);
+    setPet(permanentPet);
+    if (authUser && cloudSyncEnabledRef.current && !cloudHasConflict) {
+      void performCloudSave(authUser.uid, permanentPet);
+    }
+    showNotification(`⭐ ${currentSpecies?.name || 'Digimon'} is now your permanent Digivice partner (stage locked)!`);
   };
 
   const toggleSound = () => {
@@ -2910,11 +3163,19 @@ export default function App() {
               <span className={`text-[8px] font-pixel px-1.5 py-0.5 rounded-full border shrink-0 ${
                 pet.isDead
                   ? 'text-rose-300 bg-rose-950/70 border-rose-700'
+                  : isFreePlayActive
+                  ? 'text-cyan-300 bg-cyan-950/70 border-cyan-500/60'
                   : pet.evolutionLocked
                   ? 'text-slate-300 bg-slate-800 border-slate-600'
                   : 'text-amber-400 bg-amber-950/60 border-amber-900'
               }`}>
-                {pet.isDead ? 'R.I.P.' : pet.stage === 'egg' ? 'DIGITAMA' : currentSpecies?.stage.toUpperCase()}
+                {pet.isDead
+                  ? 'R.I.P.'
+                  : pet.stage === 'egg'
+                  ? 'DIGITAMA'
+                  : isFreePlayActive
+                  ? `FREE · ${currentSpecies?.stage.toUpperCase()}`
+                  : currentSpecies?.stage.toUpperCase()}
               </span>
             </div>
             <div className="text-[10px] text-slate-400 flex items-center gap-1.5 truncate">
@@ -3183,6 +3444,41 @@ export default function App() {
               <span className="text-amber-300 tabular-nums">
                 {isHatchingEgg ? 'HATCHING NOW!' : `HATCH IN ${formatDurationMs(evoTiming.remainingMs)}`}
               </span>
+            </div>
+          </div>
+        ) : isFreePlayActive ? (
+          <div className="w-full px-2.5 sm:px-4">
+            <div className="w-full mb-2.5 bg-slate-900/95 border border-cyan-500/50 text-cyan-200 py-2 px-3 rounded-2xl flex items-center justify-between gap-2 shadow-md">
+              <div className="min-w-0">
+                <div className="font-pixel text-[9px] text-cyan-300 truncate">
+                  🎮 FREE PLAY · STAGE LOCKED
+                </div>
+                <div className="text-[10px] font-chakra text-slate-300 truncate">
+                  Normal save is untouched
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setIsFreePlayDigidexOpen(true);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-200 font-pixel text-[8px] cursor-pointer"
+                >
+                  SWITCH
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    handleExitFreePlay();
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-pixel text-[8px] font-bold cursor-pointer"
+                >
+                  EXIT
+                </button>
+              </div>
             </div>
           </div>
         ) : pet.evolutionLocked ? (
@@ -4159,6 +4455,8 @@ export default function App() {
         species={currentSpecies}
         isOpen={isChatOpen}
         onClose={() => setIsChatOpen(false)}
+        authUser={authUser}
+        onSignInGoogle={handleSignInGoogle}
       />
 
       <DigimonTalkModal
@@ -4200,6 +4498,10 @@ export default function App() {
         }}
         onSaveRestored={() => {
           try {
+            localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
+            localStorage.removeItem(FREEPLAY_BACKUP_KEY);
+            setIsFreePlayActive(false);
+            setFreePlayBackupPet(null);
             const saved = localStorage.getItem(STORAGE_KEY);
             if (saved) {
               const parsed = JSON.parse(saved);
@@ -4275,6 +4577,21 @@ export default function App() {
         isFloatOverlayActive={isFloatOverlayActive && !holdFloatHiddenForBattle}
         isFloatAway={holdFloatHiddenForBattle}
         floatPermNeeded={Capacitor.isNativePlatform() && !overlayPermGranted}
+        onOpenFreePlayDigidex={() => setIsFreePlayDigidexOpen(true)}
+        isFreePlayActive={isFreePlayActive}
+        freePlaySpeciesName={currentSpecies?.name || ''}
+        freePlayStage={pet.stage}
+        onExitFreePlay={handleExitFreePlay}
+        onMakeFreePlayPermanent={handleMakeFreePlayPermanent}
+      />
+
+      <FreePlayDigidexModal
+        isOpen={isFreePlayDigidexOpen}
+        onClose={() => setIsFreePlayDigidexOpen(false)}
+        currentSpeciesId={pet.currentSpeciesId}
+        isFreePlayActive={isFreePlayActive}
+        onSelectSpecies={handleSelectFreePlaySpecies}
+        onExitFreePlay={handleExitFreePlay}
       />
 
       <CloudSaveModal

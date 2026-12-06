@@ -1,10 +1,18 @@
-import React, { useState } from 'react';
-import { PetState, DigimonSpecies } from '../types/digimon';
-import { DigimonSprite } from './DigimonSprite';
-import { DigimonChatTurn, fetchDigimonAiDialogue } from '../utils/digimonPersonality';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { DIGIMON_DATABASE } from '../data/digidex';
+import { DigimonSpecies, PetState } from '../types/digimon';
 import { sound } from '../utils/audio';
-import { unlockVoiceAudio } from '../utils/digimonVoice';
-import { MessageSquare, Heart, Send, X, Sparkles } from 'lucide-react';
+import {
+  deleteTamerLoungeMessage,
+  formatTamerLoungeError,
+  LoungeTopic,
+  sendTamerLoungeMessage,
+  subscribeToTamerLounge,
+  TamerLoungeMessage,
+} from '../utils/tamerLounge';
+import { DigimonSprite } from './DigimonSprite';
+import { LogIn, MessageSquare, Send, Trash2, Users, X } from 'lucide-react';
 
 interface DigiChatProps {
   pet: PetState;
@@ -12,20 +20,37 @@ interface DigiChatProps {
   species?: DigimonSpecies;
   isOpen: boolean;
   onClose: () => void;
+  authUser?: User | null;
+  onSignInGoogle?: () => void;
 }
 
-interface CommunityPost {
-  id: string;
-  author: string;
-  tamerTitle: string;
-  digimonName: string;
-  stage: string;
-  avatarIcon: string;
-  speciesId?: string;
-  content: string;
-  likes: number;
-  liked: boolean;
-  timeAgo: string;
+const TOPIC_META: Record<LoungeTopic, { label: string; shortLabel: string; accent: string }> = {
+  general: {
+    label: 'General Chat',
+    shortLabel: 'GENERAL',
+    accent: 'text-slate-300 border-slate-700',
+  },
+  tips: {
+    label: 'Training & Tips',
+    shortLabel: 'TIP',
+    accent: 'text-emerald-300 border-emerald-500/45',
+  },
+  battle_pin: {
+    label: 'PvP Room PIN',
+    shortLabel: 'PVP PIN',
+    accent: 'text-cyan-300 border-cyan-500/45',
+  },
+};
+
+function formatRelativeTime(ms: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 45) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  return `${diffDays}d ago`;
 }
 
 export const DigiChat: React.FC<DigiChatProps> = ({
@@ -34,326 +59,348 @@ export const DigiChat: React.FC<DigiChatProps> = ({
   species,
   isOpen,
   onClose,
+  authUser = null,
+  onSignInGoogle,
 }) => {
-  const activePlayerName = (playerName ?? pet.playerName ?? '').trim();
+  const [messages, setMessages] = useState<TamerLoungeMessage[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [loungeError, setLoungeError] = useState<string | null>(null);
+  const [filterTopic, setFilterTopic] = useState<'all' | LoungeTopic>('all');
+  const [composeTopic, setComposeTopic] = useState<LoungeTopic>('general');
+  const [draftText, setDraftText] = useState<string>('');
+  const [isSending, setIsSending] = useState<boolean>(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const listBottomRef = useRef<HTMLDivElement | null>(null);
 
-  const [posts, setPosts] = useState<CommunityPost[]>([
-    {
-      id: 'post-1',
-      author: 'Tai Kamiya',
-      tamerTitle: 'Leader of Courage',
-      digimonName: 'Agumon',
-      stage: 'Rookie',
-      avatarIcon: '🦖',
-      content: 'Agumon just ate 5 Big Meats in a row and won 3 consecutive Colosseum battles! Anyone up for a sparring match later? 🔥',
-      likes: 42,
-      liked: false,
-      timeAgo: '12m ago',
-    },
-    {
-      id: 'post-2',
-      author: 'Matt Ishida',
-      tamerTitle: 'Wolf of Friendship',
-      digimonName: 'Gabumon',
-      stage: 'Champion',
-      avatarIcon: '🐺',
-      content: 'Garurumon evolved after our arctic training session! Decorated my room with the 1999 Digivice pedestal. Looks amazing in the dark!',
-      likes: 38,
-      liked: true,
-      timeAgo: '45m ago',
-    },
-    {
-      id: 'post-3',
-      author: 'Kari Kamiya',
-      tamerTitle: 'Guardian of Light',
-      digimonName: 'Gatomon',
-      stage: 'Champion',
-      avatarIcon: '🐱',
-      content: 'Sending Gatomon to visit friend screens today! Remember to give your pets plenty of vitamins when they look sick! ✨',
-      likes: 67,
-      liked: false,
-      timeAgo: '2h ago',
-    },
-  ]);
+  const activeTamerName =
+    (playerName ?? pet.playerName ?? authUser?.displayName ?? '').trim() || 'Tamer';
+  const activePartnerName =
+    pet.stage === 'egg'
+      ? pet.nickname?.trim() || 'Digitama'
+      : pet.nickname?.trim() || species?.name || 'Digimon';
 
-  const [chatHistory, setChatHistory] = useState<DigimonChatTurn[]>([]);
-  const [newPostText, setNewPostText] = useState<string>('');
-  const [isReplying, setIsReplying] = useState<boolean>(false);
-  const [guestbookNote, setGuestbookNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isOpen || !authUser) {
+      setMessages([]);
+      setIsLoading(false);
+      setLoungeError(null);
+      return;
+    }
+
+    setIsLoading(true);
+    setLoungeError(null);
+
+    const unsubscribe = subscribeToTamerLounge(
+      (nextMessages) => {
+        setMessages(nextMessages);
+        setIsLoading(false);
+      },
+      (err) => {
+        setIsLoading(false);
+        setLoungeError(formatTamerLoungeError(err, 'Unable to load Tamers Lounge messages.'));
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [isOpen, authUser]);
+
+  const filteredMessages = useMemo(() => {
+    if (filterTopic === 'all') return messages;
+    return messages.filter((m) => m.topic === filterTopic);
+  }, [messages, filterTopic]);
+
+  useEffect(() => {
+    if (isOpen && filteredMessages.length > 0) {
+      listBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [isOpen, filteredMessages.length]);
 
   if (!isOpen) return null;
 
-  const speciesName = species?.name || pet.nickname || 'Digimon';
-
-  const buildAiContextHistory = (turns: DigimonChatTurn[]): DigimonChatTurn[] => {
-    const trimmed = turns.slice(-8);
-    if (!activePlayerName) return trimmed;
-    const contextTurn: DigimonChatTurn = {
-      role: 'user',
-      text: `My name is ${activePlayerName}. Remember to address me directly as ${activePlayerName} in our conversation.`,
-    };
-    const ackTurn: DigimonChatTurn = {
-      role: 'model',
-      text: `Got it, ${activePlayerName}! I will always remember your name!`,
-    };
-    return [contextTurn, ackTurn, ...trimmed];
-  };
-
-  const handleLike = (id: string) => {
-    sound.playButton();
-    setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id === id) {
-          return {
-            ...p,
-            likes: p.liked ? p.likes - 1 : p.likes + 1,
-            liked: !p.liked,
-          };
-        }
-        return p;
-      })
-    );
-  };
-
-  const handleSendPost = async (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanText = newPostText.trim();
-    if (!cleanText || isReplying) return;
+    if (!authUser || isSending) return;
+    const cleanText = draftText.trim();
+    if (!cleanText) return;
 
-    unlockVoiceAudio();
     sound.playButton();
-    const authorName =
-      activePlayerName ||
-      `${pet.nickname?.trim() || speciesName}'s Tamer`;
-
-    const newPost: CommunityPost = {
-      id: `post-${Date.now()}`,
-      author: authorName,
-      tamerTitle: 'Active Tamer',
-      digimonName: speciesName,
-      stage: pet.stage.toUpperCase(),
-      avatarIcon: '📟',
-      content: cleanText,
-      likes: 1,
-      liked: true,
-      timeAgo: 'Just now',
-    };
-
-    const contextualMessage = activePlayerName
-      ? `[From ${activePlayerName}]: ${cleanText}`
-      : cleanText;
-
-    const updatedHistory: DigimonChatTurn[] = [
-      ...chatHistory,
-      { role: 'user', text: contextualMessage },
-    ];
-
-    setPosts((prev) => [newPost, ...prev]);
-    setChatHistory(updatedHistory);
-    setNewPostText('');
-    setIsReplying(true);
+    setIsSending(true);
+    setLoungeError(null);
 
     try {
-      const result = await fetchDigimonAiDialogue({
-        speciesName,
-        speciesId: pet.currentSpeciesId,
+      await sendTamerLoungeMessage({
+        user: authUser,
+        tamerName: activeTamerName,
+        digimonName: activePartnerName,
+        speciesId: pet.currentSpeciesId || 'botamon',
         stage: pet.stage,
-        attribute: species?.attribute,
-        type: species?.type,
-        description: species?.description,
-        signatureMove: species?.signatureMove?.name,
-        playerName: activePlayerName || undefined,
-        tamerProfile: pet.tamerProfile,
-        hunger: pet.hunger,
-        happiness: pet.happiness,
-        energy: pet.energy,
-        strength: pet.strength,
-        weight: pet.weight,
-        isSick: pet.isSick,
-        poopCount: pet.poopCount,
-        battlesWon: pet.battlesWon,
-        battlesTotal: pet.battlesTotal,
-        careMistakes: pet.careMistakes,
-        actionContext: activePlayerName
-          ? `Replying to ${activePlayerName}'s message in the Tamer Lounge Pet Chat.`
-          : 'Replying in the Tamer Lounge Pet Chat.',
-        userMessage: contextualMessage,
-        history: buildAiContextHistory(chatHistory),
+        topic: composeTopic,
+        text: cleanText,
       });
-
-      if (result.text) {
-        const replyPost: CommunityPost = {
-          id: `reply-${Date.now()}`,
-          author: speciesName,
-          tamerTitle: activePlayerName ? `${activePlayerName}'s Partner` : 'Partner Digimon',
-          digimonName: `${species?.type || 'Digital'} Partner`,
-          stage: pet.stage.toUpperCase(),
-          avatarIcon: '✨',
-          speciesId: species?.id || pet.currentSpeciesId,
-          content: result.text,
-          likes: 1,
-          liked: false,
-          timeAgo: 'Just now',
-        };
-        setPosts((prev) => [replyPost, ...prev]);
-        setChatHistory((prev) => [...prev, { role: 'model', text: result.text }]);
-        sound.playAlert();
-      }
+      setDraftText('');
+    } catch (err) {
+      sound.playAlert();
+      setLoungeError(formatTamerLoungeError(err, 'Failed to send message. Please try again.'));
     } finally {
-      setIsReplying(false);
+      setIsSending(false);
     }
   };
 
-  const handleSendVisit = () => {
-    sound.playDigivolve();
-    const who = activePlayerName ? `${activePlayerName}'s ${speciesName}` : speciesName;
-    setGuestbookNote(`Sent ${who} to visit a friend's screen!`);
-    setTimeout(() => setGuestbookNote(null), 3000);
+  const handleDelete = async (messageId: string) => {
+    if (deletingId) return;
+    sound.playButton();
+    setDeletingId(messageId);
+    setLoungeError(null);
+    try {
+      await deleteTamerLoungeMessage(messageId);
+    } catch (err) {
+      sound.playAlert();
+      setLoungeError(formatTamerLoungeError(err, 'Unable to delete message.'));
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal">
-      <div className="relative w-full max-w-2xl bg-slate-900 border-2 border-pink-500/50 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto">
+      <div className="relative w-full max-w-2xl bg-slate-900 border-2 border-pink-500/45 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-pink-400" />
-            <div>
-              <h3 className="font-chakra font-bold text-white text-lg">
-                TAMER LOUNGE & "PET CHAT"
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-pink-500/15 border border-pink-500/40 flex items-center justify-center shrink-0">
+              <MessageSquare className="w-5 h-5 text-pink-400" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-chakra font-bold text-white text-lg truncate">
+                TAMERS LOUNGE
               </h3>
-              <p className="text-slate-400 text-xs">
-                {activePlayerName
-                  ? `Chatting as ${activePlayerName} · ${speciesName} replies live`
-                  : 'Hellopet-inspired global community feed & screen visits'}
+              <p className="text-slate-400 text-xs truncate">
+                Live multiplayer chat · Share strategy tips &amp; Colosseum PINs
               </p>
             </div>
           </div>
           <button
-            onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+            type="button"
+            onClick={() => {
+              sound.playButton();
+              onClose();
+            }}
+            className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Close Tamers Lounge"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Visit Friend Screen Action */}
-        <div className="my-3 p-3 bg-gradient-to-r from-pink-950/60 to-purple-950/60 border border-pink-500/30 rounded-2xl flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-pink-500/20 flex items-center justify-center text-xl shrink-0">
-              ✈️
+        {!authUser ? (
+          <div className="py-10 px-4 flex flex-col items-center justify-center text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-pink-500/15 border border-pink-500/35 flex items-center justify-center text-pink-300">
+              <Users className="w-7 h-7" />
             </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-white font-chakra">
-                SEND PET ON A SCREEN VISIT!
-              </div>
-              <div className="text-[11px] text-pink-200 truncate">
-                Let {speciesName} roam a friend's device and leave a friendly greeting!
-              </div>
+            <div className="max-w-md space-y-1.5">
+              <h4 className="font-chakra font-bold text-white text-lg">
+                Sign in to Join Live Chat
+              </h4>
+              <p className="text-xs sm:text-sm font-chakra text-slate-300 leading-relaxed">
+                Sign in with your Google account to talk live with other Digivice Tamers, exchange battle and training tips, or drop 4-digit PvP room PINs.
+              </p>
             </div>
+            {onSignInGoogle && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  onSignInGoogle();
+                }}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-sm flex items-center gap-2 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Sign in with Google</span>
+              </button>
+            )}
           </div>
-          <button
-            onClick={handleSendVisit}
-            className="bg-pink-500 hover:bg-pink-400 text-slate-950 font-pixel text-[10px] px-3 py-2 rounded-xl font-bold shadow-md shadow-pink-500/30 shrink-0 cursor-pointer"
-          >
-            SEND VISIT
-          </button>
-        </div>
+        ) : (
+          <>
+            {/* Channel Filter Tabs */}
+            <div className="flex items-center justify-between gap-2 py-2.5 border-b border-slate-800/80 shrink-0 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(['all', 'general', 'tips', 'battle_pin'] as const).map((tab) => {
+                  const active = filterTopic === tab;
+                  const label =
+                    tab === 'all'
+                      ? 'All'
+                      : tab === 'general'
+                      ? 'General'
+                      : tab === 'tips'
+                      ? 'Tips'
+                      : 'PvP PINs';
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setFilterTopic(tab);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-chakra font-bold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-pink-500/20 border-pink-400 text-pink-200'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] font-chakra text-slate-400">
+                Posting as <strong className="text-slate-200">{activeTamerName}</strong> · {activePartnerName}
+              </span>
+            </div>
 
-        {guestbookNote && (
-          <div className="p-2 mb-2 bg-emerald-950/80 border border-emerald-500 text-emerald-300 font-pixel text-[10px] rounded-xl text-center">
-            {guestbookNote}
-          </div>
-        )}
+            {loungeError && (
+              <div className="mt-2.5 p-2.5 rounded-xl bg-rose-950/75 border border-rose-500/50 text-rose-200 text-xs font-chakra shrink-0">
+                {loungeError}
+              </div>
+            )}
 
-        {/* Create Post Input */}
-        <form onSubmit={handleSendPost} className="flex gap-2 my-2">
-          <input
-            type="text"
-            value={newPostText}
-            onChange={(e) => setNewPostText(e.target.value)}
-            placeholder={
-              activePlayerName
-                ? `Post as ${activePlayerName} or chat with ${speciesName}...`
-                : 'Share an update or chat with your Digimon...'
-            }
-            className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-pink-500"
-          />
-          <button
-            type="submit"
-            disabled={!newPostText.trim() || isReplying}
-            className="bg-pink-500 hover:bg-pink-400 disabled:opacity-50 text-slate-950 font-pixel text-[10px] px-4 py-2 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>{isReplying ? 'THINKING' : 'POST'}</span>
-          </button>
-        </form>
-
-        {isReplying && (
-          <div className="mb-2 px-3 py-2 rounded-xl bg-slate-950/80 border border-pink-500/30 text-pink-300 text-xs flex items-center gap-2 font-chakra">
-            <Sparkles className="w-3.5 h-3.5 animate-spin shrink-0" />
-            <span>{speciesName} is replying{activePlayerName ? ` to ${activePlayerName}` : ''}...</span>
-          </div>
-        )}
-
-        {/* Community Feed Posts */}
-        <div className="space-y-3 mt-2 overflow-y-auto max-h-[360px] pr-1">
-          {posts.map((post) => (
-            <div
-              key={post.id}
-              className="p-4 bg-slate-950/80 border border-slate-800 rounded-2xl flex flex-col gap-2"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  {post.speciesId && species && post.speciesId === species.id ? (
-                    <div className="w-10 h-10 bg-slate-800 rounded-xl border border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
-                      <DigimonSprite species={species} action="idle" scale={0.5} />
-                    </div>
-                  ) : (
-                    <span className="text-2xl p-1.5 bg-slate-800 rounded-xl border border-slate-700">
-                      {post.avatarIcon}
-                    </span>
-                  )}
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-chakra font-bold text-white text-sm">
-                        {post.author}
-                      </span>
-                      <span className="text-[10px] font-pixel text-pink-400 px-2 py-0.5 rounded-full bg-pink-950/50 border border-pink-900">
-                        {post.stage}
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-chakra">
-                      {post.tamerTitle} • {post.digimonName}
-                    </div>
-                  </div>
+            {/* Live Message Feed */}
+            <div className="flex-1 min-h-[220px] overflow-y-auto py-3 space-y-2.5 pr-1">
+              {isLoading ? (
+                <div className="py-12 text-center text-xs font-chakra text-slate-400">
+                  Connecting to Tamers Lounge...
                 </div>
-                <span className="text-[10px] text-slate-500 font-pixel">
-                  {post.timeAgo}
+              ) : filteredMessages.length === 0 ? (
+                <div className="py-12 text-center space-y-1">
+                  <p className="font-chakra font-bold text-slate-300 text-sm">
+                    No messages in this channel yet.
+                  </p>
+                  <p className="font-chakra text-slate-500 text-xs">
+                    Say hello, share a tip, or post a PvP room PIN below!
+                  </p>
+                </div>
+              ) : (
+                filteredMessages.map((msg) => {
+                  const isOwn = msg.senderUid === authUser.uid;
+                  const msgSpecies = DIGIMON_DATABASE[msg.speciesId];
+                  const topicInfo = TOPIC_META[msg.topic];
+
+                  return (
+                    <div
+                      key={msg.messageId}
+                      className={`p-3 rounded-2xl border flex items-start gap-3 ${
+                        isOwn
+                          ? 'bg-pink-950/25 border-pink-500/35'
+                          : 'bg-slate-950/80 border-slate-800'
+                      }`}
+                    >
+                      <div className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                        {msgSpecies ? (
+                          <DigimonSprite species={msgSpecies} action="idle" scale={0.46} />
+                        ) : (
+                          <span className="text-lg">📟</span>
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                            <span className="font-chakra font-bold text-white text-sm truncate">
+                              {msg.tamerName}
+                            </span>
+                            <span className="text-[11px] font-chakra text-slate-400 truncate">
+                              {msg.digimonName} · {msg.stage.toUpperCase()}
+                            </span>
+                            <span
+                              className={`text-[10px] font-pixel px-1.5 py-0.5 rounded border ${topicInfo.accent}`}
+                            >
+                              {topicInfo.shortLabel}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[11px] font-chakra text-slate-500">
+                              {formatRelativeTime(msg.createdAtMs)}
+                            </span>
+                            {isOwn && (
+                              <button
+                                type="button"
+                                disabled={deletingId === msg.messageId}
+                                onClick={() => handleDelete(msg.messageId)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                title="Delete your message"
+                                aria-label="Delete message"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="mt-1 text-slate-200 text-xs sm:text-sm font-display break-words whitespace-pre-wrap leading-relaxed">
+                          {msg.text}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={listBottomRef} />
+            </div>
+
+            {/* Compose Form */}
+            <form
+              onSubmit={handleSend}
+              className="pt-3 border-t border-slate-800 space-y-2 shrink-0"
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-chakra text-slate-400">Tag:</span>
+                  {(['general', 'tips', 'battle_pin'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setComposeTopic(t);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-chakra font-bold cursor-pointer ${
+                        composeTopic === t
+                          ? 'bg-slate-800 border-pink-400 text-pink-200'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {TOPIC_META[t].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-chakra text-slate-500 tabular-nums">
+                  {draftText.length}/280
                 </span>
               </div>
 
-              <p className="text-slate-300 text-xs sm:text-sm font-display pl-1">
-                {post.content}
-              </p>
-
-              <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={280}
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  placeholder="Write a message, share a strategy tip, or drop a 4-digit PIN..."
+                  className="flex-1 min-w-0 min-h-[44px] bg-slate-950 border border-slate-700 focus:border-pink-400 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white placeholder-slate-500 outline-none"
+                />
                 <button
-                  onClick={() => handleLike(post.id)}
-                  className={`flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    post.liked ? 'text-rose-400 font-bold' : 'hover:text-rose-400'
-                  }`}
+                  type="submit"
+                  disabled={!draftText.trim() || isSending}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-pink-500 hover:bg-pink-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs sm:text-sm flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
-                  <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-400' : ''}`} />
-                  <span>{post.likes} Hearts</span>
+                  <Send className="w-4 h-4" />
+                  <span>{isSending ? 'Sending' : 'Send'}</span>
                 </button>
-                <div className="text-[10px] font-pixel text-slate-500">
-                  {post.speciesId ? 'PARTNER AI' : 'VERIFIED TAMER'}
-                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );

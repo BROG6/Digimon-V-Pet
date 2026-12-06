@@ -58,6 +58,38 @@ const ALLOWED_FIGHTER_KEYS = new Set([
 export function simulateSaveRuleCheck(testCase: DirtyDozenCase): boolean {
   if (!testCase.auth || !testCase.auth.emailVerified) return false;
 
+  const loungeMatch = testCase.path.match(/^\/tamerLoungeMessages\/([^/]+)$/);
+  if (loungeMatch) {
+    const messageId = loungeMatch[1];
+    if (!VALID_ID_RE.test(messageId) || messageId.length > 128) return false;
+    if (testCase.operation === 'get') return true;
+    if (testCase.operation === 'update') return false;
+    if (testCase.operation === 'create') {
+      const data = testCase.payload || {};
+      const keys = Object.keys(data);
+      const req = [
+        'messageId', 'senderUid', 'tamerName', 'digimonName',
+        'speciesId', 'stage', 'topic', 'text', 'createdAt',
+      ];
+      if (!req.every((k) => keys.includes(k)) || keys.length !== req.length) return false;
+      if (data.messageId !== messageId || data.senderUid !== testCase.auth.uid) return false;
+      if (typeof data.tamerName !== 'string' || data.tamerName.length < 1 || data.tamerName.length > 40) return false;
+      if (typeof data.digimonName !== 'string' || data.digimonName.length < 1 || data.digimonName.length > 40) return false;
+      if (typeof data.speciesId !== 'string' || data.speciesId.length < 1 || data.speciesId.length > 64) return false;
+      if (typeof data.stage !== 'string' || !VALID_STAGES.has(data.stage)) return false;
+      if (data.topic !== 'general' && data.topic !== 'tips' && data.topic !== 'battle_pin') return false;
+      if (typeof data.text !== 'string' || data.text.length < 1 || data.text.length > 280) return false;
+      if (data.createdAt !== 'REQUEST_TIME') return false;
+      return true;
+    }
+    return false;
+  }
+
+  if (testCase.path === '/tamerLoungeMessages' && testCase.operation === 'list') {
+    const ex = testCase.existingDoc || {};
+    return typeof ex.createdAtMs === 'number' && ex.createdAtMs >= 0;
+  }
+
   const pinMatch = testCase.path.match(/^\/battlePins\/([^/]+)$/);
   if (pinMatch) {
     if (testCase.operation === 'list') return false;
@@ -351,6 +383,53 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     parentUserExists: true,
     referencedRoomExistsAfter: false,
     payload: { pin: '4829', roomId: 'missing-room', hostUid: 'u1', createdAt: 'REQUEST_TIME', updatedAt: 'REQUEST_TIME' },
+    expectedAllowed: false,
+  },
+  {
+    name: '13. Tamers Lounge Spoofed senderUid or PII Injection',
+    auth: { uid: 'u1', emailVerified: true },
+    path: '/tamerLoungeMessages/msg_1',
+    operation: 'create',
+    parentUserExists: true,
+    payload: {
+      messageId: 'msg_1',
+      senderUid: 'u2',
+      tamerName: 'Tai',
+      digimonName: 'Agumon',
+      speciesId: 'agumon',
+      stage: 'rookie',
+      topic: 'general',
+      text: 'Anyone want to battle?',
+      createdAt: 'REQUEST_TIME',
+    },
+    expectedAllowed: false,
+  },
+  {
+    name: '14. Tamers Lounge Valid Create Allowed',
+    auth: { uid: 'u1', emailVerified: true },
+    path: '/tamerLoungeMessages/msg_2',
+    operation: 'create',
+    parentUserExists: true,
+    payload: {
+      messageId: 'msg_2',
+      senderUid: 'u1',
+      tamerName: 'Tai',
+      digimonName: 'Agumon',
+      speciesId: 'agumon',
+      stage: 'rookie',
+      topic: 'tips',
+      text: 'Train Brains at the Blackboard to unlock stronger stage moves!',
+      createdAt: 'REQUEST_TIME',
+    },
+    expectedAllowed: true,
+  },
+  {
+    name: '15. Tamers Lounge Immutable Update Rejected',
+    auth: { uid: 'u1', emailVerified: true },
+    path: '/tamerLoungeMessages/msg_2',
+    operation: 'update',
+    parentUserExists: true,
+    payload: { text: 'edited' },
     expectedAllowed: false,
   },
 ];

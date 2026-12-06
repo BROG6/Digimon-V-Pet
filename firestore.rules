@@ -9,7 +9,7 @@ service cloud.firestore {
 
     // Reusable Hardened Primitives
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
     function isValidPin(pinCode) {
@@ -515,6 +515,44 @@ service cloud.firestore {
           )
         );
       allow delete: if false;
+    }
+
+    // Validation Blueprint: TamerLoungeMessage (zero PII, immutable posts)
+    function isValidLoungeMessage(data, messageId) {
+      return data.keys().hasAll([
+          'messageId', 'senderUid', 'tamerName', 'digimonName',
+          'speciesId', 'stage', 'topic', 'text', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'messageId', 'senderUid', 'tamerName', 'digimonName',
+          'speciesId', 'stage', 'topic', 'text', 'createdAt'
+        ])
+        && isValidId(data.messageId)
+        && data.messageId == messageId
+        && isValidId(data.senderUid)
+        && data.tamerName is string && data.tamerName.size() >= 1 && data.tamerName.size() <= 40
+        && data.digimonName is string && data.digimonName.size() >= 1 && data.digimonName.size() <= 40
+        && data.speciesId is string && data.speciesId.size() >= 1 && data.speciesId.size() <= 64
+        && data.stage in ['egg', 'fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
+        && data.topic in ['general', 'tips', 'battle_pin']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+        && data.createdAt is timestamp;
+    }
+
+    // Real-Time Multiplayer Tamers Lounge Chatroom
+    match /tamerLoungeMessages/{messageId} {
+      allow get: if isVerifiedUser() && isValidId(messageId);
+      allow list: if isVerifiedUser()
+        && resource.data.createdAt >= timestamp.date(1970, 1, 1);
+      allow create: if isVerifiedUser()
+        && isValidId(messageId)
+        && isValidLoungeMessage(incoming(), messageId)
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidId(messageId)
+        && existing().senderUid == request.auth.uid;
     }
   }
 }

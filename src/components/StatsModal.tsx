@@ -139,7 +139,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         className="relative w-full max-w-2xl bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
               <Activity className="w-5 h-5" />
@@ -168,7 +168,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         </div>
 
         {/* Hero Card: Animated Sprite & Key Identity */}
-        <div className="mt-4 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-center gap-5">
+        <div className="mt-4 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-center gap-5 shrink-0">
           <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center bg-radial from-slate-800/80 to-slate-950 rounded-2xl border border-slate-800 p-2 overflow-hidden shadow-inner shrink-0">
             <div className="absolute inset-0 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:12px_12px] opacity-20 pointer-events-none" />
             <DigimonSprite
@@ -344,7 +344,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         </div>
 
         {/* Tab Selector */}
-        <div className="flex items-center gap-2 mt-4 border-b border-slate-800 pb-2 overflow-x-auto">
+        <div className="flex items-center gap-2 mt-4 border-b border-slate-800 pb-2 overflow-x-auto shrink-0">
           <button
             onClick={() => {
               sound.playButton();
@@ -393,7 +393,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
 
         {/* TAB 1: COMBAT STATS */}
         {activeTab === 'combat' && (
-          <div className="py-4 space-y-4">
+          <div className="py-4 space-y-4 shrink-0">
             {/* Elemental Affinity Summary */}
             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
               <div>
@@ -714,7 +714,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
 
         {/* TAB 2: V-PET CARE METRICS */}
         {activeTab === 'care' && (
-          <div className="py-4 space-y-3">
+          <div className="py-4 space-y-3 shrink-0">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Hunger */}
               <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
@@ -832,7 +832,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
 
         {/* TAB 3: EVOLUTION, RAISE ARCHETYPE & SPECIAL ITEMS */}
         {activeTab === 'evolution' && (
-          <div className="py-4 space-y-4">
+          <div className="py-4 space-y-4 shrink-0">
             {/* Raise Archetype Telemetry Grid */}
             <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">

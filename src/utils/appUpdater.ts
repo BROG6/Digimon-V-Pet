@@ -137,13 +137,35 @@ export const DEFAULT_BUNDLED_MANIFEST: UpdateManifest = {
   isMandatory: false,
 };
 
+export function isAiStudioPortalUrl(rawUrl: string): boolean {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return false;
+  try {
+    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const host = new URL(withScheme).hostname.toLowerCase();
+    return (
+      host === 'ai.studio' ||
+      host.endsWith('.ai.studio') ||
+      host === 'aistudio.google.com' ||
+      host.endsWith('.aistudio.google.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves the server origin base URL.
- * NEVER returns localhost on native mobile devices where localhost refers to the phone itself.
+ * NEVER returns localhost on native mobile devices where localhost refers to the phone itself,
+ * and skips *.ai.studio portal links that return HTML login gates instead of API JSON.
  */
 export function resolveServerBaseUrl(): string {
   const custom = getCustomUpdateUrl();
-  if (custom && (custom.startsWith('http://') || custom.startsWith('https://'))) {
+  if (
+    custom &&
+    (custom.startsWith('http://') || custom.startsWith('https://')) &&
+    !isAiStudioPortalUrl(custom)
+  ) {
     try {
       const u = new URL(custom);
       if (!u.hostname.includes('localhost') && !u.hostname.includes('127.0.0.1')) {
@@ -156,8 +178,8 @@ export function resolveServerBaseUrl(): string {
     const origin = window.location.origin;
     // In Capacitor on Android, origin is "https://localhost". NEVER use localhost for mobile APK downloads!
     if (
-      !origin.includes('localhost') && 
-      !origin.includes('127.0.0.1') && 
+      !origin.includes('localhost') &&
+      !origin.includes('127.0.0.1') &&
       !origin.startsWith('capacitor:') &&
       !origin.startsWith('ionic:') &&
       !origin.startsWith('file:')
@@ -166,7 +188,7 @@ export function resolveServerBaseUrl(): string {
     }
   }
 
-  return DEFAULT_PRODUCTION_URL;
+  return CLOUD_RUN_PUBLIC_URL || DEFAULT_PRODUCTION_URL;
 }
 
 /**
@@ -204,7 +226,11 @@ function resolveApiEndpointCandidates(apiPath: string): string[] {
   };
 
   const custom = getCustomUpdateUrl();
-  if (custom && (custom.startsWith('http://') || custom.startsWith('https://'))) {
+  if (
+    custom &&
+    (custom.startsWith('http://') || custom.startsWith('https://')) &&
+    !isAiStudioPortalUrl(custom)
+  ) {
     try {
       const parsed = new URL(custom);
       if (!parsed.hostname.includes('localhost') && !parsed.hostname.includes('127.0.0.1')) {
@@ -216,11 +242,12 @@ function resolveApiEndpointCandidates(apiPath: string): string[] {
   if (!Capacitor.isNativePlatform()) {
     pushUnique(cleanPath);
     pushUnique(resolveFullUrl(cleanPath));
+    pushUnique(`${CLOUD_RUN_PUBLIC_URL}${cleanPath}`);
   } else {
     pushUnique(`${CLOUD_RUN_PUBLIC_URL}${cleanPath}`);
+    pushUnique(`${DEFAULT_PRODUCTION_URL}${cleanPath}`);
     pushUnique(`${DEFAULT_SHARED_URL}${cleanPath}`);
     pushUnique(resolveFullUrl(cleanPath));
-    pushUnique(`${DEFAULT_PRODUCTION_URL}${cleanPath}`);
   }
 
   return candidates;
@@ -259,7 +286,7 @@ export function setPreferredSpeakUrl(url: string): void {
 export function resolveSpeakEndpointCandidates(): string[] {
   const base = resolveApiEndpointCandidates('/api/digimon/speak');
   const preferred = getPreferredSpeakUrl();
-  if (preferred && base.includes(preferred)) {
+  if (preferred && !isAiStudioPortalUrl(preferred) && base.includes(preferred)) {
     return [preferred, ...base.filter((u) => u !== preferred)];
   }
   return base;
@@ -910,7 +937,13 @@ export function getCustomUpdateUrl(): string {
 
 export function setCustomUpdateUrl(url: string): void {
   try {
-    localStorage.setItem(CUSTOM_URL_KEY, url.trim());
+    const trimmed = url.trim();
+    if (!trimmed) {
+      localStorage.removeItem(CUSTOM_URL_KEY);
+    } else {
+      const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      localStorage.setItem(CUSTOM_URL_KEY, withScheme);
+    }
     localStorage.removeItem(PREFERRED_SPEAK_URL_KEY);
   } catch {}
 }

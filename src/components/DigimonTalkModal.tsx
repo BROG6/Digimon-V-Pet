@@ -26,7 +26,12 @@ import {
   VOICE_PRESETS,
   VoicePresetTag,
 } from '../utils/digimonVoice';
-import { getCustomUpdateUrl, setCustomUpdateUrl } from '../utils/appUpdater';
+import {
+  CLOUD_RUN_PUBLIC_URL,
+  getCustomUpdateUrl,
+  isAiStudioPortalUrl,
+  setCustomUpdateUrl,
+} from '../utils/appUpdater';
 import { sound } from '../utils/audio';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -101,7 +106,10 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   const [draftName, setDraftName] = useState<string>(pet.playerName || '');
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [showServerConfig, setShowServerConfig] = useState<boolean>(false);
-  const [serverUrlDraft, setServerUrlDraft] = useState<string>(() => getCustomUpdateUrl());
+  const [serverUrlDraft, setServerUrlDraft] = useState<string>(() => {
+    const saved = getCustomUpdateUrl();
+    return saved && !isAiStudioPortalUrl(saved) ? saved : CLOUD_RUN_PUBLIC_URL;
+  });
   const [showVoiceTuning, setShowVoiceTuning] = useState<boolean>(false);
   const [voiceOverrideRev, setVoiceOverrideRev] = useState<number>(0);
   const [neuralVoiceStatus, setNeuralVoiceStatus] = useState<NeuralVoiceStatus>(() =>
@@ -295,7 +303,14 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
     setIsEditingName(!saved.trim());
     setConnectionError(null);
     setVoiceError(null);
-    setServerUrlDraft(getCustomUpdateUrl());
+    const savedCustomServer = getCustomUpdateUrl();
+    if (savedCustomServer && isAiStudioPortalUrl(savedCustomServer)) {
+      setCustomUpdateUrl('');
+      digimonVoice.resetSpeakHostCooldowns();
+      setServerUrlDraft(CLOUD_RUN_PUBLIC_URL);
+    } else {
+      setServerUrlDraft(savedCustomServer || CLOUD_RUN_PUBLIC_URL);
+    }
 
     const prevKey = lastPartnerKeyRef.current;
     const partnerChanged = prevKey !== '' && prevKey !== partnerKey;
@@ -1158,47 +1173,78 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
           )}
         </div>
 
-        {/* Native APK Server URL Helper (shown if chat connection failed or neural voice endpoint returned 404/401) */}
-        {(connectionError || neuralVoiceStatus === 'server-missing-route') &&
+        {/* Native APK Server URL & Voice Quota Helper */}
+        {(connectionError ||
+          neuralVoiceStatus === 'server-missing-route' ||
+          neuralVoiceStatus === 'quota-limited') &&
           Capacitor.isNativePlatform() && (
             <div className="mb-2 p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] space-y-2">
               <div className="flex items-center justify-between gap-2 text-amber-200">
                 <span className="truncate">
                   {connectionError
-                    ? 'Need a public Server URL for mobile AI Chat'
-                    : 'Using device voice — deploy latest server or set Server URL for Web Voices'}
+                    ? 'Need a public .run.app Server URL for mobile AI Chat'
+                    : neuralVoiceStatus === 'quota-limited'
+                    ? 'Server voice quota reached — using device voice'
+                    : 'Using device voice — deploy latest server or set .run.app URL'}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowServerConfig((v) => !v)}
-                  className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-pixel text-[8px] flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  <Globe className="w-2.5 h-2.5" />
-                  <span>{showServerConfig ? 'HIDE' : 'SET URL'}</span>
-                </button>
-              </div>
-              {showServerConfig && (
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="url"
-                    value={serverUrlDraft}
-                    onChange={(e) => setServerUrlDraft(e.target.value)}
-                    placeholder="https://your-shared-app-url.run.app"
-                    className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-cyan-400"
-                  />
+                <div className="flex items-center gap-1 shrink-0">
+                  {neuralVoiceStatus === 'quota-limited' && !connectionError && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        digimonVoice.resetSpeakHostCooldowns();
+                      }}
+                      className="px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-pixel text-[8px] cursor-pointer"
+                    >
+                      RETRY
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      sound.playButton();
-                      setCustomUpdateUrl(serverUrlDraft.trim());
-                      digimonVoice.resetSpeakHostCooldowns();
-                      setShowServerConfig(false);
-                      setConnectionError(null);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-pixel text-[8px] font-bold shrink-0 cursor-pointer"
+                    onClick={() => setShowServerConfig((v) => !v)}
+                    className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-300 font-pixel text-[8px] flex items-center gap-1 cursor-pointer"
                   >
-                    SAVE
+                    <Globe className="w-2.5 h-2.5" />
+                    <span>{showServerConfig ? 'HIDE' : 'SET URL'}</span>
                   </button>
+                </div>
+              </div>
+              {showServerConfig && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="url"
+                      value={serverUrlDraft}
+                      onChange={(e) => setServerUrlDraft(e.target.value)}
+                      placeholder={CLOUD_RUN_PUBLIC_URL}
+                      className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-cyan-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        const trimmed = serverUrlDraft.trim();
+                        if (isAiStudioPortalUrl(trimmed)) {
+                          setServerUrlDraft(CLOUD_RUN_PUBLIC_URL);
+                          setCustomUpdateUrl(CLOUD_RUN_PUBLIC_URL);
+                        } else {
+                          setCustomUpdateUrl(trimmed);
+                        }
+                        digimonVoice.resetSpeakHostCooldowns();
+                        setShowServerConfig(false);
+                        setConnectionError(null);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-pixel text-[8px] font-bold shrink-0 cursor-pointer"
+                    >
+                      SAVE
+                    </button>
+                  </div>
+                  {isAiStudioPortalUrl(serverUrlDraft) && (
+                    <div className="text-[10px] text-amber-300/90">
+                      ai.studio links require browser sign-in — tap SAVE to switch to the Cloud Run server URL.
+                    </div>
+                  )}
                 </div>
               )}
             </div>

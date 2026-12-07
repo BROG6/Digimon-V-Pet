@@ -536,13 +536,21 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
     }
   });
 
-  // In-memory LRU cache for short TTS clips & battle cries (max 120 entries)
+  // In-memory LRU cache for short TTS clips & battle cries (max 300 entries)
   const ttsAudioCache = new Map<string, { audioBase64: string; mimeType: string }>();
   const inflightTtsGenerations = new Map<
     string,
     Promise<{ audioBase64: string; mimeType: string; variant?: string }>
   >();
+  const modelQuotaCooldownUntil = new Map<string, number>();
   const ALLOWED_TTS_VOICES = new Set(['Puck', 'Zephyr', 'Kore', 'Fenrir', 'Charon']);
+
+  const isQuotaOrRateLimitErr = (err: any): boolean => {
+    const status = Number(err?.status || err?.code || 0);
+    if (status === 429) return true;
+    const msg = String(err?.message || '').toLowerCase();
+    return msg.includes('resource_exhausted') || msg.includes('quota exceeded') || msg.includes('"code":429');
+  };
 
   const ttsClients = {
     v1beta: process.env.GEMINI_API_KEY
@@ -565,10 +573,14 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
   // Health check so native mobile clients can verify neural voice endpoint availability quickly
   app.get('/api/digimon/speak/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    const now = Date.now();
+    const liteCool = (modelQuotaCooldownUntil.get('gemini-3.8-flash-lite-tts') ?? 0) > now;
+    const flashCool = (modelQuotaCooldownUntil.get('gemini-3.8-flash-tts') ?? 0) > now;
     return res.json({
       ok: true,
       tts: Boolean(ai),
       preferredVariant: preferredTtsVariantLabel || 'flash-lite-tts-v1beta',
+      quotaCooldownActive: liteCool && flashCool,
     });
   });
 
@@ -640,7 +652,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
       }
 
       const generationPromise = (async () => {
-        // Default to low-latency gemini-3.8-flash-lite-tts on v1beta first (~2s) so chat & battle cries don't stall on cold start
+        // Default to low-latency gemini-3.8-flash-lite-tts on v1beta first (~2s), falling back to gemini-3.8-flash-tts
         const allVariants: Array<{
           label: string;
           model: string;
@@ -669,10 +681,21 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
             ]
           : allVariants;
 
+        const nowMs = Date.now();
+        const activeVariants = orderedVariants.filter(
+          (v) => (modelQuotaCooldownUntil.get(v.model) ?? 0) <= nowMs
+        );
+        const variantsToAttempt = activeVariants.length > 0 ? activeVariants : orderedVariants.slice(0, 2);
+
         let response: any = null;
         let usedVariantLabel: string | undefined;
         let lastTtsError: any = null;
-        for (const variant of orderedVariants) {
+        const quotaExhaustedModelsThisCall = new Set<string>();
+
+        for (const variant of variantsToAttempt) {
+          if (quotaExhaustedModelsThisCall.has(variant.model)) {
+            continue;
+          }
           try {
             const partPayload = variant.useSpeechMetadata
               ? {
@@ -706,6 +729,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
               ),
             ]);
             if (response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {
+              modelQuotaCooldownUntil.delete(variant.model);
               preferredTtsVariantLabel = variant.label;
               usedVariantLabel = variant.label;
               break;
@@ -713,9 +737,14 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
           } catch (err: any) {
             lastTtsError = err;
             console.warn(`Gemini TTS attempt (${variant.label}) failed:`, err?.message || err);
-            const status = err?.status || err?.code;
-            if (status === 503 || status === 429) {
-              await new Promise((r) => setTimeout(r, 350));
+            if (isQuotaOrRateLimitErr(err)) {
+              quotaExhaustedModelsThisCall.add(variant.model);
+              modelQuotaCooldownUntil.set(variant.model, Date.now() + 60_000);
+            } else {
+              const status = err?.status || err?.code;
+              if (status === 503) {
+                await new Promise((r) => setTimeout(r, 300));
+              }
             }
           }
         }
@@ -732,7 +761,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
           throw new Error('No audio returned from speech synthesizer.');
         }
 
-        if (ttsAudioCache.size >= 120) {
+        if (ttsAudioCache.size >= 300) {
           const oldest = ttsAudioCache.keys().next().value;
           if (oldest) ttsAudioCache.delete(oldest);
         }
@@ -754,10 +783,18 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
       });
     } catch (err: any) {
       console.warn('Gemini TTS generation error:', err);
-      const errStatus = typeof err?.status === 'number' ? err.status : 502;
+      const isQuota = isQuotaOrRateLimitErr(err);
+      const errStatus = isQuota ? 429 : typeof err?.status === 'number' ? err.status : 502;
+      let cleanMsg = err?.message || 'Unable to synthesize Digimon voice right now.';
+      try {
+        const parsed = JSON.parse(cleanMsg);
+        if (parsed?.error?.message) cleanMsg = parsed.error.message;
+      } catch {}
       return res.status(errStatus).json({
         success: false,
-        error: err?.message || 'Unable to synthesize Digimon voice right now.',
+        quotaExceeded: isQuota,
+        retryable: !isQuota,
+        error: cleanMsg,
       });
     }
   });

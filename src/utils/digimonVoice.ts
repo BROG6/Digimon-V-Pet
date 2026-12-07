@@ -14,7 +14,12 @@ import {
 } from './appUpdater';
 import { sound } from './audio';
 
-export type NeuralVoiceStatus = 'unknown' | 'active' | 'server-missing-route' | 'offline';
+export type NeuralVoiceStatus =
+  | 'unknown'
+  | 'active'
+  | 'quota-limited'
+  | 'server-missing-route'
+  | 'offline';
 
 export type VoiceEnergyLevel = 'calm' | 'warm' | 'spirited' | 'explosive';
 
@@ -3093,7 +3098,7 @@ export function prewarmDigimonBattleCries(opts: {
   ].filter(Boolean);
 
   Array.from(new Set(playerLines)).forEach((line) => {
-    void digimonVoice.prewarmPhrase(line, profile);
+    void digimonVoice.prewarmPhrase(line, profile, false);
   });
 
   if (opts.opponent) {
@@ -3111,7 +3116,7 @@ export function prewarmDigimonBattleCries(opts: {
       'Energy Shot!',
     ].filter(Boolean);
     Array.from(new Set(oppLines)).forEach((line) => {
-      void digimonVoice.prewarmPhrase(line, oppProfile);
+      void digimonVoice.prewarmPhrase(line, oppProfile, false);
     });
   }
 
@@ -3123,7 +3128,7 @@ export function prewarmDigimonBattleCries(opts: {
     actorKey: `player:${opts.speciesId || 'digimon'}`,
   });
   if (critLine) {
-    void digimonVoice.prewarmPhrase(critLine, profile);
+    void digimonVoice.prewarmPhrase(critLine, profile, false);
   }
 }
 
@@ -3777,6 +3782,88 @@ interface CachedTtsAudio {
   dspNativeCache?: Map<string, string>;
 }
 
+const TTS_IDB_NAME = 'digipet_neural_tts_cache_v1';
+const TTS_IDB_STORE = 'clips';
+const TTS_IDB_MAX_ENTRIES = 90;
+let ttsIdbPromise: Promise<IDBDatabase | null> | null = null;
+
+function openTtsCacheDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (ttsIdbPromise) return ttsIdbPromise;
+  ttsIdbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(TTS_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(TTS_IDB_STORE)) {
+          const store = db.createObjectStore(TTS_IDB_STORE, { keyPath: 'key' });
+          store.createIndex('updatedAt', 'updatedAt', { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return ttsIdbPromise;
+}
+
+async function readPersistedTtsClip(key: string): Promise<CachedTtsAudio | null> {
+  const db = await openTtsCacheDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(TTS_IDB_STORE, 'readonly');
+      const store = tx.objectStore(TTS_IDB_STORE);
+      const req = store.get(key);
+      req.onsuccess = () => {
+        const val = req.result;
+        if (val && typeof val.audioBase64 === 'string' && val.audioBase64) {
+          resolve({ audioBase64: val.audioBase64, mimeType: val.mimeType || 'audio/wav' });
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writePersistedTtsClip(key: string, entry: CachedTtsAudio): Promise<void> {
+  const db = await openTtsCacheDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(TTS_IDB_STORE, 'readwrite');
+    const store = tx.objectStore(TTS_IDB_STORE);
+    store.put({
+      key,
+      audioBase64: entry.audioBase64,
+      mimeType: entry.mimeType || 'audio/wav',
+      updatedAt: Date.now(),
+    });
+    const countReq = store.count();
+    countReq.onsuccess = () => {
+      if (countReq.result > TTS_IDB_MAX_ENTRIES) {
+        const excess = countReq.result - TTS_IDB_MAX_ENTRIES;
+        const idx = store.index('updatedAt');
+        let deleted = 0;
+        const curReq = idx.openCursor();
+        curReq.onsuccess = () => {
+          const cursor = curReq.result;
+          if (cursor && deleted < excess) {
+            cursor.delete();
+            deleted += 1;
+            cursor.continue();
+          }
+        };
+      }
+    };
+  } catch {}
+}
+
 class DigimonVoicePlaybackController {
   private epoch = 0;
   private speaking = false;
@@ -3795,6 +3882,7 @@ class DigimonVoicePlaybackController {
   private activePrewarmCount = 0;
   private preferredSpeakUrl: string | null = getPreferredSpeakUrl() || null;
   private failedSpeakHostUntil = new Map<string, number>();
+  private neuralQuotaCooldownUntil = 0;
   private neuralStatus: NeuralVoiceStatus = 'unknown';
 
   public getNeuralVoiceStatus(): NeuralVoiceStatus {
@@ -3820,6 +3908,7 @@ class DigimonVoicePlaybackController {
 
   public resetSpeakHostCooldowns(): void {
     this.failedSpeakHostUntil.clear();
+    this.neuralQuotaCooldownUntil = 0;
     this.preferredSpeakUrl = getPreferredSpeakUrl() || null;
     this.setNeuralStatus('unknown');
   }
@@ -3899,9 +3988,6 @@ class DigimonVoicePlaybackController {
         audio.pause();
         if (audio !== this.primedHtmlAudio) {
           audio.src = '';
-        } else {
-          audio.removeAttribute('src');
-          audio.load();
         }
       } catch {}
       if (objectUrl) {
@@ -3937,7 +4023,7 @@ class DigimonVoicePlaybackController {
   }
 
   private cachePut(key: string, entry: CachedTtsAudio) {
-    if (this.ttsCache.size >= 55) {
+    if (this.ttsCache.size >= 85) {
       const oldest = this.ttsCache.keys().next().value;
       if (oldest) this.ttsCache.delete(oldest);
     }
@@ -3957,13 +4043,28 @@ class DigimonVoicePlaybackController {
     if (existing) {
       this.ttsCache.delete(cacheKey);
       this.ttsCache.set(cacheKey, existing);
+      this.setNeuralStatus('active');
       return existing;
+    }
+
+    const persisted = await readPersistedTtsClip(cacheKey);
+    if (persisted) {
+      this.cachePut(cacheKey, persisted);
+      this.setNeuralStatus('active');
+      return persisted;
+    }
+    if (externalSignal?.aborted) return null;
+
+    const nowMs = Date.now();
+    if (this.neuralQuotaCooldownUntil > nowMs && timeoutOverrideMs === undefined) {
+      this.setNeuralStatus('quota-limited');
+      return null;
     }
 
     // Coalesce with an active background prewarm request for the exact same phrase
     const inflight = timeoutOverrideMs === undefined ? this.inflightPrewarm.get(cacheKey) : undefined;
     if (inflight) {
-      const waitBudgetMs = battleMode ? 1700 : 12000;
+      const waitBudgetMs = battleMode ? 2200 : 12000;
       const joined = await new Promise<CachedTtsAudio | null>((resolve) => {
         if (externalSignal?.aborted) {
           resolve(null);
@@ -3984,13 +4085,11 @@ class DigimonVoicePlaybackController {
       });
       if (joined) return joined;
       if (externalSignal?.aborted) return null;
-      // If prewarm timed out past battleMode wait budget, fall back immediately instead of firing a duplicate cold request
       if (battleMode) return null;
     }
 
     const bodyJson = JSON.stringify({ text, voiceName, voiceId, style });
     const rawCandidates = resolveSpeakEndpointCandidates();
-    const nowMs = Date.now();
     const nonCooled = rawCandidates.filter((u) => (this.failedSpeakHostUntil.get(u) ?? 0) <= nowMs);
     const activePool = nonCooled.length > 0 ? nonCooled : rawCandidates;
     const candidates =
@@ -4002,10 +4101,29 @@ class DigimonVoicePlaybackController {
         : activePool;
 
     let sawAuthOrMissingRoute = false;
+    let sawServerReachable = false;
+    let sawQuotaExceeded = false;
     let nativePluginHandled = false;
 
+    const recordSuccess = (url: string, audioBase64: string, mimeType?: string): CachedTtsAudio => {
+      this.preferredSpeakUrl = url;
+      setPreferredSpeakUrl(url);
+      this.failedSpeakHostUntil.delete(url);
+      this.neuralQuotaCooldownUntil = 0;
+      this.setNeuralStatus('active');
+      const entry: CachedTtsAudio = {
+        audioBase64,
+        mimeType: mimeType || 'audio/wav',
+      };
+      this.cachePut(cacheKey, entry);
+      if (text.length <= 220) {
+        void writePersistedTtsClip(cacheKey, entry);
+      }
+      return entry;
+    };
+
     if (Capacitor.isNativePlatform()) {
-      const nativeTimeoutMs = timeoutOverrideMs ?? (battleMode ? 2400 : 18000);
+      const nativeTimeoutMs = timeoutOverrideMs ?? (battleMode ? 3400 : 18000);
       for (const url of candidates) {
         if (externalSignal?.aborted) return null;
         try {
@@ -4016,22 +4134,21 @@ class DigimonVoicePlaybackController {
           });
           nativePluginHandled = true;
           if (externalSignal?.aborted) return null;
-          if (nativeRes?.ok && nativeRes?.data) {
-            const parsed = JSON.parse(nativeRes.data);
-            if (parsed?.success && typeof parsed.audioBase64 === 'string' && parsed.audioBase64) {
-              this.preferredSpeakUrl = url;
-              setPreferredSpeakUrl(url);
-              this.failedSpeakHostUntil.delete(url);
-              this.setNeuralStatus('active');
-              const entry: CachedTtsAudio = {
-                audioBase64: parsed.audioBase64,
-                mimeType: parsed.mimeType || 'audio/wav',
-              };
-              this.cachePut(cacheKey, entry);
-              return entry;
-            }
+          let parsed: any = null;
+          if (nativeRes?.data) {
+            try {
+              parsed = JSON.parse(nativeRes.data);
+            } catch {}
+          }
+          if (nativeRes?.ok && parsed?.success && typeof parsed.audioBase64 === 'string' && parsed.audioBase64) {
+            return recordSuccess(url, parsed.audioBase64, parsed.mimeType);
           }
           const st = Number(nativeRes?.status || 0);
+          if (st === 429 || parsed?.quotaExceeded === true) {
+            sawQuotaExceeded = true;
+            sawServerReachable = true;
+            break;
+          }
           if (st === 401 || st === 403 || st === 404) {
             sawAuthOrMissingRoute = true;
             this.failedSpeakHostUntil.set(url, Date.now() + 60_000);
@@ -4039,8 +4156,9 @@ class DigimonVoicePlaybackController {
               this.preferredSpeakUrl = null;
               setPreferredSpeakUrl('');
             }
+          } else if (st >= 400) {
+            sawServerReachable = true;
           }
-          // Continue trying any remaining candidate endpoints on 4xx/5xx/bad payload
         } catch (nativeErr: any) {
           const nativeMsg = String(nativeErr?.message || '');
           const isUnimplemented =
@@ -4052,7 +4170,14 @@ class DigimonVoicePlaybackController {
         }
       }
       if (nativePluginHandled) {
-        this.setNeuralStatus(sawAuthOrMissingRoute ? 'server-missing-route' : 'offline');
+        if (sawQuotaExceeded) {
+          this.neuralQuotaCooldownUntil = Date.now() + 45_000;
+          this.setNeuralStatus('quota-limited');
+        } else if (sawServerReachable) {
+          this.setNeuralStatus('offline');
+        } else {
+          this.setNeuralStatus(sawAuthOrMissingRoute ? 'server-missing-route' : 'offline');
+        }
         return null;
       }
     }
@@ -4062,7 +4187,7 @@ class DigimonVoicePlaybackController {
       for (const url of candidates) {
         if (externalSignal?.aborted) return null;
         const controller = new AbortController();
-        const timeoutMs = timeoutOverrideMs ?? (battleMode ? 2200 : 20000);
+        const timeoutMs = timeoutOverrideMs ?? (battleMode ? 3400 : 20000);
         const timer = window.setTimeout(() => {
           try {
             controller.abort();
@@ -4088,6 +4213,15 @@ class DigimonVoicePlaybackController {
           if (externalSignal?.aborted) return null;
 
           if (!res.ok) {
+            let errBody: any = null;
+            try {
+              errBody = await res.json();
+            } catch {}
+            if (res.status === 429 || errBody?.quotaExceeded === true) {
+              sawQuotaExceeded = true;
+              sawServerReachable = true;
+              break;
+            }
             if (res.status === 401 || res.status === 403 || res.status === 404) {
               sawAuthOrMissingRoute = true;
               this.failedSpeakHostUntil.set(url, Date.now() + 60_000);
@@ -4095,21 +4229,14 @@ class DigimonVoicePlaybackController {
                 this.preferredSpeakUrl = null;
                 setPreferredSpeakUrl('');
               }
+            } else if (res.status >= 400) {
+              sawServerReachable = true;
             }
             continue;
           }
           const data = await res.json();
           if (data?.success && typeof data.audioBase64 === 'string' && data.audioBase64) {
-            this.preferredSpeakUrl = url;
-            setPreferredSpeakUrl(url);
-            this.failedSpeakHostUntil.delete(url);
-            this.setNeuralStatus('active');
-            const entry: CachedTtsAudio = {
-              audioBase64: data.audioBase64,
-              mimeType: data.mimeType || 'audio/wav',
-            };
-            this.cachePut(cacheKey, entry);
-            return entry;
+            return recordSuccess(url, data.audioBase64, data.mimeType);
           }
           continue;
         } catch {
@@ -4118,11 +4245,19 @@ class DigimonVoicePlaybackController {
           if (externalSignal?.aborted) return null;
         }
       }
+      if (sawQuotaExceeded) break;
       if (attempt < maxAttempts - 1 && !externalSignal?.aborted) {
         await new Promise((r) => setTimeout(r, 300));
       }
     }
-    this.setNeuralStatus(sawAuthOrMissingRoute ? 'server-missing-route' : 'offline');
+    if (sawQuotaExceeded) {
+      this.neuralQuotaCooldownUntil = Date.now() + 45_000;
+      this.setNeuralStatus('quota-limited');
+    } else if (sawServerReachable) {
+      this.setNeuralStatus('offline');
+    } else {
+      this.setNeuralStatus(sawAuthOrMissingRoute ? 'server-missing-route' : 'offline');
+    }
     return null;
   }
 
@@ -4139,7 +4274,11 @@ class DigimonVoicePlaybackController {
     }
   }
 
-  public async prewarmPhrase(text: string, profile: DigimonVoiceProfile): Promise<void> {
+  public async prewarmPhrase(
+    text: string,
+    profile: DigimonVoiceProfile,
+    allowNetwork = false
+  ): Promise<void> {
     const cleanSpeech = sanitizeTextForSpeech(text);
     if (!cleanSpeech) return;
     const { voiceName, voiceId, style } = resolveNeuralTtsParams(profile, true);
@@ -4149,7 +4288,12 @@ class DigimonVoicePlaybackController {
     const p = new Promise<CachedTtsAudio | null>((resolve) => {
       this.prewarmQueue.push(async () => {
         try {
-          const entry = await this.fetchNeuralTtsAudio(cleanSpeech, profile, true, undefined, 12000);
+          let entry = await readPersistedTtsClip(cacheKey);
+          if (entry) {
+            this.cachePut(cacheKey, entry);
+          } else if (allowNetwork) {
+            entry = await this.fetchNeuralTtsAudio(cleanSpeech, profile, true, undefined, 12000);
+          }
           if (entry) {
             const ctx = sound.getAudioContext();
             if (ctx && !entry.decodedBuffer) {
@@ -4497,7 +4641,10 @@ class DigimonVoicePlaybackController {
       // Apply exact same Web Audio DSP chain (EQ, presence, lowpass, delay/reverb, detune, rate)
       // via OfflineAudioContext so Android native MediaPlayer matches Web App audio identically.
       const rawBytes = base64ToUint8Array(entry.audioBase64);
-      processedBase64 = await renderPresetDspWavBase64(rawBytes, profile, battleMode);
+      processedBase64 = await Promise.race([
+        renderPresetDspWavBase64(rawBytes, profile, battleMode),
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 1400)),
+      ]);
       if (processedBase64) {
         if (!entry.dspNativeCache) {
           entry.dspNativeCache = new Map();

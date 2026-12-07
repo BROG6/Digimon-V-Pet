@@ -6,11 +6,9 @@ dist/
 build/
 coverage/
 *.log
+bun.lock
 .env
 .env.*
 !.env.example
-android/.gradle/
-android/app/build/
-android/build/
-android/app/src/main/assets/public/
-android/.idea/
+android/
+public/assets/aistudio/

@@ -749,7 +749,7 @@ export async function joinBattleRoomByPin(params: {
     fighter: params.fighter,
   });
   if (!joined.ok) {
-    return { ok: false, error: joined.error };
+    return { ok: false, error: 'error' in joined ? joined.error : 'Could not join battle room.' };
   }
   return { ok: true, room: joined.room };
 }

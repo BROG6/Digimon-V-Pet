@@ -4,15 +4,16 @@
   "version": "1.2.4",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "node server.ts",
     "start": "node server.ts",
     "build": "vite build",
+    "gcp-build": "vite build && npm prune --omit=dev",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "cap:sync": "cap sync",
-    "cap:build": "vite build && cap sync",
-    "build:apk": "vite build && cap sync android && cd android && ./gradlew assembleRelease"
+    "cap:sync": "npx --yes -p @capacitor/cli@^8.5.3 cap sync",
+    "cap:build": "CAPACITOR_BUILD=1 vite build && npx --yes -p @capacitor/cli@^8.5.3 cap sync",
+    "build:apk": "CAPACITOR_BUILD=1 vite build && npx --yes -p @capacitor/cli@^8.5.3 cap sync android && cd android && ./gradlew assembleRelease"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -20,27 +21,22 @@
     "express": "^4.21.2"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.5.3",
-    "@capacitor/cli": "^8.5.3",
     "@capacitor/core": "^8.5.3",
-    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@firebase/app": "0.13.2",
+    "@firebase/auth": "1.10.8",
+    "@firebase/firestore": "4.8.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/canvas-confetti": "^1.9.0",
-    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.1",
+    "@vitejs/plugin-react": "^5.1.4",
     "canvas-confetti": "^1.9.4",
-    "firebase": "^13.4.0",
-    "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.0",
-    "vite-plugin-pwa": "^2.0.0"
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
   }
 }

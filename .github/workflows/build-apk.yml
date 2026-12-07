@@ -40,7 +40,7 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: 🏗️ Build production web assets
-        run: npm run build
+        run: CAPACITOR_BUILD=1 npm run build
 
       - name: ☕ Set up Java (JDK 21)
         if: steps.prep_release.outputs.should_release == 'true' || github.event_name == 'pull_request'
@@ -56,6 +56,7 @@ jobs:
       - name: 🔌 Sync Capacitor Android platform
         if: steps.prep_release.outputs.should_release == 'true' || github.event_name == 'pull_request'
         run: |
+          npm install --no-save @capacitor/cli@^8.5.3 @capacitor/android@^8.5.3
           npx cap sync android || ./node_modules/.bin/cap sync android || true
 
       - name: 🛡️ Ensure Overlay & Network Permissions in AndroidManifest

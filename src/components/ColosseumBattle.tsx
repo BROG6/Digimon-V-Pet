@@ -788,7 +788,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       });
 
       if (!joined.ok) {
-        setOnlineError(joined.error);
+        setOnlineError('error' in joined ? joined.error : 'Could not join battle room.');
         sound.playAlert();
         return;
       }

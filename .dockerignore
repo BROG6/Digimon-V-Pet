@@ -1,0 +1,14 @@
+.git
+.gitignore
+.aistudio/
+node_modules/
+dist/
+build/
+coverage/
+*.log
+bun.lock
+.env
+.env.*
+!.env.example
+android/
+public/assets/aistudio/

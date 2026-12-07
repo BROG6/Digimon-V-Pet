@@ -1,9 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import { defineConfig } from 'vite';
 
 function readAndroidGradleVersion() {
   try {
@@ -20,9 +19,9 @@ function readAndroidGradleVersion() {
   }
 }
 
-export default defineConfig(({ command }) => {
+export default defineConfig(() => {
   const gradleVersion = readAndroidGradleVersion();
-  const isBuild = command === 'build';
+  const isCapacitorBuild = process.env.CAPACITOR_BUILD === '1';
   return {
     define: {
       __GRADLE_VERSION_NAME__: JSON.stringify(gradleVersion.versionName),
@@ -34,61 +33,17 @@ export default defineConfig(({ command }) => {
     plugins: [
       react(),
       tailwindcss(),
-      ...(isBuild
-        ? [
-            VitePWA({
-              registerType: 'autoUpdate',
-              injectRegister: null,
-              includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
-              manifest: {
-                id: '/',
-                name: 'DigiPet: Virtual Digivice Companion',
-                short_name: 'DigiPet',
-                description:
-                  'Authentic 1997 Bandai Digivice Virtual Pet with real Battle Spirit sprites, training, colosseum battles, and room habitat.',
-                theme_color: '#992d24',
-                background_color: '#0f172a',
-                display: 'standalone',
-                orientation: 'portrait',
-                start_url: '/',
-                scope: '/',
-                icons: [
-                  {
-                    src: '/pwa-192x192.png',
-                    sizes: '192x192',
-                    type: 'image/png',
-                    purpose: 'any',
-                  },
-                  {
-                    src: '/pwa-512x512.png',
-                    sizes: '512x512',
-                    type: 'image/png',
-                    purpose: 'any',
-                  },
-                  {
-                    src: '/pwa-maskable-512x512.png',
-                    sizes: '512x512',
-                    type: 'image/png',
-                    purpose: 'maskable',
-                  },
-                ],
-              },
-              devOptions: {
-                enabled: false,
-              },
-              workbox: {
-                globPatterns: ['**/*.{js,css,html,ico,png,webp,svg,jpeg,jpg}'],
-                globIgnores: ['assets/vfx/**', 'assets/digidestined/*_*.*'],
-                maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-                navigateFallbackDenylist: [/^\/api\//, /^\/auth-bridge/],
-              },
-            }),
-          ]
-        : []),
     ],
+    build: {
+      copyPublicDir: isCapacitorBuild,
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+        'lucide-react': path.resolve(import.meta.dirname, 'src/utils/lucideIcons.tsx'),
+        'firebase/app': path.resolve(import.meta.dirname, 'src/utils/firebaseShims/app.ts'),
+        'firebase/auth': path.resolve(import.meta.dirname, 'src/utils/firebaseShims/auth.ts'),
+        'firebase/firestore': path.resolve(import.meta.dirname, 'src/utils/firebaseShims/firestore.ts'),
       },
     },
     server: {

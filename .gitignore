@@ -2,6 +2,9 @@ node_modules/
 build/
 dist/
 coverage/
+.aistudio/
+public/assets/aistudio/
+bun.lock
 .DS_Store
 *.log
 .env*

@@ -794,8 +794,9 @@ export function subscribeToCloudSave(
   return onSnapshot(
     saveRef,
     (snap) => {
+      const hasPendingWrites = snap.metadata.hasPendingWrites;
       if (!snap.exists()) {
-        onSnapshotData(null, snap.metadata.hasPendingWrites);
+        onSnapshotData(null, hasPendingWrites);
         return;
       }
       const raw = snap.data() as CloudSaveSnapshot;
@@ -806,7 +807,7 @@ export function subscribeToCloudSave(
           ...raw,
           serverUpdatedAtMs,
         },
-        snap.metadata.hasPendingWrites
+        hasPendingWrites
       );
     },
     (error) => {

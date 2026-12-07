@@ -20,6 +20,18 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "lucide-react": [
+        "./src/utils/lucideIcons.tsx"
+      ],
+      "firebase/app": [
+        "./src/utils/firebaseShims/app.ts"
+      ],
+      "firebase/auth": [
+        "./src/utils/firebaseShims/auth.ts"
+      ],
+      "firebase/firestore": [
+        "./src/utils/firebaseShims/firestore.ts"
       ]
     },
     "allowImportingTsExtensions": true,

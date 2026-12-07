@@ -322,6 +322,8 @@ async function ensureVerifiedAuthUser(
       await activeUser.getIdToken(true);
       res = await activeUser.getIdTokenResult();
       tokenVerified = res.claims?.email_verified === true;
+    } else {
+      await activeUser.getIdToken();
     }
   } catch {
     // Fallback to JS property if token claim inspection fails
@@ -813,6 +815,18 @@ export async function submitOnlineBattleTurn(params: {
   const safeGuestStatus = sanitizeCombatStatus(guestStatus);
   const safeAction = sanitizeBattleAction(action);
   const isFinished = Boolean(winnerUid);
+  const clampOnlineFighter = (f: OnlineBattleFighter): OnlineBattleFighter => ({
+    ...f,
+    currentHp: clampInt(f.currentHp, 0, 99999, 0),
+    maxHp: clampInt(f.maxHp, 1, 99999, 100),
+    mp: clampInt(f.mp, 0, 99999, 0),
+    maxMp: clampInt(f.maxMp, 1, 99999, 50),
+    sp: clampInt(f.sp, 0, 100, 0),
+    atk: clampInt(f.atk, 1, 99999, 20),
+    def: clampInt(f.def, 1, 99999, 15),
+    spd: clampInt(f.spd, 1, 99999, 15),
+    brains: clampInt(f.brains, 1, 99999, 15),
+  });
 
   try {
     return await runTransaction(db, async (tx) => {
@@ -826,8 +840,8 @@ export async function submitOnlineBattleTurn(params: {
       if (expectedUid !== myUid) return false;
 
       tx.update(roomRef, {
-        hostFighter,
-        guestFighter,
+        hostFighter: clampOnlineFighter(hostFighter),
+        guestFighter: clampOnlineFighter(guestFighter),
         hostStatus: safeHostStatus,
         guestStatus: safeGuestStatus,
         turnNumber: expectedTurnNumber + 1,

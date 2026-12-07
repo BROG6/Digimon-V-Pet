@@ -20,8 +20,10 @@ import {
   MessageSquare,
   Send,
   LayoutGrid,
+  Monitor,
   X
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { fetchDigimonAiDialogue, getContextualQuote, DigimonChatTurn } from '../utils/digimonPersonality';
 import { digimonVoice, resolveDigimonVoiceProfile, unlockVoiceAudio } from '../utils/digimonVoice';
 import {
@@ -956,17 +958,30 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
         </button>
 
-        {/* Pop out to Native Android Overlay */}
+        {/* Pop out to Native Android Overlay or Open Float App Menu on PC/Web */}
         {onOpenNativePip && (
           <>
             <div className="h-3 w-[1px] bg-slate-700 shrink-0" />
             <button
               onClick={onOpenNativePip}
               className="bg-purple-500/25 hover:bg-purple-500/40 text-purple-200 border border-purple-500/40 px-2.5 py-0.5 rounded-full flex items-center gap-1 text-[11px] font-medium transition-all cursor-pointer shadow-sm shadow-purple-500/20 active:scale-95 shrink-0"
-              title="Pop out to Native Android Floating Window (over all apps)"
+              title={
+                Capacitor.isNativePlatform()
+                  ? 'Pop out to Native Android Floating Window (over all apps)'
+                  : 'Open Float App Menu (Grid, Preview & Desktop PiP)'
+              }
             >
-              <Smartphone className="w-3.5 h-3.5 text-purple-400" />
-              <span>Float Over Apps</span>
+              {Capacitor.isNativePlatform() ? (
+                <>
+                  <Smartphone className="w-3.5 h-3.5 text-purple-400" />
+                  <span>Float Over Apps</span>
+                </>
+              ) : (
+                <>
+                  <Monitor className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Float Menu</span>
+                </>
+              )}
             </button>
           </>
         )}

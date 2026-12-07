@@ -579,7 +579,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     const playerEl = getSpeciesElementType(species);
     return {
       id: 'player-fighter',
-      name: pet.nickname || species.name,
+      name: pet.nickname?.trim() || species.name,
       speciesId: species.id,
       stage: pet.stage,
       crest: species.crest || 'courage',

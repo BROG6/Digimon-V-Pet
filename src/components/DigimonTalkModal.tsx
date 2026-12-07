@@ -125,6 +125,8 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   continuousModeRef.current = continuousMode;
   const isThinkingRef = useRef<boolean>(isThinking);
   isThinkingRef.current = isThinking;
+  const hasMessagesRef = useRef<boolean>(false);
+  hasMessagesRef.current = messages.length > 0;
 
   const speechRecSupported = useMemo(() => isSpeechRecognitionSupported(), []);
   const speechSynthSupported = useMemo(() => isSpeechSynthesisSupported(), []);
@@ -316,9 +318,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
       return;
     }
 
-    let createdGreeting: string | null = null;
-    setMessages((prev) => {
-      if (prev.length > 0) return prev;
+    if (!hasMessagesRef.current) {
       const opener = pickDigimonTalkGreeting(snap.currentSpeciesId, {
         playerName: saved,
         tamerProfile: snap.tamerProfile,
@@ -326,17 +326,17 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         happiness: snap.happiness,
         isSick: snap.isSick,
       });
-      createdGreeting = opener.text;
+      hasMessagesRef.current = true;
+      setMessages([{ role: 'model', text: opener.text }]);
       if (opener.askedQuestion && onUpdateTamerProfileRef.current) {
         onUpdateTamerProfileRef.current({
           ...(snap.tamerProfile || {}),
           lastQuestionAskedAt: Date.now(),
         });
       }
-      return [{ role: 'model', text: opener.text }];
-    });
-    if (createdGreeting && autoSpeakRef.current && !sound.getMuted()) {
-      speakWithProfile(createdGreeting, voiceProfileRef.current, false);
+      if (autoSpeakRef.current && !sound.getMuted()) {
+        speakWithProfile(opener.text, voiceProfileRef.current, false);
+      }
     }
   }, [isOpen, partnerKey, stopAllVoiceActivity, speakWithProfile]);
 

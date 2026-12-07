@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PetState, DigimonSpecies } from '../types/digimon';
 import { sound } from '../utils/audio';
-import { ExternalLink, Sparkles, AlertCircle, Smartphone, Zap, X, ShieldCheck, CheckCircle2, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { ExternalLink, Sparkles, AlertCircle, Smartphone, Monitor, Zap, X, ShieldCheck, CheckCircle2, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { 
   checkOverlayPermission, 
@@ -33,6 +33,8 @@ interface NativePipOverlayProps {
   onOpenGridAlignment?: () => void;
   onOverlayStatusChange?: (status: { active: boolean; permissionGranted: boolean }) => void;
   onLaunchFloatWithTransition?: (gridPreset: GridLayoutPresetId) => void;
+  isWebFloatActive?: boolean;
+  onToggleWebFloat?: () => void;
 }
 
 export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
@@ -43,7 +45,10 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
   onOpenGridAlignment,
   onOverlayStatusChange,
   onLaunchFloatWithTransition,
+  isWebFloatActive = false,
+  onToggleWebFloat,
 }) => {
+  const isNativeAndroid = Capacitor.isNativePlatform();
   const [isPipActive, setIsPipActive] = useState<boolean>(false);
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -403,7 +408,11 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
         ctx.fillStyle = '#475569';
         ctx.font = '9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('DIGIPET NATIVE OVERLAY • OVER ALL APPS', canvas.width / 2, canvas.height - 10);
+        ctx.fillText(
+          isNativeAndroid ? 'DIGIPET NATIVE OVERLAY • OVER ALL APPS' : 'DIGIPET FLOAT COMPANION • PC / WEB',
+          canvas.width / 2,
+          canvas.height - 10
+        );
       } catch (loopErr) {
         console.warn('Canvas renderLoop non-fatal warning:', loopErr);
       }
@@ -479,6 +488,16 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
 
     // Path 1: Document Picture-in-Picture API (Chrome 116+ on desktop/tablets)
     if (typeof window !== 'undefined' && 'documentPictureInPicture' in window) {
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        try {
+          pipWindowRef.current.close();
+        } catch {}
+        pipWindowRef.current = null;
+        setIsPipActive(false);
+        onOverlayStatusChange?.({ active: false, permissionGranted: true });
+        return;
+      }
+
       try {
         const pipWin = await (window as any).documentPictureInPicture.requestWindow({
           width: 240,
@@ -500,7 +519,9 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
 
         const config = configRef.current;
         const spriteSrc = normalizeDigidestinedSheetPath(config?.sheetPath);
-        const walkFrame0 = config?.frames?.walking?.[0] || config?.frames?.standing?.[0];
+        const walkFrames =
+          (config?.frames?.walking && config.frames.walking.length > 0 ? config.frames.walking : config?.frames?.standing) || [];
+        const walkFrame0 = walkFrames[0];
 
         container.innerHTML = `
           <div style="font-size: 11px; font-weight: bold; color: #38bdf8; margin-bottom: 6px; letter-spacing: 1px;">
@@ -509,21 +530,41 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
           <div style="font-size: 9px; color: #34d399; margin-bottom: 8px;">
             ♥ Hunger: ${pet?.hunger ?? 80}% • Energy: ${pet?.energy ?? 80}%
           </div>
-          <div style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; position: relative; margin: 4px 0;">
+          <div id="pip-sprite-stage" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; position: relative; margin: 4px 0;">
             ${
               spriteSrc && walkFrame0
-                ? `<div style="width: ${walkFrame0.w}px; height: ${walkFrame0.h}px; background-image: url('${spriteSrc}'); background-position: -${walkFrame0.x}px -${walkFrame0.y}px; background-repeat: no-repeat; image-rendering: pixelated; transform: scale(1.54); transform-origin: center;"></div>`
+                ? `<div id="pip-sprite-box" style="width: ${walkFrame0.w}px; height: ${walkFrame0.h}px; background-image: url('${spriteSrc}'); background-position: -${walkFrame0.x}px -${walkFrame0.y}px; background-repeat: no-repeat; image-rendering: pixelated; transform: scale(1.54); transform-origin: center;"></div>`
                 : `<div style="font-size: 40px;">👾</div>`
             }
           </div>
           <div style="font-size: 8px; color: #64748b; margin-top: 6px; text-transform: uppercase;">
-            FLOATING OVER ALL APPS
+            DESKTOP PIP COMPANION
           </div>
         `;
 
         pipWin.document.body.appendChild(container);
 
+        let frameTimer: number | undefined;
+        if (spriteSrc && walkFrames.length > 1) {
+          let frameIdx = 0;
+          frameTimer = pipWin.setInterval(() => {
+            const box = pipWin.document.getElementById('pip-sprite-box');
+            if (!box) return;
+            frameIdx = (frameIdx + 1) % walkFrames.length;
+            const f = walkFrames[frameIdx];
+            if (!f) return;
+            box.style.width = `${f.w}px`;
+            box.style.height = `${f.h}px`;
+            box.style.backgroundPosition = `-${f.x}px -${f.y}px`;
+          }, 220);
+        }
+
         pipWin.addEventListener('pagehide', () => {
+          if (frameTimer !== undefined) {
+            try {
+              pipWin.clearInterval(frameTimer);
+            } catch {}
+          }
           setIsPipActive(false);
           onOverlayStatusChange?.({ active: false, permissionGranted: true });
           pipWindowRef.current = null;
@@ -602,14 +643,24 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-xl text-purple-400">
-              <Smartphone className="w-5 h-5" />
+            <div
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center text-xl ${
+                isNativeAndroid
+                  ? 'bg-purple-500/20 border-purple-500/40 text-purple-400'
+                  : 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+              }`}
+            >
+              {isNativeAndroid ? <Smartphone className="w-5 h-5" /> : <Monitor className="w-5 h-5" />}
             </div>
             <div>
               <h3 className="font-chakra font-bold text-white text-base sm:text-lg">
-                DISPLAY OVER OTHER APPS
+                {isNativeAndroid ? 'DISPLAY OVER OTHER APPS' : 'FLOAT APP • PC & WEB'}
               </h3>
-              <p className="text-slate-400 text-xs">Float pet over WhatsApp, YouTube & Home Screen</p>
+              <p className="text-slate-400 text-xs">
+                {isNativeAndroid
+                  ? 'Float pet over WhatsApp, YouTube & Home Screen'
+                  : 'Roam across your screen or pop out a Desktop PiP window'}
+              </p>
             </div>
           </div>
           <button
@@ -622,78 +673,159 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
 
         {/* Body Content */}
         <div className="py-4 space-y-4">
+          {isNativeAndroid ? (
+            <>
+              {/* Android Overlay Permission Action Box */}
+              <div className="p-4 bg-gradient-to-r from-amber-950/40 via-slate-900 to-amber-950/20 border-2 border-amber-500/60 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-amber-300 font-bold font-chakra text-sm">
+                    <ShieldCheck className="w-4 h-4 text-amber-400" />
+                    <span>OVERLAY PERMISSION STATUS</span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-pixel px-2 py-0.5 rounded-full font-bold ${
+                      hasAndroidPermission
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    }`}
+                  >
+                    {hasAndroidPermission ? '✓ GRANTED' : 'REQUIRED'}
+                  </span>
+                </div>
 
-          {/* Android Overlay Permission Action Box */}
-          <div className="p-4 bg-gradient-to-r from-amber-950/40 via-slate-900 to-amber-950/20 border-2 border-amber-500/60 rounded-2xl space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-amber-300 font-bold font-chakra text-sm">
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                <span>OVERLAY PERMISSION STATUS</span>
+                <p className="text-slate-300 text-xs leading-relaxed">
+                  Android requires <strong className="text-amber-300">"Allow display over other apps"</strong> permission so your Digimon can float freely on top of WhatsApp, YouTube, TikTok, Discord, and your phone launcher.
+                </p>
+
+                {/* Direct Permission Action Button */}
+                <div className="space-y-2 pt-1">
+                  <button
+                    onClick={handleOpenAndroidSettings}
+                    className="w-full py-3 px-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-pixel text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer active:scale-98"
+                  >
+                    <Smartphone className="w-4 h-4 text-slate-950" />
+                    <span>ALLOW DISPLAY OVER OTHER APPS (OPEN SETTINGS)</span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={checkPermStatus}
+                      disabled={isCheckingPerm}
+                      className="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-pixel text-[10px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{isCheckingPerm ? 'CHECKING...' : 'RE-CHECK PERMISSION'}</span>
+                    </button>
+
+                    <button
+                      onClick={toggleWakeLock}
+                      className={`py-2 px-3 font-pixel text-[10px] rounded-xl transition-all flex items-center justify-center gap-1.5 border cursor-pointer ${
+                        wakeLockActive
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      <Zap className={`w-3.5 h-3.5 ${wakeLockActive ? 'text-emerald-400 fill-emerald-400' : 'text-slate-400'}`} />
+                      <span>{wakeLockActive ? 'SCREEN AWAKE: ON' : 'KEEP SCREEN AWAKE'}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-              <span className={`text-[10px] font-pixel px-2 py-0.5 rounded-full font-bold ${
-                hasAndroidPermission
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-              }`}>
-                {hasAndroidPermission ? '✓ GRANTED' : 'REQUIRED'}
-              </span>
-            </div>
 
-            <p className="text-slate-300 text-xs leading-relaxed">
-              Android requires <strong className="text-amber-300">"Allow display over other apps"</strong> permission so your Digimon can float freely on top of WhatsApp, YouTube, TikTok, Discord, and your phone launcher.
-            </p>
-
-            {/* Direct Permission Action Button */}
-            <div className="space-y-2 pt-1">
+              {/* Primary Action 1: Launch Floating Window over all apps */}
               <button
-                onClick={handleOpenAndroidSettings}
-                className="w-full py-3 px-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-pixel text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer active:scale-98"
+                onClick={handleLaunchPip}
+                className={`w-full py-3.5 px-4 rounded-2xl font-pixel text-xs font-bold transition-all shadow-lg flex items-center justify-center gap-2 active:scale-98 cursor-pointer ${
+                  isPipActive
+                    ? 'bg-emerald-500 text-slate-950 shadow-emerald-500/30'
+                    : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-cyan-500/30'
+                }`}
               >
-                <Smartphone className="w-4 h-4 text-slate-950" />
-                <span>ALLOW DISPLAY OVER OTHER APPS (OPEN SETTINGS)</span>
+                <ExternalLink className="w-4 h-4" />
+                <span>
+                  {isPipActive
+                    ? '✓ FLOATING OVERLAY RUNNING! (TAP TO CLOSE)'
+                    : '🚀 POP OUT FLOATING COMPANION (OVER ALL APPS)'}
+                </span>
               </button>
+            </>
+          ) : (
+            <>
+              {/* PC / Browser Float Companion Card */}
+              <div className="p-4 bg-gradient-to-r from-cyan-950/40 via-slate-900 to-indigo-950/30 border-2 border-cyan-500/50 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-cyan-300 font-bold font-chakra text-sm">
+                    <Monitor className="w-4 h-4 text-cyan-400" />
+                    <span>PC / BROWSER FLOAT COMPANION</span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-pixel px-2 py-0.5 rounded-full font-bold ${
+                      isWebFloatActive || isPipActive
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    }`}
+                  >
+                    {isWebFloatActive ? '✓ SCREEN FLOAT ON' : isPipActive ? '✓ PIP ACTIVE' : 'READY'}
+                  </span>
+                </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={checkPermStatus}
-                  disabled={isCheckingPerm}
-                  className="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-pixel text-[10px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{isCheckingPerm ? 'CHECKING...' : 'RE-CHECK PERMISSION'}</span>
-                </button>
+                <p className="text-slate-300 text-xs leading-relaxed">
+                  Let your Digimon roam interactively across your PC or browser screen with double-tap Care, Stats &amp; Voice Chat, or pop out a mini Desktop PiP window.
+                </p>
 
-                <button
-                  onClick={toggleWakeLock}
-                  className={`py-2 px-3 font-pixel text-[10px] rounded-xl transition-all flex items-center justify-center gap-1.5 border cursor-pointer ${
-                    wakeLockActive
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  <Zap className={`w-3.5 h-3.5 ${wakeLockActive ? 'text-emerald-400 fill-emerald-400' : 'text-slate-400'}`} />
-                  <span>{wakeLockActive ? 'SCREEN AWAKE: ON' : 'KEEP SCREEN AWAKE'}</span>
-                </button>
+                {onToggleWebFloat && (
+                  <button
+                    onClick={() => {
+                      sound.playButton();
+                      setErrorMsg(null);
+                      onToggleWebFloat();
+                      if (!isWebFloatActive) {
+                        onClose();
+                      }
+                    }}
+                    className={`w-full py-3.5 px-4 rounded-2xl font-pixel text-xs font-bold transition-all shadow-lg flex items-center justify-center gap-2 active:scale-98 cursor-pointer ${
+                      isWebFloatActive
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/30'
+                        : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-cyan-500/30'
+                    }`}
+                  >
+                    <Monitor className="w-4 h-4" />
+                    <span>
+                      {isWebFloatActive
+                        ? '✓ SCREEN FLOAT ACTIVE! (DOCK BACK TO DIGIVICE)'
+                        : '🚀 LAUNCH SCREEN FLOAT (PC COMPANION)'}
+                    </span>
+                  </button>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={handleLaunchPip}
+                    className={`py-2 px-3 font-pixel text-[10px] rounded-xl transition-all flex items-center justify-center gap-1.5 border cursor-pointer ${
+                      isPipActive
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                        : 'bg-slate-800 hover:bg-slate-700 text-cyan-200 border-cyan-500/35'
+                    }`}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{isPipActive ? 'CLOSE DESKTOP PIP' : 'DESKTOP PIP WINDOW'}</span>
+                  </button>
+
+                  <button
+                    onClick={toggleWakeLock}
+                    className={`py-2 px-3 font-pixel text-[10px] rounded-xl transition-all flex items-center justify-center gap-1.5 border cursor-pointer ${
+                      wakeLockActive
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    <Zap className={`w-3.5 h-3.5 shrink-0 ${wakeLockActive ? 'text-emerald-400 fill-emerald-400' : 'text-slate-400'}`} />
+                    <span className="truncate">{wakeLockActive ? 'SCREEN AWAKE: ON' : 'KEEP SCREEN AWAKE'}</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-
-          {/* Primary Action 1: Launch Floating Window over all apps */}
-          <button
-            onClick={handleLaunchPip}
-            className={`w-full py-3.5 px-4 rounded-2xl font-pixel text-xs font-bold transition-all shadow-lg flex items-center justify-center gap-2 active:scale-98 cursor-pointer ${
-              isPipActive
-                ? 'bg-emerald-500 text-slate-950 shadow-emerald-500/30'
-                : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-cyan-500/30'
-            }`}
-          >
-            <ExternalLink className="w-4 h-4" />
-            <span>
-              {isPipActive
-                ? '✓ FLOATING OVERLAY RUNNING! (TAP TO CLOSE)'
-                : '🚀 POP OUT FLOATING COMPANION (OVER ALL APPS)'}
-            </span>
-          </button>
+            </>
+          )}
 
           {/* Launcher Surface Grid & Navigation Mode Selector */}
           <div className="p-3.5 bg-slate-950/90 border border-slate-800 rounded-2xl space-y-2.5">
@@ -795,21 +927,37 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
             </div>
           </div>
 
-          {/* Android How-to Instructions */}
+          {/* How-to Instructions */}
           <div className="text-[11px] text-slate-400 bg-black/40 p-3 rounded-xl border border-slate-800/80 space-y-1.5">
             <div className="font-bold text-cyan-300 flex items-center gap-1.5">
               <span>💡</span>
-              <span>How Display Over Other Apps Works:</span>
+              <span>{isNativeAndroid ? 'How Display Over Other Apps Works:' : 'How PC & Web Float Works:'}</span>
             </div>
-            <div>
-              1. Tap <strong className="text-amber-300">"ALLOW DISPLAY OVER OTHER APPS"</strong> to toggle permission in Android Settings.
-            </div>
-            <div>
-              2. Tap <strong className="text-cyan-300">"POP OUT FLOATING COMPANION"</strong> to launch the floating window.
-            </div>
-            <div>
-              3. Swipe to Home or switch to any app (WhatsApp, YouTube, etc.) — your Digimon stays floating on top of your screen!
-            </div>
+            {isNativeAndroid ? (
+              <>
+                <div>
+                  1. Tap <strong className="text-amber-300">"ALLOW DISPLAY OVER OTHER APPS"</strong> to toggle permission in Android Settings.
+                </div>
+                <div>
+                  2. Tap <strong className="text-cyan-300">"POP OUT FLOATING COMPANION"</strong> to launch the floating window.
+                </div>
+                <div>
+                  3. Swipe to Home or switch to any app (WhatsApp, YouTube, etc.) — your Digimon stays floating on top of your screen!
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  1. Click <strong className="text-cyan-300">"LAUNCH SCREEN FLOAT"</strong> to let your Digimon roam over the app — double-tap it for Care &amp; Voice Chat, or drag to the bottom to close.
+                </div>
+                <div>
+                  2. Use <strong className="text-cyan-200">"DESKTOP PIP WINDOW"</strong> to pop out a separate floating mini-window on top of other desktop apps.
+                </div>
+                <div>
+                  3. Pick a Grid Row layout (or 360° Flight for flying partners) and preview its movement above.
+                </div>
+              </>
+            )}
           </div>
         </div>
 

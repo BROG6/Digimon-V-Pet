@@ -49,6 +49,7 @@ import { TamerRankModal } from './components/TamerRankModal';
 import { InventoryModal } from './components/InventoryModal';
 import { PwaInstallModal } from './components/PwaInstallModal';
 import { NativePipOverlay } from './components/NativePipOverlay';
+import { FloatingOverlay } from './components/FloatingOverlay';
 import { DigiChat } from './components/DigiChat';
 import { DigimonTalkModal } from './components/DigimonTalkModal';
 import {
@@ -423,6 +424,7 @@ export default function App() {
   const [updateManifest, setUpdateManifest] = useState<UpdateManifest | null>(null);
   const [hasUpdateAvailable, setHasUpdateAvailable] = useState<boolean>(false);
   const [isFloatOverlayActive, setIsFloatOverlayActive] = useState<boolean>(false);
+  const [isWebFloatActive, setIsWebFloatActive] = useState<boolean>(false);
   const [overlayPermGranted, setOverlayPermGranted] = useState<boolean>(() => !Capacitor.isNativePlatform());
   const [holdFloatHiddenForBattle, setHoldFloatHiddenForBattle] = useState<boolean>(false);
   const [holdFloatLaunchHidden, setHoldFloatLaunchHidden] = useState<boolean>(false);
@@ -463,6 +465,12 @@ export default function App() {
     window.addEventListener(GRID_RATIOS_CHANGED_EVENT, syncGridFlag);
     return () => window.removeEventListener(GRID_RATIOS_CHANGED_EVENT, syncGridFlag);
   }, []);
+
+  useEffect(() => {
+    if (isWebFloatActive && (pet.stage === 'egg' || pet.isDead || pet.isFrozen)) {
+      setIsWebFloatActive(false);
+    }
+  }, [isWebFloatActive, pet.stage, pet.isDead, pet.isFrozen]);
 
   // Day/Night Cycle: auto-evaluate evening hours on resume/focus/minute tick
   const manualThemeOverrideRef = useRef<boolean>(false);
@@ -657,8 +665,8 @@ export default function App() {
         return;
       }
 
-      // Non-native web fallback: toggle active PiP off or show guidance without opening the modal
-      if (isFloatOverlayActive) {
+      // PC / Web: toggle interactive screen float or close active Desktop PiP window
+      if (isWebFloatActive || isFloatOverlayActive) {
         if (webPipWindowRef.current) {
           try {
             webPipWindowRef.current.close();
@@ -668,38 +676,13 @@ export default function App() {
         if (typeof document !== 'undefined' && document.pictureInPictureElement) {
           await document.exitPictureInPicture().catch(() => {});
         }
+        setIsWebFloatActive(false);
         setIsFloatOverlayActive(false);
         return;
       }
 
       if (!requireAliveAndHatched()) return;
-
-      if (typeof window !== 'undefined' && 'documentPictureInPicture' in window) {
-        try {
-          const pipWin = await (window as any).documentPictureInPicture.requestWindow({
-            width: 240,
-            height: 240,
-          });
-          webPipWindowRef.current = pipWin;
-          setIsFloatOverlayActive(true);
-          const container = pipWin.document.createElement('div');
-          container.style.cssText =
-            'width:100%;height:100%;background:#070b14;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace;color:white;padding:12px;box-sizing:border-box;';
-          container.innerHTML = `<div style="font-size:11px;font-weight:bold;color:#38bdf8;margin-bottom:6px;">${
-            currentSpecies?.name ? currentSpecies.name.toUpperCase() : 'DIGIMON'
-          }</div><div style="font-size:9px;color:#34d399;">FLOATING OVER ALL APPS</div>`;
-          pipWin.document.body.appendChild(container);
-          pipWin.addEventListener('pagehide', () => {
-            webPipWindowRef.current = null;
-            setIsFloatOverlayActive(false);
-          });
-          return;
-        } catch {
-          // Fall through to notification if blocked inside iframe preview
-        }
-      }
-
-      showNotification('Float over apps runs on the Android APK. Open Settings → Display Over Apps for PiP options.');
+      setIsWebFloatActive(true);
     } catch (err: any) {
       console.error('handleLaunchFloatOverApps error:', err);
       showNotification('Unable to toggle floating companion.');
@@ -3194,18 +3177,25 @@ export default function App() {
 
         {/* Right: Quick Mobile Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Consolidated Persistent "Displaying Over Other Apps" State Indicator */}
+          {/* Consolidated Persistent Float / Display Over Other Apps Toggle */}
           {(() => {
-            const isOverlayOn = isFloatOverlayActive && !holdFloatHiddenForBattle;
-            const isOverlayAway = holdFloatHiddenForBattle;
-            const needsPerm = Capacitor.isNativePlatform() && !overlayPermGranted;
-            const stateTitle = isOverlayAway
-              ? 'Displaying over other apps: Away (Tap to turn off)'
+            const isNative = Capacitor.isNativePlatform();
+            const isOverlayOn = isNative
+              ? isFloatOverlayActive && !holdFloatHiddenForBattle
+              : isWebFloatActive || isFloatOverlayActive;
+            const isOverlayAway = isNative && holdFloatHiddenForBattle;
+            const needsPerm = isNative && !overlayPermGranted;
+            const stateTitle = isNative
+              ? isOverlayAway
+                ? 'Displaying over other apps: Away (Tap to turn off)'
+                : isOverlayOn
+                ? 'Displaying over other apps: ON (Tap to turn off)'
+                : needsPerm
+                ? 'Display over other apps permission needed (Tap to enable)'
+                : 'Display over other apps: OFF (Tap to turn on)'
               : isOverlayOn
-              ? 'Displaying over other apps: ON (Tap to turn off)'
-              : needsPerm
-              ? 'Display over other apps permission needed (Tap to enable)'
-              : 'Display over other apps: OFF (Tap to turn on)';
+              ? 'Float App Companion: ON (Click to dock)'
+              : 'Float App Companion: OFF (Click to float on screen)';
 
             return (
               <motion.button
@@ -3237,7 +3227,7 @@ export default function App() {
                       : 'bg-slate-400'
                   }`}
                 />
-                <span>OVER APPS</span>
+                <span>{isNative ? 'OVER APPS' : 'FLOAT APP'}</span>
                 <span
                   className={`px-1 py-0.5 rounded text-[7px] leading-none ${
                     isOverlayAway
@@ -3761,7 +3751,7 @@ export default function App() {
           onResetEgg={() => setIsEggModalOpen(true)}
           canEvolve={evolutionCheck.can && pet.stage !== 'egg'}
           isNightTime={isNightMode}
-          isFloatingActive={isFloatOverlayActive || holdFloatHiddenForBattle}
+          isFloatingActive={isFloatOverlayActive || isWebFloatActive || holdFloatHiddenForBattle}
           isTrainingOpen={isTrainingOpen}
           holdHidden={holdFloatLaunchHidden}
           exitAction={hudExitAction}
@@ -4425,6 +4415,37 @@ export default function App() {
         onLaunchPip={() => setIsNativePipOpen(true)}
       />
 
+      <FloatingOverlay
+        pet={pet}
+        species={currentSpecies}
+        egg={pet.stage === 'egg' ? currentEgg : undefined}
+        onFeedMeat={handleFeedMeat}
+        onGiveVitamin={handleGiveVitamin}
+        onCleanPoop={handleCleanPoop}
+        onPet={handlePetDigimon}
+        onOpenRoom={() => {
+          setIsWebFloatActive(false);
+          setIsRoomOpen(true);
+        }}
+        onOpenColosseum={() => {
+          setIsWebFloatActive(false);
+          handleOpenBattleMenu('colosseum');
+        }}
+        onOpenDigivice={() => setIsWebFloatActive(false)}
+        onOpenTraining={() => {
+          setIsWebFloatActive(false);
+          handleOpenTraining();
+        }}
+        onOpenStats={() => {
+          setIsWebFloatActive(false);
+          setIsStatsOpen(true);
+        }}
+        onOpenNativePip={() => setIsNativePipOpen(true)}
+        onUpdatePlayerName={handleUpdatePlayerName}
+        isOverlayActive={!Capacitor.isNativePlatform() && isWebFloatActive && !isColosseumOpen && !isAdventureOpen && !isTrainingOpen}
+        onToggleOverlay={() => setIsWebFloatActive(false)}
+      />
+
       <NativePipOverlay
         pet={pet}
         species={currentSpecies}
@@ -4439,6 +4460,11 @@ export default function App() {
           setOverlayPermGranted(permissionGranted);
         }}
         onLaunchFloatWithTransition={handleLaunchFloatWithTransition}
+        isWebFloatActive={isWebFloatActive}
+        onToggleWebFloat={() => {
+          if (!isWebFloatActive && !requireAliveAndHatched()) return;
+          setIsWebFloatActive((prev) => !prev);
+        }}
       />
 
       <GridAlignmentModal
@@ -4574,7 +4600,7 @@ export default function App() {
         cloudSyncStatus={cloudSyncStatus}
         onOpenCloudSave={() => setIsCloudModalOpen(true)}
         onOpenFloatMenu={() => setIsNativePipOpen(true)}
-        isFloatOverlayActive={isFloatOverlayActive && !holdFloatHiddenForBattle}
+        isFloatOverlayActive={(isFloatOverlayActive || isWebFloatActive) && !holdFloatHiddenForBattle}
         isFloatAway={holdFloatHiddenForBattle}
         floatPermNeeded={Capacitor.isNativePlatform() && !overlayPermGranted}
         onOpenFreePlayDigidex={() => setIsFreePlayDigidexOpen(true)}

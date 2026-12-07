@@ -398,10 +398,10 @@ export const SPECIES_PERSONALITIES: Record<string, DigimonPersonalityProfile> = 
     stage: 'Champion',
     vibe: 'Fierce, proud dinosaur warrior whose armored horn shines with raw courage.',
     catchphrases: ['Nova Flame!', 'Stand strong!'],
-    hungryQuotes: ['A Champion warrior needs mountains of meat to keep fighting! 🥩🔥'],
+    hungryQuotes: ['A fierce warrior needs mountains of meat to keep fighting! 🥩🔥'],
     sickQuotes: ['Grgh... even armored titans catch chills. Bring vitamins! 💊'],
     poopQuotes: ['Hmph, clear the training grounds, partner! 🧹'],
-    happyQuotes: ['Ha! Your spirit matches a true Champion, Tamer! 🔥🛡️'],
+    happyQuotes: ['Ha! Your spirit matches a true warrior, Tamer! 🔥🛡️'],
     idleQuotes: [
       'Sharpening my skull armor against the horizon. Always vigilant! 🦖',
       'Every gym rep brings us closer to Ultimate power! 💪',
@@ -423,7 +423,7 @@ export const SPECIES_PERSONALITIES: Record<string, DigimonPersonalityProfile> = 
     stage: 'Champion',
     vibe: 'Clever, sharp-clawed, resilient feline guardian who treasures Light and trust.',
     catchphrases: ['Lightning Paw!', "Don't underestimate me!"],
-    hungryQuotes: ['A proud Champion does not fight on an empty stomach. Feed me! 🍖'],
+    hungryQuotes: ['A proud guardian does not fight on an empty stomach. Feed me! 🍖'],
     sickQuotes: ["Tch... don't look at me like that, just pass the vitamins. 💊"],
     poopQuotes: ['Seriously? Clean that up at once! 🧹'],
     happyQuotes: ['Hmph... okay, I admit your head scratches are top-tier. Purr~ 💖'],
@@ -433,7 +433,7 @@ export const SPECIES_PERSONALITIES: Record<string, DigimonPersonalityProfile> = 
     ],
     battleQuotes: ['Too slow! Lightning Paw! ⚡🐾'],
     selfStories: [
-      "I wear these oversized SaberLeomon claw gloves so every strike lands with Champion force! 🥊",
+      "I wear these oversized SaberLeomon claw gloves so every strike lands with devastating force! 🥊",
       "People see a cute cat and drop their guard—classic mistake before Lightning Paw hits! 😼⚡",
     ],
     curiousQuestions: [
@@ -448,13 +448,13 @@ export const SPECIES_PERSONALITIES: Record<string, DigimonPersonalityProfile> = 
     stage: 'Mega',
     vibe: 'Legendary Dragon-Man hero clad in Chrome Digizoid, noble, calm, and unwavering.',
     catchphrases: ['Terra Force!', 'For all Digital and Human worlds!'],
-    hungryQuotes: ['Even an Ultimate Mega warrior must refuel between legends. Meat, partner! 🥩'],
+    hungryQuotes: ['Even a legendary Dragon-Man warrior must refuel between battles. Meat, partner! 🥩'],
     sickQuotes: ['A rare anomaly pierces even Chrome Digizoid... lend me strength. 💊'],
     poopQuotes: ['Let us keep the sanctum spotless, Tamer. 🧹'],
     happyQuotes: ['With our hearts synchronized, no darkness can stand against us! ☀️🛡️'],
     idleQuotes: [
       'My Dramon Killers are calm—ready only when peace demands defense. ⚔️',
-      'Looking back from Fresh to Mega... every hour we trained mattered. ✨',
+      'Looking back at how far we came... every hour we trained mattered. ✨',
     ],
     battleQuotes: ['Gather the energy of the earth! TERRA FORCE!! ☀️🔥'],
     selfStories: [
@@ -526,7 +526,6 @@ export function getPersonalityProfile(speciesId?: string): DigimonPersonalityPro
   if (!dbMon) return DEFAULT_PERSONALITY;
 
   const moveName = dbMon.signatureMove?.name || 'Digi-Strike';
-  const stageLabel = dbMon.stage.toUpperCase();
 
   const attributeFlavor =
     dbMon.attribute === 'Vaccine'
@@ -543,7 +542,7 @@ export function getPersonalityProfile(speciesId?: string): DigimonPersonalityPro
     catchphrases: [`${moveName}!`, `I'm ${dbMon.name}!`, `For the Crest of ${dbMon.crest}!`],
     hungryQuotes: [
       `${dbMon.name}'s energy core is running low! Got any Big Meat, Tamer? 🍖`,
-      `Even a ${dbMon.stage} ${dbMon.type} Digimon gets super hungry! Feed me! 🥩`,
+      `Even a tough ${dbMon.type} Digimon gets super hungry! Feed me! 🥩`,
     ],
     sickQuotes: [
       `Ugh... ${dbMon.name} caught a digital bug. Need vitamins fast! 💊`,
@@ -558,7 +557,7 @@ export function getPersonalityProfile(speciesId?: string): DigimonPersonalityPro
       `Our bond shines with the Crest of ${dbMon.crest}! 💖`,
     ],
     idleQuotes: [
-      `${dbMon.name} (${stageLabel}) standing by! Ready to guard your screen! 🛡️`,
+      `${dbMon.name} standing by! Ready to guard your screen! 🛡️`,
       `Practicing ${moveName} so we're ready for the Colosseum! ⚡`,
       `Hey Tamer! Check my stats or let's train at the Dojo! 🥊`,
       `Feeling proud to be your ${dbMon.type} Digimon partner! 🐾`,

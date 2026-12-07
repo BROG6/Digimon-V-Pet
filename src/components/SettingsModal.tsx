@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   Lock,
+  Monitor,
   Moon,
   RotateCcw,
   Settings,
@@ -20,6 +21,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import type { User } from 'firebase/auth';
 import { ATTACK_ELEMENT_META } from '../data/battleTechniques';
 import { AttackElement } from '../types/digimon';
@@ -524,23 +526,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="w-full flex items-center justify-between gap-3 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-indigo-500/35 px-3 py-2.5 text-left transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <ExternalLink
-                    className={`w-4 h-4 shrink-0 ${
-                      isFloatAway
-                        ? 'text-cyan-400'
-                        : isFloatOverlayActive
-                        ? 'text-emerald-400'
-                        : floatPermNeeded
-                        ? 'text-amber-400'
-                        : 'text-indigo-400'
-                    }`}
-                  />
+                  {Capacitor.isNativePlatform() ? (
+                    <ExternalLink
+                      className={`w-4 h-4 shrink-0 ${
+                        isFloatAway
+                          ? 'text-cyan-400'
+                          : isFloatOverlayActive
+                          ? 'text-emerald-400'
+                          : floatPermNeeded
+                          ? 'text-amber-400'
+                          : 'text-indigo-400'
+                      }`}
+                    />
+                  ) : (
+                    <Monitor
+                      className={`w-4 h-4 shrink-0 ${
+                        isFloatOverlayActive ? 'text-emerald-400' : 'text-cyan-400'
+                      }`}
+                    />
+                  )}
                   <div className="min-w-0">
                     <div className="font-chakra font-bold text-sm text-slate-100">
-                      Display Over Other Apps
+                      {Capacitor.isNativePlatform() ? 'Display Over Other Apps' : 'Float App (PC & PiP)'}
                     </div>
                     <div className="text-[11px] font-chakra text-slate-400 truncate">
-                      Float app menu, permissions, grid rows &amp; preview
+                      {Capacitor.isNativePlatform()
+                        ? 'Float app menu, permissions, grid rows & preview'
+                        : 'Screen float, desktop PiP window, grid rows & preview'}
                     </div>
                   </div>
                 </div>

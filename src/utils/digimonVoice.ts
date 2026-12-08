@@ -4,7 +4,7 @@
  * and Web Audio API vocal-character filters with clean queuing & cancellation.
  */
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { DigimonSpecies, DigimonStage } from '../types/digimon';
 import {
   AppUpdatePlugin,
@@ -3168,6 +3168,7 @@ function splitSpeechChunks(text: string): string[] {
 
 export function isSpeechRecognitionSupported(): boolean {
   if (typeof window === 'undefined') return false;
+  if (Capacitor.isNativePlatform()) return true;
   const w = window as unknown as {
     SpeechRecognition?: unknown;
     webkitSpeechRecognition?: unknown;
@@ -4871,26 +4872,148 @@ export interface SpeechRecognitionHandle {
   abort: () => void;
 }
 
-export function startVoiceRecognition(
+function startNativeAndroidSpeechRecognition(
+  callbacks: SpeechRecognizeCallbacks
+): SpeechRecognitionHandle {
+  let abortedByCaller = false;
+  let stopRequested = false;
+  let submitOnStop = true;
+  let deliveredFinal = false;
+  let hadError = false;
+  let ended = false;
+  let lastInterim = '';
+  const handles: PluginListenerHandle[] = [];
+
+  const cleanup = () => {
+    while (handles.length > 0) {
+      const h = handles.pop();
+      if (h) {
+        void h.remove().catch(() => {});
+      }
+    }
+  };
+
+  const finishEnd = () => {
+    if (ended) return;
+    ended = true;
+    cleanup();
+    if (!deliveredFinal && !abortedByCaller && !hadError && lastInterim.trim()) {
+      deliveredFinal = true;
+      callbacks.onFinal(lastInterim.trim());
+    }
+    callbacks.onEnd?.();
+  };
+
+  void (async () => {
+    try {
+      const registered = await Promise.all([
+        AppUpdatePlugin.addListener('speechInterim', (data) => {
+          if (abortedByCaller || ended) return;
+          const text = String(data?.transcript || '').trim();
+          if (text) {
+            lastInterim = text;
+            callbacks.onInterim?.(text);
+          }
+        }),
+        AppUpdatePlugin.addListener('speechFinal', (data) => {
+          if (abortedByCaller || ended || deliveredFinal) return;
+          const text = String(data?.transcript || '').trim();
+          if (text) {
+            deliveredFinal = true;
+            callbacks.onFinal(text);
+          }
+        }),
+        AppUpdatePlugin.addListener('speechError', (data) => {
+          if (abortedByCaller || ended) return;
+          const code = String(data?.code || 'error');
+          if (code === 'aborted') {
+            finishEnd();
+            return;
+          }
+          hadError = true;
+          const isPermission = Boolean(data?.isPermission);
+          const msg =
+            String(data?.message || '').trim() ||
+            'Voice input hit a snag. Tap the mic to try again or type below.';
+          callbacks.onError?.(msg, isPermission);
+          finishEnd();
+        }),
+        AppUpdatePlugin.addListener('speechEnd', () => {
+          finishEnd();
+        }),
+      ]);
+
+      if (abortedByCaller || ended) {
+        for (const h of registered) {
+          void h.remove().catch(() => {});
+        }
+        return;
+      }
+      handles.push(...registered);
+
+      await AppUpdatePlugin.startSpeechRecognition({ lang: 'en-US' });
+
+      if (abortedByCaller) {
+        void AppUpdatePlugin.stopSpeechRecognition({ submitPartial: false }).catch(() => {});
+        finishEnd();
+      } else if (stopRequested) {
+        void AppUpdatePlugin.stopSpeechRecognition({ submitPartial: submitOnStop }).catch(() => {});
+      }
+    } catch (err) {
+      if (abortedByCaller || ended) return;
+      const errMsg = err instanceof Error ? err.message : String(err || '');
+      const lower = errMsg.toLowerCase();
+      if (lower.includes('not implemented') || lower.includes('unimplemented')) {
+        cleanup();
+        const webHandle = startWebSpeechRecognition(callbacks);
+        if (!webHandle) {
+          callbacks.onError?.(
+            'Update the app APK to enable native Android microphone voice chat, or type below.',
+            false
+          );
+          callbacks.onEnd?.();
+        }
+        return;
+      }
+      hadError = true;
+      const isPerm = lower.includes('permission') || lower.includes('denied');
+      callbacks.onError?.(
+        isPerm
+          ? 'Microphone permission was denied. Enable Microphone in App Permissions or use text chat below.'
+          : 'Could not start Android voice recognition right now. Tap the mic to try again or type below.',
+        isPerm
+      );
+      finishEnd();
+    }
+  })();
+
+  return {
+    stop: () => {
+      if (abortedByCaller || ended) return;
+      stopRequested = true;
+      submitOnStop = true;
+      void AppUpdatePlugin.stopSpeechRecognition({ submitPartial: true }).catch(() => {});
+    },
+    abort: () => {
+      if (abortedByCaller) return;
+      abortedByCaller = true;
+      stopRequested = true;
+      submitOnStop = false;
+      void AppUpdatePlugin.stopSpeechRecognition({ submitPartial: false }).catch(() => {});
+      finishEnd();
+    },
+  };
+}
+
+function startWebSpeechRecognition(
   callbacks: SpeechRecognizeCallbacks
 ): SpeechRecognitionHandle | null {
-  if (!isSpeechRecognitionSupported()) {
-    callbacks.onError?.(
-      'Voice recognition is not supported on this browser. You can still type below or listen to replies!',
-      true
-    );
-    callbacks.onEnd?.();
-    return null;
-  }
-
   const w = window as unknown as {
     SpeechRecognition?: new () => any;
     webkitSpeechRecognition?: new () => any;
   };
   const RecognitionCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
   if (!RecognitionCtor) {
-    callbacks.onError?.('Speech recognition unavailable.', true);
-    callbacks.onEnd?.();
     return null;
   }
 
@@ -4944,8 +5067,11 @@ export function startVoiceRecognition(
 
     let msg = 'Voice input hit a snag. Try again or type your message below.';
     let hardBlock = false;
-    if (code === 'not-allowed' || code === 'service-not-allowed') {
+    if (code === 'not-allowed') {
       msg = 'Microphone permission was denied. Enable mic access or use text chat below.';
+      hardBlock = true;
+    } else if (code === 'service-not-allowed') {
+      msg = 'Speech recognition service is unavailable in this browser. Try tapping again or type below.';
       hardBlock = true;
     } else if (code === 'audio-capture') {
       msg = 'No microphone detected on this device. You can use text chat below.';
@@ -4989,4 +5115,35 @@ export function startVoiceRecognition(
       } catch {}
     },
   };
+}
+
+export function startVoiceRecognition(
+  callbacks: SpeechRecognizeCallbacks
+): SpeechRecognitionHandle | null {
+  if (typeof window === 'undefined') {
+    callbacks.onError?.('Speech recognition unavailable.', true);
+    callbacks.onEnd?.();
+    return null;
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    return startNativeAndroidSpeechRecognition(callbacks);
+  }
+
+  if (!isSpeechRecognitionSupported()) {
+    callbacks.onError?.(
+      'Voice recognition is not supported on this browser. You can still type below or listen to replies!',
+      true
+    );
+    callbacks.onEnd?.();
+    return null;
+  }
+
+  const webHandle = startWebSpeechRecognition(callbacks);
+  if (!webHandle) {
+    callbacks.onError?.('Speech recognition unavailable.', true);
+    callbacks.onEnd?.();
+    return null;
+  }
+  return webHandle;
 }

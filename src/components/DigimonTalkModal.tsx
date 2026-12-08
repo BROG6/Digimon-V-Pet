@@ -534,7 +534,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   handleSendRef.current = handleSend;
 
   const beginListening = useCallback(() => {
-    if (!isOpenRef.current || isThinkingRef.current || micHardBlocked) return;
+    if (!isOpenRef.current || isThinkingRef.current) return;
 
     clearContinuousTimer();
     digimonVoice.stopSpeaking();
@@ -546,11 +546,13 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
 
     if (!speechRecSupported) {
       setMicHardBlocked(true);
+      continuousModeRef.current = false;
       setContinuousMode(false);
       setVoiceError('Speech recognition is unavailable in this browser. Use text chat below!');
       return;
     }
 
+    setMicHardBlocked(false);
     setVoiceError(null);
     setInterimTranscript('');
     setIsListening(true);
@@ -570,9 +572,12 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
       },
       onError: (friendlyReason, isHardBlock) => {
         if (!isOpenRef.current) return;
+        setIsListening(false);
+        setInterimTranscript('');
         setVoiceError(friendlyReason);
         if (isHardBlock) {
           setMicHardBlocked(true);
+          continuousModeRef.current = false;
           setContinuousMode(false);
         }
       },
@@ -589,7 +594,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
     } else {
       setIsListening(false);
     }
-  }, [clearContinuousTimer, micHardBlocked, speechRecSupported]);
+  }, [clearContinuousTimer, speechRecSupported]);
 
   const beginListeningRef = useRef(beginListening);
   beginListeningRef.current = beginListening;
@@ -630,13 +635,16 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
 
   const toggleContinuousMode = () => {
     sound.playButton();
-    if (!speechRecSupported || micHardBlocked) {
+    if (!speechRecSupported) {
       setVoiceError('Hands-free voice requires microphone access. You can type below anytime.');
       return;
     }
     const next = !continuousMode;
+    continuousModeRef.current = next;
     setContinuousMode(next);
     if (next) {
+      setMicHardBlocked(false);
+      setVoiceError(null);
       if (!autoSpeak) {
         setAutoSpeak(true);
         try {
@@ -887,7 +895,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
               </button>
             )}
 
-            {speechRecSupported && !micHardBlocked && (
+            {speechRecSupported && (
               <button
                 type="button"
                 onClick={toggleContinuousMode}
@@ -1284,15 +1292,17 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         >
           <button
             type="button"
-            disabled={isThinking || micHardBlocked || !speechRecSupported}
+            disabled={isThinking || !speechRecSupported}
             onPointerDown={handleMicPointerDown}
             onPointerUp={handleMicPointerUp}
             onPointerCancel={handleMicPointerUp}
             onContextMenu={(e) => e.preventDefault()}
             aria-label={isListening ? 'Stop listening and send' : 'Hold or tap to talk'}
             title={
-              !speechRecSupported || micHardBlocked
+              !speechRecSupported
                 ? 'Voice input unavailable — type to chat'
+                : micHardBlocked
+                ? 'Tap to retry microphone access'
                 : isListening
                 ? 'Listening... tap to send now'
                 : 'Hold to talk (or tap for auto-stop)'
@@ -1303,7 +1313,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
                 : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40'
             }`}
           >
-            {micHardBlocked || !speechRecSupported ? (
+            {!speechRecSupported || micHardBlocked ? (
               <MicOff className="w-4 h-4" />
             ) : (
               <Mic className={`w-4 h-4 ${isListening ? 'animate-pulse' : ''}`} />

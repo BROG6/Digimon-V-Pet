@@ -316,15 +316,13 @@ async function ensureVerifiedAuthUser(
   const activeUser = auth.currentUser || fallbackUser;
   let tokenVerified = Boolean(activeUser.emailVerified);
   try {
-    let res = await activeUser.getIdTokenResult();
-    tokenVerified = res.claims?.email_verified === true;
-    if (!tokenVerified) {
+    try {
       await activeUser.getIdToken(true);
-      res = await activeUser.getIdTokenResult();
-      tokenVerified = res.claims?.email_verified === true;
-    } else {
+    } catch {
       await activeUser.getIdToken();
     }
+    const res = await activeUser.getIdTokenResult();
+    tokenVerified = res.claims?.email_verified === true;
   } catch {
     // Fallback to JS property if token claim inspection fails
   }

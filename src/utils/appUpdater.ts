@@ -67,6 +67,8 @@ export interface AppUpdatePluginInterface {
     speciesId?: string;
   }): Promise<{ played: boolean; stopped?: boolean }>;
   stopNativeAudio(): Promise<{ success: boolean }>;
+  startSpeechRecognition(options?: { lang?: string }): Promise<{ started: boolean }>;
+  stopSpeechRecognition(options?: { submitPartial?: boolean }): Promise<{ success: boolean }>;
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (data: DownloadProgressEvent) => void
@@ -74,6 +76,22 @@ export interface AppUpdatePluginInterface {
   addListener(
     eventName: 'authCallback',
     listenerFunc: (data: { url: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'speechInterim',
+    listenerFunc: (data: { transcript: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'speechFinal',
+    listenerFunc: (data: { transcript: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'speechError',
+    listenerFunc: (data: { code?: string; message?: string; isPermission?: boolean }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'speechEnd',
+    listenerFunc: () => void
   ): Promise<PluginListenerHandle>;
 }
 

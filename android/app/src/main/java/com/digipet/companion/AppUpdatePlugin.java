@@ -1,8 +1,10 @@
 package com.digipet.companion;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
@@ -17,16 +19,23 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Base64;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -39,7 +48,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-@CapacitorPlugin(name = "AppUpdatePlugin")
+@CapacitorPlugin(
+    name = "AppUpdatePlugin",
+    permissions = {
+        @Permission(
+            alias = "microphone",
+            strings = { Manifest.permission.RECORD_AUDIO }
+        )
+    }
+)
 public class AppUpdatePlugin extends Plugin {
     private static final String DEFAULT_HOST = "https://ais-dev-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app";
 
@@ -65,15 +82,34 @@ public class AppUpdatePlugin extends Plugin {
     private Runnable activeTtsTimeoutRunnable = null;
     private volatile long audioEpoch = 0L;
 
+    private SpeechRecognizer activeSpeechRecognizer = null;
+    private volatile long speechEpoch = 0L;
+    private volatile boolean speechClosingByCaller = false;
+    private volatile String lastPartialTranscript = "";
+
     @Override
     public void load() {
         super.load();
         activeInstance = new WeakReference<>(this);
     }
 
+    private void destroySpeechRecognizerInternal() {
+        if (activeSpeechRecognizer != null) {
+            try {
+                activeSpeechRecognizer.cancel();
+            } catch (Exception ignored) {}
+            try {
+                activeSpeechRecognizer.destroy();
+            } catch (Exception ignored) {}
+            activeSpeechRecognizer = null;
+        }
+    }
+
     @Override
     protected void handleOnDestroy() {
         super.handleOnDestroy();
+        speechEpoch++;
+        destroySpeechRecognizerInternal();
         stopNativeAudioInternal();
         if (nativeTts != null) {
             try {
@@ -1204,6 +1240,244 @@ public class AppUpdatePlugin extends Plugin {
                     call.reject("Android TextToSpeech error: " + e.getMessage());
                 }
             });
+        });
+    }
+
+    private boolean hasMicrophonePermission() {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        if (ctx != null && ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            return true;
+        }
+        return getPermissionState("microphone") == PermissionState.GRANTED;
+    }
+
+    @PluginMethod
+    public void startSpeechRecognition(PluginCall call) {
+        if (!hasMicrophonePermission()) {
+            requestPermissionForAlias("microphone", call, "microphonePermsCallback");
+            return;
+        }
+        beginSpeechRecognitionInternal(call);
+    }
+
+    @PermissionCallback
+    private void microphonePermsCallback(PluginCall call) {
+        if (call == null) return;
+        if (!hasMicrophonePermission()) {
+            JSObject err = new JSObject();
+            err.put("code", "not-allowed");
+            err.put("isPermission", true);
+            err.put("message", "Microphone permission was denied. Enable Microphone in App Permissions or use text chat below.");
+            notifyListeners("speechError", err);
+            notifyListeners("speechEnd", new JSObject());
+            call.reject("Microphone permission denied");
+            return;
+        }
+        beginSpeechRecognitionInternal(call);
+    }
+
+    private void beginSpeechRecognitionInternal(PluginCall call) {
+        final String lang = call.getString("lang", "en-US");
+        mainHandler.post(() -> {
+            Context ctx = getActivity() != null ? getActivity() : getContext();
+            if (ctx == null) {
+                call.reject("Context unavailable");
+                return;
+            }
+            boolean available = SpeechRecognizer.isRecognitionAvailable(ctx);
+            if (!available && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                try {
+                    available = SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx);
+                } catch (Exception ignored) {}
+            }
+            if (!available) {
+                JSObject err = new JSObject();
+                err.put("code", "recognition_unavailable");
+                err.put("isPermission", false);
+                err.put("message", "Speech recognition service is unavailable on this device. Install or enable Google Speech Services, or use text chat below.");
+                notifyListeners("speechError", err);
+                notifyListeners("speechEnd", new JSObject());
+                call.reject("Speech recognition unavailable");
+                return;
+            }
+
+            stopNativeAudioInternal();
+            speechEpoch++;
+            final long myEpoch = speechEpoch;
+            speechClosingByCaller = false;
+            lastPartialTranscript = "";
+            destroySpeechRecognizerInternal();
+
+            try {
+                final SpeechRecognizer sr = SpeechRecognizer.createSpeechRecognizer(ctx);
+                activeSpeechRecognizer = sr;
+                sr.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) {}
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+                    @Override public void onEndOfSpeech() {}
+
+                    @Override
+                    public void onPartialResults(Bundle partialResults) {
+                        if (myEpoch != speechEpoch || speechClosingByCaller) return;
+                        if (partialResults == null) return;
+                        ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (list != null && !list.isEmpty()) {
+                            String text = list.get(0);
+                            if (text != null && !text.trim().isEmpty()) {
+                                lastPartialTranscript = text.trim();
+                                JSObject evt = new JSObject();
+                                evt.put("transcript", lastPartialTranscript);
+                                notifyListeners("speechInterim", evt);
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onResults(Bundle results) {
+                        if (myEpoch != speechEpoch) return;
+                        String finalText = "";
+                        if (results != null) {
+                            ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                            if (list != null && !list.isEmpty() && list.get(0) != null) {
+                                finalText = list.get(0).trim();
+                            }
+                        }
+                        if (finalText.isEmpty() && !lastPartialTranscript.isEmpty()) {
+                            finalText = lastPartialTranscript;
+                        }
+                        if (!finalText.isEmpty()) {
+                            JSObject evt = new JSObject();
+                            evt.put("transcript", finalText);
+                            notifyListeners("speechFinal", evt);
+                        }
+                        speechEpoch++;
+                        destroySpeechRecognizerInternal();
+                        notifyListeners("speechEnd", new JSObject());
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        if (myEpoch != speechEpoch) return;
+                        if (speechClosingByCaller && (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_NO_MATCH)) {
+                            speechEpoch++;
+                            destroySpeechRecognizerInternal();
+                            notifyListeners("speechEnd", new JSObject());
+                            return;
+                        }
+                        if ((error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                                && lastPartialTranscript != null && !lastPartialTranscript.trim().isEmpty()) {
+                            JSObject finalEvt = new JSObject();
+                            finalEvt.put("transcript", lastPartialTranscript.trim());
+                            notifyListeners("speechFinal", finalEvt);
+                            speechEpoch++;
+                            destroySpeechRecognizerInternal();
+                            notifyListeners("speechEnd", new JSObject());
+                            return;
+                        }
+
+                        String code = "error";
+                        boolean isPermission = false;
+                        String message = "Voice input hit a snag. Tap the mic to try again or type below.";
+                        switch (error) {
+                            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                                code = "not-allowed";
+                                isPermission = true;
+                                message = "Microphone permission was denied. Enable Microphone in App Permissions or use text chat below.";
+                                break;
+                            case SpeechRecognizer.ERROR_NO_MATCH:
+                            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                                code = "no-speech";
+                                message = "Didn't catch any speech — tap the mic and speak closer, or type below.";
+                                break;
+                            case SpeechRecognizer.ERROR_AUDIO:
+                                code = "audio-capture";
+                                message = "Could not capture microphone audio right now. Try again or type below.";
+                                break;
+                            case SpeechRecognizer.ERROR_NETWORK:
+                            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+                            case SpeechRecognizer.ERROR_SERVER:
+                                code = "network";
+                                message = "Speech recognition network error. Text chat is still available below.";
+                                break;
+                            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+                                code = "busy";
+                                message = "Speech recognizer is busy — tap the mic to try again.";
+                                break;
+                            case SpeechRecognizer.ERROR_CLIENT:
+                                code = "aborted";
+                                message = "Voice listening stopped.";
+                                break;
+                            default:
+                                break;
+                        }
+
+                        speechEpoch++;
+                        destroySpeechRecognizerInternal();
+                        JSObject err = new JSObject();
+                        err.put("code", code);
+                        err.put("isPermission", isPermission);
+                        err.put("message", message);
+                        notifyListeners("speechError", err);
+                        notifyListeners("speechEnd", new JSObject());
+                    }
+
+                    @Override public void onEvent(int eventType, Bundle params) {}
+                });
+
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, (lang != null && !lang.trim().isEmpty()) ? lang.trim() : "en-US");
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+
+                sr.startListening(intent);
+                JSObject ret = new JSObject();
+                ret.put("started", true);
+                call.resolve(ret);
+            } catch (Exception e) {
+                speechEpoch++;
+                destroySpeechRecognizerInternal();
+                JSObject err = new JSObject();
+                err.put("code", "error");
+                err.put("isPermission", false);
+                err.put("message", "Could not start voice recognition: " + (e.getMessage() != null ? e.getMessage() : "unknown error"));
+                notifyListeners("speechError", err);
+                notifyListeners("speechEnd", new JSObject());
+                call.reject("SpeechRecognizer failed: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopSpeechRecognition(PluginCall call) {
+        final boolean submitPartial = Boolean.TRUE.equals(call.getBoolean("submitPartial", true));
+        mainHandler.post(() -> {
+            if (!submitPartial) {
+                speechClosingByCaller = true;
+                speechEpoch++;
+                destroySpeechRecognizerInternal();
+                notifyListeners("speechEnd", new JSObject());
+            } else if (activeSpeechRecognizer != null) {
+                speechClosingByCaller = true;
+                try {
+                    activeSpeechRecognizer.stopListening();
+                } catch (Exception ignored) {
+                    if (lastPartialTranscript != null && !lastPartialTranscript.trim().isEmpty()) {
+                        JSObject evt = new JSObject();
+                        evt.put("transcript", lastPartialTranscript.trim());
+                        notifyListeners("speechFinal", evt);
+                    }
+                    speechEpoch++;
+                    destroySpeechRecognizerInternal();
+                    notifyListeners("speechEnd", new JSObject());
+                }
+            }
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            call.resolve(ret);
         });
     }
 }

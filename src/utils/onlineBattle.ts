@@ -400,7 +400,6 @@ export async function createOnlineBattleRoom(params: {
       try {
         const tok = await activeUser.getIdTokenResult();
         const claimVerified = tok.claims?.email_verified;
-        const provider = tok.signInProvider || 'unknown';
         const uidOk = /^[a-zA-Z0-9_-]{1,128}$/.test(activeUser.uid);
         let listRes = 'ok';
         try {
@@ -408,16 +407,53 @@ export async function createOnlineBattleRoom(params: {
             query(collection(db, 'battleRooms'), where('searchBucket', '==', 'waiting_public'), limit(1))
           );
         } catch (le) {
-          listRes = le instanceof Error ? le.message.slice(0, 40) : 'err';
+          listRes = le instanceof Error ? le.message.slice(0, 35) : 'err';
         }
-        let userRes = 'ok';
+        let uUpd = 'ok';
         try {
-          const uSnap = await getDoc(doc(db, 'users', activeUser.uid));
-          userRes = uSnap.exists() ? 'exists' : 'missing';
+          await updateDoc(doc(db, 'users', activeUser.uid), { updatedAt: serverTimestamp() });
         } catch (ue) {
-          userRes = ue instanceof Error ? ue.message.slice(0, 40) : 'err';
+          uUpd = ue instanceof Error ? ue.message.slice(0, 40) : 'err';
         }
-        extraDiag = ` [claim:${String(claimVerified)}, prov:${provider}, uidOk:${uidOk}, list:${listRes}, user:${userRes}, stg:${activeFighter.stage}, mv:${activeFighter.equippedMoves.length}, arena:${safeArenaId}]`;
+        let saveRes = 'ok';
+        try {
+          const sSnap = await getDoc(doc(db, 'users', activeUser.uid, 'saves', 'main'));
+          saveRes = sSnap.exists() ? 'exists' : 'missing';
+        } catch (se) {
+          saveRes = se instanceof Error ? se.message.slice(0, 35) : 'err';
+        }
+        const fails: string[] = [];
+        const hf = baseRoom.hostFighter;
+        const sm = hf.signatureMove;
+        const hs = baseRoom.hostStatus;
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(baseRoom.roomId)) fails.push('roomId');
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(baseRoom.hostUid)) fails.push('hostUid');
+        if (hf.uid !== baseRoom.hostUid) fails.push('hfUid');
+        if (typeof hf.tamerName !== 'string' || hf.tamerName.length > 40) fails.push('tamer');
+        if (typeof hf.name !== 'string' || hf.name.length < 1 || hf.name.length > 40) fails.push('name');
+        if (typeof hf.speciesId !== 'string' || hf.speciesId.length < 1 || hf.speciesId.length > 64) fails.push('sp');
+        if (!VALID_BATTLE_STAGES.has(hf.stage)) fails.push('stg');
+        if (typeof hf.crest !== 'string' || hf.crest.length < 1 || hf.crest.length > 40) fails.push('crest');
+        if (typeof hf.element !== 'string' || hf.element.length < 1 || hf.element.length > 24) fails.push('el');
+        if (!Number.isInteger(hf.currentHp) || hf.currentHp < 0 || hf.currentHp > 99999) fails.push('hp');
+        if (!Number.isInteger(hf.maxHp) || hf.maxHp < 1 || hf.maxHp > 99999) fails.push('mhp');
+        if (!Number.isInteger(hf.mp) || hf.mp < 0 || hf.mp > 99999) fails.push('mp');
+        if (!Number.isInteger(hf.maxMp) || hf.maxMp < 1 || hf.maxMp > 99999) fails.push('mmp');
+        if (!Number.isInteger(hf.sp) || hf.sp < 0 || hf.sp > 100) fails.push('spv');
+        if (!Number.isInteger(hf.atk) || hf.atk < 1 || hf.atk > 99999) fails.push('atk');
+        if (!Number.isInteger(hf.def) || hf.def < 1 || hf.def > 99999) fails.push('def');
+        if (!Number.isInteger(hf.spd) || hf.spd < 1 || hf.spd > 99999) fails.push('spd');
+        if (!Number.isInteger(hf.brains) || hf.brains < 1 || hf.brains > 99999) fails.push('br');
+        if (typeof sm.name !== 'string' || sm.name.length < 1 || sm.name.length > 60) fails.push('smN');
+        if (!Number.isInteger(sm.power) || sm.power < 0 || sm.power > 9999) fails.push('smP');
+        if (typeof sm.type !== 'string' || sm.type.length < 1 || sm.type.length > 24) fails.push('smT');
+        if (typeof sm.description !== 'string' || sm.description.length > 240) fails.push('smD');
+        if (sm.soundType !== undefined && !VALID_SOUND_TYPES.has(sm.soundType)) fails.push('smS');
+        if (!Array.isArray(hf.equippedMoves) || hf.equippedMoves.length > 4) fails.push('eqL');
+        if (!Number.isInteger(baseRoom.hostHeartbeatMs) || baseRoom.hostHeartbeatMs < 0) fails.push('hb');
+        if (Object.keys(hs).length !== 8) fails.push('hsK');
+        const simRes = fails.length === 0 ? 'ok' : fails.join(',');
+        extraDiag = ` [claim:${String(claimVerified)}, uidOk:${uidOk}, list:${listRes}, uUpd:${uUpd}, save:${saveRes}, sim:${simRes}]`;
       } catch {}
       const wrapped =
         error instanceof Error
@@ -554,7 +590,7 @@ export function formatOnlineBattleError(err: unknown, fallback: string): string 
     if (emailVerified === false) {
       return 'Your Google account email must be verified before creating an online battle room.';
     }
-    const cleanDetail = detail.trim().slice(0, 280);
+    const cleanDetail = detail.trim().slice(0, 420);
     const diag = `op:${op || 'write'}, verified:${String(emailVerified)}`;
     return path
       ? `Online battle permission error on ${path} (${diag})${cleanDetail ? `: ${cleanDetail}` : '.'}`

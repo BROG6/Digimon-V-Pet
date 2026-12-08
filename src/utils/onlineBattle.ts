@@ -396,7 +396,34 @@ export async function createOnlineBattleRoom(params: {
       await setDoc(roomRef, baseRoom);
       return { roomId, pin: '' };
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, path);
+      let extraDiag = '';
+      try {
+        const tok = await activeUser.getIdTokenResult();
+        const claimVerified = tok.claims?.email_verified;
+        const provider = tok.signInProvider || 'unknown';
+        const uidOk = /^[a-zA-Z0-9_-]{1,128}$/.test(activeUser.uid);
+        let listRes = 'ok';
+        try {
+          await getDocs(
+            query(collection(db, 'battleRooms'), where('searchBucket', '==', 'waiting_public'), limit(1))
+          );
+        } catch (le) {
+          listRes = le instanceof Error ? le.message.slice(0, 40) : 'err';
+        }
+        let userRes = 'ok';
+        try {
+          const uSnap = await getDoc(doc(db, 'users', activeUser.uid));
+          userRes = uSnap.exists() ? 'exists' : 'missing';
+        } catch (ue) {
+          userRes = ue instanceof Error ? ue.message.slice(0, 40) : 'err';
+        }
+        extraDiag = ` [claim:${String(claimVerified)}, prov:${provider}, uidOk:${uidOk}, list:${listRes}, user:${userRes}, stg:${activeFighter.stage}, mv:${activeFighter.equippedMoves.length}, arena:${safeArenaId}]`;
+      } catch {}
+      const wrapped =
+        error instanceof Error
+          ? new Error(`${error.message}${extraDiag}`)
+          : new Error(`${String(error)}${extraDiag}`);
+      handleFirestoreError(wrapped, OperationType.CREATE, path);
     }
   }
 
@@ -527,13 +554,13 @@ export function formatOnlineBattleError(err: unknown, fallback: string): string 
     if (emailVerified === false) {
       return 'Your Google account email must be verified before creating an online battle room.';
     }
-    const cleanDetail = detail.trim().slice(0, 120);
+    const cleanDetail = detail.trim().slice(0, 280);
     const diag = `op:${op || 'write'}, verified:${String(emailVerified)}`;
     return path
       ? `Online battle permission error on ${path} (${diag})${cleanDetail ? `: ${cleanDetail}` : '.'}`
       : `Online battle permission error (${diag})${cleanDetail ? `: ${cleanDetail}` : '.'}`;
   }
-  if (detail && detail.length > 0 && detail.length < 180 && !detail.startsWith('{')) {
+  if (detail && detail.length > 0 && detail.length < 300 && !detail.startsWith('{')) {
     return detail;
   }
   return fallback;

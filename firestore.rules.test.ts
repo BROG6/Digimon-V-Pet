@@ -134,7 +134,15 @@ export function simulateSaveRuleCheck(testCase: DirtyDozenCase): boolean {
 
     if (testCase.operation === 'create') {
       if (data.hostUid !== testCase.auth.uid || data.createdAt !== 'REQUEST_TIME') return false;
-      if (data.status !== 'waiting' || data.guestUid !== '') return false;
+      if (hf.uid !== testCase.auth.uid) return false;
+      if (data.status !== 'waiting' || data.guestUid !== '' || data.winnerUid !== '' || data.finishReason !== '') return false;
+      if (data.turnNumber !== 0 || data.activeTurn !== 'host') return false;
+      if ('guestFighter' in data || 'guestStatus' in data || 'lastAction' in data) return false;
+      if (data.visibility === 'public' && (data.pin !== '' || data.searchBucket !== 'waiting_public')) return false;
+      if (data.visibility === 'private' && (!VALID_PIN_RE.test(String(data.pin)) || data.searchBucket !== 'private')) return false;
+      const sig = hf.signatureMove as Record<string, unknown> | undefined;
+      if (!sig || typeof sig.name !== 'string' || !sig.name || typeof sig.power !== 'number' || !Number.isInteger(sig.power)) return false;
+      if (!Array.isArray(hf.equippedMoves) || hf.equippedMoves.length > 4) return false;
       return true;
     }
 
@@ -430,6 +438,36 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     operation: 'update',
     parentUserExists: true,
     payload: { text: 'edited' },
+    expectedAllowed: false,
+  },
+  {
+    name: '16. Public BattleRoom Valid Create Allowed',
+    auth: { uid: 'u1', emailVerified: true },
+    path: '/battleRooms/room_1796718317078_a6ci6j7n',
+    operation: 'create',
+    parentUserExists: true,
+    payload: {
+      ...VALID_ROOM,
+      roomId: 'room_1796718317078_a6ci6j7n',
+      visibility: 'public',
+      searchBucket: 'waiting_public',
+      pin: '',
+    },
+    expectedAllowed: true,
+  },
+  {
+    name: '17. Public BattleRoom With Non-Empty PIN Rejected',
+    auth: { uid: 'u1', emailVerified: true },
+    path: '/battleRooms/room_public_bad',
+    operation: 'create',
+    parentUserExists: true,
+    payload: {
+      ...VALID_ROOM,
+      roomId: 'room_public_bad',
+      visibility: 'public',
+      searchBucket: 'waiting_public',
+      pin: '1234',
+    },
     expectedAllowed: false,
   },
 ];

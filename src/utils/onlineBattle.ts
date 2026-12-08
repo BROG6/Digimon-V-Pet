@@ -137,7 +137,26 @@ const PIN_STALE_MS = 15 * 60 * 1000;
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
   const n = typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : fallback;
-  return Math.max(min, Math.min(max, n));
+  const clamped = Math.max(min, Math.min(max, n));
+  return clamped === 0 ? 0 : clamped;
+}
+
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
 }
 
 function clampNum(val: unknown, min: number, max: number, fallback: number): number {
@@ -316,15 +335,18 @@ async function ensureVerifiedAuthUser(
   const activeUser = auth.currentUser || fallbackUser;
   let tokenVerified = Boolean(activeUser.emailVerified);
   try {
+    let res = await activeUser.getIdTokenResult();
+    if (res.claims?.email_verified !== true) {
+      await activeUser.getIdToken(true);
+      res = await activeUser.getIdTokenResult();
+    }
+    tokenVerified = res.claims?.email_verified === true;
+  } catch {
     try {
       await activeUser.getIdToken(true);
     } catch {
-      await activeUser.getIdToken();
+      // Fallback to JS property if token claim inspection fails
     }
-    const res = await activeUser.getIdTokenResult();
-    tokenVerified = res.claims?.email_verified === true;
-  } catch {
-    // Fallback to JS property if token claim inspection fails
   }
   return { user: activeUser, tokenVerified };
 }
@@ -340,8 +362,9 @@ export async function createOnlineBattleRoom(params: {
   if (!tokenVerified) {
     throw new Error('Your Google account email claim is not verified. Please sign out and sign back in.');
   }
-  const activeFighter: OnlineBattleFighter =
-    fighter.uid === activeUser.uid ? fighter : { ...fighter, uid: activeUser.uid };
+  const activeFighter: OnlineBattleFighter = stripUndefinedDeep(
+    fighter.uid === activeUser.uid ? fighter : { ...fighter, uid: activeUser.uid }
+  );
 
   const roomId = generateRoomId();
   const roomRef = doc(db, 'battleRooms', roomId);
@@ -360,7 +383,7 @@ export async function createOnlineBattleRoom(params: {
     activeTurn: 'host' as const,
     winnerUid: '',
     finishReason: '',
-    hostHeartbeatMs: Date.now(),
+    hostHeartbeatMs: clampInt(Date.now(), 0, Number.MAX_SAFE_INTEGER, 0),
     hostFighter: activeFighter,
     hostStatus: createInitialCombatStatus(),
     createdAt: serverTimestamp(),
@@ -504,10 +527,11 @@ export function formatOnlineBattleError(err: unknown, fallback: string): string 
     if (emailVerified === false) {
       return 'Your Google account email must be verified before creating an online battle room.';
     }
+    const cleanDetail = detail.trim().slice(0, 120);
     const diag = `op:${op || 'write'}, verified:${String(emailVerified)}`;
     return path
-      ? `Online battle permission error on ${path} (${diag}).`
-      : `Online battle permission error (${diag}).`;
+      ? `Online battle permission error on ${path} (${diag})${cleanDetail ? `: ${cleanDetail}` : '.'}`
+      : `Online battle permission error (${diag})${cleanDetail ? `: ${cleanDetail}` : '.'}`;
   }
   if (detail && detail.length > 0 && detail.length < 180 && !detail.startsWith('{')) {
     return detail;

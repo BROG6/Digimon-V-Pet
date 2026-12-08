@@ -1233,7 +1233,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       },
       (err) => {
         console.warn('Online room subscription error:', err);
-        setOnlineError('Connection to battle room interrupted.');
+        setOnlineError(formatOnlineBattleError(err, 'Connection to battle room interrupted.'));
       }
     );
 

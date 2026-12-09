@@ -277,10 +277,12 @@ const PixelSpriteCanvasFallback: React.FC<PixelSpriteCanvasProps> = ({
       ref={canvasRef}
       width={canvasW}
       height={canvasH}
-      className="pixel-art pointer-events-none select-none"
+      className="pixel-art max-w-none max-h-none pointer-events-none select-none"
       style={{
         width: `${displayW}px`,
         height: `${displayH}px`,
+        maxWidth: 'none',
+        maxHeight: 'none',
         imageRendering: 'pixelated',
         filter,
         ...style,
@@ -369,13 +371,15 @@ const PixelSpriteFrame: React.FC<PixelSpriteFrameProps> = ({
       alt=""
       draggable={false}
       decoding="sync"
-      className="pixel-art pointer-events-none select-none"
+      className="pixel-art max-w-none max-h-none pointer-events-none select-none"
       style={{
         position: 'absolute',
         left: `${frameLeftPx}px`,
         top: `${frameTopPx}px`,
         width: `${frameDisplayW}px`,
         height: `${frameDisplayH}px`,
+        maxWidth: 'none',
+        maxHeight: 'none',
         imageRendering: 'pixelated',
         filter: cropped.filterApplied ? undefined : filter,
       }}
@@ -1473,17 +1477,17 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
               ? {
                   x: [0, 5, 10, 4, 0],
                   y: [0, -3, -2, 0, 0],
-                  scaleX: [1, 1.07, 1.12, 0.96, 1],
-                  scaleY: [1, 0.95, 0.93, 1.04, 1],
-                  rotate: [0, 7, 10, -2, 0],
+                  scaleX: 1,
+                  scaleY: 1,
+                  rotate: [0, 4, 6, -2, 0],
                 }
               : activePose === 'attack_ranged'
               ? {
-                  x: [0, -6, 4, -2, 0],
-                  y: [0, -2, -1, 0, 0],
-                  scaleX: [1, 0.93, 1.08, 1, 1],
-                  scaleY: [1, 1.06, 0.95, 1, 1],
-                  rotate: [0, -6, 3, 0, 0],
+                  x: [0, -5, 4, -1, 0],
+                  y: [0, -1.5, -0.5, 0, 0],
+                  scaleX: 1,
+                  scaleY: 1,
+                  rotate: [0, -2.5, 1.5, 0, 0],
                 }
               : activePose === 'sleeping'
               ? { x: 0, y: 0, scaleX: [1, 1.035, 1], scaleY: [1, 1.045, 1], rotate: 0 }
@@ -1611,17 +1615,17 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                   ? {
                       x: [0, 5, 10, 4, 0],
                       y: [effectiveGroundOffsetY, effectiveGroundOffsetY - 3, effectiveGroundOffsetY, effectiveGroundOffsetY],
-                      scaleX: [1, 1.07, 1.12, 1],
-                      scaleY: [1, 0.95, 0.94, 1],
-                      rotate: [0, 7, 10, 0],
+                      scaleX: 1,
+                      scaleY: 1,
+                      rotate: [0, 4, 6, 0],
                     }
                   : activePose === 'attack_ranged'
                   ? {
-                      x: [0, -6, 4, -2, 0],
-                      y: [effectiveGroundOffsetY, effectiveGroundOffsetY - 2, effectiveGroundOffsetY, effectiveGroundOffsetY],
-                      scaleX: [1, 0.93, 1.08, 1],
-                      scaleY: [1, 1.06, 0.95, 1],
-                      rotate: [0, -6, 3, 0],
+                      x: [0, -5, 4, -1, 0],
+                      y: [effectiveGroundOffsetY, effectiveGroundOffsetY - 1.5, effectiveGroundOffsetY, effectiveGroundOffsetY],
+                      scaleX: 1,
+                      scaleY: 1,
+                      rotate: [0, -2.5, 1.5, 0],
                     }
                   : activePose === 'training'
                   ? { x: [0, -2, 4, 0], y: effectiveGroundOffsetY, scaleX: 1, scaleY: 1, rotate: 0 }
@@ -1710,9 +1714,9 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           activePose === 'walking'
             ? { y: [0, -3, 0], x: 0, scaleX: 1, scaleY: 1, rotate: 0 }
             : activePose === 'attack_melee'
-            ? { x: [0, 6, 10, 0], y: [0, -4, 0, 0], rotate: [0, 8, 10, 0], scaleX: [1, 1.1, 1], scaleY: [1, 0.94, 1] }
+            ? { x: [0, 6, 10, 0], y: [0, -4, 0, 0], rotate: [0, 5, 7, 0], scaleX: 1, scaleY: 1 }
             : activePose === 'attack_ranged'
-            ? { x: [0, -6, 3, 0], y: 0, rotate: [0, -6, 3, 0], scaleX: [1, 0.92, 1.08, 1], scaleY: [1, 1.06, 0.95, 1] }
+            ? { x: [0, -5, 3, 0], y: 0, rotate: [0, -3, 2, 0], scaleX: 1, scaleY: 1 }
             : activePose === 'training'
             ? { x: [0, -3, 6, 0], y: 0, scaleX: 1, scaleY: 1, rotate: 0 }
             : activePose === 'sleeping'

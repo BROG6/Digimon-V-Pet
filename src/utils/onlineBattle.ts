@@ -369,14 +369,13 @@ export async function createOnlineBattleRoom(params: {
   const roomId = generateRoomId();
   const roomRef = doc(db, 'battleRooms', roomId);
   const safeArenaId = clampStr(arenaId, 40, 'cyber-dome') || 'cyber-dome';
-
-  const baseRoom = {
-    roomId,
+  const buildWaitingRoomPayload = (targetRoomId: string, targetPin: string) => ({
+    roomId: targetRoomId,
     hostUid: activeUser.uid,
     guestUid: '',
     visibility,
     searchBucket: visibility === 'public' ? ('waiting_public' as const) : ('private' as const),
-    pin: '',
+    pin: targetPin,
     arenaId: safeArenaId,
     status: 'waiting' as const,
     turnNumber: 0,
@@ -388,78 +387,16 @@ export async function createOnlineBattleRoom(params: {
     hostStatus: createInitialCombatStatus(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  };
+  });
 
   if (visibility === 'public') {
     const path = `battleRooms/${roomId}`;
+    const publicRoomDoc = buildWaitingRoomPayload(roomId, '');
     try {
-      await setDoc(roomRef, baseRoom);
+      await setDoc(roomRef, publicRoomDoc);
       return { roomId, pin: '' };
     } catch (error) {
-      let extraDiag = '';
-      try {
-        const tok = await activeUser.getIdTokenResult();
-        const claimVerified = tok.claims?.email_verified;
-        const uidOk = /^[a-zA-Z0-9_-]{1,128}$/.test(activeUser.uid);
-        let listRes = 'ok';
-        try {
-          await getDocs(
-            query(collection(db, 'battleRooms'), where('searchBucket', '==', 'waiting_public'), limit(1))
-          );
-        } catch (le) {
-          listRes = le instanceof Error ? le.message.slice(0, 35) : 'err';
-        }
-        let uUpd = 'ok';
-        try {
-          await updateDoc(doc(db, 'users', activeUser.uid), { updatedAt: serverTimestamp() });
-        } catch (ue) {
-          uUpd = ue instanceof Error ? ue.message.slice(0, 40) : 'err';
-        }
-        let saveRes = 'ok';
-        try {
-          const sSnap = await getDoc(doc(db, 'users', activeUser.uid, 'saves', 'main'));
-          saveRes = sSnap.exists() ? 'exists' : 'missing';
-        } catch (se) {
-          saveRes = se instanceof Error ? se.message.slice(0, 35) : 'err';
-        }
-        const fails: string[] = [];
-        const hf = baseRoom.hostFighter;
-        const sm = hf.signatureMove;
-        const hs = baseRoom.hostStatus;
-        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(baseRoom.roomId)) fails.push('roomId');
-        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(baseRoom.hostUid)) fails.push('hostUid');
-        if (hf.uid !== baseRoom.hostUid) fails.push('hfUid');
-        if (typeof hf.tamerName !== 'string' || hf.tamerName.length > 40) fails.push('tamer');
-        if (typeof hf.name !== 'string' || hf.name.length < 1 || hf.name.length > 40) fails.push('name');
-        if (typeof hf.speciesId !== 'string' || hf.speciesId.length < 1 || hf.speciesId.length > 64) fails.push('sp');
-        if (!VALID_BATTLE_STAGES.has(hf.stage)) fails.push('stg');
-        if (typeof hf.crest !== 'string' || hf.crest.length < 1 || hf.crest.length > 40) fails.push('crest');
-        if (typeof hf.element !== 'string' || hf.element.length < 1 || hf.element.length > 24) fails.push('el');
-        if (!Number.isInteger(hf.currentHp) || hf.currentHp < 0 || hf.currentHp > 99999) fails.push('hp');
-        if (!Number.isInteger(hf.maxHp) || hf.maxHp < 1 || hf.maxHp > 99999) fails.push('mhp');
-        if (!Number.isInteger(hf.mp) || hf.mp < 0 || hf.mp > 99999) fails.push('mp');
-        if (!Number.isInteger(hf.maxMp) || hf.maxMp < 1 || hf.maxMp > 99999) fails.push('mmp');
-        if (!Number.isInteger(hf.sp) || hf.sp < 0 || hf.sp > 100) fails.push('spv');
-        if (!Number.isInteger(hf.atk) || hf.atk < 1 || hf.atk > 99999) fails.push('atk');
-        if (!Number.isInteger(hf.def) || hf.def < 1 || hf.def > 99999) fails.push('def');
-        if (!Number.isInteger(hf.spd) || hf.spd < 1 || hf.spd > 99999) fails.push('spd');
-        if (!Number.isInteger(hf.brains) || hf.brains < 1 || hf.brains > 99999) fails.push('br');
-        if (typeof sm.name !== 'string' || sm.name.length < 1 || sm.name.length > 60) fails.push('smN');
-        if (!Number.isInteger(sm.power) || sm.power < 0 || sm.power > 9999) fails.push('smP');
-        if (typeof sm.type !== 'string' || sm.type.length < 1 || sm.type.length > 24) fails.push('smT');
-        if (typeof sm.description !== 'string' || sm.description.length > 240) fails.push('smD');
-        if (sm.soundType !== undefined && !VALID_SOUND_TYPES.has(sm.soundType)) fails.push('smS');
-        if (!Array.isArray(hf.equippedMoves) || hf.equippedMoves.length > 4) fails.push('eqL');
-        if (!Number.isInteger(baseRoom.hostHeartbeatMs) || baseRoom.hostHeartbeatMs < 0) fails.push('hb');
-        if (Object.keys(hs).length !== 8) fails.push('hsK');
-        const simRes = fails.length === 0 ? 'ok' : fails.join(',');
-        extraDiag = ` [claim:${String(claimVerified)}, uidOk:${uidOk}, list:${listRes}, uUpd:${uUpd}, save:${saveRes}, sim:${simRes}]`;
-      } catch {}
-      const wrapped =
-        error instanceof Error
-          ? new Error(`${error.message}${extraDiag}`)
-          : new Error(`${String(error)}${extraDiag}`);
-      handleFirestoreError(wrapped, OperationType.CREATE, path);
+      handleFirestoreError(error, OperationType.CREATE, path);
     }
   }
 
@@ -506,12 +443,9 @@ export async function createOnlineBattleRoom(params: {
       isReclaim = true;
     }
 
+    const privateRoomDoc = buildWaitingRoomPayload(candidateRoomId, pin);
     try {
-      await setDoc(candidateRoomRef, {
-        ...baseRoom,
-        roomId: candidateRoomId,
-        pin,
-      });
+      await setDoc(candidateRoomRef, privateRoomDoc);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, candidateRoomPath);
     }
@@ -543,7 +477,8 @@ export async function createOnlineBattleRoom(params: {
         });
       } catch {}
 
-      if (attempt === 9) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      if (!isReclaim || attempt === 9 || !errMsg.toLowerCase().includes('permission')) {
         handleFirestoreError(error, OperationType.WRITE, pinPath);
       }
     }
@@ -555,22 +490,16 @@ export async function createOnlineBattleRoom(params: {
 export function formatOnlineBattleError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : String(err || '');
   let detail = raw;
-  let path = '';
   let emailVerified: boolean | null | undefined;
   let userId: string | null | undefined;
-  let op: string | undefined;
 
   if (raw.startsWith('{')) {
     try {
       const parsed = JSON.parse(raw) as {
         error?: string;
-        path?: string;
-        operationType?: string;
         authInfo?: { userId?: string | null; emailVerified?: boolean | null };
       };
       if (parsed.error) detail = parsed.error;
-      if (parsed.path) path = parsed.path;
-      op = parsed.operationType;
       emailVerified = parsed.authInfo?.emailVerified;
       userId = parsed.authInfo?.userId;
     } catch {}
@@ -590,11 +519,7 @@ export function formatOnlineBattleError(err: unknown, fallback: string): string 
     if (emailVerified === false) {
       return 'Your Google account email must be verified before creating an online battle room.';
     }
-    const cleanDetail = detail.trim().slice(0, 420);
-    const diag = `op:${op || 'write'}, verified:${String(emailVerified)}`;
-    return path
-      ? `Online battle permission error on ${path} (${diag})${cleanDetail ? `: ${cleanDetail}` : '.'}`
-      : `Online battle permission error (${diag})${cleanDetail ? `: ${cleanDetail}` : '.'}`;
+    return 'Online battle permission denied. Please sign out and back in, then try again.';
   }
   if (detail && detail.length > 0 && detail.length < 300 && !detail.startsWith('{')) {
     return detail;
@@ -664,8 +589,9 @@ export async function joinBattleRoomById(params: {
 }): Promise<{ ok: true; room: OnlineBattleRoom } | { ok: false; error: string }> {
   const { roomId, user, fighter } = params;
   const { user: activeUser } = await ensureVerifiedAuthUser(user);
-  const activeFighter: OnlineBattleFighter =
-    fighter.uid === activeUser.uid ? fighter : { ...fighter, uid: activeUser.uid };
+  const activeFighter: OnlineBattleFighter = stripUndefinedDeep(
+    fighter.uid === activeUser.uid ? fighter : { ...fighter, uid: activeUser.uid }
+  );
   const path = `battleRooms/${roomId}`;
   const roomRef = doc(db, 'battleRooms', roomId);
 
@@ -900,18 +826,19 @@ export async function submitOnlineBattleTurn(params: {
   const safeGuestStatus = sanitizeCombatStatus(guestStatus);
   const safeAction = sanitizeBattleAction(action);
   const isFinished = Boolean(winnerUid);
-  const clampOnlineFighter = (f: OnlineBattleFighter): OnlineBattleFighter => ({
-    ...f,
-    currentHp: clampInt(f.currentHp, 0, 99999, 0),
-    maxHp: clampInt(f.maxHp, 1, 99999, 100),
-    mp: clampInt(f.mp, 0, 99999, 0),
-    maxMp: clampInt(f.maxMp, 1, 99999, 50),
-    sp: clampInt(f.sp, 0, 100, 0),
-    atk: clampInt(f.atk, 1, 99999, 20),
-    def: clampInt(f.def, 1, 99999, 15),
-    spd: clampInt(f.spd, 1, 99999, 15),
-    brains: clampInt(f.brains, 1, 99999, 15),
-  });
+  const clampOnlineFighter = (f: OnlineBattleFighter): OnlineBattleFighter =>
+    stripUndefinedDeep({
+      ...f,
+      currentHp: clampInt(f.currentHp, 0, 99999, 0),
+      maxHp: clampInt(f.maxHp, 1, 99999, 100),
+      mp: clampInt(f.mp, 0, 99999, 0),
+      maxMp: clampInt(f.maxMp, 1, 99999, 50),
+      sp: clampInt(f.sp, 0, 100, 0),
+      atk: clampInt(f.atk, 1, 99999, 20),
+      def: clampInt(f.def, 1, 99999, 15),
+      spd: clampInt(f.spd, 1, 99999, 15),
+      brains: clampInt(f.brains, 1, 99999, 15),
+    });
 
   try {
     return await runTransaction(db, async (tx) => {

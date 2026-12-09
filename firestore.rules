@@ -13,7 +13,9 @@ service cloud.firestore {
     }
 
     function isValidPin(pinCode) {
-      return pinCode is string && pinCode.size() == 4 && pinCode.matches('^[0-9]{4}$');
+      return pinCode is string
+        && pinCode.size() == 4
+        && pinCode.matches('^[0-9]{4}$');
     }
 
     function incoming() {
@@ -145,7 +147,7 @@ service cloud.firestore {
     function isValidBattlePin(data, pinCode) {
       return data.keys().hasAll(['pin', 'roomId', 'hostUid', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['pin', 'roomId', 'hostUid', 'createdAt', 'updatedAt'])
-        && isValidPin(data.pin)
+        && data.pin is string && data.pin.size() == 4
         && data.pin == pinCode
         && isValidId(data.roomId)
         && isValidId(data.hostUid)
@@ -153,19 +155,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Validation Blueprint: SignatureMove nested map
-    function isValidSignatureMove(move) {
-      return move is map
-        && move.keys().hasAll(['name', 'power', 'type', 'description'])
-        && move.keys().hasOnly(['name', 'power', 'type', 'description', 'soundType'])
-        && move.name is string && move.name.size() >= 1 && move.name.size() <= 60
-        && move.power is int && move.power >= 0 && move.power <= 9999
-        && move.type is string && move.type.size() >= 1 && move.type.size() <= 24
-        && move.description is string && move.description.size() <= 240
-        && (!('soundType' in move) || move.soundType in ['blast', 'punch', 'laser', 'howl']);
-    }
-
-    // Validation Blueprint: OnlineFighter nested map
+    // Validation Blueprint: OnlineFighter nested map (including SignatureMove)
     function isValidOnlineFighter(f) {
       return f is map
         && f.keys().hasAll([
@@ -178,7 +168,7 @@ service cloud.firestore {
           'currentHp', 'maxHp', 'mp', 'maxMp', 'sp', 'atk', 'def', 'spd', 'brains',
           'signatureMove', 'equippedMoves'
         ])
-        && isValidId(f.uid)
+        && f.uid is string && f.uid.size() >= 1 && f.uid.size() <= 128
         && f.tamerName is string && f.tamerName.size() <= 40
         && f.name is string && f.name.size() >= 1 && f.name.size() <= 40
         && f.speciesId is string && f.speciesId.size() >= 1 && f.speciesId.size() <= 64
@@ -194,7 +184,14 @@ service cloud.firestore {
         && f.def is int && f.def >= 1 && f.def <= 99999
         && f.spd is int && f.spd >= 1 && f.spd <= 99999
         && f.brains is int && f.brains >= 1 && f.brains <= 99999
-        && isValidSignatureMove(f.signatureMove)
+        && f.signatureMove is map
+        && f.signatureMove.keys().hasAll(['name', 'power', 'type', 'description', 'soundType'])
+        && f.signatureMove.keys().hasOnly(['name', 'power', 'type', 'description', 'soundType'])
+        && f.signatureMove.name is string && f.signatureMove.name.size() >= 1 && f.signatureMove.name.size() <= 60
+        && f.signatureMove.power is int && f.signatureMove.power >= 0 && f.signatureMove.power <= 9999
+        && f.signatureMove.type is string && f.signatureMove.type.size() >= 1 && f.signatureMove.type.size() <= 24
+        && f.signatureMove.description is string && f.signatureMove.description.size() <= 240
+        && f.signatureMove.soundType in ['blast', 'punch', 'laser', 'howl']
         && f.equippedMoves is list && f.equippedMoves.size() <= 4
         && (f.equippedMoves.size() == 0 || f.equippedMoves[0] is map);
     }
@@ -250,8 +247,8 @@ service cloud.firestore {
         && (a.effectTags.size() == 0 || a.effectTags[0] is string);
     }
 
-    // Validation Blueprint: BattleRoom
-    function isValidBattleRoom(data, roomId) {
+    // Validation Blueprint: Waiting BattleRoom (17-key shape for create & lobby updates)
+    function isValidWaitingBattleRoom(data, roomId) {
       return data.keys().hasAll([
           'roomId', 'hostUid', 'guestUid', 'visibility', 'searchBucket', 'pin',
           'arenaId', 'status', 'turnNumber', 'activeTurn', 'winnerUid', 'finishReason',
@@ -260,41 +257,87 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'roomId', 'hostUid', 'guestUid', 'visibility', 'searchBucket', 'pin',
           'arenaId', 'status', 'turnNumber', 'activeTurn', 'winnerUid', 'finishReason',
+          'hostHeartbeatMs', 'hostFighter', 'hostStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128
+        && data.roomId == roomId
+        && isValidId(data.hostUid)
+        && data.guestUid == ''
+        && data.visibility in ['public', 'private']
+        && data.pin is string && data.pin.size() <= 4
+        && data.arenaId is string && data.arenaId.size() >= 1 && data.arenaId.size() <= 40
+        && data.status in ['waiting', 'cancelled']
+        && (
+          (data.visibility == 'public' && data.pin == '' && (
+            (data.status == 'waiting' && data.searchBucket == 'waiting_public') ||
+            (data.status == 'cancelled' && data.searchBucket == 'closed')
+          )) ||
+          (data.visibility == 'private' && isValidPin(data.pin) && (
+            (data.status == 'waiting' && data.searchBucket == 'private') ||
+            (data.status == 'cancelled' && data.searchBucket == 'closed')
+          ))
+        )
+        && data.turnNumber == 0
+        && data.activeTurn == 'host'
+        && data.winnerUid == ''
+        && data.finishReason is string && data.finishReason.size() <= 40
+        && data.hostHeartbeatMs is int && data.hostHeartbeatMs >= 0
+        && isValidOnlineFighter(data.hostFighter)
+        && data.hostFighter.uid == data.hostUid
+        && isValidCombatStatus(data.hostStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Active/Finished BattleRoom (20-key shape for battling & end-state updates)
+    function isValidActiveBattleRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'hostUid', 'guestUid', 'visibility', 'searchBucket', 'pin',
+          'arenaId', 'status', 'turnNumber', 'activeTurn', 'winnerUid', 'finishReason',
           'hostHeartbeatMs', 'hostFighter', 'guestFighter', 'hostStatus', 'guestStatus',
           'lastAction', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.roomId)
+        && data.keys().hasOnly([
+          'roomId', 'hostUid', 'guestUid', 'visibility', 'searchBucket', 'pin',
+          'arenaId', 'status', 'turnNumber', 'activeTurn', 'winnerUid', 'finishReason',
+          'hostHeartbeatMs', 'hostFighter', 'guestFighter', 'hostStatus', 'guestStatus',
+          'lastAction', 'createdAt', 'updatedAt'
+        ])
+        && data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128
         && data.roomId == roomId
         && isValidId(data.hostUid)
-        && data.guestUid is string && data.guestUid.size() <= 128
-        && (data.guestUid == '' || isValidId(data.guestUid))
+        && isValidId(data.guestUid)
         && data.visibility in ['public', 'private']
-        && data.searchBucket in ['waiting_public', 'private', 'active', 'closed']
         && data.pin is string && data.pin.size() <= 4
         && (
           (data.visibility == 'private' && isValidPin(data.pin)) ||
           (data.visibility == 'public' && data.pin == '')
         )
         && data.arenaId is string && data.arenaId.size() >= 1 && data.arenaId.size() <= 40
-        && data.status in ['waiting', 'battling', 'finished', 'cancelled']
+        && data.status in ['battling', 'finished']
         && (
-          (data.status == 'waiting' && data.visibility == 'public' && data.searchBucket == 'waiting_public') ||
-          (data.status == 'waiting' && data.visibility == 'private' && data.searchBucket == 'private') ||
           (data.status == 'battling' && data.searchBucket == 'active') ||
-          (data.status in ['finished', 'cancelled'] && data.searchBucket == 'closed')
+          (data.status == 'finished' && data.searchBucket == 'closed')
         )
-        && data.turnNumber is int && data.turnNumber >= 0
+        && data.turnNumber is int && data.turnNumber >= 1
         && data.activeTurn in ['host', 'guest']
         && data.winnerUid is string && data.winnerUid.size() <= 128
         && data.finishReason is string && data.finishReason.size() <= 40
         && data.hostHeartbeatMs is int && data.hostHeartbeatMs >= 0
         && isValidOnlineFighter(data.hostFighter)
+        && data.hostFighter.uid == data.hostUid
+        && isValidOnlineFighter(data.guestFighter)
+        && data.guestFighter.uid == data.guestUid
         && isValidCombatStatus(data.hostStatus)
-        && (!('guestFighter' in data) || isValidOnlineFighter(data.guestFighter))
-        && (!('guestStatus' in data) || isValidCombatStatus(data.guestStatus))
-        && (!('lastAction' in data) || isValidBattleAction(data.lastAction))
+        && isValidCombatStatus(data.guestStatus)
+        && isValidBattleAction(data.lastAction)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    // Combined BattleRoom Validation Blueprint for update transitions
+    function isValidBattleRoom(data, roomId) {
+      return isValidWaitingBattleRoom(data, roomId) || isValidActiveBattleRoom(data, roomId);
     }
 
     // Private User Profile (PII strictly restricted to verified owner)
@@ -305,7 +348,7 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == incoming().createdAt;
       allow update: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
@@ -329,7 +372,7 @@ service cloud.firestore {
           && isOwner(userId)
           && isValidUserSave(incoming(), userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
+          && incoming().updatedAt == incoming().createdAt
           && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
         allow update: if isValidId(userId)
           && isValidId(saveId)
@@ -347,12 +390,16 @@ service cloud.firestore {
       }
     }
 
+    function isWaitingPinRoomData(roomData, pinCode) {
+      return roomData.hostUid == request.auth.uid
+        && roomData.visibility == 'private'
+        && roomData.pin == pinCode
+        && roomData.status == 'waiting';
+    }
+
     function isOwnWaitingPinRoom(roomId, pinCode) {
       return exists(/databases/$(database)/documents/battleRooms/$(roomId))
-        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.hostUid == request.auth.uid
-        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.visibility == 'private'
-        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.pin == pinCode
-        && get(/databases/$(database)/documents/battleRooms/$(roomId)).data.status == 'waiting';
+        && isWaitingPinRoomData(get(/databases/$(database)/documents/battleRooms/$(roomId)).data, pinCode);
     }
 
     // 4-Digit Private Room PIN Lookup (No list queries; PIN creation/reclaim tied to existing BattleRoom)
@@ -364,7 +411,7 @@ service cloud.firestore {
         && isValidBattlePin(incoming(), pinCode)
         && incoming().hostUid == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
+        && incoming().updatedAt == incoming().createdAt
         && isOwnWaitingPinRoom(incoming().roomId, pinCode);
       allow update: if isVerifiedUser()
         && isValidPin(pinCode)
@@ -400,20 +447,12 @@ service cloud.firestore {
         && resource.data.searchBucket == 'waiting_public';
       allow create: if isVerifiedUser()
         && isValidId(roomId)
-        && isValidBattleRoom(incoming(), roomId)
+        && isValidWaitingBattleRoom(incoming(), roomId)
         && incoming().hostUid == request.auth.uid
-        && incoming().hostFighter.uid == request.auth.uid
-        && incoming().guestUid == ''
-        && incoming().winnerUid == ''
-        && incoming().finishReason == ''
         && incoming().status == 'waiting'
-        && incoming().turnNumber == 0
-        && incoming().activeTurn == 'host'
-        && !('guestFighter' in incoming())
-        && !('guestStatus' in incoming())
-        && !('lastAction' in incoming())
+        && incoming().finishReason == ''
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == incoming().createdAt;
       allow update: if isVerifiedUser()
         && isValidId(roomId)
         && isValidBattleRoom(incoming(), roomId)
@@ -449,10 +488,6 @@ service cloud.firestore {
             && incoming().guestUid == request.auth.uid
             && incoming().status == 'battling'
             && incoming().turnNumber == 1
-            && 'guestFighter' in incoming()
-            && incoming().guestFighter.uid == request.auth.uid
-            && 'guestStatus' in incoming()
-            && 'lastAction' in incoming()
             && incoming().lastAction.seq == 1
             && incoming().lastAction.actorUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -469,9 +504,6 @@ service cloud.firestore {
               (existing().activeTurn == 'host' && request.auth.uid == existing().hostUid) ||
               (existing().activeTurn == 'guest' && request.auth.uid == existing().guestUid)
             )
-            && 'guestFighter' in incoming()
-            && incoming().hostFighter.uid == existing().hostFighter.uid
-            && incoming().guestFighter.uid == existing().guestFighter.uid
             && (
               (incoming().status == 'battling' && incoming().winnerUid == '' && incoming().finishReason == '') ||
               (
@@ -481,7 +513,6 @@ service cloud.firestore {
               )
             )
             && incoming().turnNumber == existing().turnNumber + 1
-            && 'lastAction' in incoming()
             && incoming().lastAction.actorUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'hostFighter', 'guestFighter', 'hostStatus', 'guestStatus',
@@ -495,7 +526,6 @@ service cloud.firestore {
             && incoming().guestUid == existing().guestUid
             && (request.auth.uid == existing().hostUid || request.auth.uid == existing().guestUid)
             && incoming().status == 'finished'
-            && 'lastAction' in incoming()
             && incoming().lastAction.actorUid == request.auth.uid
             && (
               (

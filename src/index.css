@@ -110,33 +110,33 @@
 
 @keyframes battleMeleeRight {
   0% { transform: translateX(0) translateY(0) scale(1); }
-  16% { transform: translateX(-10px) translateY(2px) scale(0.95, 1.05); }
-  40% { transform: translateX(var(--battle-dash, 175px)) translateY(-6px) scale(1.14); }
-  56% { transform: translateX(calc(var(--battle-dash, 175px) * 0.92)) translateY(-2px) scale(1.08); }
+  16% { transform: translateX(-10px) translateY(2px) scale(0.98); }
+  40% { transform: translateX(var(--battle-dash, 175px)) translateY(-6px) scale(1.1); }
+  56% { transform: translateX(calc(var(--battle-dash, 175px) * 0.92)) translateY(-2px) scale(1.05); }
   100% { transform: translateX(0) translateY(0) scale(1); }
 }
 
 @keyframes battleMeleeLeft {
   0% { transform: translateX(0) translateY(0) scale(1); }
-  16% { transform: translateX(10px) translateY(2px) scale(0.95, 1.05); }
-  40% { transform: translateX(calc(var(--battle-dash, 175px) * -1)) translateY(-6px) scale(1.14); }
-  56% { transform: translateX(calc(var(--battle-dash, 175px) * -0.92)) translateY(-2px) scale(1.08); }
+  16% { transform: translateX(10px) translateY(2px) scale(0.98); }
+  40% { transform: translateX(calc(var(--battle-dash, 175px) * -1)) translateY(-6px) scale(1.1); }
+  56% { transform: translateX(calc(var(--battle-dash, 175px) * -0.92)) translateY(-2px) scale(1.05); }
   100% { transform: translateX(0) translateY(0) scale(1); }
 }
 
 @keyframes battleCastRight {
   0% { transform: translateX(0) translateY(0) scale(1); }
-  25% { transform: translateX(-10px) translateY(-3px) scale(0.95, 1.07); }
-  45% { transform: translateX(14px) translateY(0) scale(1.09, 0.96); }
-  72% { transform: translateX(-4px) translateY(0) scale(1.02); }
+  25% { transform: translateX(-10px) translateY(-3px) scale(0.98); }
+  45% { transform: translateX(14px) translateY(0) scale(1.05); }
+  72% { transform: translateX(-4px) translateY(0) scale(1.01); }
   100% { transform: translateX(0) translateY(0) scale(1); }
 }
 
 @keyframes battleCastLeft {
   0% { transform: translateX(0) translateY(0) scale(1); }
-  25% { transform: translateX(10px) translateY(-3px) scale(0.95, 1.07); }
-  45% { transform: translateX(-14px) translateY(0) scale(1.09, 0.96); }
-  72% { transform: translateX(4px) translateY(0) scale(1.02); }
+  25% { transform: translateX(10px) translateY(-3px) scale(0.98); }
+  45% { transform: translateX(-14px) translateY(0) scale(1.05); }
+  72% { transform: translateX(4px) translateY(0) scale(1.01); }
   100% { transform: translateX(0) translateY(0) scale(1); }
 }
 

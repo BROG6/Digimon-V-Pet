@@ -245,7 +245,7 @@ const VALID_FIGHTER = {
   def: 20,
   spd: 25,
   brains: 22,
-  signatureMove: { name: 'Pepper Breath', power: 36, type: 'fire', description: 'Fire breath' },
+  signatureMove: { name: 'Pepper Breath', power: 36, type: 'fire', description: 'Fire breath', soundType: 'blast' },
   equippedMoves: [],
 };
 

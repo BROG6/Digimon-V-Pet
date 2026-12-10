@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useMotionValue } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './PixelItemIcons';
+import { PixelToyBallIcon } from './PixelFurnitureIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { getBatteryStatus, DeviceBatteryInfo } from '../utils/battery';
 import {
@@ -27,6 +28,7 @@ import { Capacitor } from '@capacitor/core';
 import { fetchDigimonAiDialogue, getContextualQuote, DigimonChatTurn } from '../utils/digimonPersonality';
 import { digimonVoice, resolveDigimonVoiceProfile, unlockVoiceAudio } from '../utils/digimonVoice';
 import {
+  getSpeciesFoodAffinity,
   pickDropInVisitor,
   pickSpeciesHabit,
   pickSpontaneousCheckInQuote,
@@ -184,6 +186,17 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   });
   const [carriedItem, setCarriedItem] = useState<'meat' | null>(null);
   const [dustMote, setDustMote] = useState<{ id: number; x: number; y: number; vx: number; vy: number } | null>(null);
+  const [floatBall, setFloatBall] = useState<{
+    id: number;
+    lastActiveAt: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rotation: number;
+    dragging: boolean;
+    lastKickAt: number;
+  } | null>(null);
   const [floatVisitor, setFloatVisitor] = useState<{
     species: DigimonSpecies;
     greeting: string;
@@ -234,6 +247,36 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const nextPoopIdRef = useRef<number>(1);
   const dustMoteRef = useRef<{ id: number; x: number; y: number; vx: number; vy: number } | null>(null);
   dustMoteRef.current = dustMote;
+  const floatBallRef = useRef<{
+    id: number;
+    lastActiveAt: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rotation: number;
+    dragging: boolean;
+    lastKickAt: number;
+  } | null>(null);
+  floatBallRef.current = floatBall;
+  const floatBallDragRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    lastClientX: number;
+    lastClientY: number;
+    lastTime: number;
+    vxSample: number;
+    vySample: number;
+  }>({
+    active: false,
+    pointerId: null,
+    lastClientX: 0,
+    lastClientY: 0,
+    lastTime: 0,
+    vxSample: 0,
+    vySample: 0,
+  });
+  const lastFloatToyBondAtRef = useRef<number>(0);
   const onTouchBondRef = useRef(onTouchBond);
   onTouchBondRef.current = onTouchBond;
   const onVisitorGiftRef = useRef(onVisitorGift);
@@ -1116,6 +1159,132 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     return () => clearInterval(moteTick);
   }, [dustMote?.id, isOverlayActive, isOffScreenHidden]);
 
+  // Clear float ball when exiting Float Mode
+  useEffect(() => {
+    if (!isOverlayActive) {
+      setFloatBall(null);
+    }
+  }, [isOverlayActive]);
+
+  // Interactive Flickable & Kickable Digi-Ball in Float Mode
+  useEffect(() => {
+    if (!floatBall || !isOverlayActive) return;
+
+    const ballTick = setInterval(() => {
+      const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+      const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+      const floorY = h - 54;
+      const ceilingY = 72;
+      const now = Date.now();
+
+      setFloatBall((prev) => {
+        if (!prev) return null;
+        let nx = prev.x;
+        let ny = prev.y;
+        let nvx = prev.vx;
+        let nvy = prev.vy;
+        let nRot = prev.rotation;
+        let lastKickAt = prev.lastKickAt;
+        let lastActiveAt = prev.lastActiveAt;
+
+        if (!prev.dragging) {
+          nvy += 0.58;
+          nx += nvx;
+          ny += nvy;
+
+          if (nx < 10) {
+            nx = 10;
+            nvx = Math.abs(nvx) * 0.86;
+            if (Math.abs(nvx) > 1.2) sound.playToyBounce();
+          } else if (nx > w - 46) {
+            nx = w - 46;
+            nvx = -Math.abs(nvx) * 0.86;
+            if (Math.abs(nvx) > 1.2) sound.playToyBounce();
+          }
+
+          if (ny <= ceilingY) {
+            ny = ceilingY;
+            nvy = Math.abs(nvy) * 0.72;
+            sound.playToyBounce();
+          } else if (ny >= floorY) {
+            ny = floorY;
+            if (Math.abs(nvy) > 2.2) {
+              if (Math.abs(nvy) > 3.6) {
+                sound.playToyBounce();
+              }
+              nvy = -Math.abs(nvy) * 0.72;
+            } else {
+              nvy = 0;
+            }
+            nvx *= 0.95;
+            if (Math.abs(nvx) < 0.08) nvx = 0;
+          }
+
+          nRot = (nRot + nvx * 9) % 360;
+        }
+
+        const p = physicsRef.current;
+        if (!isDraggingRef.current && !isOffScreenHidden && !petVitalsRef.current.isSleeping) {
+          const petCx = p.posX + SPRITE_BOX_WIDTH * 0.5;
+          const petCy = p.posY + SPRITE_FOOT_OFFSET * 0.6;
+          const dx = nx + 16 - petCx;
+          const dy = ny + 16 - petCy;
+          const dist = Math.hypot(dx, dy);
+
+          if (!prev.dragging && dist < 48 && now - lastKickAt >= 850) {
+            const kickDir =
+              petCx < 72 ? 1 : petCx > w - 72 ? -1 : dx >= 0 ? 1 : -1;
+            nvx = kickDir * (6.2 + Math.random() * 3.8);
+            nvy = -(6.8 + Math.random() * 4.2);
+            lastKickAt = now;
+            lastActiveAt = now;
+            sound.playToyBounce();
+            triggerHaptic('light');
+            setFacing(kickDir > 0 ? 'right' : 'left');
+            setCurrentAction('happy');
+            triggerFloatMicroMood('purr', 1700);
+            if (now - lastFloatToyBondAtRef.current >= 4500) {
+              lastFloatToyBondAtRef.current = now;
+              sound.playChirp();
+              onTouchBondRef.current?.('rub', 2);
+              showShortSpeech('Kicked it! Flick it back! ⚽ (+2 Bond)', 2400);
+            }
+          } else if (dist > 34) {
+            const chaseSpeed = prev.dragging ? 3.0 : 4.6;
+            const stepX = dx > 0 ? Math.min(chaseSpeed, dx) : Math.max(-chaseSpeed, dx);
+            const stepY = dy > 0 ? Math.min(chaseSpeed * 0.85, dy) : Math.max(-chaseSpeed * 0.85, dy);
+            p.posX = Math.max(10, Math.min(w - SPRITE_BOX_WIDTH - 10, p.posX + stepX));
+            p.posY = Math.max(76, Math.min(h - SPRITE_FOOT_OFFSET - 12, p.posY + stepY));
+            xMotion.set(p.posX);
+            yMotion.set(p.posY);
+            setFacing(dx >= 0 ? 'right' : 'left');
+            setCurrentAction('walk');
+          } else if (prev.dragging) {
+            setFacing(dx >= 0 ? 'right' : 'left');
+            setCurrentAction('idle');
+          }
+        }
+
+        if (!prev.dragging && now - lastActiveAt > 24000) {
+          setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+          return null;
+        }
+        return {
+          ...prev,
+          x: nx,
+          y: ny,
+          vx: nvx,
+          vy: nvy,
+          rotation: nRot,
+          lastKickAt,
+          lastActiveAt,
+        };
+      });
+    }, 36);
+
+    return () => clearInterval(ballTick);
+  }, [floatBall?.id, isOverlayActive, isOffScreenHidden, xMotion, yMotion]);
+
   // Safety watchdog to prevent talk function from ever getting stuck
   useEffect(() => {
     if (!isAiThinking) return;
@@ -1321,12 +1490,20 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       onFeedMeat();
       return;
     }
+    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, species, 'meat');
     eatLockUntilRef.current = Date.now() + 2650;
     setActiveEatItem('meat');
     setCurrentAction('eat');
     onFeedMeat();
     setTimeout(() => {
       setCurrentAction('happy');
+      if (affinity.level !== 'neutral') {
+        if (affinity.microMood) triggerFloatMicroMood(affinity.microMood, 2100);
+        showShortSpeech(
+          affinity.level === 'favorite' ? `⭐ ${affinity.reactionLine}` : affinity.reactionLine,
+          3200
+        );
+      }
       setTimeout(() => {
         setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : pet.isSick ? 'sick' : 'idle');
       }, 900);
@@ -1353,6 +1530,130 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const toggleSound = () => {
     const next = sound.toggleMute();
     setIsMuted(next);
+  };
+
+  const handleTossFloatBall = () => {
+    if (floatBall) {
+      sound.playButton();
+      setFloatBall(null);
+      setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+      return;
+    }
+    if (isPetSleeping || pet.isDead || pet.isFrozen) {
+      sound.playAlert();
+      return;
+    }
+    const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+    const p = physicsRef.current;
+    const tossRight = p.posX < w * 0.5;
+    const startX = Math.max(20, Math.min(w - 50, p.posX + (tossRight ? 64 : -32)));
+    const startY = Math.max(92, p.posY - 12);
+    const now = Date.now();
+    sound.playToyBounce();
+    triggerHaptic('light');
+    setIsOffScreenHidden(false);
+    p.offScreenPhase = 'none';
+    setFloatBall({
+      id: now,
+      lastActiveAt: now,
+      x: startX,
+      y: startY,
+      vx: tossRight ? 5.2 : -5.2,
+      vy: -6.5,
+      rotation: 0,
+      dragging: false,
+      lastKickAt: 0,
+    });
+    triggerFloatMicroMood('curious', 1800);
+    showShortSpeech('Grab & flick the ball! ⚽', 2200);
+  };
+
+  const handleFloatBallPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!floatBallRef.current) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const now = Date.now();
+    floatBallDragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      lastClientX: e.clientX,
+      lastClientY: e.clientY,
+      lastTime: now,
+      vxSample: 0,
+      vySample: 0,
+    };
+    triggerHaptic('light');
+    setFloatBall((prev) => (prev ? { ...prev, dragging: true, vx: 0, vy: 0, lastActiveAt: now } : null));
+  };
+
+  const handleFloatBallPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = floatBallDragRef.current;
+    if (!drag.active || (drag.pointerId !== null && drag.pointerId !== e.pointerId)) return;
+    e.stopPropagation();
+
+    const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+    const now = Date.now();
+    const dt = Math.max(8, now - drag.lastTime);
+    const dx = e.clientX - drag.lastClientX;
+    const dy = e.clientY - drag.lastClientY;
+
+    const instVx = (dx / dt) * 36;
+    const instVy = (dy / dt) * 36;
+    drag.vxSample = drag.vxSample * 0.45 + instVx * 0.55;
+    drag.vySample = drag.vySample * 0.45 + instVy * 0.55;
+    drag.lastClientX = e.clientX;
+    drag.lastClientY = e.clientY;
+    drag.lastTime = now;
+
+    setFloatBall((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        x: Math.max(10, Math.min(w - 46, prev.x + dx)),
+        y: Math.max(72, Math.min(h - 54, prev.y + dy)),
+        rotation: (prev.rotation + dx * 2.5) % 360,
+        lastActiveAt: now,
+      };
+    });
+  };
+
+  const handleFloatBallPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = floatBallDragRef.current;
+    if (!drag.active) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    drag.active = false;
+    drag.pointerId = null;
+
+    const launchVx = Math.max(-18, Math.min(18, drag.vxSample));
+    let launchVy = Math.max(-18, Math.min(16, drag.vySample));
+    if (Math.hypot(launchVx, launchVy) < 1.8) {
+      launchVy = -6.5;
+    }
+    const now = Date.now();
+    sound.playToyBounce();
+    setFloatBall((prev) =>
+      prev
+        ? {
+            ...prev,
+            dragging: false,
+            vx: launchVx,
+            vy: launchVy,
+            lastActiveAt: now,
+          }
+        : null
+    );
   };
 
   if (!isOverlayActive) return null;
@@ -1410,6 +1711,22 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           <Clock className="w-3.5 h-3.5 text-sky-400" />
           <span>{currentTimeStr}</span>
         </div>
+
+        <div className="h-3 w-[1px] bg-slate-700 shrink-0" />
+
+        {/* Toss / Toggle Digi-Ball button */}
+        <button
+          onClick={handleTossFloatBall}
+          className={`px-2 py-0.5 rounded-full border flex items-center gap-1 text-[10px] font-pixel transition-all active:scale-90 shrink-0 cursor-pointer ${
+            floatBall
+              ? 'bg-cyan-500/30 border-cyan-400 text-cyan-100 shadow-[0_0_10px_rgba(34,211,238,0.35)]'
+              : 'bg-cyan-950/80 hover:bg-cyan-500/30 border-cyan-500/40 text-cyan-200'
+          }`}
+          title={floatBall ? 'Put away Digi-Ball' : 'Toss Bouncy Digi-Ball (grab & flick it around the screen!)'}
+        >
+          <PixelToyBallIcon className="w-3.5 h-3.5" />
+          <span>{floatBall ? 'STOP' : 'TOY'}</span>
+        </button>
 
         <div className="h-3 w-[1px] bg-slate-700 shrink-0" />
 
@@ -1566,6 +1883,23 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           </motion.button>
         )}
       </AnimatePresence>
+
+      {/* Grabbable, Flickable & Kickable Pixel Digi-Ball Toy in Float Mode */}
+      {floatBall && (
+        <div
+          onPointerDown={handleFloatBallPointerDown}
+          onPointerMove={handleFloatBallPointerMove}
+          onPointerUp={handleFloatBallPointerUp}
+          onPointerCancel={handleFloatBallPointerUp}
+          style={{ left: floatBall.x, top: floatBall.y }}
+          title="Grab & flick the Digi-Ball!"
+          className="fixed z-30 pointer-events-auto cursor-grab active:cursor-grabbing touch-none select-none p-1.5"
+        >
+          <div style={{ transform: `rotate(${floatBall.rotation}deg)` }}>
+            <PixelToyBallIcon className="w-8 h-8 drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]" />
+          </div>
+        </div>
+      )}
 
       {/* Friendly Drop-In Visitor Cameo in Float Mode */}
       <AnimatePresence>

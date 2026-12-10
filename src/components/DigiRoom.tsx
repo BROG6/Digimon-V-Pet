@@ -4,18 +4,29 @@ import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme, SpriteMicroM
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
 import {
+  PixelCloud,
+  PixelCradleEgg,
   PixelFurnitureSprite,
+  PixelIslandPeaks,
+  PixelLaserOrbIcon,
+  PixelMoon,
+  PixelPalmTree,
   PixelRoomCrownIcon,
   PixelRoomFlowerIcon,
   PixelRoomShellIcon,
   PixelRoomStarfishIcon,
+  PixelSun,
+  PixelTorchSconce,
+  PixelToyBallIcon,
 } from './PixelFurnitureIcons';
-import { sound, triggerHaptic } from '../utils/audio';
+import { RoomAmbientKind, sound, triggerHaptic } from '../utils/audio';
 import { computeTamerRankProgress, getTamerRankTier } from '../utils/tamerRank';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
 import { getEffectivePetCurrentHp, isWithinSleepWindow } from '../utils/carePacing';
 import { checkEvolutionEligibility } from '../utils/evolutionEngine';
 import {
+  FurnitureTapReward,
+  getFurnitureTapReward,
   pickAutonomousFurnitureGoal,
   pickDropInVisitor,
   pickSpeciesHabit,
@@ -39,6 +50,8 @@ import {
   Award,
   ChevronLeft,
   ChevronRight,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
 
@@ -140,73 +153,57 @@ interface DigiRoomProps {
   onOpenTamerRank?: () => void;
   onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
   onVisitorGift?: (gift: VisitorGiftReward) => void;
+  onFurnitureAction?: (reward: FurnitureTapReward) => void;
 }
 
 const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
   if (themeId === 'file-island') {
     return (
       <div className="absolute inset-0 pointer-events-none z-[5] overflow-hidden">
-        {/* Warm Tropical Sun & Drifting Clouds */}
-        <div className="absolute top-5 left-8 w-14 h-14 rounded-full bg-amber-200/80 shadow-[0_0_32px_rgba(253,224,71,0.75)]" />
-        <div className="room-slow-drift absolute top-6 left-28 flex items-end opacity-80">
-          <div className="w-10 h-4 rounded-full bg-white/75" />
-          <div className="w-12 h-6 -ml-5 rounded-full bg-white/85" />
-          <div className="w-8 h-4 -ml-4 rounded-full bg-white/75" />
+        {/* Crisp Pixel Sun & Drifting Pixel Clouds */}
+        <div className="absolute top-4 left-7 opacity-95 drop-shadow-[0_0_16px_rgba(253,224,71,0.55)]">
+          <PixelSun className="w-12 h-12 sm:w-14 sm:h-14" />
         </div>
-        <div className="room-slow-drift absolute top-11 right-16 flex items-end opacity-70" style={{ animationDelay: '-3.5s' }}>
-          <div className="w-12 h-4 rounded-full bg-white/70" />
-          <div className="w-14 h-6 -ml-6 rounded-full bg-white/80" />
-          <div className="w-8 h-4 -ml-4 rounded-full bg-white/70" />
+        <div className="room-slow-drift absolute top-6 left-28 opacity-90">
+          <PixelCloud className="w-16 h-6" />
+        </div>
+        <div className="room-slow-drift absolute top-10 right-16 opacity-80" style={{ animationDelay: '-3.5s' }}>
+          <PixelCloud className="w-20 h-7" />
         </div>
 
-        {/* Distant File Island Peaks (Mt. Infinity) */}
-        <svg viewBox="0 0 400 70" preserveAspectRatio="none" className="absolute bottom-[45%] inset-x-0 w-full h-14 opacity-70">
-          <polygon points="10,70 65,24 120,70" fill="#0f766e" opacity="0.55" />
-          <polygon points="85,70 155,14 230,70" fill="#15803d" opacity="0.65" />
-          <polygon points="245,70 305,28 365,70" fill="#0d9488" opacity="0.5" />
-        </svg>
+        {/* Pixel File Island Peaks (Mt. Infinity) */}
+        <div className="absolute bottom-[45%] inset-x-0 opacity-85">
+          <PixelIslandPeaks className="w-full h-14 sm:h-16" />
+        </div>
 
-        {/* Digital Ocean Band & Rolling Surf */}
-        <div className="absolute bottom-[44%] inset-x-0 h-11 bg-gradient-to-b from-cyan-500/80 via-sky-500/75 to-teal-400/75 border-t border-sky-200/45 overflow-hidden">
-          <div className="room-wave-slide absolute top-2 left-4 right-4 flex justify-between opacity-75">
-            <span className="w-14 h-1 rounded-full bg-white/65" />
-            <span className="w-20 h-1 rounded-full bg-cyan-100/70" />
-            <span className="w-12 h-1 rounded-full bg-white/65" />
-            <span className="w-16 h-1 rounded-full bg-cyan-100/70" />
+        {/* Digital Ocean Band & Crisp Pixel Surf */}
+        <div className="absolute bottom-[44%] inset-x-0 h-11 bg-gradient-to-b from-cyan-500/85 via-sky-500/80 to-teal-400/80 border-t-2 border-sky-200/50 overflow-hidden">
+          <div className="room-wave-slide absolute top-2 left-4 right-4 flex justify-between opacity-80">
+            <span className="w-12 h-1 bg-white/75" />
+            <span className="w-16 h-1 bg-cyan-100/80" />
+            <span className="w-10 h-1 bg-white/75" />
+            <span className="w-14 h-1 bg-cyan-100/80" />
           </div>
-          <div className="room-wave-slide absolute bottom-1.5 left-0 right-0 flex justify-around opacity-85" style={{ animationDelay: '-2s' }}>
-            <span className="w-20 h-1.5 rounded-full bg-white/80" />
-            <span className="w-24 h-1.5 rounded-full bg-white/75" />
-            <span className="w-16 h-1.5 rounded-full bg-white/80" />
+          <div className="room-wave-slide absolute bottom-1.5 left-0 right-0 flex justify-around opacity-90" style={{ animationDelay: '-2s' }}>
+            <span className="w-16 h-1.5 bg-white/85" />
+            <span className="w-20 h-1.5 bg-white/80" />
+            <span className="w-14 h-1.5 bg-white/85" />
           </div>
         </div>
 
-        {/* Left & Right Swaying Palm Trees */}
-        <svg viewBox="0 0 80 120" className="room-gentle-sway absolute bottom-[43%] left-2 w-16 sm:w-20 h-28 sm:h-32 drop-shadow-md">
-          <path d="M22,120 Q28,75 40,36" stroke="#78350f" strokeWidth="7" strokeLinecap="round" fill="none" />
-          <path d="M22,120 Q28,75 40,36" stroke="#92400e" strokeWidth="4" strokeLinecap="round" fill="none" />
-          <path d="M40,36 Q18,22 6,34 Q22,34 40,36 Z" fill="#16a34a" />
-          <path d="M40,36 Q24,10 14,14 Q28,22 40,36 Z" fill="#22c55e" />
-          <path d="M40,36 Q56,12 68,20 Q54,26 40,36 Z" fill="#22c55e" />
-          <path d="M40,36 Q64,28 74,44 Q56,38 40,36 Z" fill="#15803d" />
-          <circle cx="37" cy="40" r="3" fill="#451a03" />
-          <circle cx="43" cy="40" r="3" fill="#451a03" />
-        </svg>
-
-        <svg viewBox="0 0 80 120" className="room-gentle-sway absolute bottom-[43%] right-2 w-16 sm:w-20 h-28 sm:h-32 drop-shadow-md" style={{ animationDelay: '-2.2s', transform: 'scaleX(-1)' }}>
-          <path d="M22,120 Q28,75 40,36" stroke="#78350f" strokeWidth="7" strokeLinecap="round" fill="none" />
-          <path d="M22,120 Q28,75 40,36" stroke="#92400e" strokeWidth="4" strokeLinecap="round" fill="none" />
-          <path d="M40,36 Q18,22 6,34 Q22,34 40,36 Z" fill="#16a34a" />
-          <path d="M40,36 Q24,10 14,14 Q28,22 40,36 Z" fill="#22c55e" />
-          <path d="M40,36 Q56,12 68,20 Q54,26 40,36 Z" fill="#22c55e" />
-          <path d="M40,36 Q64,28 74,44 Q56,38 40,36 Z" fill="#15803d" />
-        </svg>
+        {/* Left & Right Swaying Pixel Palm Trees */}
+        <div className="room-gentle-sway absolute bottom-[43%] left-2 drop-shadow-md">
+          <PixelPalmTree className="w-20 h-24 sm:w-24 sm:h-28" />
+        </div>
+        <div className="room-gentle-sway absolute bottom-[43%] right-2 drop-shadow-md" style={{ animationDelay: '-2.2s' }}>
+          <PixelPalmTree flipped className="w-20 h-24 sm:w-24 sm:h-28" />
+        </div>
 
         {/* Pixel Beach Starfish & Seashell Details on Shore */}
-        <div className="absolute bottom-[18%] left-[15%] opacity-85">
+        <div className="absolute bottom-[18%] left-[15%] opacity-90">
           <PixelRoomShellIcon className="w-5 h-3.5" />
         </div>
-        <div className="absolute bottom-[12%] right-[18%] opacity-85">
+        <div className="absolute bottom-[12%] right-[18%] opacity-90">
           <PixelRoomStarfishIcon className="w-4 h-4" />
         </div>
       </div>
@@ -216,39 +213,36 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
   if (themeId === 'starlit-island') {
     return (
       <div className="absolute inset-0 pointer-events-none z-[5] overflow-hidden">
-        {/* Moonlit Halo & Distant Island Ridge */}
+        {/* Night Pixel Peaks & Moon Halo */}
         <div className="absolute top-6 right-10 w-24 h-24 rounded-full bg-indigo-400/15 blur-xl" />
-        <svg viewBox="0 0 400 70" preserveAspectRatio="none" className="absolute bottom-[45%] inset-x-0 w-full h-14 opacity-75">
-          <polygon points="0,70 70,22 145,70" fill="#0f172a" />
-          <polygon points="105,70 185,18 270,70" fill="#1e1b4b" />
-          <polygon points="240,70 315,28 395,70" fill="#0f172a" />
-        </svg>
+        <div className="absolute bottom-[45%] inset-x-0 opacity-85">
+          <PixelIslandPeaks dark className="w-full h-14 sm:h-16" />
+        </div>
 
         {/* Nocturnal Digital Ocean with Moonlight Reflection */}
-        <div className="absolute bottom-[44%] inset-x-0 h-11 bg-gradient-to-b from-blue-950/90 via-indigo-950/90 to-slate-900/90 border-t border-indigo-400/25 overflow-hidden">
+        <div className="absolute bottom-[44%] inset-x-0 h-11 bg-gradient-to-b from-blue-950/90 via-indigo-950/90 to-slate-900/90 border-t border-indigo-400/30 overflow-hidden">
           <div className="absolute right-12 top-1 w-14 h-9 bg-gradient-to-b from-amber-100/35 to-transparent blur-[2px]" />
-          <div className="room-wave-slide absolute top-3 right-10 flex flex-col gap-1.5 items-center opacity-70">
-            <span className="w-12 h-0.5 rounded-full bg-amber-100/70" />
-            <span className="w-8 h-0.5 rounded-full bg-sky-200/60" />
-            <span className="w-16 h-0.5 rounded-full bg-cyan-300/45" />
+          <div className="room-wave-slide absolute top-3 right-10 flex flex-col gap-1.5 items-center opacity-75">
+            <span className="w-12 h-0.5 bg-amber-100/75" />
+            <span className="w-8 h-0.5 bg-sky-200/65" />
+            <span className="w-16 h-0.5 bg-cyan-300/50" />
           </div>
-          <div className="room-wave-slide absolute bottom-1 inset-x-4 flex justify-between opacity-65">
-            <span className="w-20 h-1 rounded-full bg-cyan-400/40" />
-            <span className="w-24 h-1 rounded-full bg-sky-300/35" />
-            <span className="w-18 h-1 rounded-full bg-cyan-400/40" />
+          <div className="room-wave-slide absolute bottom-1 inset-x-4 flex justify-between opacity-70">
+            <span className="w-16 h-1 bg-cyan-400/45" />
+            <span className="w-20 h-1 bg-sky-300/40" />
+            <span className="w-14 h-1 bg-cyan-400/45" />
           </div>
         </div>
 
-        {/* Silhouette Night Palm Trees */}
-        <svg viewBox="0 0 80 120" className="room-gentle-sway absolute bottom-[43%] left-2 w-16 sm:w-20 h-28 sm:h-32 opacity-85">
-          <path d="M22,120 Q28,75 40,36" stroke="#0f172a" strokeWidth="7" strokeLinecap="round" fill="none" />
-          <path d="M40,36 Q18,22 6,34 Q22,34 40,36 Z" fill="#0f172a" />
-          <path d="M40,36 Q24,10 14,14 Q28,22 40,36 Z" fill="#1e293b" />
-          <path d="M40,36 Q56,12 68,20 Q54,26 40,36 Z" fill="#1e293b" />
-          <path d="M40,36 Q64,28 74,44 Q56,38 40,36 Z" fill="#0f172a" />
-        </svg>
-        <div className="absolute bottom-[16%] right-[22%] w-2 h-2 rounded-full bg-cyan-300/50 blur-[1px]" />
-        <div className="absolute bottom-[24%] left-[24%] w-1.5 h-1.5 rounded-full bg-indigo-300/50" />
+        {/* Pixel Silhouette Night Palm Trees */}
+        <div className="room-gentle-sway absolute bottom-[43%] left-2 opacity-90">
+          <PixelPalmTree silhouette className="w-20 h-24 sm:w-24 sm:h-28" />
+        </div>
+        <div className="room-gentle-sway absolute bottom-[43%] right-3 opacity-80" style={{ animationDelay: '-1.8s' }}>
+          <PixelPalmTree silhouette flipped className="w-16 h-20 sm:w-20 sm:h-24" />
+        </div>
+        <div className="absolute bottom-[16%] right-[22%] w-2 h-2 bg-cyan-300/60" />
+        <div className="absolute bottom-[24%] left-[24%] w-1.5 h-1.5 bg-indigo-300/60" />
       </div>
     );
   }
@@ -286,46 +280,41 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
   if (themeId === 'primary-village') {
     return (
       <div className="absolute inset-0 pointer-events-none z-[5] overflow-hidden">
-        {/* Cheerful Sunbeams & Rolling Hills */}
+        {/* Cheerful Sunbeams, Pixel Clouds & Rolling Hills */}
         <div className="absolute -top-6 left-1/3 w-36 h-44 bg-gradient-to-b from-amber-100/35 to-transparent rotate-12" />
-        <svg viewBox="0 0 400 75" preserveAspectRatio="none" className="absolute bottom-[45%] inset-x-0 w-full h-16">
-          <path d="M0,75 Q90,18 200,55 T400,45 L400,75 Z" fill="#86efac" opacity="0.55" />
-          <path d="M0,75 Q140,32 270,58 T400,52 L400,75 Z" fill="#4ade80" opacity="0.45" />
-        </svg>
+        <div className="room-slow-drift absolute top-5 left-12 opacity-85">
+          <PixelCloud className="w-16 h-6" />
+        </div>
+        <div className="room-slow-drift absolute top-8 right-12 opacity-80" style={{ animationDelay: '-3s' }}>
+          <PixelCloud className="w-18 h-6" />
+        </div>
+        <div className="absolute bottom-[45%] inset-x-0 opacity-55">
+          <PixelIslandPeaks className="w-full h-14" />
+        </div>
 
         {/* Nursery White Picket Fence */}
-        <div className="absolute bottom-[45%] inset-x-0 h-6 flex items-end justify-around px-2 opacity-80">
+        <div className="absolute bottom-[45%] inset-x-0 h-6 flex items-end justify-around px-2 opacity-85">
           {Array.from({ length: 14 }).map((_, i) => (
-            <div key={i} className="w-2.5 h-6 bg-white/85 rounded-t-full border border-emerald-200/70 shadow-xs" />
+            <div key={i} className="w-2.5 h-6 bg-white/90 border border-emerald-300/80 shadow-xs" />
           ))}
         </div>
 
-        {/* Incubating Digi-Egg Cradles */}
+        {/* Pixel Incubating Digi-Egg Cradles */}
         <div className="room-float-bob absolute bottom-[47%] left-8 sm:left-14 flex items-end gap-3">
-          <div className="relative flex flex-col items-center">
-            <div className="w-7 h-9 rounded-full bg-gradient-to-b from-white to-sky-100 border-2 border-sky-300 flex items-center justify-center shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-pink-400/80" />
-            </div>
-            <div className="w-9 h-3 -mt-1.5 rounded-b-lg bg-amber-200 border border-amber-400/70" />
-          </div>
-          <div className="relative flex flex-col items-center">
-            <div className="w-6 h-8 rounded-full bg-gradient-to-b from-amber-50 to-pink-100 border-2 border-pink-300 flex items-center justify-center shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-400/80" />
-            </div>
-            <div className="w-8 h-2.5 -mt-1.5 rounded-b-lg bg-purple-200 border border-purple-400/70" />
-          </div>
+          <PixelCradleEgg variant="blue" className="w-9 h-8 drop-shadow-sm" />
+          <PixelCradleEgg variant="pink" className="w-8 h-7 drop-shadow-sm" />
         </div>
 
         {/* Pastel Toy Blocks on Right */}
         <div className="absolute bottom-[46%] right-8 sm:right-14 flex items-end gap-1 opacity-90">
-          <div className="w-7 h-7 rounded bg-pink-300 border-2 border-pink-400 flex items-center justify-center font-pixel text-[8px] text-white shadow-sm">
+          <div className="w-7 h-7 bg-pink-300 border-2 border-pink-500 flex items-center justify-center font-pixel text-[8px] text-white shadow-sm">
             D
           </div>
           <div className="flex flex-col items-center">
-            <div className="w-6 h-6 rounded bg-amber-300 border-2 border-amber-400 flex items-center justify-center font-pixel text-[8px] text-amber-900 shadow-sm">
+            <div className="w-6 h-6 bg-amber-300 border-2 border-amber-500 flex items-center justify-center font-pixel text-[8px] text-amber-950 shadow-sm">
               ★
             </div>
-            <div className="w-7 h-7 rounded bg-sky-300 border-2 border-sky-400 flex items-center justify-center font-pixel text-[8px] text-white shadow-sm">
+            <div className="w-7 h-7 bg-sky-300 border-2 border-sky-500 flex items-center justify-center font-pixel text-[8px] text-white shadow-sm">
               1
             </div>
           </div>
@@ -452,14 +441,18 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
         <div className="absolute bottom-[45%] left-6 w-7 h-28 bg-gradient-to-b from-white/65 to-amber-100/45 border-x border-amber-200/70 rounded-t-sm" />
         <div className="absolute bottom-[45%] right-6 w-7 h-28 bg-gradient-to-b from-white/65 to-amber-100/45 border-x border-amber-200/70 rounded-t-sm" />
 
-        {/* Billowing Horizon Clouds */}
-        <div className="room-slow-drift absolute bottom-[42%] left-0 right-0 flex justify-around items-end opacity-85">
-          <div className="w-28 h-9 rounded-full bg-white/75 blur-[1px]" />
-          <div className="w-36 h-11 rounded-full bg-amber-50/80 blur-[1px]" />
-          <div className="w-28 h-9 rounded-full bg-white/75 blur-[1px]" />
+        {/* Billowing Pixel Horizon Clouds */}
+        <div className="room-slow-drift absolute bottom-[43%] left-0 right-0 flex justify-around items-end opacity-90">
+          <PixelCloud className="w-20 h-7" />
+          <PixelCloud className="w-24 h-8" />
+          <PixelCloud className="w-20 h-7" />
         </div>
-        <div className="room-slow-drift absolute top-7 left-10 w-24 h-8 rounded-full bg-white/60 blur-[1px]" />
-        <div className="room-slow-drift absolute top-11 right-12 w-28 h-9 rounded-full bg-amber-50/55 blur-[1px]" style={{ animationDelay: '-4s' }} />
+        <div className="room-slow-drift absolute top-7 left-10 opacity-75">
+          <PixelCloud className="w-16 h-6" />
+        </div>
+        <div className="room-slow-drift absolute top-11 right-12 opacity-75" style={{ animationDelay: '-4s' }}>
+          <PixelCloud className="w-18 h-6" />
+        </div>
       </div>
     );
   }
@@ -469,20 +462,24 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
       <div className="absolute inset-0 pointer-events-none z-[5] overflow-hidden">
         {/* Molten Gold Gothic Arch & Pixel Sovereign Crest */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-52 h-[56%] border-x-2 border-amber-400/45 bg-gradient-to-b from-amber-500/15 to-transparent rounded-t-full" />
-        <div className="absolute top-6 left-1/2 -translate-x-1/2 flex flex-col items-center opacity-80">
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 flex flex-col items-center opacity-85">
           <PixelRoomCrownIcon className="w-9 h-5 drop-shadow-[0_0_10px_rgba(251,191,36,0.55)]" />
           <div className="w-16 h-0.5 bg-gradient-to-r from-transparent via-amber-400/75 to-transparent mt-1" />
         </div>
 
-        {/* Crimson Royal Banners & Golden Wall Sconces */}
+        {/* Crimson Royal Banners & Pixel Torch Wall Sconces */}
         <div className="absolute top-0 left-6 w-9 h-28 bg-gradient-to-b from-rose-700/80 to-rose-950/60 border-x border-amber-400/55 [clip-path:polygon(0_0,100%_0,100%_85%,50%_100%,0_85%)] flex justify-center pt-4">
           <span className="w-2 h-2 rotate-45 bg-amber-300/80" />
         </div>
         <div className="absolute top-0 right-6 w-9 h-28 bg-gradient-to-b from-rose-700/80 to-rose-950/60 border-x border-amber-400/55 [clip-path:polygon(0_0,100%_0,100%_85%,50%_100%,0_85%)] flex justify-center pt-4">
           <span className="w-2 h-2 rotate-45 bg-amber-300/80" />
         </div>
-        <div className="absolute bottom-[49%] left-20 w-3 h-5 rounded-t-full bg-amber-300/85 shadow-[0_0_14px_rgba(251,191,36,0.9)] animate-pulse" />
-        <div className="absolute bottom-[49%] right-20 w-3 h-5 rounded-t-full bg-amber-300/85 shadow-[0_0_14px_rgba(251,191,36,0.9)] animate-pulse" />
+        <div className="absolute bottom-[49%] left-18 drop-shadow-[0_0_12px_rgba(251,191,36,0.85)] animate-pulse">
+          <PixelTorchSconce className="w-6 h-8" />
+        </div>
+        <div className="absolute bottom-[49%] right-18 drop-shadow-[0_0_12px_rgba(251,191,36,0.85)] animate-pulse">
+          <PixelTorchSconce className="w-6 h-8" />
+        </div>
 
         {/* Imperial Red & Gold Throne Carpet */}
         <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-[45%] bg-gradient-to-b from-rose-800/70 to-rose-950/85 border-x-2 border-amber-400/55" />
@@ -546,6 +543,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   onOpenTamerRank,
   onTouchBond,
   onVisitorGift,
+  onFurnitureAction,
 }) => {
   const [activeTab, setActiveTab] = useState<'room' | 'shop' | 'themes'>('room');
   const [interactMsg, setInteractMsg] = useState<string | null>(null);
@@ -562,6 +560,24 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const [roomMicroMood, setRoomMicroMood] = useState<SpriteMicroMood | null>(null);
   const [roomThought, setRoomThought] = useState<string | null>(null);
   const [activeFurnitureInstanceId, setActiveFurnitureInstanceId] = useState<string | null>(null);
+  const [ambientMuted, setAmbientMuted] = useState<boolean>(() => sound.getAmbientMuted());
+  const [roomBall, setRoomBall] = useState<{
+    id: number;
+    lastActiveAt: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rotation: number;
+    dragging: boolean;
+    lastKickAt: number;
+  } | null>(null);
+  const [isLaserMode, setIsLaserMode] = useState<boolean>(false);
+  const [laserPointer, setLaserPointer] = useState<{
+    active: boolean;
+    xPct: number;
+    yPct: number;
+  }>({ active: false, xPct: 50, yPct: 72 });
   const [roomVisitor, setRoomVisitor] = useState<{
     species: DigimonSpecies;
     x: number;
@@ -575,6 +591,31 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const roomMicroTimerRef = useRef<number | null>(null);
   const roomThoughtTimerRef = useRef<number | null>(null);
   const roomAutonomyLockRef = useRef<boolean>(false);
+  const digimonPosRef = useRef<number>(45);
+  digimonPosRef.current = digimonPos;
+  const furnitureCooldownsRef = useRef<Record<string, number>>({});
+  const roomBallRef = useRef<typeof roomBall>(null);
+  roomBallRef.current = roomBall;
+  const laserPointerRef = useRef(laserPointer);
+  laserPointerRef.current = laserPointer;
+  const ballDragRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    lastClientX: number;
+    lastClientY: number;
+    lastTime: number;
+    vxSample: number;
+    vySample: number;
+  }>({
+    active: false,
+    pointerId: null,
+    lastClientX: 0,
+    lastClientY: 0,
+    lastTime: 0,
+    vxSample: 0,
+    vySample: 0,
+  });
+  const lastToyBondAtRef = useRef<number>(0);
   const roomPokeTimesRef = useRef<number[]>([]);
   const roomLastRubRef = useRef<number>(0);
   const roomSuppressClickRef = useRef<boolean>(false);
@@ -625,8 +666,206 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     return () => {
       if (roomMicroTimerRef.current) window.clearTimeout(roomMicroTimerRef.current);
       if (roomThoughtTimerRef.current) window.clearTimeout(roomThoughtTimerRef.current);
+      sound.stopRoomAmbient();
     };
   }, []);
+
+  // Gentle cozy ambient soundscape while viewing DigiRoom
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'room' || ambientMuted || sound.getMuted()) {
+      sound.stopRoomAmbient();
+      return;
+    }
+
+    let mode: RoomAmbientKind = 'beach';
+    if (activeWeatherForAutonomy === 'rainy') mode = 'rain';
+    else if (activeWeatherForAutonomy === 'snowy') mode = 'snow_wind';
+    else if (
+      pet.activeRoomTheme === 'cyber-matrix' ||
+      pet.activeRoomTheme === 'neon-arcade' ||
+      pet.activeRoomTheme === 'infinity-nexus'
+    ) {
+      mode = 'cyber';
+    } else if (pet.activeRoomTheme === 'sovereign-throne') {
+      mode = 'hearth';
+    } else if (isNightTime || pet.activeRoomTheme === 'starlit-island') {
+      mode = 'night_crickets';
+    }
+
+    sound.startRoomAmbient(mode);
+    return () => {
+      sound.stopRoomAmbient();
+    };
+  }, [isOpen, activeTab, ambientMuted, activeWeatherForAutonomy, pet.activeRoomTheme, isNightTime]);
+
+  // Clear active room toys when closing DigiRoom or leaving room view
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'room') {
+      setRoomBall(null);
+      setIsLaserMode(false);
+      setLaserPointer((prev) => ({ ...prev, active: false }));
+      roomAutonomyLockRef.current = false;
+    }
+  }, [isOpen, activeTab]);
+
+  // Flickable & Kickable Digi-Ball Physics & Chase Loop
+  useEffect(() => {
+    if (!roomBall || !isOpen || activeTab !== 'room') return;
+
+    const tick = window.setInterval(() => {
+      const now = Date.now();
+      setRoomBall((prev) => {
+        if (!prev) return null;
+
+        let nx = prev.x;
+        let ny = prev.y;
+        let nvx = prev.vx;
+        let nvy = prev.vy;
+        let nRot = prev.rotation;
+        let lastKickAt = prev.lastKickAt;
+        let lastActiveAt = prev.lastActiveAt;
+
+        if (!prev.dragging) {
+          nvy += 0.65; // gravity
+          nx += nvx;
+          ny += nvy;
+
+          if (ny >= 0) {
+            ny = 0;
+            if (Math.abs(nvy) > 1.35) {
+              if (Math.abs(nvy) > 2.4) {
+                sound.playToyBounce();
+              }
+              nvy = -Math.abs(nvy) * 0.72;
+            } else {
+              nvy = 0;
+            }
+            nvx *= 0.94;
+            if (Math.abs(nvx) < 0.04) nvx = 0;
+          } else if (ny <= -245) {
+            ny = -245;
+            nvy = Math.abs(nvy) * 0.65;
+            sound.playToyBounce();
+          }
+
+          if (nx < 8) {
+            nx = 8;
+            nvx = Math.abs(nvx) * 0.84;
+            if (Math.abs(nvx) > 0.7) sound.playToyBounce();
+          } else if (nx > 92) {
+            nx = 92;
+            nvx = -Math.abs(nvx) * 0.84;
+            if (Math.abs(nvx) > 0.7) sound.playToyBounce();
+          }
+
+          nRot = (nRot + nvx * 11) % 360;
+        }
+
+        // Digimon chases the ball & kicks it playfully across the room
+        const curPetX = digimonPosRef.current;
+        const dxToBall = nx - curPetX;
+        if (!pet.isSleeping && !pet.isDead && pet.stage !== 'egg') {
+          if (!prev.dragging && Math.abs(dxToBall) <= 6.5 && ny >= -36 && now - lastKickAt >= 850) {
+            // Kick toward open space in the room!
+            const kickDir =
+              curPetX < 24 ? 1 : curPetX > 76 ? -1 : dxToBall >= 0 ? 1 : -1;
+            nvx = kickDir * (1.85 + Math.random() * 1.15);
+            nvy = -(5.4 + Math.random() * 3.4);
+            lastKickAt = now;
+            lastActiveAt = now;
+            sound.playToyBounce();
+            triggerHaptic('light');
+            setDigimonFacing(kickDir > 0 ? 'right' : 'left');
+            setDigimonAction('happy');
+            triggerRoomMicroMood('purr', 1700);
+            if (now - lastToyBondAtRef.current >= 4500) {
+              lastToyBondAtRef.current = now;
+              sound.playChirp();
+              onTouchBond?.('rub', 1);
+              showRoomThought('Goal! Kicked the Digi-Ball! ⚽✨', 2200);
+              setInteractMsg('⚽ Kicked the ball! Grab & flick it anywhere!');
+            }
+          } else if (Math.abs(dxToBall) > 4.2) {
+            const stepSpeed = prev.dragging ? 1.45 : 2.15;
+            const stepX = Math.max(
+              12,
+              Math.min(88, curPetX + (dxToBall > 0 ? Math.min(stepSpeed, dxToBall) : Math.max(-stepSpeed, dxToBall)))
+            );
+            setDigimonFacing(dxToBall >= 0 ? 'right' : 'left');
+            setDigimonAction('walk');
+            setDigimonPos(stepX);
+          } else if (prev.dragging) {
+            setDigimonFacing(dxToBall >= 0 ? 'right' : 'left');
+            setDigimonAction('idle');
+          }
+        }
+
+        if (!prev.dragging && now - lastActiveAt > 24000) {
+          roomAutonomyLockRef.current = false;
+          setDigimonAction(pet.isSleeping ? 'sleep' : 'idle');
+          setInteractMsg(null);
+          return null;
+        }
+
+        return {
+          ...prev,
+          x: nx,
+          y: ny,
+          vx: nvx,
+          vy: nvy,
+          rotation: nRot,
+          lastKickAt,
+          lastActiveAt,
+        };
+      });
+    }, 50);
+
+    return () => window.clearInterval(tick);
+  }, [roomBall?.id, isOpen, activeTab, pet.isSleeping, pet.isDead, pet.stage, onTouchBond]);
+
+  // Hold-on-Screen Holo-Laser Follow Loop
+  useEffect(() => {
+    if (!isLaserMode || !laserPointer.active || !isOpen || activeTab !== 'room') return;
+
+    const tick = window.setInterval(() => {
+      if (pet.isSleeping || pet.isDead || pet.stage === 'egg') return;
+      const target = laserPointerRef.current;
+      if (!target.active) return;
+
+      const curPetX = digimonPosRef.current;
+      const dx = target.xPct - curPetX;
+      const now = Date.now();
+      setDigimonFacing(dx >= 0 ? 'right' : 'left');
+
+      if (Math.abs(dx) <= 3.8) {
+        if (target.yPct >= 54) {
+          setDigimonAction('happy');
+          triggerRoomMicroMood('purr', 1500);
+          if (now - lastToyBondAtRef.current >= 4500) {
+            lastToyBondAtRef.current = now;
+            sound.playChirp();
+            triggerHaptic('light');
+            onTouchBond?.('rub', 2);
+            showRoomThought('Caught the Holo-Laser! 🔆 (+2 Bond)', 2000);
+          }
+        } else {
+          setDigimonAction('idle');
+          triggerRoomMicroMood('curious', 1200);
+        }
+      } else {
+        const stepSpeed = 2.65;
+        const stepX = Math.max(
+          10,
+          Math.min(90, curPetX + (dx > 0 ? Math.min(stepSpeed, dx) : Math.max(-stepSpeed, dx)))
+        );
+        setDigimonAction('walk');
+        setDigimonPos(stepX);
+        triggerRoomMicroMood('curious', 900);
+      }
+    }, 50);
+
+    return () => window.clearInterval(tick);
+  }, [isLaserMode, laserPointer.active, isOpen, activeTab, pet.isSleeping, pet.isDead, pet.stage, onTouchBond]);
 
   // Trigger smooth cross-fade + digital wipe when theme changes (or upon returning to VIEW ROOM after picking a theme)
   useEffect(() => {
@@ -870,12 +1109,269 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     handleSelectWeather(nextWeather);
   };
 
-  const handleFurnitureClick = (item: FurnitureItem, instanceId: string) => {
+  const handleToggleRoomBall = () => {
+    if (roomBall) {
+      sound.playButton();
+      setRoomBall(null);
+      roomAutonomyLockRef.current = false;
+      if (!pet.isSleeping) setDigimonAction('idle');
+      setInteractMsg(null);
+      return;
+    }
+    if (pet.isDead || pet.isFrozen || pet.stage === 'egg' || pet.isSleeping) {
+      sound.playAlert();
+      setInteractMsg(pet.isSleeping ? '💤 Let your Digimon sleep first!' : '⚠️ Toys require a hatched, awake partner!');
+      setTimeout(() => setInteractMsg(null), 2400);
+      return;
+    }
+    setIsLaserMode(false);
+    setLaserPointer((prev) => ({ ...prev, active: false }));
+    roomAutonomyLockRef.current = true;
+    const startLeft = digimonPos >= 50;
+    const startX = startLeft ? 18 : 82;
+    const vx = startLeft ? 2.0 : -2.0;
+    const now = Date.now();
+    sound.playToyBounce();
+    triggerHaptic('light');
+    setRoomBall({
+      id: now,
+      lastActiveAt: now,
+      x: startX,
+      y: -52,
+      vx,
+      vy: -4.4,
+      rotation: 0,
+      dragging: false,
+      lastKickAt: 0,
+    });
+    triggerRoomMicroMood('curious', 1800);
+    setDigimonFacing(startX >= digimonPos ? 'right' : 'left');
+    setInteractMsg('⚽ Grab & flick the ball! Your partner will kick it too!');
+  };
+
+  const handleToggleLaserMode = () => {
+    if (isLaserMode) {
+      sound.playButton();
+      setIsLaserMode(false);
+      setLaserPointer((prev) => ({ ...prev, active: false }));
+      roomAutonomyLockRef.current = false;
+      if (!pet.isSleeping) setDigimonAction('idle');
+      setInteractMsg(null);
+      return;
+    }
+    if (pet.isDead || pet.isFrozen || pet.stage === 'egg' || pet.isSleeping) {
+      sound.playAlert();
+      setInteractMsg(pet.isSleeping ? '💤 Let your Digimon sleep first!' : '⚠️ Laser requires a hatched, awake partner!');
+      setTimeout(() => setInteractMsg(null), 2400);
+      return;
+    }
+    setRoomBall(null);
+    roomAutonomyLockRef.current = true;
+    sound.playArcadeBlip();
+    triggerHaptic('light');
+    setIsLaserMode(true);
+    setLaserPointer({ active: false, xPct: Math.min(85, Math.max(15, digimonPos)), yPct: 72 });
+    triggerRoomMicroMood('curious', 1800);
+    setInteractMsg('🔆 Press & hold anywhere in the room to shine the Holo-Laser!');
+  };
+
+  const updateLaserCoordsFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = roomContainerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    const xPct = Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(10, Math.min(92, ((e.clientY - rect.top) / rect.height) * 100));
+    return { xPct, yPct };
+  };
+
+  const handleRoomLaserPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isLaserMode) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
+    const coords = updateLaserCoordsFromEvent(e);
+    if (!coords) return;
+    roomAutonomyLockRef.current = true;
+    sound.playToyBounce();
+    setLaserPointer({ active: true, xPct: coords.xPct, yPct: coords.yPct });
+  };
+
+  const handleRoomLaserPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isLaserMode || !laserPointerRef.current.active) return;
+    const coords = updateLaserCoordsFromEvent(e);
+    if (!coords) return;
+    setLaserPointer({ active: true, xPct: coords.xPct, yPct: coords.yPct });
+  };
+
+  const handleRoomLaserPointerRelease = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isLaserMode || !laserPointerRef.current.active) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    setLaserPointer((prev) => ({ ...prev, active: false }));
+    if (!pet.isSleeping) setDigimonAction('idle');
+    triggerRoomMicroMood('curious', 1400);
+  };
+
+  const handleRoomBallPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!roomBallRef.current) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const now = Date.now();
+    ballDragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      lastClientX: e.clientX,
+      lastClientY: e.clientY,
+      lastTime: now,
+      vxSample: 0,
+      vySample: 0,
+    };
+    roomAutonomyLockRef.current = true;
+    triggerHaptic('light');
+    setRoomBall((prev) => (prev ? { ...prev, dragging: true, vx: 0, vy: 0, lastActiveAt: now } : null));
+  };
+
+  const handleRoomBallPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = ballDragRef.current;
+    if (!drag.active || (drag.pointerId !== null && drag.pointerId !== e.pointerId)) return;
+    e.stopPropagation();
+    const rect = roomContainerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+
+    const now = Date.now();
+    const dt = Math.max(8, now - drag.lastTime);
+    const dxPx = e.clientX - drag.lastClientX;
+    const dyPx = e.clientY - drag.lastClientY;
+    const dxPct = (dxPx / rect.width) * 100;
+
+    // Convert pointer speed into 50ms simulation tick velocity with exponential smoothing
+    const instVx = (dxPct / dt) * 50;
+    const instVy = (dyPx / dt) * 50;
+    drag.vxSample = drag.vxSample * 0.45 + instVx * 0.55;
+    drag.vySample = drag.vySample * 0.45 + instVy * 0.55;
+    drag.lastClientX = e.clientX;
+    drag.lastClientY = e.clientY;
+    drag.lastTime = now;
+
+    setRoomBall((prev) => {
+      if (!prev) return null;
+      const nextX = Math.max(8, Math.min(92, prev.x + dxPct));
+      const nextY = Math.max(-245, Math.min(0, prev.y + dyPx));
+      return {
+        ...prev,
+        x: nextX,
+        y: nextY,
+        rotation: (prev.rotation + dxPx * 2.5) % 360,
+        lastActiveAt: now,
+      };
+    });
+  };
+
+  const handleRoomBallPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = ballDragRef.current;
+    if (!drag.active) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    drag.active = false;
+    drag.pointerId = null;
+
+    const launchVx = Math.max(-5.5, Math.min(5.5, drag.vxSample));
+    let launchVy = Math.max(-15, Math.min(14, drag.vySample));
+    if (Math.hypot(launchVx, launchVy) < 1.2) {
+      launchVy = -4.6;
+    }
+    const now = Date.now();
+    sound.playToyBounce();
+    setRoomBall((prev) =>
+      prev
+        ? {
+            ...prev,
+            dragging: false,
+            vx: launchVx,
+            vy: launchVy,
+            lastActiveAt: now,
+          }
+        : null
+    );
+  };
+
+  const handleToggleAmbient = () => {
+    const nextMuted = !ambientMuted;
+    setAmbientMuted(nextMuted);
+    sound.setAmbientMuted(nextMuted);
     sound.playButton();
+    setInteractMsg(nextMuted ? '🔇 Room ambient soundscape muted' : '🔊 Cozy room soundscape enabled');
+    setTimeout(() => setInteractMsg(null), 2200);
+  };
+
+  const handleFurnitureClick = (item: FurnitureItem, instanceId: string, xPos: number) => {
     setSelectedFurnitureId((prev) => (prev === instanceId ? null : instanceId));
-    const effect = item.interactEffect || `Your Digimon interacts with the ${item.name}!`;
-    setInteractMsg(effect);
-    setTimeout(() => setInteractMsg(null), 3000);
+    const now = Date.now();
+    const lastUsed = furnitureCooldownsRef.current[instanceId] ?? 0;
+    const cooldownMs = 15_000;
+
+    if (pet.isDead || pet.isFrozen || pet.isSleeping || pet.stage === 'egg') {
+      sound.playButton();
+      const effect = item.interactEffect || `Selected ${item.name}.`;
+      setInteractMsg(effect);
+      setTimeout(() => setInteractMsg(null), 2600);
+      return;
+    }
+
+    if (now - lastUsed < cooldownMs) {
+      sound.playButton();
+      const secsLeft = Math.ceil((cooldownMs - (now - lastUsed)) / 1000);
+      setInteractMsg(`${item.interactEffect || item.name} · Perk ready in ${secsLeft}s`);
+      setTimeout(() => setInteractMsg(null), 2400);
+      return;
+    }
+
+    furnitureCooldownsRef.current[instanceId] = now;
+    const reward = getFurnitureTapReward(item.id, item.name);
+    if (reward.sfx === 'sizzle') sound.playGrillSizzle();
+    else if (reward.sfx === 'punch') sound.playPunch();
+    else if (reward.sfx === 'arcade') sound.playArcadeBlip();
+    else if (reward.sfx === 'chime') sound.playVisitorChime();
+    else sound.playHappy();
+    triggerHaptic('medium');
+
+    roomAutonomyLockRef.current = true;
+    const targetX = Math.max(16, Math.min(84, xPos));
+    setDigimonFacing(targetX >= digimonPos ? 'right' : 'left');
+    setDigimonAction('walk');
+    setDigimonPos(targetX);
+    setActiveFurnitureInstanceId(instanceId);
+    onFurnitureAction?.(reward);
+    setInteractMsg(`✨ ${reward.caption}`);
+
+    window.setTimeout(() => {
+      setDigimonAction(reward.pose);
+      triggerRoomMicroMood(reward.microMood, 2200);
+      showRoomThought(reward.caption, 2800);
+      window.setTimeout(() => {
+        roomAutonomyLockRef.current = false;
+        setActiveFurnitureInstanceId(null);
+        setInteractMsg(null);
+        if (!pet.isSleeping) setDigimonAction('idle');
+      }, 2200);
+    }, 900);
   };
 
   const handleBuy = (item: FurnitureItem) => {
@@ -1067,6 +1563,22 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 </span>
               </button>
             )}
+            <button
+              onClick={handleToggleAmbient}
+              className={`min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-full font-pixel text-[9px] border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                !ambientMuted
+                  ? 'bg-emerald-950/75 border-emerald-400/50 text-emerald-200 hover:bg-emerald-900/70'
+                  : 'bg-slate-800/90 border-slate-700 text-slate-400 hover:text-slate-200'
+              }`}
+              title="Toggle Cozy Ambient Room Soundscape"
+            >
+              {ambientMuted ? (
+                <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
+              )}
+              <span>{ambientMuted ? 'AMBIENCE OFF' : 'AMBIENCE'}</span>
+            </button>
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 rounded-full font-pixel text-xs text-amber-300 border border-slate-700 whitespace-nowrap shrink-0 tabular-nums">
               <span>🪙</span>
               <span>{pet.digiBits}</span>
@@ -1141,7 +1653,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
           <div className="flex flex-col gap-2.5">
             <div
               ref={roomContainerRef}
-              className="relative w-full h-[360px] sm:h-[420px] rounded-2xl overflow-hidden border-2 border-slate-700 select-none flex flex-col justify-between bg-slate-950"
+              onPointerDown={handleRoomLaserPointerDown}
+              onPointerMove={handleRoomLaserPointerMove}
+              onPointerUp={handleRoomLaserPointerRelease}
+              onPointerCancel={handleRoomLaserPointerRelease}
+              className={`relative w-full h-[360px] sm:h-[420px] rounded-2xl overflow-hidden border-2 select-none flex flex-col justify-between bg-slate-950 ${
+                isLaserMode ? 'border-fuchsia-400/80 cursor-crosshair touch-none' : 'border-slate-700'
+              }`}
             >
             {/* Outgoing Theme Layer (cross-fades out underneath incoming wipe) */}
             {outgoingTheme && outgoingTheme.id !== currentTheme.id && (
@@ -1171,14 +1689,14 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
             {/* Evening Starlight & Ambient Dimmer Overlay */}
             {(isNightTime || currentTheme.id === 'starlit-island' || currentTheme.id === 'infinity-nexus') && (
               <div className="absolute inset-0 pointer-events-none z-10">
-                <div className="absolute inset-0 bg-slate-950/30" />
-                <div className="absolute top-6 right-10 w-8 h-8 rounded-full bg-amber-100/90 shadow-[0_0_24px_rgba(253,230,138,0.65)]">
-                  <div className="w-6 h-6 rounded-full bg-indigo-950/95 translate-x-2 -translate-y-0.5" />
+                <div className="absolute inset-0 bg-slate-950/32" />
+                <div className="absolute top-5 right-9 drop-shadow-[0_0_16px_rgba(253,230,138,0.6)]">
+                  <PixelMoon className="w-9 h-8" />
                 </div>
-                <div className="absolute top-8 left-12 w-1.5 h-1.5 rounded-full bg-amber-100/80 animate-pulse" />
-                <div className="absolute top-14 left-36 w-1 h-1 rounded-full bg-sky-100/75" />
-                <div className="absolute top-10 left-1/2 w-1.5 h-1.5 rounded-full bg-indigo-100/80 animate-pulse" />
-                <div className="absolute top-16 right-28 w-1 h-1 rounded-full bg-amber-100/70" />
+                <div className="absolute top-8 left-12 w-1.5 h-1.5 bg-amber-100/85 animate-pulse" />
+                <div className="absolute top-14 left-36 w-1 h-1 bg-sky-100/80" />
+                <div className="absolute top-10 left-1/2 w-1.5 h-1.5 bg-indigo-100/85 animate-pulse" />
+                <div className="absolute top-16 right-28 w-1 h-1 bg-amber-100/75" />
               </div>
             )}
 
@@ -1300,7 +1818,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               return (
                 <div
                   key={`${placed.instanceId}-${placed.x}-${placed.y}`}
-                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 ${isLaserMode ? 'pointer-events-none' : ''}`}
                   style={{
                     left: `${placed.x}%`,
                     top: `${placed.y}%`,
@@ -1320,14 +1838,42 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                       }
                     }}
                     whileHover={{ scale: 1.06 }}
-                    onClick={() => handleFurnitureClick(item, placed.instanceId)}
+                    onClick={() => handleFurnitureClick(item, placed.instanceId, placed.x)}
                     className={`cursor-grab active:cursor-grabbing flex flex-col items-center group touch-none ${
                       isSelected ? 'ring-2 ring-amber-400 rounded-2xl p-1.5 bg-black/25' : ''
                     }`}
                   >
                     <div className="relative flex flex-col items-center pointer-events-none select-none">
+                      {/* Cozy Night / Dark-Theme Lighting Glow Pools around luminous furniture */}
+                      {(isNightTime ||
+                        currentTheme.id === 'starlit-island' ||
+                        currentTheme.id === 'infinity-nexus' ||
+                        currentTheme.id === 'colosseum-arena' ||
+                        currentTheme.id === 'neon-arcade' ||
+                        currentTheme.id === 'cyber-matrix') &&
+                        (item.id === 'meat-grill' ||
+                          item.id === 'neon-arcade-cab' ||
+                          item.id === 'egg-incubator' ||
+                          item.id === 'digivice-pedestal' ||
+                          item.id === 'sovereign-throne' ||
+                          item.id === 'colosseum-trophy') && (
+                          <div
+                            aria-hidden="true"
+                            className={`absolute -inset-6 rounded-full blur-xl pointer-events-none transition-opacity duration-500 ${
+                              item.id === 'meat-grill'
+                                ? 'bg-radial from-amber-500/45 via-orange-500/15 to-transparent'
+                                : item.id === 'neon-arcade-cab'
+                                ? 'bg-radial from-fuchsia-500/45 via-cyan-400/20 to-transparent'
+                                : item.id === 'egg-incubator'
+                                ? 'bg-radial from-emerald-400/40 via-cyan-300/15 to-transparent'
+                                : item.id === 'digivice-pedestal'
+                                ? 'bg-radial from-cyan-400/45 via-sky-500/15 to-transparent'
+                                : 'bg-radial from-amber-300/40 via-yellow-500/15 to-transparent'
+                            }`}
+                          />
+                        )}
                       <div
-                        className={`filter drop-shadow-[0_4px_5px_rgba(0,0,0,0.5)] flex items-center justify-center transition-transform duration-300 ${
+                        className={`relative filter drop-shadow-[0_4px_5px_rgba(0,0,0,0.5)] flex items-center justify-center transition-transform duration-300 ${
                           activeFurnitureInstanceId === placed.instanceId ? 'scale-110 brightness-110' : ''
                         }`}
                       >
@@ -1379,7 +1925,9 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   setTimeout(() => setInteractMsg(null), 3200);
                 }}
                 style={{ left: `${roomVisitor.x}%`, transform: 'translateX(-50%)' }}
-                className="absolute bottom-8 z-20 transition-[left] duration-[1800ms] ease-in-out cursor-pointer flex flex-col items-center"
+                className={`absolute bottom-8 z-20 transition-[left] duration-[1800ms] ease-in-out flex flex-col items-center ${
+                  isLaserMode ? 'pointer-events-none' : 'cursor-pointer'
+                }`}
                 title={`Tap ${roomVisitor.species.name} to greet & accept gift!`}
               >
                 <div className="mb-1 bg-slate-950/90 text-amber-200 border border-amber-400/70 rounded-xl px-2 py-0.5 font-chakra text-[10px] font-bold whitespace-nowrap shadow-md">
@@ -1399,7 +1947,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
             <motion.div
               animate={{ left: `${digimonPos}%`, y: digimonLiftY }}
               transition={{
-                left: { duration: digimonAction === 'walk' ? 2.2 : 0.35, ease: 'easeInOut' },
+                left: {
+                  duration: roomBall || (isLaserMode && laserPointer.active) ? 0.08 : digimonAction === 'walk' ? 2.2 : 0.35,
+                  ease: roomBall || (isLaserMode && laserPointer.active) ? 'linear' : 'easeInOut',
+                },
                 y: { duration: 0.22, ease: 'easeOut' },
               }}
               onPointerDown={handleRoomPetPointerDown}
@@ -1408,7 +1959,9 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               onPointerCancel={handleRoomPetPointerUpOrCancel}
               onPointerLeave={handleRoomPetPointerUpOrCancel}
               onClick={handleDigimonPet}
-              className="absolute bottom-6 -translate-x-1/2 z-20 cursor-pointer touch-none flex flex-col items-center"
+              className={`absolute bottom-6 -translate-x-1/2 z-20 touch-none flex flex-col items-center ${
+                isLaserMode ? 'pointer-events-none' : 'cursor-pointer'
+              }`}
             >
               <AnimatePresence>
                 {roomThought && (
@@ -1439,6 +1992,40 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
               />
             </motion.div>
+
+            {/* Interactive Grab/Flick & Kickable Digi-Ball */}
+            {roomBall && (
+              <div
+                onPointerDown={handleRoomBallPointerDown}
+                onPointerMove={handleRoomBallPointerMove}
+                onPointerUp={handleRoomBallPointerUp}
+                onPointerCancel={handleRoomBallPointerUp}
+                style={{
+                  left: `${roomBall.x}%`,
+                  transform: `translate(-50%, ${roomBall.y}px)`,
+                }}
+                title="Grab & flick the Digi-Ball!"
+                className="absolute bottom-6 z-25 pointer-events-auto cursor-grab active:cursor-grabbing touch-none select-none p-1.5 flex flex-col items-center"
+              >
+                <div style={{ transform: `rotate(${roomBall.rotation}deg)` }}>
+                  <PixelToyBallIcon className="w-8 h-8 drop-shadow-[0_4px_6px_rgba(0,0,0,0.55)]" />
+                </div>
+              </div>
+            )}
+
+            {/* Interactive Press-and-Hold Holo-Laser Dot */}
+            {isLaserMode && laserPointer.active && (
+              <div
+                style={{
+                  left: `${laserPointer.xPct}%`,
+                  top: `${laserPointer.yPct}%`,
+                }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none select-none flex items-center justify-center"
+              >
+                <span className="absolute w-9 h-9 rounded-full bg-fuchsia-400/35 animate-ping" />
+                <PixelLaserOrbIcon className="w-6 h-6 drop-shadow-[0_0_12px_rgba(232,121,249,0.95)]" />
+              </div>
+            )}
             </div>
 
             {/* External Controls & Status Bar (outside viewable room area) */}
@@ -1496,6 +2083,38 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                     );
                   })}
                 </div>
+                <div
+                  className="bg-slate-950/80 p-1 rounded-xl border border-slate-800 flex items-center gap-1"
+                  role="group"
+                  aria-label="Room Toys"
+                >
+                  <button
+                    type="button"
+                    onClick={handleToggleRoomBall}
+                    title={roomBall ? 'Put away Digi-Ball' : 'Toss Digi-Ball (grab & flick, or let your partner kick it!)'}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg border font-chakra text-[11px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap ${
+                      roomBall
+                        ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
+                        : 'bg-slate-900/90 hover:bg-cyan-950/70 border-cyan-500/40 text-cyan-200'
+                    }`}
+                  >
+                    <PixelToyBallIcon className="w-4 h-4" />
+                    <span>{roomBall ? 'Put Ball' : 'Ball'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleLaserMode}
+                    title={isLaserMode ? 'Turn off Holo-Laser' : 'Turn on Holo-Laser (press & hold in room so your partner follows it!)'}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg border font-chakra text-[11px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap ${
+                      isLaserMode
+                        ? 'bg-fuchsia-500/30 border-fuchsia-400 text-fuchsia-100 shadow-[0_0_12px_rgba(232,121,249,0.35)]'
+                        : 'bg-slate-900/90 hover:bg-fuchsia-950/70 border-fuchsia-500/40 text-fuchsia-200'
+                    }`}
+                  >
+                    <PixelLaserOrbIcon className="w-4 h-4" />
+                    <span>{isLaserMode ? 'Laser On' : 'Laser'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-between sm:justify-end gap-2 text-[11px] font-chakra min-w-0">
@@ -1503,7 +2122,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   <span className="text-emerald-300 font-semibold truncate">{interactMsg}</span>
                 ) : (
                   <span className="text-slate-400 truncate">
-                    {activeWeatherSpec.icon} {activeWeatherSpec.happinessEffectLabel.split('·')[0].trim()} · {activeWeatherSpec.trainingEffectLabel} · Auto-shifts every few hours
+                    {activeWeatherSpec.icon} {activeWeatherSpec.happinessEffectLabel.split('·')[0].trim()} · Tap furniture for perks or toss a toy!
                   </span>
                 )}
               </div>

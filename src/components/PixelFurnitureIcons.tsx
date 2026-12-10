@@ -549,3 +549,354 @@ export const PixelRoomFlowerIcon: React.FC<{ className?: string }> = ({ classNam
 export const PixelRoomCrownIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-4' }) => (
   <PixelGridIcon grid={PIXEL_CROWN_CREST_SPEC.grid} palette={PIXEL_CROWN_CREST_SPEC.palette} className={className} />
 );
+
+// === INTERACTIVE PIXEL TOYS (Room & Float Mode) ===
+
+const PIXEL_TOY_BALL_SPEC: FurniturePixelSpec = {
+  label: 'Bouncy Digi-Ball',
+  palette: {
+    k: '#0f172a',
+    w: '#ffffff',
+    c: '#22d3ee',
+    b: '#0284c7',
+    r: '#f43f5e',
+    d: '#be123c',
+    y: '#fde047',
+    s: '#cbd5e1',
+  },
+  grid: [
+    '....kkkkkk....',
+    '..kkwwwwyykk..',
+    '.kwwwwwyyyyyk.',
+    '.kccccwwyyyrrk',
+    'kccccccwyyrrrr',
+    'kcccbbccyrrrrk',
+    'kccbbbbccrrrdk',
+    'kcbbbbbbccsssk',
+    '.kbbbbbccsssk.',
+    '.kbbbccsssssk.',
+    '..kksssssskk..',
+    '....kkkkkk....',
+  ],
+};
+
+const PIXEL_LASER_ORB_SPEC: FurniturePixelSpec = {
+  label: 'Holo Laser Dot',
+  palette: {
+    w: '#ffffff',
+    p: '#f472b6',
+    m: '#e879f9',
+    c: '#22d3ee',
+  },
+  grid: [
+    '....cccc....',
+    '..ccmmmmcc..',
+    '.cmppppppmc.',
+    '.cppwwwwppc.',
+    'cmppwwwwppmc',
+    'cmppwwwwppmc',
+    '.cppwwwwppc.',
+    '.cmppppppmc.',
+    '..ccmmmmcc..',
+    '....cccc....',
+  ],
+};
+
+const PIXEL_TOY_BONE_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Chew Bone',
+  palette: {
+    k: '#271406',
+    w: '#fffbeb',
+    b: '#fde68a',
+    s: '#d97706',
+  },
+  grid: [
+    '.kkk........kkk.',
+    'kwwwk......kwwwk',
+    'kwwbkkkkkkkkbwwk',
+    '.kkbbbbbbbbbbkk.',
+    '.kkbbsssssssskk.',
+    'kbbwkkkkkkkkwbbk',
+    'ksssk......ksssk',
+    '.kkk........kkk.',
+  ],
+};
+
+export const PixelToyBallIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+  <PixelGridIcon grid={PIXEL_TOY_BALL_SPEC.grid} palette={PIXEL_TOY_BALL_SPEC.palette} className={className} label={PIXEL_TOY_BALL_SPEC.label} />
+);
+
+export const PixelLaserOrbIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <PixelGridIcon grid={PIXEL_LASER_ORB_SPEC.grid} palette={PIXEL_LASER_ORB_SPEC.palette} className={className} label={PIXEL_LASER_ORB_SPEC.label} />
+);
+
+export const PixelToyBoneIcon: React.FC<{ className?: string }> = ({ className = 'w-8 h-5' }) => (
+  <PixelGridIcon grid={PIXEL_TOY_BONE_SPEC.grid} palette={PIXEL_TOY_BONE_SPEC.palette} className={className} label={PIXEL_TOY_BONE_SPEC.label} />
+);
+
+// === CRISP PIXEL ROOM SCENERY SPRITES ===
+
+const PIXEL_CLOUD_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Cloud',
+  palette: {
+    w: '#ffffff',
+    l: '#f1f5f9',
+    s: '#cbd5e1',
+  },
+  grid: [
+    '......wwwwww........',
+    '....wwwwwwwwww......',
+    '..wwwwwwwwwwwwww....',
+    '.wwwwwwwwwwwwwwwwl..',
+    'wwwwwwwwwwwwwwwwllls',
+    'llllllllllllllllssss',
+    '.ssssssssssssssssss.',
+  ],
+};
+
+const PIXEL_SUN_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Sun',
+  palette: {
+    w: '#fef9c3',
+    y: '#fde047',
+    o: '#fbbf24',
+    a: '#f59e0b',
+  },
+  grid: [
+    '......yy......',
+    '..o..yyyy..o..',
+    '...ooywwyoo...',
+    '..oyywwwwyyo..',
+    '.ooywwwwwwyoo.',
+    '.yyywwwwwwyyy.',
+    'yyyywwwwwwyyyy',
+    'yyyywwwwwwyyyy',
+    '.yyywwwwwwyyy.',
+    '.ooyywwwwyyoo.',
+    '..oyyyyyyyyo..',
+    '...ooyyyyoo...',
+    '..o..oooo..o..',
+    '......oo......',
+  ],
+};
+
+const PIXEL_MOON_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Crescent Moon',
+  palette: {
+    w: '#fef9c3',
+    y: '#fde68a',
+    a: '#eab308',
+  },
+  grid: [
+    '....yyyy....',
+    '..yywwww....',
+    '.ywwww......',
+    'ywwww.......',
+    'ywww........',
+    'ywww........',
+    'ywwww.......',
+    '.ywwwwy.....',
+    '..yywwwyy...',
+    '....yyyyy...',
+  ],
+};
+
+const PIXEL_PALM_DAY_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Palm Tree',
+  palette: {
+    k: '#142616',
+    g: '#22c55e',
+    l: '#4ade80',
+    d: '#15803d',
+    x: '#166534',
+    t: '#92400e',
+    b: '#78350f',
+    s: '#451a03',
+    c: '#57280a',
+  },
+  grid: [
+    '....kkkk....kkkk....',
+    '..kkllllk..kllllkk..',
+    '.klggggglkklggggglk.',
+    'kkggddddgkkgddddggkk',
+    'kddxxkkggccggkkxxddk',
+    '.kkk..kddccddk..kkk.',
+    '.....kddksskddk.....',
+    '.....kkk.ktbk.......',
+    '........kttbk.......',
+    '........kttbk.......',
+    '.......kttbkk.......',
+    '.......kttbk........',
+    '......kttbkk........',
+    '......kttbk.........',
+    '.....kttbkk.........',
+    '.....kttbk..........',
+    '....kttbkk..........',
+    '....kttbk...........',
+    '...kttbkk...........',
+    '...ksssk............',
+  ],
+};
+
+const PIXEL_PALM_NIGHT_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Night Palm',
+  palette: {
+    k: '#090d16',
+    g: '#1e293b',
+    l: '#334155',
+    d: '#0f172a',
+    x: '#090d16',
+    t: '#1e293b',
+    b: '#0f172a',
+    s: '#090d16',
+    c: '#0f172a',
+  },
+  grid: PIXEL_PALM_DAY_SPEC.grid,
+};
+
+const PIXEL_PEAKS_DAY_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Island Peaks',
+  palette: {
+    k: '#064e3b',
+    t: '#0f766e',
+    g: '#15803d',
+    l: '#22c55e',
+    h: '#34d399',
+    s: '#d1fae5',
+  },
+  grid: [
+    '.....................ss.................................',
+    '....................shhs................................',
+    '...................sghhhs...............................',
+    '........tt........sgghhhhs.............tt...............',
+    '.......thht......sggghhhhhs...........thht..............',
+    '......tthhht....sgggghhhhhhs.........tthhht.............',
+    '.....ttthhhht..sggggghhhhhhhs.......ttthhhht............',
+    '....tttthhhhhtsgggggghhhhhhhhs.....tttthhhhht...........',
+    '...ttttthhhhhgggggggghhhhhhhhhs...ttttthhhhhht..........',
+    '..tttttthhhhhgggggggghhhhhhhhhhs.tttttthhhhhhht.........',
+    '.ttttttthhhhhgggggggghhhhhhhhhhhttttttthhhhhhhht........',
+    'kkkkkkkgggggggggggggghhhhhhhhhhhttttttthhhhhhhhhtkkkkkkk',
+  ],
+};
+
+const PIXEL_PEAKS_NIGHT_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Night Peaks',
+  palette: {
+    k: '#090d16',
+    t: '#1e1b4b',
+    g: '#0f172a',
+    l: '#1e293b',
+    h: '#312e81',
+    s: '#6366f1',
+  },
+  grid: PIXEL_PEAKS_DAY_SPEC.grid,
+};
+
+const PIXEL_CRADLE_BLUE_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Digi-Egg Cradle',
+  palette: {
+    k: '#1e293b',
+    w: '#ffffff',
+    c: '#bae6fd',
+    p: '#f472b6',
+    y: '#fde68a',
+    o: '#d97706',
+  },
+  grid: [
+    '....kkkk....',
+    '..kkwwwwkk..',
+    '.kwwwccwwwk.',
+    '.kwwppccwwk.',
+    '.kwwppcccwk.',
+    '.kcccccccwk.',
+    'kkyyyyyyyykk',
+    'koyyyyyyyyok',
+    '.koooooooook',
+    '..kkkkkkkkk.',
+  ],
+};
+
+const PIXEL_CRADLE_PINK_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Pastel Egg Cradle',
+  palette: {
+    k: '#1e293b',
+    w: '#fff1f2',
+    c: '#fbcfe8',
+    p: '#34d399',
+    y: '#e9d5ff',
+    o: '#9333ea',
+  },
+  grid: PIXEL_CRADLE_BLUE_SPEC.grid,
+};
+
+const PIXEL_TORCH_SPEC: FurniturePixelSpec = {
+  label: 'Pixel Wall Torch',
+  palette: {
+    k: '#1c1917',
+    w: '#fef08a',
+    y: '#facc15',
+    o: '#f97316',
+    r: '#ef4444',
+    i: '#94a3b8',
+    g: '#475569',
+  },
+  grid: [
+    '...ww...',
+    '..wyyw..',
+    '.wyooyw.',
+    '.yooroy.',
+    '.krrrrk.',
+    '..kggk..',
+    '..kiik..',
+    '..kggk..',
+    '..kggk..',
+    '...kk...',
+  ],
+};
+
+export const PixelCloud: React.FC<{ className?: string }> = ({ className = 'w-16 h-6' }) => (
+  <PixelGridIcon grid={PIXEL_CLOUD_SPEC.grid} palette={PIXEL_CLOUD_SPEC.palette} className={className} />
+);
+
+export const PixelSun: React.FC<{ className?: string }> = ({ className = 'w-14 h-14' }) => (
+  <PixelGridIcon grid={PIXEL_SUN_SPEC.grid} palette={PIXEL_SUN_SPEC.palette} className={className} />
+);
+
+export const PixelMoon: React.FC<{ className?: string }> = ({ className = 'w-10 h-10' }) => (
+  <PixelGridIcon grid={PIXEL_MOON_SPEC.grid} palette={PIXEL_MOON_SPEC.palette} className={className} />
+);
+
+export const PixelPalmTree: React.FC<{ silhouette?: boolean; flipped?: boolean; className?: string }> = ({
+  silhouette = false,
+  flipped = false,
+  className = 'w-20 h-20',
+}) => {
+  const spec = silhouette ? PIXEL_PALM_NIGHT_SPEC : PIXEL_PALM_DAY_SPEC;
+  return (
+    <span className={`inline-block ${flipped ? '-scale-x-100' : ''}`}>
+      <PixelGridIcon grid={spec.grid} palette={spec.palette} className={className} />
+    </span>
+  );
+};
+
+export const PixelIslandPeaks: React.FC<{ dark?: boolean; className?: string }> = ({
+  dark = false,
+  className = 'w-full h-14',
+}) => {
+  const spec = dark ? PIXEL_PEAKS_NIGHT_SPEC : PIXEL_PEAKS_DAY_SPEC;
+  return <PixelGridIcon grid={spec.grid} palette={spec.palette} className={className} />;
+};
+
+export const PixelCradleEgg: React.FC<{ variant?: 'blue' | 'pink'; className?: string }> = ({
+  variant = 'blue',
+  className = 'w-8 h-7',
+}) => {
+  const spec = variant === 'pink' ? PIXEL_CRADLE_PINK_SPEC : PIXEL_CRADLE_BLUE_SPEC;
+  return <PixelGridIcon grid={spec.grid} palette={spec.palette} className={className} />;
+};
+
+export const PixelTorchSconce: React.FC<{ className?: string }> = ({ className = 'w-5 h-7' }) => (
+  <PixelGridIcon grid={PIXEL_TORCH_SPEC.grid} palette={PIXEL_TORCH_SPEC.palette} className={className} />
+);
+

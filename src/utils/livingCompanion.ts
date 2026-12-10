@@ -20,6 +20,14 @@ export interface BondTierInfo {
   toneHint: string;
 }
 
+export interface BondProgressInfo extends BondTierInfo {
+  nextTierLabel: string | null;
+  currentThreshold: number;
+  nextThreshold: number | null;
+  progressPct: number;
+  effectiveScore: number;
+}
+
 export function getTimeOfDaySegment(date: Date = new Date()): TimeOfDaySegment {
   const h = date.getHours();
   if (h >= 5 && h < 12) return 'morning';
@@ -60,6 +68,35 @@ export function getBondTierInfo(profile?: TamerBondProfile, happiness: number = 
     label: 'Fresh Partner',
     score: rawScore,
     toneHint: 'spirited, slightly shy or rowdy, building trust step by step',
+  };
+}
+
+export function getBondProgressInfo(profile?: TamerBondProfile, happiness: number = 70): BondProgressInfo {
+  const base = getBondTierInfo(profile, happiness);
+  const effectiveScore = base.score + (happiness >= 85 ? 8 : 0);
+  if (base.tier === 'soulbound') {
+    return {
+      ...base,
+      nextTierLabel: null,
+      currentThreshold: 120,
+      nextThreshold: null,
+      progressPct: 100,
+      effectiveScore,
+    };
+  }
+  const nextThreshold = base.tier === 'new' ? 18 : base.tier === 'warm' ? 55 : 120;
+  const currentThreshold = base.tier === 'new' ? 0 : base.tier === 'warm' ? 18 : 55;
+  const nextTierLabel =
+    base.tier === 'new' ? 'Growing Bond' : base.tier === 'warm' ? 'Trusted Buddy' : 'Soulbound Partner';
+  const span = Math.max(1, nextThreshold - currentThreshold);
+  const progressPct = Math.max(0, Math.min(100, Math.round(((effectiveScore - currentThreshold) / span) * 100)));
+  return {
+    ...base,
+    nextTierLabel,
+    currentThreshold,
+    nextThreshold,
+    progressPct,
+    effectiveScore,
   };
 }
 
@@ -467,3 +504,373 @@ export function pickSpontaneousCheckInQuote(params: {
   }
   return `Getting late, ${tamer}... don't stay up too long without rest! 🌙`;
 }
+
+export type FoodKind = 'meat' | 'sirloin' | 'mushroom' | 'berry';
+export type FoodAffinityLevel = 'favorite' | 'neutral' | 'dislike';
+
+export interface FoodAffinityResult {
+  level: FoodAffinityLevel;
+  bonusHappiness: number;
+  bonusBond: number;
+  reactionLine: string;
+  microMood: SpriteMicroMood | null;
+}
+
+const FOOD_LABELS: Record<FoodKind, string> = {
+  meat: 'Big Meat',
+  sirloin: 'Prime Sirloin',
+  mushroom: 'Digi-Mushroom',
+  berry: 'Digi-Berry',
+};
+
+type SpeciesDietaryArchetype = 'carnivore' | 'botanical' | 'aquatic' | 'cyber' | 'balanced';
+
+function resolveSpeciesDietaryArchetype(speciesId?: string, species?: DigimonSpecies): SpeciesDietaryArchetype {
+  const id = (speciesId || species?.id || '').toLowerCase();
+  const typeText = `${species?.type || ''} ${species?.name || ''} ${species?.description || ''}`.toLowerCase();
+
+  if (
+    id.includes('agumon') ||
+    id.includes('greymon') ||
+    id.includes('guilmon') ||
+    id.includes('tyrannomon') ||
+    id.includes('gabumon') ||
+    id.includes('garurumon') ||
+    id.includes('veemon') ||
+    id.includes('koromon') ||
+    id.includes('tsunomon') ||
+    typeText.includes('dinosaur') ||
+    typeText.includes('dragon') ||
+    typeText.includes('reptile') ||
+    typeText.includes('wolf')
+  ) {
+    return 'carnivore';
+  }
+  if (
+    id.includes('palmon') ||
+    id.includes('togemon') ||
+    id.includes('lillymon') ||
+    id.includes('rosemon') ||
+    id.includes('tanemon') ||
+    id.includes('patamon') ||
+    id.includes('biyomon') ||
+    id.includes('terriermon') ||
+    id.includes('tokomon') ||
+    typeText.includes('plant') ||
+    typeText.includes('vegetation') ||
+    typeText.includes('fairy') ||
+    typeText.includes('angel') ||
+    typeText.includes('bird')
+  ) {
+    return 'botanical';
+  }
+  if (
+    id.includes('gomamon') ||
+    id.includes('ikkakumon') ||
+    id.includes('tentomon') ||
+    id.includes('kabuterimon') ||
+    id.includes('gatomon') ||
+    typeText.includes('sea') ||
+    typeText.includes('insect')
+  ) {
+    return 'aquatic';
+  }
+  if (
+    id.includes('hagurumon') ||
+    id.includes('andromon') ||
+    id.includes('devimon') ||
+    id.includes('demidevimon') ||
+    id.includes('impmon') ||
+    id.includes('wizardmon') ||
+    typeText.includes('machine') ||
+    typeText.includes('cyborg') ||
+    typeText.includes('demon')
+  ) {
+    return 'cyber';
+  }
+  return 'balanced';
+}
+
+export function getSpeciesFoodAffinity(
+  speciesId: string | undefined,
+  species: DigimonSpecies | undefined,
+  food: FoodKind
+): FoodAffinityResult {
+  const archetype = resolveSpeciesDietaryArchetype(speciesId, species);
+
+  if (archetype === 'carnivore') {
+    if (food === 'sirloin' || food === 'meat') {
+      return {
+        level: 'favorite',
+        bonusHappiness: 8,
+        bonusBond: 3,
+        microMood: 'purr',
+        reactionLine: food === 'sirloin' ? 'ROAR! Juicy Prime Sirloin is the BEST!! ⭐' : 'Chomp chomp! Favorite Big Meat!! ⭐',
+      };
+    }
+    if (food === 'mushroom') {
+      return {
+        level: 'dislike',
+        bonusHappiness: 0,
+        bonusBond: 1,
+        microMood: 'curious',
+        reactionLine: 'Blech... earthy mushrooms? Next time bring meat! 😅',
+      };
+    }
+  } else if (archetype === 'botanical') {
+    if (food === 'berry') {
+      return {
+        level: 'favorite',
+        bonusHappiness: 8,
+        bonusBond: 3,
+        microMood: 'bask',
+        reactionLine: 'Mmmm~ Sweet Digi-Berries are my absolute favorite!! ⭐',
+      };
+    }
+    if (food === 'meat') {
+      return {
+        level: 'dislike',
+        bonusHappiness: 0,
+        bonusBond: 1,
+        microMood: 'curious',
+        reactionLine: 'Whoa, heavy meat! I like sweet berries way more~ 😅',
+      };
+    }
+  } else if (archetype === 'aquatic') {
+    if (food === 'mushroom' || food === 'berry') {
+      return {
+        level: 'favorite',
+        bonusHappiness: 7,
+        bonusBond: 3,
+        microMood: 'purr',
+        reactionLine: `Ooh, fresh ${FOOD_LABELS[food]}! Hits the spot!! ⭐`,
+      };
+    }
+  } else if (archetype === 'cyber') {
+    if (food === 'mushroom' || food === 'sirloin') {
+      return {
+        level: 'favorite',
+        bonusHappiness: 7,
+        bonusBond: 3,
+        microMood: 'bask',
+        reactionLine: `Power surge from ${FOOD_LABELS[food]}! Love it! ⚡`,
+      };
+    }
+    if (food === 'berry') {
+      return {
+        level: 'dislike',
+        bonusHappiness: 0,
+        bonusBond: 1,
+        microMood: 'curious',
+        reactionLine: 'Way too sweet for my taste buds! 😅',
+      };
+    }
+  } else if (food === 'sirloin') {
+    return {
+      level: 'favorite',
+      bonusHappiness: 6,
+      bonusBond: 2,
+      microMood: 'purr',
+      reactionLine: 'Delicious Prime Sirloin! Feeling spoiled! ⭐',
+    };
+  }
+
+  return {
+    level: 'neutral',
+    bonusHappiness: 0,
+    bonusBond: 1,
+    microMood: null,
+    reactionLine: `Ate the ${FOOD_LABELS[food]} happily!`,
+  };
+}
+
+export function getSpeciesFavoriteFoodSummary(
+  speciesId: string | undefined,
+  species: DigimonSpecies | undefined
+): { favoriteLabel: string; dislikeLabel: string | null; quirkBadge: string } {
+  const archetype = resolveSpeciesDietaryArchetype(speciesId, species);
+  switch (archetype) {
+    case 'carnivore':
+      return {
+        favoriteLabel: 'Big Meat & Prime Sirloin',
+        dislikeLabel: 'Digi-Mushrooms',
+        quirkBadge: 'Hearty Meat Lover · Sniffs out grills',
+      };
+    case 'botanical':
+      return {
+        favoriteLabel: 'Sweet Digi-Berries',
+        dislikeLabel: 'Heavy Big Meat',
+        quirkBadge: 'Sunbeam Seeker · Loves fruity snacks',
+      };
+    case 'aquatic':
+      return {
+        favoriteLabel: 'Digi-Mushrooms & Berries',
+        dislikeLabel: null,
+        quirkBadge: 'Curious Forager · Loves trail snacks',
+      };
+    case 'cyber':
+      return {
+        favoriteLabel: 'Digi-Mushrooms & Prime Sirloin',
+        dislikeLabel: 'Sweet Digi-Berries',
+        quirkBadge: 'High-Voltage Appetite · Bold palate',
+      };
+    default:
+      return {
+        favoriteLabel: 'Prime Sirloin',
+        dislikeLabel: null,
+        quirkBadge: 'Easygoing Taster · Enjoys every meal',
+      };
+  }
+}
+
+export interface FurnitureTapReward {
+  furnitureId: string;
+  furnitureName: string;
+  pose: 'sit' | 'sleep' | 'happy' | 'idle';
+  microMood: SpriteMicroMood;
+  caption: string;
+  hungerDelta?: number;
+  happinessDelta?: number;
+  energyDelta?: number;
+  strengthDelta?: number;
+  expDelta?: number;
+  bitsDelta?: number;
+  bondDelta: number;
+  sfx: 'sizzle' | 'punch' | 'arcade' | 'happy' | 'chime';
+}
+
+export function getFurnitureTapReward(furnitureId: string, furnitureName: string): FurnitureTapReward {
+  switch (furnitureId) {
+    case 'meat-grill':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'bask',
+        caption: 'Sizzled a warm bite off the grill! (+6 Hunger, +3 Happy)',
+        hungerDelta: 6,
+        happinessDelta: 3,
+        bondDelta: 2,
+        sfx: 'sizzle',
+      };
+    case 'punching-bag':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'curious',
+        caption: 'Pow! Sharp sparring combo! (+1 STR, +4 Battle EXP)',
+        strengthDelta: 1,
+        expDelta: 4,
+        bondDelta: 2,
+        sfx: 'punch',
+      };
+    case 'cozy-cushion':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'sleep',
+        microMood: 'purr',
+        caption: 'Quick catnap on the plush cushion~ (+8 Energy, +3 Happy)',
+        energyDelta: 8,
+        happinessDelta: 3,
+        bondDelta: 2,
+        sfx: 'chime',
+      };
+    case 'neon-arcade-cab':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'curious',
+        caption: 'Beat the high score! Bonus tokens! (+6 Bits, +5 Happy)',
+        bitsDelta: 6,
+        happinessDelta: 5,
+        bondDelta: 2,
+        sfx: 'arcade',
+      };
+    case 'digivice-pedestal':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'bask',
+        caption: '1999 Digivice Shrine hummed warmly! (+5 Happy, +3 Bond)',
+        happinessDelta: 5,
+        energyDelta: 3,
+        bondDelta: 3,
+        sfx: 'chime',
+      };
+    case 'egg-incubator':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'sit',
+        microMood: 'purr',
+        caption: 'Cozy emerald glow restored pep~ (+6 Energy, +4 Happy)',
+        energyDelta: 6,
+        happinessDelta: 4,
+        bondDelta: 2,
+        sfx: 'chime',
+      };
+    case 'colosseum-trophy':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'bask',
+        caption: 'Polished the Gold Cup! Fired up! (+4 Happy, +4 Battle EXP)',
+        happinessDelta: 4,
+        expDelta: 4,
+        bondDelta: 2,
+        sfx: 'happy',
+      };
+    case 'crest-banner':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'bask',
+        caption: 'Sacred Crest shimmered overhead! (+5 Happy, +3 Bond)',
+        happinessDelta: 5,
+        bondDelta: 3,
+        sfx: 'chime',
+      };
+    case 'knight-statue':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'curious',
+        caption: 'Trained beside the Royal Knight Statue! (+1 STR, +3 Happy)',
+        strengthDelta: 1,
+        happinessDelta: 3,
+        bondDelta: 2,
+        sfx: 'punch',
+      };
+    case 'sovereign-throne':
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'sit',
+        microMood: 'bask',
+        caption: 'Lounging in royal sovereign style! (+6 Happy, +6 Bits)',
+        happinessDelta: 6,
+        bitsDelta: 6,
+        bondDelta: 3,
+        sfx: 'chime',
+      };
+    default:
+      return {
+        furnitureId,
+        furnitureName,
+        pose: 'happy',
+        microMood: 'purr',
+        caption: `Enjoyed relaxing by the ${furnitureName}! (+4 Happy)`,
+        happinessDelta: 4,
+        bondDelta: 2,
+        sfx: 'happy',
+      };
+  }
+}
+

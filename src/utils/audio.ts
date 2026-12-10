@@ -3,11 +3,28 @@
  */
 import { syncNativeOverlayMute } from './nativeOverlay';
 
+export type RoomAmbientKind =
+  | 'beach'
+  | 'rain'
+  | 'snow_wind'
+  | 'night_crickets'
+  | 'cyber'
+  | 'hearth';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
+  private isAmbientMuted: boolean = (() => {
+    try {
+      return localStorage.getItem('digipet_room_ambient') === 'false';
+    } catch {
+      return false;
+    }
+  })();
   private activeNodes: Set<{ source: AudioScheduledSourceNode; gain?: GainNode }> = new Set();
   private alertAudio: HTMLAudioElement | null = null;
+  private ambientTimer: number | null = null;
+  private activeAmbientMode: RoomAmbientKind | null = null;
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -76,7 +93,16 @@ class SoundEngine {
     this.trackSource(source, gain);
   }
 
+  public stopRoomAmbient() {
+    if (this.ambientTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.ambientTimer);
+      this.ambientTimer = null;
+    }
+    this.activeAmbientMode = null;
+  }
+
   public stopAll() {
+    this.stopRoomAmbient();
     this.activeNodes.forEach((entry) => {
       try {
         entry.source.stop();
@@ -493,6 +519,216 @@ class SoundEngine {
       osc.start(start);
       osc.stop(start + 0.19);
     });
+  }
+
+  public playToyBounce() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(540, now + 0.08);
+    gain.gain.setValueAtTime(0.085, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    this.trackSource(osc, gain);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  public playGrillSizzle() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const duration = 0.28;
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (Math.random() > 0.35 ? 1 : 0.25);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(2600, now);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.075, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    this.trackSource(noise, gain);
+    noise.start(now);
+    noise.stop(now + duration + 0.02);
+  }
+
+  public playArcadeBlip() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [987.77, 1318.51, 1567.98].forEach((freq, idx) => {
+      const start = now + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.07, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.07);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(start);
+      osc.stop(start + 0.075);
+    });
+  }
+
+  public getAmbientMuted(): boolean {
+    return this.isAmbientMuted;
+  }
+
+  public setAmbientMuted(muted: boolean) {
+    this.isAmbientMuted = muted;
+    try {
+      localStorage.setItem('digipet_room_ambient', muted ? 'false' : 'true');
+    } catch {}
+    if (muted) {
+      this.stopRoomAmbient();
+    }
+  }
+
+  private playAmbientPulse(mode: RoomAmbientKind) {
+    if (this.isMuted || this.isAmbientMuted) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    if (mode === 'rain') {
+      if (Math.random() > 0.72) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const baseFreq = 900 + Math.random() * 950;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.65, now + 0.045);
+      gain.gain.setValueAtTime(0.018, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(now);
+      osc.stop(now + 0.055);
+      return;
+    }
+
+    if (mode === 'beach' || mode === 'snow_wind') {
+      const duration = mode === 'beach' ? 1.5 : 1.3;
+      const bufferSize = Math.floor(ctx.sampleRate * duration);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(mode === 'beach' ? 420 : 650, now);
+      filter.frequency.linearRampToValueAtTime(mode === 'beach' ? 220 : 380, now + duration);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(mode === 'beach' ? 0.022 : 0.016, now + duration * 0.45);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(noise, gain);
+      noise.start(now);
+      noise.stop(now + duration + 0.02);
+      return;
+    }
+
+    if (mode === 'night_crickets') {
+      if (Math.random() > 0.65) return;
+      [0, 0.075, 0.15].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(3400 + Math.random() * 180, now + offset);
+        gain.gain.setValueAtTime(0.012, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.045);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        this.trackSource(osc, gain);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.05);
+      });
+      return;
+    }
+
+    if (mode === 'cyber') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const notes = [392, 523.25, 659.25, 587.33];
+      const f = notes[Math.floor(Math.random() * notes.length)];
+      osc.frequency.setValueAtTime(f, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.016, now + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(now);
+      osc.stop(now + 0.68);
+      return;
+    }
+
+    // 'hearth' soft warm crackle
+    if (Math.random() > 0.6) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160 + Math.random() * 180, now);
+    osc.frequency.exponentialRampToValueAtTime(80, now + 0.04);
+    gain.gain.setValueAtTime(0.018, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    this.trackSource(osc, gain);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  public startRoomAmbient(mode: RoomAmbientKind) {
+    if (typeof window === 'undefined') return;
+    if (this.isMuted || this.isAmbientMuted) {
+      this.stopRoomAmbient();
+      return;
+    }
+    if (this.activeAmbientMode === mode && this.ambientTimer !== null) return;
+
+    this.stopRoomAmbient();
+    this.activeAmbientMode = mode;
+
+    const intervalMs =
+      mode === 'rain'
+        ? 340
+        : mode === 'hearth'
+        ? 520
+        : mode === 'beach'
+        ? 2700
+        : mode === 'snow_wind'
+        ? 2300
+        : 2200;
+
+    this.playAmbientPulse(mode);
+    this.ambientTimer = window.setInterval(() => {
+      this.playAmbientPulse(mode);
+    }, intervalMs);
   }
 
   // Aliases for component convenience

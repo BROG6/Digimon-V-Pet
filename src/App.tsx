@@ -15,7 +15,12 @@ import {
   RoomWeatherTheme,
   VisitorGiftReward
 } from './types/digimon';
-import { appendBondMemory, bumpBondScore } from './utils/livingCompanion';
+import {
+  appendBondMemory,
+  bumpBondScore,
+  FurnitureTapReward,
+  getSpeciesFoodAffinity,
+} from './utils/livingCompanion';
 import {
   DIGI_EGGS,
   DIGIMON_DATABASE,
@@ -1901,6 +1906,7 @@ export default function App() {
       showNotification('Out of Big Meat! Play "I\'m Hungry!" mini-game to earn more 🍖');
       return;
     }
+    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'meat');
     sound.playEat();
     setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'meat' });
     setPet((prev) => {
@@ -1912,14 +1918,21 @@ export default function App() {
         bigMeatStock: prev.bigMeatStock - 1,
         hunger: nextHunger,
         weight: prev.weight + 2,
-        happiness: Math.min(100, prev.happiness + 10),
+        happiness: Math.min(100, prev.happiness + 10 + affinity.bonusHappiness),
         discipline: overfed ? Math.max(0, (prev.discipline ?? 50) - 4) : (prev.discipline ?? 50),
         neglectTicks: 0,
         lastHungerDropAt: now,
         careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
+        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
       };
     });
-    showNotification('Fed delicious Big Meat! (+25 Hunger, +2g Weight)');
+    if (affinity.level === 'favorite') {
+      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+25 Hunger, +${10 + affinity.bonusHappiness} Happy)`);
+    } else if (affinity.level === 'dislike') {
+      showNotification(`${affinity.reactionLine} (+25 Hunger)`);
+    } else {
+      showNotification('Fed delicious Big Meat! (+25 Hunger, +2g Weight)');
+    }
   };
 
   const handleFeedSirloin = () => {
@@ -1929,6 +1942,7 @@ export default function App() {
       showNotification('Out of Prime Sirloin! Defeat Ultimates/Megas in Adventure Mode or visit the Shop.');
       return;
     }
+    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'sirloin');
     sound.playEat();
     setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'sirloin' });
     setPet((prev) => {
@@ -1940,14 +1954,21 @@ export default function App() {
         sirloinStock: Math.max(0, (prev.sirloinStock ?? 0) - 1),
         hunger: nextHunger,
         weight: prev.weight + 4,
-        happiness: Math.min(100, prev.happiness + 20),
+        happiness: Math.min(100, prev.happiness + 20 + affinity.bonusHappiness),
         discipline: overfed ? Math.max(0, (prev.discipline ?? 50) - 4) : (prev.discipline ?? 50),
         neglectTicks: 0,
         lastHungerDropAt: now,
         careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
+        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
       };
     });
-    showNotification('Fed Prime Sirloin (2x Meat)! (+50 Hunger, +4g Weight, +20 Happy)');
+    if (affinity.level === 'favorite') {
+      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+50 Hunger, +${20 + affinity.bonusHappiness} Happy)`);
+    } else if (affinity.level === 'dislike') {
+      showNotification(`${affinity.reactionLine} (+50 Hunger)`);
+    } else {
+      showNotification('Fed Prime Sirloin (2x Meat)! (+50 Hunger, +4g Weight, +20 Happy)');
+    }
   };
 
   const handleFeedMushroom = () => {
@@ -1957,6 +1978,7 @@ export default function App() {
       showNotification('Out of Digi-Mushrooms! Forage them in Adventure Mode.');
       return;
     }
+    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'mushroom');
     sound.playEat();
     setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'mushroom' });
     setPet((prev) => {
@@ -1967,13 +1989,21 @@ export default function App() {
         mushroomStock: Math.max(0, (prev.mushroomStock ?? 0) - 1),
         hunger: nextHunger,
         energy: Math.min(100, prev.energy + 15),
+        happiness: Math.min(100, prev.happiness + affinity.bonusHappiness),
         weight: prev.weight + 1,
         neglectTicks: 0,
         lastHungerDropAt: now,
         careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
+        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
       };
     });
-    showNotification('Fed Digi-Mushroom! (+18 Hunger, +15 Energy, +1g Weight)');
+    if (affinity.level === 'favorite') {
+      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+18 Hunger, +15 Energy, +${affinity.bonusHappiness} Happy)`);
+    } else if (affinity.level === 'dislike') {
+      showNotification(`${affinity.reactionLine} (+18 Hunger, +15 Energy)`);
+    } else {
+      showNotification('Fed Digi-Mushroom! (+18 Hunger, +15 Energy, +1g Weight)');
+    }
   };
 
   const handleFeedBerry = () => {
@@ -1983,6 +2013,7 @@ export default function App() {
       showNotification('Out of Digi-Berries! Forage them in Adventure Mode.');
       return;
     }
+    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'berry');
     sound.playEat();
     setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'berry' });
     setPet((prev) => {
@@ -1992,13 +2023,20 @@ export default function App() {
         ...prev,
         berryStock: Math.max(0, (prev.berryStock ?? 0) - 1),
         hunger: nextHunger,
-        happiness: Math.min(100, prev.happiness + 20),
+        happiness: Math.min(100, prev.happiness + 20 + affinity.bonusHappiness),
         neglectTicks: 0,
         lastHungerDropAt: now,
         careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
+        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
       };
     });
-    showNotification('Fed sweet Digi-Berry! (+12 Hunger, +20 Happiness)');
+    if (affinity.level === 'favorite') {
+      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+12 Hunger, +${20 + affinity.bonusHappiness} Happy)`);
+    } else if (affinity.level === 'dislike') {
+      showNotification(`${affinity.reactionLine} (+12 Hunger)`);
+    } else {
+      showNotification('Fed sweet Digi-Berry! (+12 Hunger, +20 Happiness)');
+    }
   };
 
   const handleGiveVitamin = () => {
@@ -2183,6 +2221,23 @@ export default function App() {
       };
     });
     showNotification(`🎁 Gift from ${gift.visitorName}: ${gift.label}!`);
+  };
+
+  const handleFurnitureAction = (reward: FurnitureTapReward) => {
+    if (pet.isDead || pet.isFrozen) return;
+    const now = Date.now();
+    setPet((prev) => ({
+      ...prev,
+      hunger: reward.hungerDelta ? Math.min(100, prev.hunger + reward.hungerDelta) : prev.hunger,
+      happiness: reward.happinessDelta
+        ? Math.min(100, prev.happiness + reward.happinessDelta)
+        : prev.happiness,
+      energy: reward.energyDelta ? Math.min(100, prev.energy + reward.energyDelta) : prev.energy,
+      strength: reward.strengthDelta ? prev.strength + reward.strengthDelta : prev.strength,
+      battleExp: reward.expDelta ? (prev.battleExp ?? 0) + reward.expDelta : prev.battleExp,
+      digiBits: reward.bitsDelta ? prev.digiBits + reward.bitsDelta : prev.digiBits,
+      tamerProfile: bumpBondScore(prev.tamerProfile, reward.bondDelta, now),
+    }));
   };
 
   const notificationTimerRef = useRef<number | null>(null);
@@ -4496,6 +4551,7 @@ export default function App() {
         onOpenTamerRank={() => setIsTamerRankOpen(true)}
         onTouchBond={handleTouchBond}
         onVisitorGift={handleVisitorGift}
+        onFurnitureAction={handleFurnitureAction}
       />
 
       <DigidexModal

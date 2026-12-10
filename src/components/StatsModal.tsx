@@ -43,9 +43,12 @@ import {
   Check,
   Swords,
   History,
+  BookOpen,
+  Utensils,
 } from 'lucide-react';
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
+import { getBondProgressInfo, getSpeciesFavoriteFoodSummary } from '../utils/livingCompanion';
 
 interface StatsModalProps {
   isOpen: boolean;
@@ -80,7 +83,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   onUpdatePlayerName,
   onUpdateNickname,
 }) => {
-  const [activeTab, setActiveTab] = useState<'combat' | 'care' | 'evolution'>('combat');
+  const [activeTab, setActiveTab] = useState<'combat' | 'care' | 'evolution' | 'bond'>('combat');
   const [isEditingTamer, setIsEditingTamer] = useState<boolean>(false);
   const [draftTamer, setDraftTamer] = useState<string>(pet.playerName || '');
   const [isEditingNickname, setIsEditingNickname] = useState<boolean>(false);
@@ -113,6 +116,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const ownedItems = pet.ownedSpecialItems || [];
   const equippedItem = pet.equippedSpecialItem ? SPECIAL_ITEMS[pet.equippedSpecialItem] : null;
   const tamerRank = computeTamerRankProgress(pet);
+  const bondInfo = getBondProgressInfo(pet.tamerProfile, pet.happiness);
+  const foodSummary = getSpeciesFavoriteFoodSummary(pet.currentSpeciesId, species);
+  const milestoneMemories = pet.tamerProfile?.milestoneMemories || [];
 
   // Attack & 6-Stat RPG Profile (Digimon World: Next Order)
   const rpgStats = getEffectiveBattleStats(pet, species);
@@ -388,6 +394,21 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           >
             <Award className="w-3.5 h-3.5" />
             <span>EVO & ARCHETYPE</span>
+          </button>
+
+          <button
+            onClick={() => {
+              sound.playButton();
+              setActiveTab('bond');
+            }}
+            className={`px-3 py-1.5 rounded-xl font-pixel text-xs transition-all flex items-center gap-1.5 shrink-0 ${
+              activeTab === 'bond'
+                ? 'bg-amber-400 text-slate-950 font-bold shadow-md'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>BOND & MEMORIES</span>
           </button>
         </div>
 
@@ -1163,6 +1184,161 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   <Award className="w-3.5 h-3.5" />
                   <span>DIGIDEX</span>
                 </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: BOND & MEMORY SCRAPBOOK */}
+        {activeTab === 'bond' && (
+          <div className="py-4 space-y-4 shrink-0">
+            {/* Bond Tier Progress Card */}
+            <div className="p-4 rounded-2xl bg-slate-950/85 border border-rose-500/35 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">
+                    {bondInfo.tier === 'soulbound'
+                      ? '💖'
+                      : bondInfo.tier === 'trusted'
+                      ? '🤝'
+                      : bondInfo.tier === 'warm'
+                      ? '✨'
+                      : '🌱'}
+                  </span>
+                  <div>
+                    <div className="font-chakra font-bold text-white text-base">
+                      {bondInfo.label}
+                    </div>
+                    <div className="text-[11px] font-chakra text-slate-400 capitalize">
+                      Personality Tone: {bondInfo.toneHint}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-pixel tabular-nums">
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-950/70 border border-rose-500/40 text-rose-200">
+                    BOND {bondInfo.score}
+                  </span>
+                  {(pet.tamerProfile?.praiseStreak ?? 0) > 0 && (
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-950/70 border border-amber-500/40 text-amber-200">
+                      🔥 {pet.tamerProfile?.praiseStreak}d STREAK
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-chakra text-slate-300 tabular-nums">
+                  <span>
+                    {bondInfo.nextTierLabel
+                      ? `Progress to ${bondInfo.nextTierLabel}`
+                      : 'Maximum Soulbound Connection Reached!'}
+                  </span>
+                  <span>
+                    {bondInfo.nextThreshold !== null
+                      ? `${bondInfo.effectiveScore} / ${bondInfo.nextThreshold}`
+                      : '100%'}
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-400 transition-all duration-500"
+                    style={{ width: `${bondInfo.progressPct}%` }}
+                  />
+                </div>
+                <p className="text-[11px] font-chakra text-slate-400">
+                  Earn Bond by petting, tossing toys, using room furniture, talking, feeding favorites, and battling together.
+                </p>
+              </div>
+            </div>
+
+            {/* Species Diet Quirks & Favorite Foods */}
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-amber-500/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-pixel text-amber-300">
+                  <Utensils className="w-3.5 h-3.5" />
+                  <span>TASTE &amp; PERSONALITY QUIRKS</span>
+                </div>
+                <span className="text-[11px] font-chakra text-cyan-300 font-semibold">
+                  {foodSummary.quirkBadge}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-chakra">
+                <div className="p-2.5 rounded-xl bg-emerald-950/35 border border-emerald-500/35">
+                  <div className="text-[10px] font-pixel text-emerald-300">⭐ FAVORITE FOODS</div>
+                  <div className="text-white font-bold mt-0.5">{foodSummary.favoriteLabel}</div>
+                  <div className="text-[11px] text-slate-400">Grants bonus Happiness &amp; +3 Bond!</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
+                  <div className="text-[10px] font-pixel text-slate-300">😅 PICKY ABOUT</div>
+                  <div className="text-slate-100 font-bold mt-0.5">
+                    {foodSummary.dislikeLabel || 'Nothing! Enjoys all snacks equally'}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {foodSummary.dislikeLabel
+                      ? 'Still fills Hunger normally, with a funny reaction!'
+                      : 'Easygoing eater with no dislikes.'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Shared Milestone Memory Scrapbook */}
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2 text-xs font-pixel text-cyan-300">
+                <span className="flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>SHARED MEMORY SCRAPBOOK</span>
+                </span>
+                <span className="text-[10px] text-slate-400 tabular-nums">
+                  {milestoneMemories.length} RECORDED
+                </span>
+              </div>
+
+              {milestoneMemories.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 border-dashed text-center text-xs font-chakra text-slate-400">
+                  No major milestones logged yet! Digivolve, win tough comeback battles, cure sickness, or welcome visitors to build shared memories.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {milestoneMemories.map((mem) => {
+                    const icon =
+                      mem.kind === 'evolution'
+                        ? '⚡'
+                        : mem.kind === 'comeback'
+                        ? '🔥'
+                        : mem.kind === 'streak'
+                        ? '🏆'
+                        : mem.kind === 'recovery'
+                        ? '💊'
+                        : mem.kind === 'visitor'
+                        ? '🎁'
+                        : '⭐';
+                    return (
+                      <div
+                        key={mem.id}
+                        className="p-2.5 rounded-xl bg-slate-900/85 border border-slate-800 flex items-start justify-between gap-2.5"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="text-base leading-none mt-0.5 shrink-0">{icon}</span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-chakra font-semibold text-slate-100 leading-snug">
+                              {mem.summary}
+                            </div>
+                            <div className="text-[10px] font-chakra text-slate-400 capitalize mt-0.5">
+                              {mem.kind} milestone
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-chakra text-slate-400 shrink-0 tabular-nums">
+                          {new Date(mem.timestamp).toLocaleDateString([], {
+                            month: 'short',
+                            day: 'numeric',
+                          })}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>

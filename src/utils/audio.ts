@@ -369,6 +369,132 @@ class SoundEngine {
     });
   }
 
+  // Soft happy creature chirp (2-note upward glide)
+  public playChirp() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [740, 1046.5];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.065;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, start + 0.055);
+      gain.gain.setValueAtTime(0.09, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.075);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(start);
+      osc.stop(start + 0.085);
+    });
+  }
+
+  // Gentle warm purr when rubbed/petted
+  public playPurr() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const start = now + i * 0.075;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(165 + i * 22, start);
+      osc.frequency.linearRampToValueAtTime(215 + i * 24, start + 0.06);
+      gain.gain.setValueAtTime(0.07, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.07);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(start);
+      osc.stop(start + 0.075);
+    }
+  }
+
+  // Sleepy downward yawn sigh
+  public playYawn() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.36);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    this.trackSource(osc, gain);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  // Cute tiny sneeze burst
+  public playSneeze() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.11);
+    gain.gain.setValueAtTime(0.075, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    this.trackSource(osc, gain);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
+  // Playful annoyed grumble when poked repeatedly
+  public playNudgeAnnoyed() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [340, 260];
+    notes.forEach((f, idx) => {
+      const start = now + idx * 0.08;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, start);
+      gain.gain.setValueAtTime(0.07, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.075);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(start);
+      osc.stop(start + 0.085);
+    });
+  }
+
+  // Friendly visitor doorstep bell chime
+  public playVisitorChime() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [659.25, 880, 1174.66].forEach((freq, idx) => {
+      const start = now + idx * 0.085;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.08, start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(start);
+      osc.stop(start + 0.19);
+    });
+  }
+
   // Aliases for component convenience
   public playEvolution() {
     this.playDigivolve();

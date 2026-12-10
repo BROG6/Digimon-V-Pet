@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { DigimonSpecies, DigiEggInfo } from '../types/digimon';
+import { DigimonSpecies, DigiEggInfo, SpriteMicroMood } from '../types/digimon';
 import { 
   YUKIMIBOTAMON_SPRITESHEET_PATH,
   BOTAMON_FRAMES 
@@ -436,6 +436,7 @@ interface DigimonSpriteProps {
   isInjured?: boolean;
   canEvolve?: boolean;
   showMoodIndicator?: boolean;
+  microMood?: SpriteMicroMood | null;
   onClick?: () => void;
   className?: string;
 }
@@ -777,6 +778,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   isInjured,
   canEvolve,
   showMoodIndicator = true,
+  microMood = null,
   onClick,
   className = '',
 }) => {
@@ -1346,6 +1348,93 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           </>
         )}
 
+        {/* Living Tactile & Ambient Micro-Mood Overlays */}
+        {microMood && (
+          <div
+            className="absolute inset-0 pointer-events-none z-25"
+            style={{ transform: facing === 'left' ? 'scaleX(-1)' : undefined }}
+            aria-hidden="true"
+          >
+            {microMood === 'purr' && (
+              <>
+                <motion.span
+                  animate={{ y: [0, -14], opacity: [0.95, 0] }}
+                  transition={{ repeat: Infinity, duration: 0.85 }}
+                  className="absolute -top-5 left-1/2 -translate-x-1/2 text-xs text-rose-400 drop-shadow"
+                >
+                  💕
+                </motion.span>
+                <span className="sprite-pet-sparkle-l absolute -left-1.5 top-2 text-[10px] text-pink-300">✦</span>
+                <span className="sprite-pet-sparkle-r absolute -right-1.5 top-2 text-[10px] text-amber-200">✦</span>
+              </>
+            )}
+            {microMood === 'annoyed' && (
+              <motion.span
+                initial={{ scale: 0.7, opacity: 0 }}
+                animate={{ scale: [1, 1.18, 1], opacity: 1 }}
+                className="absolute -top-5 -right-1 font-pixel text-[11px] font-bold text-rose-500 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+              >
+                💢
+              </motion.span>
+            )}
+            {microMood === 'dangling' && (
+              <motion.span
+                animate={{ y: [-2, 2, -2], opacity: [0.8, 1, 0.8] }}
+                transition={{ repeat: Infinity, duration: 0.5 }}
+                className="absolute -top-5 left-1/2 -translate-x-1/2 font-pixel text-[9px] font-bold text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+              >
+                !
+              </motion.span>
+            )}
+            {microMood === 'yawn' && (
+              <motion.span
+                animate={{ y: [0, -8], opacity: [0.2, 0.95, 0] }}
+                transition={{ duration: 1.3, ease: 'easeOut' }}
+                className="absolute -top-4 right-0 font-pixel text-[8px] text-sky-200 drop-shadow"
+              >
+                ~haah
+              </motion.span>
+            )}
+            {microMood === 'sneeze' && (
+              <motion.span
+                initial={{ scale: 0.5, x: 0, opacity: 1 }}
+                animate={{ scale: 1.25, x: 10, y: -4, opacity: 0 }}
+                transition={{ duration: 0.5 }}
+                className="absolute top-2 -right-2 text-xs"
+              >
+                💨
+              </motion.span>
+            )}
+            {microMood === 'shiver' && (
+              <motion.span
+                animate={{ y: [0, -6], opacity: [0.7, 0] }}
+                transition={{ repeat: Infinity, duration: 0.9 }}
+                className="absolute top-1 -right-2 text-[10px]"
+              >
+                ❄️
+              </motion.span>
+            )}
+            {microMood === 'bask' && (
+              <motion.span
+                animate={{ rotate: [0, 20, 0], opacity: [0.65, 1, 0.65] }}
+                transition={{ repeat: Infinity, duration: 1.8 }}
+                className="absolute -top-4 -right-1 text-[11px]"
+              >
+                ☀️
+              </motion.span>
+            )}
+            {microMood === 'curious' && (
+              <motion.span
+                initial={{ y: 2, opacity: 0 }}
+                animate={{ y: -4, opacity: 1 }}
+                className="absolute -top-5 right-0 font-pixel text-[9px] font-bold text-cyan-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+              >
+                ?
+              </motion.span>
+            )}
+          </div>
+        )}
+
         {/* Digimon World Needs Bubble (Persistent + Cycling) OR Periodic Ambient Mood Badge */}
         <div
           className="absolute -top-8 left-1/2 -translate-x-1/2 pointer-events-none z-25"
@@ -1497,7 +1586,9 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
               ? 'grayscale(100%) contrast(150%) brightness(0.65)'
               : species.spriteFilter || undefined;
             const spriteInteractionCss =
-              activePose === 'eating'
+              microMood
+                ? `sprite-mood-${microMood}`
+                : activePose === 'eating'
                 ? 'sprite-anim-feed'
                 : activePose === 'happy'
                 ? 'sprite-anim-pet'
@@ -1590,7 +1681,9 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             : species.spriteFilter || undefined;
 
           const legacyInteractionCss =
-            activePose === 'eating'
+            microMood
+              ? `sprite-mood-${microMood}`
+              : activePose === 'eating'
               ? 'sprite-anim-feed'
               : activePose === 'happy'
               ? 'sprite-anim-pet'

@@ -1,14 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme } from '../types/digimon';
+import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon } from './PixelItemIcons';
-import { sound } from '../utils/audio';
+import { sound, triggerHaptic } from '../utils/audio';
 import { computeTamerRankProgress, getTamerRankTier } from '../utils/tamerRank';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
 import { getEffectivePetCurrentHp, isWithinSleepWindow } from '../utils/carePacing';
 import { checkEvolutionEligibility } from '../utils/evolutionEngine';
+import {
+  pickAutonomousFurnitureGoal,
+  pickDropInVisitor,
+  pickSpeciesHabit,
+} from '../utils/livingCompanion';
 import {
   ROOM_WEATHER_ORDER,
   ROOM_WEATHER_SPECS,
@@ -129,6 +134,8 @@ interface DigiRoomProps {
   dayNightPref?: DayNightPreference;
   onCycleDayNight?: () => void;
   onOpenTamerRank?: () => void;
+  onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
+  onVisitorGift?: (gift: VisitorGiftReward) => void;
 }
 
 const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
@@ -536,6 +543,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   dayNightPref = 'auto',
   onCycleDayNight,
   onOpenTamerRank,
+  onTouchBond,
+  onVisitorGift,
 }) => {
   const [activeTab, setActiveTab] = useState<'room' | 'shop' | 'themes'>('room');
   const [interactMsg, setInteractMsg] = useState<string | null>(null);
@@ -546,15 +555,77 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const lastViewedThemeRef = useRef<string>(pet.activeRoomTheme);
 
   const [digimonPos, setDigimonPos] = useState<number>(45);
+  const [digimonLiftY, setDigimonLiftY] = useState<number>(0);
   const [digimonFacing, setDigimonFacing] = useState<'left' | 'right'>('right');
   const [digimonAction, setDigimonAction] = useState<'walk' | 'idle' | 'happy' | 'sit' | 'sleep'>('idle');
+  const [roomMicroMood, setRoomMicroMood] = useState<SpriteMicroMood | null>(null);
+  const [roomThought, setRoomThought] = useState<string | null>(null);
+  const [activeFurnitureInstanceId, setActiveFurnitureInstanceId] = useState<string | null>(null);
+  const [roomVisitor, setRoomVisitor] = useState<{
+    species: DigimonSpecies;
+    x: number;
+    facing: 'left' | 'right';
+    greeting: string;
+    gift: VisitorGiftReward;
+    giftClaimed: boolean;
+  } | null>(null);
+
   const roomContainerRef = useRef<HTMLDivElement>(null);
+  const roomMicroTimerRef = useRef<number | null>(null);
+  const roomThoughtTimerRef = useRef<number | null>(null);
+  const roomAutonomyLockRef = useRef<boolean>(false);
+  const roomPokeTimesRef = useRef<number[]>([]);
+  const roomLastRubRef = useRef<number>(0);
+  const roomSuppressClickRef = useRef<boolean>(false);
+  const roomGestureRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastDir: number;
+    reversals: number;
+    mode: 'none' | 'rub' | 'dangle';
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastDir: 0,
+    reversals: 0,
+    mode: 'none',
+  });
+
+  const triggerRoomMicroMood = (mood: SpriteMicroMood, durationMs: number = 2100) => {
+    if (roomMicroTimerRef.current) window.clearTimeout(roomMicroTimerRef.current);
+    setRoomMicroMood(mood);
+    roomMicroTimerRef.current = window.setTimeout(() => {
+      setRoomMicroMood(null);
+      roomMicroTimerRef.current = null;
+    }, durationMs);
+  };
+
+  const showRoomThought = (text: string, durationMs: number = 3200) => {
+    if (roomThoughtTimerRef.current) window.clearTimeout(roomThoughtTimerRef.current);
+    setRoomThought(text);
+    roomThoughtTimerRef.current = window.setTimeout(() => {
+      setRoomThought(null);
+      roomThoughtTimerRef.current = null;
+    }, durationMs);
+  };
 
   const roomBattleStats = getEffectiveBattleStats(pet, species);
   const roomCurrentHp = getEffectivePetCurrentHp(pet, roomBattleStats.maxHp);
   const isRoomInjured = roomCurrentHp <= Math.round(roomBattleStats.maxHp * 0.45);
   const isRoomSleepy = !pet.lightsOff && isWithinSleepWindow(pet.stage);
   const roomCanEvolve = checkEvolutionEligibility(pet, species).goalsMet;
+  const activeWeatherForAutonomy = normalizeRoomWeather(weather ?? pet.roomWeather);
+
+  useEffect(() => {
+    return () => {
+      if (roomMicroTimerRef.current) window.clearTimeout(roomMicroTimerRef.current);
+      if (roomThoughtTimerRef.current) window.clearTimeout(roomThoughtTimerRef.current);
+    };
+  }, []);
 
   // Trigger smooth cross-fade + digital wipe when theme changes (or upon returning to VIEW ROOM after picking a theme)
   useEffect(() => {
@@ -589,36 +660,181 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     }
   }, [isOpen, activeTab, pet.activeRoomTheme]);
 
+  // Autonomous Room Loop: furniture interaction goals, weather behaviors, & species habits
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || activeTab !== 'room') return;
 
     if (pet.isSleeping) {
       setDigimonAction('sleep');
+      setActiveFurnitureInstanceId(null);
       return;
     }
 
-    const interval = setInterval(() => {
+    let arrivalTimer: number | undefined;
+    let settleTimer: number | undefined;
+
+    const interval = window.setInterval(() => {
+      if (roomAutonomyLockRef.current || roomGestureRef.current.active) return;
+
       const rand = Math.random();
-      if (rand < 0.55) {
+      // 46% chance: autonomously pick placed furniture based on hunger/energy/weather/time
+      if (pet.placedFurniture.length > 0 && rand < 0.46) {
+        const goal = pickAutonomousFurnitureGoal({
+          placedFurniture: pet.placedFurniture,
+          hunger: pet.hunger,
+          energy: pet.energy,
+          happiness: pet.happiness,
+          weather: activeWeatherForAutonomy,
+          isNightTime,
+        });
+        if (goal) {
+          roomAutonomyLockRef.current = true;
+          setDigimonFacing(goal.x >= digimonPos ? 'right' : 'left');
+          setDigimonAction('walk');
+          setDigimonPos(goal.x);
+          setActiveFurnitureInstanceId(goal.instanceId);
+
+          arrivalTimer = window.setTimeout(() => {
+            setDigimonAction(goal.pose);
+            if (goal.microMood) triggerRoomMicroMood(goal.microMood, 2600);
+            showRoomThought(goal.caption, 3200);
+            settleTimer = window.setTimeout(() => {
+              roomAutonomyLockRef.current = false;
+              setActiveFurnitureInstanceId(null);
+              if (!pet.isSleeping) setDigimonAction('idle');
+            }, 2800);
+          }, 2200);
+          return;
+        }
+      }
+
+      // Free roaming + weather/species reactions
+      if (rand < 0.78) {
         const target = Math.floor(Math.random() * 65 + 18);
         setDigimonFacing(target > digimonPos ? 'right' : 'left');
         setDigimonAction('walk');
         setDigimonPos(target);
+        setActiveFurnitureInstanceId(null);
 
-        setTimeout(() => {
+        arrivalTimer = window.setTimeout(() => {
+          const habit = pickSpeciesHabit({
+            speciesId: pet.currentSpeciesId,
+            species,
+            hunger: pet.hunger,
+            energy: pet.energy,
+            happiness: pet.happiness,
+            isSick: pet.isSick,
+            weather: activeWeatherForAutonomy,
+          });
           setDigimonAction(Math.random() > 0.4 ? 'idle' : 'sit');
+          if (Math.random() < 0.6) {
+            triggerRoomMicroMood(habit.mood, 2000);
+            if (habit.mood === 'yawn') sound.playYawn();
+            else if (habit.mood === 'sneeze') sound.playSneeze();
+            if (Math.random() < 0.55) showRoomThought(habit.caption, 2600);
+          }
         }, 2200);
-      } else if (rand < 0.85) {
-        setDigimonAction(Math.random() > 0.5 ? 'idle' : 'sit');
-        setDigimonFacing(Math.random() > 0.5 ? 'left' : 'right');
       } else {
+        setActiveFurnitureInstanceId(null);
         setDigimonAction('happy');
-        setTimeout(() => setDigimonAction('idle'), 1600);
+        if (activeWeatherForAutonomy === 'rainy') {
+          showRoomThought('Splash splash! Rain puddles feel fun! 🌧️', 2600);
+        } else if (activeWeatherForAutonomy === 'sunny') {
+          triggerRoomMicroMood('bask', 2000);
+        }
+        arrivalTimer = window.setTimeout(() => setDigimonAction('idle'), 1700);
       }
-    }, 4000);
+    }, 4800);
 
-    return () => clearInterval(interval);
-  }, [isOpen, pet.isSleeping, digimonPos]);
+    return () => {
+      window.clearInterval(interval);
+      if (arrivalTimer) window.clearTimeout(arrivalTimer);
+      if (settleTimer) window.clearTimeout(settleTimer);
+      roomAutonomyLockRef.current = false;
+    };
+  }, [
+    isOpen,
+    activeTab,
+    pet.isSleeping,
+    pet.placedFurniture,
+    pet.hunger,
+    pet.energy,
+    pet.happiness,
+    pet.isSick,
+    pet.currentSpeciesId,
+    species,
+    activeWeatherForAutonomy,
+    isNightTime,
+    digimonPos,
+  ]);
+
+  // Occasional Friendly Drop-In Visitor inside DigiRoom
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'room' || pet.isSleeping || pet.isDead || pet.stage === 'egg') {
+      setRoomVisitor(null);
+      return;
+    }
+
+    let enterTimer: number | undefined;
+    let leaveTimer: number | undefined;
+    let clearTimer: number | undefined;
+
+    const triggerVisit = () => {
+      if (roomVisitor) return;
+      const plan = pickDropInVisitor(pet.currentSpeciesId, pet.unlockedSpeciesIds, pet.playerName);
+      if (!plan) return;
+      const enterLeft = digimonPos >= 50;
+      const startX = enterLeft ? -14 : 114;
+      const stopX = enterLeft ? 22 : 78;
+      setRoomVisitor({
+        species: plan.species,
+        x: startX,
+        facing: enterLeft ? 'right' : 'left',
+        greeting: plan.greeting,
+        gift: plan.gift,
+        giftClaimed: false,
+      });
+      sound.playVisitorChime();
+
+      enterTimer = window.setTimeout(() => {
+        setRoomVisitor((prev) => (prev ? { ...prev, x: stopX } : null));
+        showRoomThought(`${plan.species.name} dropped by to visit! 👋`, 3600);
+      }, 90);
+
+      leaveTimer = window.setTimeout(() => {
+        setRoomVisitor((prev) =>
+          prev
+            ? {
+                ...prev,
+                facing: enterLeft ? 'left' : 'right',
+                x: startX,
+              }
+            : null
+        );
+      }, 12500);
+
+      clearTimer = window.setTimeout(() => {
+        setRoomVisitor(null);
+      }, 14500);
+    };
+
+    const initialCheck = window.setTimeout(() => {
+      if (Math.random() < 0.45) triggerVisit();
+    }, 6500);
+
+    const repeatCheck = window.setInterval(() => {
+      if (Math.random() < 0.35) triggerVisit();
+    }, 40000);
+
+    return () => {
+      window.clearTimeout(initialCheck);
+      window.clearInterval(repeatCheck);
+      if (enterTimer) window.clearTimeout(enterTimer);
+      if (leaveTimer) window.clearTimeout(leaveTimer);
+      if (clearTimer) window.clearTimeout(clearTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTab, pet.isSleeping, pet.isDead, pet.stage, pet.currentSpeciesId]);
 
   if (!isOpen) return null;
 
@@ -688,13 +904,102 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   };
 
   const handleDigimonPet = () => {
+    if (roomSuppressClickRef.current) {
+      roomSuppressClickRef.current = false;
+      return;
+    }
+    const now = Date.now();
+    roomPokeTimesRef.current = [...roomPokeTimesRef.current.filter((t) => now - t < 2000), now];
+    if (roomPokeTimesRef.current.length >= 4) {
+      roomPokeTimesRef.current = [];
+      sound.playNudgeAnnoyed();
+      triggerHaptic('medium');
+      triggerRoomMicroMood('annoyed', 1900);
+      showRoomThought('Hey! Stop poking me! 💢', 2400);
+      const dodgeLeft = digimonPos > 50;
+      setDigimonFacing(dodgeLeft ? 'left' : 'right');
+      setDigimonPos((prev) => Math.max(15, Math.min(85, dodgeLeft ? prev - 14 : prev + 14)));
+      onTouchBond?.('poke', 1);
+      return;
+    }
+
     sound.playHappy();
     setDigimonAction('happy');
     setInteractMsg(`❤ ${pet.nickname || species?.name} feels loved and happy!`);
+    onTouchBond?.('rub', 2);
     setTimeout(() => {
       setInteractMsg(null);
       setDigimonAction('idle');
     }, 2000);
+  };
+
+  const handleRoomPetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pet.isSleeping || pet.isDead || pet.stage === 'egg') return;
+    roomGestureRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastDir: 0,
+      reversals: 0,
+      mode: 'none',
+    };
+    roomSuppressClickRef.current = false;
+  };
+
+  const handleRoomPetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = roomGestureRef.current;
+    if (!g.active || pet.isSleeping) return;
+    const dxTotal = e.clientX - g.startX;
+    const dyTotal = e.clientY - g.startY;
+    const dxStep = e.clientX - g.lastX;
+
+    if (dyTotal <= -14 && Math.abs(dyTotal) > Math.abs(dxTotal) && g.mode !== 'rub') {
+      if (g.mode !== 'dangle') {
+        g.mode = 'dangle';
+        roomSuppressClickRef.current = true;
+        setDigimonLiftY(-38);
+        setRoomMicroMood('dangling');
+        sound.playChirp();
+        triggerHaptic('light');
+        showRoomThought('Whoa—my feet left the floor! 🐾', 2200);
+      }
+      return;
+    }
+
+    if (Math.abs(dxStep) >= 5) {
+      const dir = dxStep > 0 ? 1 : -1;
+      if (g.lastDir !== 0 && dir !== g.lastDir) {
+        g.reversals += 1;
+      }
+      g.lastDir = dir;
+      g.lastX = e.clientX;
+      if (g.reversals >= 2 && g.mode !== 'rub') {
+        g.mode = 'rub';
+        roomSuppressClickRef.current = true;
+        setDigimonLiftY(0);
+        triggerRoomMicroMood('purr', 2100);
+        const now = Date.now();
+        if (now - roomLastRubRef.current > 1800) {
+          roomLastRubRef.current = now;
+          sound.playPurr();
+          triggerHaptic('light');
+          showRoomThought('Purrr~ belly rubs are the best! 💕', 2400);
+          onTouchBond?.('rub', 3);
+        }
+      }
+    }
+  };
+
+  const handleRoomPetPointerUpOrCancel = () => {
+    const mode = roomGestureRef.current.mode;
+    roomGestureRef.current.active = false;
+    roomGestureRef.current.mode = 'none';
+    if (mode === 'dangle') {
+      setDigimonLiftY(0);
+      setRoomMicroMood(null);
+      onTouchBond?.('dangle', 1);
+    }
   };
 
   return (
@@ -1065,7 +1370,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                     }`}
                   >
                     <div className="relative flex flex-col items-center pointer-events-none select-none">
-                      <div className="filter drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] flex items-center justify-center">
+                      <div
+                        className={`filter drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] flex items-center justify-center transition-transform duration-300 ${
+                          activeFurnitureInstanceId === placed.instanceId ? 'scale-110 brightness-110' : ''
+                        }`}
+                      >
                         {item.id === 'meat-grill' ? (
                           <PixelMeatIcon className={displaySpec.meatClass || 'w-7 h-7 sm:w-8 sm:h-8'} />
                         ) : (
@@ -1101,13 +1410,63 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               );
             })}
 
-            {/* Roaming Digimon inside the room */}
+            {/* Friendly Drop-In Visitor inside DigiRoom */}
+            {roomVisitor && (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (roomVisitor.giftClaimed) return;
+                  sound.playVisitorChime();
+                  triggerHaptic('success');
+                  onVisitorGift?.(roomVisitor.gift);
+                  setRoomVisitor((prev) => (prev ? { ...prev, giftClaimed: true } : null));
+                  setInteractMsg(`🎁 ${roomVisitor.species.name} shared a gift: ${roomVisitor.gift.label}!`);
+                  setTimeout(() => setInteractMsg(null), 3200);
+                }}
+                style={{ left: `${roomVisitor.x}%`, transform: 'translateX(-50%)' }}
+                className="absolute bottom-8 z-20 transition-[left] duration-[1800ms] ease-in-out cursor-pointer flex flex-col items-center"
+                title={`Tap ${roomVisitor.species.name} to greet & accept gift!`}
+              >
+                <div className="mb-1 bg-slate-950/90 text-amber-200 border border-amber-400/70 rounded-xl px-2 py-0.5 font-chakra text-[10px] font-bold whitespace-nowrap shadow-md">
+                  {roomVisitor.giftClaimed ? `${roomVisitor.species.name}: Take care! 👋` : `🎁 ${roomVisitor.species.name}: ${roomVisitor.gift.label}`}
+                </div>
+                <DigimonSprite
+                  species={roomVisitor.species}
+                  action={roomVisitor.x < 5 || roomVisitor.x > 95 ? 'walk' : 'happy'}
+                  facing={roomVisitor.facing}
+                  scale={0.95}
+                  showMoodIndicator={false}
+                />
+              </div>
+            )}
+
+            {/* Roaming Digimon inside the room (supports autonomous furniture use, rub/poke/dangle, and thought bubble) */}
             <motion.div
-              animate={{ left: `${digimonPos}%` }}
-              transition={{ duration: digimonAction === 'walk' ? 2.2 : 0.4, ease: 'easeInOut' }}
+              animate={{ left: `${digimonPos}%`, y: digimonLiftY }}
+              transition={{
+                left: { duration: digimonAction === 'walk' ? 2.2 : 0.35, ease: 'easeInOut' },
+                y: { duration: 0.22, ease: 'easeOut' },
+              }}
+              onPointerDown={handleRoomPetPointerDown}
+              onPointerMove={handleRoomPetPointerMove}
+              onPointerUp={handleRoomPetPointerUpOrCancel}
+              onPointerCancel={handleRoomPetPointerUpOrCancel}
+              onPointerLeave={handleRoomPetPointerUpOrCancel}
               onClick={handleDigimonPet}
-              className="absolute bottom-8 -translate-x-1/2 z-20 cursor-pointer hover:scale-105 active:scale-95 transition-transform"
+              className="absolute bottom-8 -translate-x-1/2 z-20 cursor-pointer touch-none flex flex-col items-center"
             >
+              <AnimatePresence>
+                {roomThought && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.85 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.85 }}
+                    className="mb-1.5 bg-white/95 text-slate-950 border-2 border-slate-900 rounded-xl px-2.5 py-1 text-[11px] font-chakra font-bold shadow-lg max-w-[190px] text-center leading-tight pointer-events-none"
+                  >
+                    {roomThought}
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <DigimonSprite
                 species={species}
                 action={pet.isSleeping ? 'sleep' : digimonAction}
@@ -1121,7 +1480,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 isSleepy={isRoomSleepy}
                 isInjured={isRoomInjured}
                 canEvolve={roomCanEvolve}
-                showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff}
+                microMood={roomMicroMood}
+                showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
               />
             </motion.div>
 

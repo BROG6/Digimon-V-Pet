@@ -12,8 +12,10 @@ import {
   TrainingStatKey,
   ShopItemId,
   TamerBondProfile,
-  RoomWeatherTheme
+  RoomWeatherTheme,
+  VisitorGiftReward
 } from './types/digimon';
+import { appendBondMemory, bumpBondScore } from './utils/livingCompanion';
 import {
   DIGI_EGGS,
   DIGIMON_DATABASE,
@@ -1373,7 +1375,18 @@ export default function App() {
       setIsEvolutionModalOpen(true);
     }
 
-    setPet((prev) => applyEvolutionToPetState(prev, target));
+    setPet((prev) => {
+      const next = applyEvolutionToPetState(prev, target);
+      const now = Date.now();
+      return {
+        ...next,
+        tamerProfile: appendBondMemory(bumpBondScore(next.tamerProfile, 8, now), {
+          kind: 'evolution',
+          summary: `Evolved from ${prevName} into ${target.name}`,
+          timestamp: now,
+        }),
+      };
+    });
   };
 
   // Automatic Egg Hatching Animation -> Baby I + Pendulum Ver. 20th Automatic Evolution
@@ -1417,6 +1430,11 @@ export default function App() {
           lastHungerDropAt: now,
           lastPoopAt: now,
           unlockedSpeciesIds: recordUnlockedSpeciesId(baby1Id, prev.unlockedSpeciesIds || []),
+          tamerProfile: appendBondMemory(bumpBondScore(prev.tamerProfile, 5, now), {
+            kind: 'bond',
+            summary: `Hatched into ${baby1?.name || 'Baby Digimon'}`,
+            timestamp: now,
+          }),
         }));
         setIsHatchingEgg(false);
         eggHatchInProgressRef.current = false;
@@ -1984,7 +2002,15 @@ export default function App() {
     sound.playMedicine();
     setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'vitamin' });
     setPet((prev) => {
+      const now = Date.now();
       const nextEnergy = Math.min(100, prev.energy + 20);
+      const nextProfile = prev.isSick
+        ? appendBondMemory(bumpBondScore(prev.tamerProfile, 4, now), {
+            kind: 'recovery',
+            summary: 'Cured sickness together with vitamin medicine',
+            timestamp: now,
+          })
+        : bumpBondScore(prev.tamerProfile, 1, now);
       return {
         ...prev,
         vitaminStock: prev.vitaminStock - 1,
@@ -1994,6 +2020,7 @@ export default function App() {
         energy: nextEnergy,
         strength: prev.strength + 2,
         dpPoints: prev.dpPoints + 5,
+        tamerProfile: nextProfile,
       };
     });
     showNotification('Gave Vitamin Protein! 💊 (Cured sickness & restored energy!)');
@@ -2114,8 +2141,39 @@ export default function App() {
       ...prev,
       happiness: Math.min(100, prev.happiness + 15),
       discipline: Math.min(100, (prev.discipline ?? 50) + 2),
+      tamerProfile: bumpBondScore(prev.tamerProfile, 4, Date.now(), { countAsPraise: true }),
     }));
     showNotification(`Pet ${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'}! ❤️ Filled with affection!`);
+  };
+
+  const handleTouchBond = (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => {
+    if (pet.isDead || pet.isFrozen) return;
+    const now = Date.now();
+    setPet((prev) => ({
+      ...prev,
+      happiness: kind === 'rub' ? Math.min(100, prev.happiness + 3) : prev.happiness,
+      tamerProfile: bumpBondScore(prev.tamerProfile, bondGain, now, { countAsPraise: kind === 'rub' }),
+    }));
+  };
+
+  const handleVisitorGift = (gift: VisitorGiftReward) => {
+    if (pet.isDead || pet.isFrozen) return;
+    const now = Date.now();
+    setPet((prev) => {
+      const nextProfile = appendBondMemory(bumpBondScore(prev.tamerProfile, 3, now), {
+        kind: 'visitor',
+        summary: `${gift.visitorName} visited and gifted ${gift.label}`,
+        timestamp: now,
+      });
+      return {
+        ...prev,
+        bigMeatStock: gift.kind === 'meat' ? prev.bigMeatStock + gift.amount : prev.bigMeatStock,
+        digiBits: gift.kind === 'bits' ? prev.digiBits + gift.amount : prev.digiBits,
+        happiness: gift.kind === 'happiness' ? Math.min(100, prev.happiness + gift.amount) : prev.happiness,
+        tamerProfile: nextProfile,
+      };
+    });
+    showNotification(`🎁 Gift from ${gift.visitorName}: ${gift.label}!`);
   };
 
   const notificationTimerRef = useRef<number | null>(null);
@@ -2343,6 +2401,15 @@ export default function App() {
       const nextStock = Math.max(0, getRecoveryStockCount(prev, tier) - 1);
       const nextHp = Math.min(prevMaxHp, prevCurHp + getHealAmountForTier(tier, prevMaxHp));
 
+      const nextProfile =
+        spec.curesSickness && prev.isSick
+          ? appendBondMemory(bumpBondScore(prev.tamerProfile, 4, now), {
+              kind: 'recovery',
+              summary: `Recovered from illness with ${spec.name}`,
+              timestamp: now,
+            })
+          : bumpBondScore(prev.tamerProfile, 1, now);
+
       return {
         ...prev,
         [spec.stockField]: nextStock,
@@ -2351,6 +2418,7 @@ export default function App() {
         isSick: spec.curesSickness ? false : prev.isSick,
         sickSince: spec.curesSickness ? undefined : prev.sickSince,
         neglectTicks: spec.curesSickness ? 0 : prev.neglectTicks,
+        tamerProfile: nextProfile,
       };
     });
 
@@ -2392,6 +2460,22 @@ export default function App() {
           ? Math.max(0, Math.min(maxHp, Math.round(remainingHp)))
           : prev.currentHp;
 
+      const nextStreak = won ? (prev.currentWinStreak ?? 0) + 1 : 0;
+      let nextProfile = bumpBondScore(prev.tamerProfile, won ? 4 : 1, now);
+      if (won && nextHp <= maxHp * 0.35) {
+        nextProfile = appendBondMemory(nextProfile, {
+          kind: 'comeback',
+          summary: `Pulled off a clutch win against ${opponentInfo?.name || 'a Colosseum rival'}`,
+          timestamp: now,
+        });
+      } else if (won && nextStreak > 0 && nextStreak % 3 === 0) {
+        nextProfile = appendBondMemory(nextProfile, {
+          kind: 'streak',
+          summary: `Hit a ${nextStreak}-win battle streak together`,
+          timestamp: now,
+        });
+      }
+
       return {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
@@ -2405,7 +2489,8 @@ export default function App() {
         currentHp: nextHp,
         lastHpRegenAt: now,
         battleHistory: [newEntry, ...(prev.battleHistory || [])].slice(0, 10),
-        currentWinStreak: won ? (prev.currentWinStreak ?? 0) + 1 : 0,
+        currentWinStreak: nextStreak,
+        tamerProfile: nextProfile,
       };
     });
 
@@ -2463,6 +2548,22 @@ export default function App() {
         timestamp: Date.now(),
       };
 
+      const nextStreak = result.won ? (prev.currentWinStreak ?? 0) + 1 : 0;
+      let nextProfile = bumpBondScore(prev.tamerProfile, result.won ? 4 : 1, now);
+      if (result.won && nextHp <= maxHp * 0.35) {
+        nextProfile = appendBondMemory(nextProfile, {
+          kind: 'comeback',
+          summary: `Survived Wave ${result.waveNumber} on low HP in Adventure`,
+          timestamp: now,
+        });
+      } else if (result.won && nextStreak > 0 && nextStreak % 3 === 0) {
+        nextProfile = appendBondMemory(nextProfile, {
+          kind: 'streak',
+          summary: `Reached a ${nextStreak}-battle win streak`,
+          timestamp: now,
+        });
+      }
+
       return {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
@@ -2490,7 +2591,8 @@ export default function App() {
           [result.zoneId]: updatedWave,
         },
         battleHistory: [newEntry, ...(prev.battleHistory || [])].slice(0, 10),
-        currentWinStreak: result.won ? (prev.currentWinStreak ?? 0) + 1 : 0,
+        currentWinStreak: nextStreak,
+        tamerProfile: nextProfile,
       };
     });
 
@@ -2791,6 +2893,10 @@ export default function App() {
       ...prev,
       roomWeather: normalized,
       lastWeatherHappinessAt: now,
+      tamerProfile: {
+        ...(prev.tamerProfile || {}),
+        lastWeatherSeen: normalized,
+      },
     }));
     showNotification(`${spec.icon} Room weather set to ${spec.label} (${spec.trainingEffectLabel})`);
   };
@@ -3771,6 +3877,9 @@ export default function App() {
           onExitActionComplete={handleHudExitComplete}
           externalAction={hudAction}
           onPetDigimon={handlePetDigimon}
+          roomWeather={normalizeRoomWeather(pet.roomWeather)}
+          onTouchBond={handleTouchBond}
+          onVisitorGift={handleVisitorGift}
         />
 
         {/* Quick Care Actions Ribbon */}
@@ -4365,6 +4474,8 @@ export default function App() {
         dayNightPref={dayNightPref}
         onCycleDayNight={handleCycleDayNight}
         onOpenTamerRank={() => setIsTamerRankOpen(true)}
+        onTouchBond={handleTouchBond}
+        onVisitorGift={handleVisitorGift}
       />
 
       <DigidexModal
@@ -4455,6 +4566,8 @@ export default function App() {
         }}
         onOpenNativePip={() => setIsNativePipOpen(true)}
         onUpdatePlayerName={handleUpdatePlayerName}
+        onTouchBond={handleTouchBond}
+        onVisitorGift={handleVisitorGift}
         isOverlayActive={!Capacitor.isNativePlatform() && isWebFloatActive && !isColosseumOpen && !isAdventureOpen && !isTrainingOpen}
         onToggleOverlay={() => setIsWebFloatActive(false)}
       />

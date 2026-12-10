@@ -421,9 +421,14 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         : currentHistorySnapshot;
 
       const extractedProfile = extractTamerProfileFacts(clean, pet.tamerProfile);
-      const activeTamerProfile = extractedProfile || pet.tamerProfile;
-      if (extractedProfile && onUpdateTamerProfile) {
-        onUpdateTamerProfile(extractedProfile);
+      const baseProfile = extractedProfile || pet.tamerProfile;
+      const bumpedProfile = {
+        ...(baseProfile || {}),
+        bondScore: Math.min(9999, (baseProfile?.bondScore ?? 0) + 3),
+        lastInteractionAt: Date.now(),
+      };
+      if (onUpdateTamerProfile) {
+        onUpdateTamerProfile(bumpedProfile);
       }
 
       try {
@@ -438,7 +443,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
           crestName: egg?.crestName,
           tamerName: egg?.tamerName,
           playerName: activePlayerName || undefined,
-          tamerProfile: activeTamerProfile,
+          tamerProfile: bumpedProfile,
           hunger: pet.hunger,
           happiness: pet.happiness,
           energy: pet.energy,
@@ -450,6 +455,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
           battlesTotal: pet.battlesTotal,
           careMistakes: pet.careMistakes,
           userMessage: clean,
+          roomWeather: pet.roomWeather,
           history: contextualHistory,
           voicePersona: voiceProfileRef.current.persona,
           voiceMode: viaVoice || autoSpeakRef.current,

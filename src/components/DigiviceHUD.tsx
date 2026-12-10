@@ -1,12 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PetState, DigimonSpecies, DigiEggInfo } from '../types/digimon';
+import { PetState, DigimonSpecies, DigiEggInfo, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { DigimonSprite, DigimonPose } from './DigimonSprite';
 import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './PixelItemIcons';
-import { sound } from '../utils/audio';
+import { sound, triggerHaptic } from '../utils/audio';
 import { checkEvolutionEligibility, formatDurationMs } from '../utils/evolutionEngine';
 import { getEffectivePetCurrentHp, isWithinSleepWindow } from '../utils/carePacing';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
+import {
+  pickDropInVisitor,
+  pickSpeciesHabit,
+  pickSpontaneousCheckInQuote,
+} from '../utils/livingCompanion';
 import { 
   Heart, 
   Scale, 
@@ -57,6 +62,9 @@ interface DigiviceHUDProps {
   onExitActionComplete?: (type: 'float' | 'training', nonce: number, exitedRight: boolean) => void;
   externalAction?: { pose: DigimonPose | 'flushing'; nonce: number; eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' } | null;
   onPetDigimon?: () => void;
+  roomWeather?: RoomWeatherTheme;
+  onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
+  onVisitorGift?: (gift: VisitorGiftReward) => void;
 }
 
 // Authentic Bandai 1997 / Digimon Color Toy Shell Colorways (Original Photo & Releases)
@@ -189,6 +197,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   onExitActionComplete,
   externalAction,
   onPetDigimon,
+  roomWeather,
+  onTouchBond,
+  onVisitorGift,
 }) => {
   const [shellIndex, setShellIndex] = useState<number>(0);
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
@@ -230,6 +241,63 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const lastHandledExitNonceRef = useRef<number>(0);
   const wasHiddenOnFloatRef = useRef<boolean>(isHiddenOnFloat);
   const walkInDeferredRef = useRef<boolean>(false);
+
+  // LIVING COMPANION: tactile micro-mood, LCD thought bubble, and friendly visitor cameo
+  const [lcdMicroMood, setLcdMicroMood] = useState<SpriteMicroMood | null>(null);
+  const [lcdLiftY, setLcdLiftY] = useState<number>(0);
+  const [lcdSpeech, setLcdSpeech] = useState<string | null>(null);
+  const [lcdVisitor, setLcdVisitor] = useState<{
+    species: DigimonSpecies;
+    x: number;
+    facing: 'left' | 'right';
+    greeting: string;
+    gift: VisitorGiftReward;
+    giftClaimed: boolean;
+  } | null>(null);
+
+  const microMoodTimerRef = useRef<number | null>(null);
+  const lcdSpeechTimerRef = useRef<number | null>(null);
+  const holdDangleTimerRef = useRef<number | null>(null);
+  const pokeTimesRef = useRef<number[]>([]);
+  const gestureRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastDir: number;
+    reversals: number;
+    mode: 'none' | 'rub' | 'dangle';
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastDir: 0,
+    reversals: 0,
+    mode: 'none',
+  });
+  const suppressNextClickRef = useRef<boolean>(false);
+  const lastRubAtRef = useRef<number>(0);
+  const lastCheckInWeatherRef = useRef<RoomWeatherTheme | undefined>(roomWeather);
+  const didWelcomeBackRef = useRef<boolean>(false);
+
+  const triggerLcdMicroMood = (mood: SpriteMicroMood, durationMs: number = 1900) => {
+    if (microMoodTimerRef.current) window.clearTimeout(microMoodTimerRef.current);
+    setLcdMicroMood(mood);
+    microMoodTimerRef.current = window.setTimeout(() => {
+      setLcdMicroMood(null);
+      microMoodTimerRef.current = null;
+    }, durationMs);
+  };
+
+  const showLcdSpeech = (text: string, durationMs: number = 3200) => {
+    if (lcdSpeechTimerRef.current) window.clearTimeout(lcdSpeechTimerRef.current);
+    setLcdSpeech(text);
+    lcdSpeechTimerRef.current = window.setTimeout(() => {
+      setLcdSpeech(null);
+      lcdSpeechTimerRef.current = null;
+    }, durationMs);
+  };
 
   useEffect(() => {
     if (pet.poopCount > 0) {
@@ -627,8 +695,332 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       actionTimersRef.current.forEach((t) => clearTimeout(t));
       clearWalkInTimers();
       clearExitTimers();
+      if (microMoodTimerRef.current) window.clearTimeout(microMoodTimerRef.current);
+      if (lcdSpeechTimerRef.current) window.clearTimeout(lcdSpeechTimerRef.current);
+      if (holdDangleTimerRef.current) window.clearTimeout(holdDangleTimerRef.current);
     };
   }, []);
+
+  // Welcome-back check-in if returning after > 2 hours away, or when roomWeather changes
+  useEffect(() => {
+    if (pet.isDead || pet.isFrozen || pet.stage === 'egg' || pet.isSleeping || pet.lightsOff || isHiddenOnFloat) {
+      return;
+    }
+    if (!didWelcomeBackRef.current) {
+      didWelcomeBackRef.current = true;
+      const lastSeen = pet.tamerProfile?.lastInteractionAt ?? 0;
+      if (lastSeen > 0 && Date.now() - lastSeen > 2 * 60 * 60 * 1000) {
+        const welcome = pickSpontaneousCheckInQuote({
+          speciesName: species?.name,
+          playerName: pet.playerName,
+          tamerProfile: pet.tamerProfile,
+          happiness: pet.happiness,
+          hunger: pet.hunger,
+          energy: pet.energy,
+          reason: 'welcome_back',
+        });
+        const timer = window.setTimeout(() => {
+          triggerLcdMicroMood('purr', 1800);
+          showLcdSpeech(welcome, 3800);
+          sound.playChirp();
+        }, 900);
+        return () => window.clearTimeout(timer);
+      }
+    }
+    if (roomWeather && lastCheckInWeatherRef.current && lastCheckInWeatherRef.current !== roomWeather) {
+      lastCheckInWeatherRef.current = roomWeather;
+      const line = pickSpontaneousCheckInQuote({
+        speciesName: species?.name,
+        playerName: pet.playerName,
+        tamerProfile: pet.tamerProfile,
+        happiness: pet.happiness,
+        hunger: pet.hunger,
+        energy: pet.energy,
+        weather: roomWeather,
+        reason: 'weather',
+      });
+      showLcdSpeech(line, 3400);
+    } else {
+      lastCheckInWeatherRef.current = roomWeather;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomWeather, pet.isDead, pet.isFrozen, pet.stage, pet.isSleeping, pet.lightsOff, isHiddenOnFloat]);
+
+  // Autonomous idle personality habits & spontaneous routine check-ins inside LCD
+  useEffect(() => {
+    if (
+      isHiddenOnFloat ||
+      isExitingAway ||
+      pet.isDead ||
+      pet.isFrozen ||
+      pet.stage === 'egg' ||
+      pet.isSleeping ||
+      pet.lightsOff ||
+      activeSubMenu !== 'screen'
+    ) {
+      return;
+    }
+
+    const habitTimer = window.setInterval(() => {
+      if (isActionLockedRef.current || isMovingRef.current || gestureRef.current.active) return;
+
+      const roll = Math.random();
+      if (roll < 0.48) {
+        const habit = pickSpeciesHabit({
+          speciesId: pet.currentSpeciesId,
+          species,
+          hunger: pet.hunger,
+          energy: pet.energy,
+          happiness: pet.happiness,
+          isSick: pet.isSick,
+          weather: roomWeather,
+        });
+        triggerLcdMicroMood(habit.mood, 1750);
+        if (habit.mood === 'yawn') sound.playYawn();
+        else if (habit.mood === 'sneeze') sound.playSneeze();
+        if (Math.random() < 0.65 && !lcdSpeech) {
+          showLcdSpeech(habit.caption, 2600);
+        }
+      } else if (roll < 0.68 && !lcdSpeech) {
+        const checkIn = pickSpontaneousCheckInQuote({
+          speciesName: species?.name,
+          playerName: pet.playerName,
+          tamerProfile: pet.tamerProfile,
+          happiness: pet.happiness,
+          hunger: pet.hunger,
+          energy: pet.energy,
+          weather: roomWeather,
+          canEvolve,
+          reason: canEvolve ? 'evo' : 'routine',
+        });
+        showLcdSpeech(checkIn, 3400);
+        sound.playChirp();
+      }
+    }, 16500);
+
+    return () => window.clearInterval(habitTimer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isHiddenOnFloat,
+    isExitingAway,
+    pet.isDead,
+    pet.isFrozen,
+    pet.stage,
+    pet.isSleeping,
+    pet.lightsOff,
+    pet.currentSpeciesId,
+    pet.hunger,
+    pet.energy,
+    pet.happiness,
+    pet.isSick,
+    roomWeather,
+    canEvolve,
+    activeSubMenu,
+  ]);
+
+  // Occasional friendly LCD Drop-In Visitor
+  useEffect(() => {
+    if (
+      isHiddenOnFloat ||
+      isExitingAway ||
+      pet.isDead ||
+      pet.isFrozen ||
+      pet.stage === 'egg' ||
+      pet.isSleeping ||
+      pet.lightsOff ||
+      activeSubMenu !== 'screen'
+    ) {
+      setLcdVisitor(null);
+      return;
+    }
+
+    let walkTimer: number | undefined;
+    let leaveTimer: number | undefined;
+    let removeTimer: number | undefined;
+
+    const visitScheduler = window.setInterval(() => {
+      if (lcdVisitor || isActionLockedRef.current) return;
+      if (Math.random() > 0.32) return;
+
+      const plan = pickDropInVisitor(pet.currentSpeciesId, pet.unlockedSpeciesIds, pet.playerName);
+      if (!plan) return;
+
+      const enterLeft = monX >= 50;
+      const startX = enterLeft ? -24 : 124;
+      const stopX = enterLeft ? 20 : 80;
+      setFacing(enterLeft ? 'left' : 'right');
+      setLcdVisitor({
+        species: plan.species,
+        x: startX,
+        facing: enterLeft ? 'right' : 'left',
+        greeting: plan.greeting,
+        gift: plan.gift,
+        giftClaimed: false,
+      });
+      sound.playVisitorChime();
+
+      walkTimer = window.setTimeout(() => {
+        setLcdVisitor((prev) => (prev ? { ...prev, x: stopX } : null));
+        showLcdSpeech(`${plan.species.name} visited! Tap them!`, 3200);
+      }, 80);
+
+      leaveTimer = window.setTimeout(() => {
+        setLcdVisitor((prev) =>
+          prev
+            ? {
+                ...prev,
+                facing: enterLeft ? 'left' : 'right',
+                x: startX,
+              }
+            : null
+        );
+      }, 10500);
+
+      removeTimer = window.setTimeout(() => {
+        setLcdVisitor(null);
+      }, 12100);
+    }, 52000);
+
+    return () => {
+      window.clearInterval(visitScheduler);
+      if (walkTimer) window.clearTimeout(walkTimer);
+      if (leaveTimer) window.clearTimeout(leaveTimer);
+      if (removeTimer) window.clearTimeout(removeTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isHiddenOnFloat,
+    isExitingAway,
+    pet.isDead,
+    pet.isFrozen,
+    pet.stage,
+    pet.isSleeping,
+    pet.lightsOff,
+    pet.currentSpeciesId,
+    activeSubMenu,
+  ]);
+
+  const canInteractWithLcdPet =
+    !pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !isExitingAway;
+
+  const handleLcdSpritePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteractWithLcdPet) return;
+    if (holdDangleTimerRef.current) window.clearTimeout(holdDangleTimerRef.current);
+
+    gestureRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastDir: 0,
+      reversals: 0,
+      mode: 'none',
+    };
+    suppressNextClickRef.current = false;
+
+    holdDangleTimerRef.current = window.setTimeout(() => {
+      if (gestureRef.current.active && gestureRef.current.mode === 'none') {
+        gestureRef.current.mode = 'dangle';
+        suppressNextClickRef.current = true;
+        setLcdLiftY(-14);
+        setLcdMicroMood('dangling');
+        sound.playChirp();
+        triggerHaptic('light');
+        showLcdSpeech('Whoa—up in the air! 🐾', 2000);
+      }
+    }, 380);
+  };
+
+  const handleLcdSpritePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!g.active || !canInteractWithLcdPet) return;
+
+    const dxTotal = e.clientX - g.startX;
+    const dyTotal = e.clientY - g.startY;
+    const dxStep = e.clientX - g.lastX;
+
+    // Lifting up starts playful dangling
+    if (dyTotal <= -12 && Math.abs(dyTotal) > Math.abs(dxTotal) && g.mode !== 'rub') {
+      if (g.mode !== 'dangle') {
+        g.mode = 'dangle';
+        suppressNextClickRef.current = true;
+        if (holdDangleTimerRef.current) window.clearTimeout(holdDangleTimerRef.current);
+        setLcdLiftY(-14);
+        setLcdMicroMood('dangling');
+        sound.playChirp();
+        showLcdSpeech('Whoa—set me down gently! ✨', 2000);
+      }
+      return;
+    }
+
+    // Back-and-forth horizontal stroke counts as rubbing/petting!
+    if (Math.abs(dxStep) >= 5) {
+      const dir = dxStep > 0 ? 1 : -1;
+      if (g.lastDir !== 0 && dir !== g.lastDir) {
+        g.reversals += 1;
+      }
+      g.lastDir = dir;
+      g.lastX = e.clientX;
+
+      if (g.reversals >= 2 && g.mode !== 'rub') {
+        g.mode = 'rub';
+        suppressNextClickRef.current = true;
+        if (holdDangleTimerRef.current) window.clearTimeout(holdDangleTimerRef.current);
+        setLcdLiftY(0);
+        triggerLcdMicroMood('purr', 2100);
+        const now = Date.now();
+        if (now - lastRubAtRef.current > 1800) {
+          lastRubAtRef.current = now;
+          sound.playPurr();
+          triggerHaptic('light');
+          showLcdSpeech('Purrr~ right behind the ears! 💕', 2300);
+          onTouchBond?.('rub', 3);
+        }
+      }
+    }
+  };
+
+  const handleLcdSpritePointerUpOrCancel = () => {
+    if (holdDangleTimerRef.current) {
+      window.clearTimeout(holdDangleTimerRef.current);
+      holdDangleTimerRef.current = null;
+    }
+    const mode = gestureRef.current.mode;
+    gestureRef.current.active = false;
+    gestureRef.current.mode = 'none';
+
+    if (mode === 'dangle') {
+      setLcdLiftY(0);
+      setLcdMicroMood(null);
+      onTouchBond?.('dangle', 1);
+    }
+  };
+
+  const handleLcdSpriteTap = () => {
+    if (!canInteractWithLcdPet) return;
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+
+    const now = Date.now();
+    pokeTimesRef.current = [...pokeTimesRef.current.filter((t) => now - t < 2000), now];
+
+    if (pokeTimesRef.current.length >= 4) {
+      pokeTimesRef.current = [];
+      sound.playNudgeAnnoyed();
+      triggerHaptic('medium');
+      triggerLcdMicroMood('annoyed', 1800);
+      showLcdSpeech('Hey! Stop poking me! 💢', 2400);
+      const dodgeLeft = monX > 50;
+      setFacing(dodgeLeft ? 'left' : 'right');
+      setMonX((prev) => Math.max(16, Math.min(84, dodgeLeft ? prev - 14 : prev + 14)));
+      onTouchBond?.('poke', 1);
+      return;
+    }
+
+    onPetDigimon?.();
+  };
 
   // Trigger animations
   const triggerFeedMeatAnimation = () => {
@@ -1024,19 +1416,19 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   {/* Center stage: Digimon Sprite walking and moving across full LCD width (hidden while float overlay or training is active) */}
                   <div className="relative flex-1 w-full pb-0.5">
                     <AnimatePresence>
-                      {exitBubbleText && !isHiddenOnFloat && (
+                      {(exitBubbleText || lcdSpeech) && !isHiddenOnFloat && (
                         <motion.div
                           initial={{ opacity: 0, scale: 0.72, y: 4 }}
                           animate={{ opacity: 1, scale: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.72, y: 4 }}
-                          className="absolute top-0.5 z-40 pointer-events-none select-none transition-[left] duration-[900ms] ease-linear"
+                          className="absolute top-0.5 z-40 pointer-events-none select-none transition-[left] duration-[900ms] ease-linear max-w-[92%]"
                           style={{
                             left: `${Math.max(32, Math.min(68, monX))}%`,
                             transform: 'translateX(-50%)',
                           }}
                         >
-                          <div className="relative bg-white/95 text-slate-950 border-2 border-slate-950 rounded-xl px-2.5 py-1 shadow-lg text-[8px] font-pixel font-bold whitespace-nowrap leading-tight">
-                            <span>{exitBubbleText}</span>
+                          <div className="relative bg-white/95 text-slate-950 border-2 border-slate-950 rounded-xl px-2.5 py-1 shadow-lg text-[8px] font-pixel font-bold whitespace-normal text-center leading-tight max-w-[205px]">
+                            <span>{exitBubbleText || lcdSpeech}</span>
                             <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[5px] border-x-transparent border-t-[6px] border-t-slate-950" />
                             <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[4px] border-x-transparent border-t-[5px] border-t-white" />
                           </div>
@@ -1044,18 +1436,61 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       )}
                     </AnimatePresence>
 
+                    {/* Friendly Drop-In Visitor inside LCD */}
+                    {lcdVisitor && !isHiddenOnFloat && (
+                      <div
+                        className="absolute bottom-0.5 z-15 flex flex-col items-center transition-[left] duration-[1300ms] ease-linear cursor-pointer"
+                        style={{
+                          left: `${lcdVisitor.x}%`,
+                          transform: 'translateX(-50%)',
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (lcdVisitor.giftClaimed) return;
+                          sound.playVisitorChime();
+                          triggerHaptic('success');
+                          onVisitorGift?.(lcdVisitor.gift);
+                          setLcdVisitor((prev) => (prev ? { ...prev, giftClaimed: true } : null));
+                          showLcdSpeech(`Gift from ${lcdVisitor.species.name}: ${lcdVisitor.gift.label}!`, 3000);
+                        }}
+                        title={`Tap ${lcdVisitor.species.name} to accept gift!`}
+                      >
+                        {!lcdVisitor.giftClaimed && (
+                          <motion.span
+                            animate={{ y: [-2, -6, -2] }}
+                            transition={{ repeat: Infinity, duration: 1.1 }}
+                            className="mb-0.5 bg-amber-300 text-slate-950 border border-slate-950 rounded px-1 py-0.2 font-pixel text-[6.5px] font-bold whitespace-nowrap shadow"
+                          >
+                            🎁 {lcdVisitor.gift.label}
+                          </motion.span>
+                        )}
+                        <DigimonSprite
+                          species={lcdVisitor.species}
+                          action={lcdVisitor.x < 10 || lcdVisitor.x > 90 ? 'walk' : 'happy'}
+                          facing={lcdVisitor.facing}
+                          scale={0.78}
+                          showMoodIndicator={false}
+                        />
+                      </div>
+                    )}
+
                     {!isHiddenOnFloat && (
                       <div
-                        className={`absolute bottom-0.5 flex flex-col items-center z-10 ${
+                        onPointerDown={handleLcdSpritePointerDown}
+                        onPointerMove={handleLcdSpritePointerMove}
+                        onPointerUp={handleLcdSpritePointerUpOrCancel}
+                        onPointerCancel={handleLcdSpritePointerUpOrCancel}
+                        onPointerLeave={handleLcdSpritePointerUpOrCancel}
+                        className={`absolute bottom-0.5 flex flex-col items-center z-20 touch-none ${
                           suppressLeftTransition
                             ? ''
                             : isExitingAway
-                            ? 'transition-[left] duration-[900ms] ease-linear'
-                            : 'transition-[left] duration-[1600ms] ease-linear'
+                            ? 'transition-[left,transform] duration-[900ms] ease-linear'
+                            : 'transition-[left,transform] duration-[1600ms] ease-linear'
                         }`}
                         style={{
                           left: `${pet.stage === 'egg' || pet.isDead ? 50 : monX}%`,
-                          transform: 'translateX(-50%)',
+                          transform: `translate(-50%, ${lcdLiftY}px)`,
                         }}
                       >
                         <DigimonSprite
@@ -1088,21 +1523,18 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           isSleepy={isBedtime}
                           isInjured={currentHp <= Math.round(rpgStats.maxHp * 0.45)}
                           canEvolve={canEvolve}
+                          microMood={lcdMicroMood}
                           showMoodIndicator={
                             !pet.isDead &&
                             !pet.isFrozen &&
                             pet.stage !== 'egg' &&
                             !pet.isSleeping &&
-                            !pet.lightsOff
+                            !pet.lightsOff &&
+                            !lcdMicroMood
                           }
                           onClick={
-                            !pet.isDead &&
-                            !pet.isFrozen &&
-                            pet.stage !== 'egg' &&
-                            !pet.isSleeping &&
-                            !pet.lightsOff &&
-                            onPetDigimon
-                              ? onPetDigimon
+                            canInteractWithLcdPet && onPetDigimon
+                              ? handleLcdSpriteTap
                               : undefined
                           }
                         />

@@ -524,6 +524,91 @@
   will-change: transform, opacity;
 }
 
+/* ==========================================================================
+   LIVING COMPANION MICRO-MOOD & TACTILE REACTION ANIMATIONS
+   ========================================================================== */
+@keyframes spriteMoodPurr {
+  0%, 100% { transform: translateY(0) scaleX(1.03) scaleY(0.97) rotate(-1.5deg); }
+  50% { transform: translateY(-2px) scaleX(0.98) scaleY(1.03) rotate(1.5deg); }
+}
+
+@keyframes spriteMoodAnnoyed {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(-4px) translateY(-2px) rotate(-4deg); }
+  45% { transform: translateX(4px) translateY(-1px) rotate(4deg); }
+  70% { transform: translateX(-3px) rotate(-2deg); }
+}
+
+@keyframes spriteMoodDangling {
+  0%, 100% { transform: translateY(-4px) rotate(-5deg); }
+  25% { transform: translateY(-6px) rotate(5deg); }
+  50% { transform: translateY(-3px) rotate(-4deg); }
+  75% { transform: translateY(-7px) rotate(4deg); }
+}
+
+@keyframes spriteMoodYawn {
+  0%, 100% { transform: scaleX(1) scaleY(1); }
+  35% { transform: scaleX(0.95) scaleY(1.07); }
+  65% { transform: scaleX(1.03) scaleY(0.96); }
+}
+
+@keyframes spriteMoodSneeze {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-2px) scaleX(0.94) scaleY(1.06) rotate(-5deg); }
+  48% { transform: translateY(2px) scaleX(1.08) scaleY(0.9) rotate(6deg); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes spriteMoodShiver {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1.5px); }
+  75% { transform: translateX(1.5px); }
+}
+
+@keyframes spriteMoodBask {
+  0%, 100% { transform: translateY(0) scale(1); filter: brightness(1.04); }
+  50% { transform: translateY(-2px) scale(1.02); filter: brightness(1.12); }
+}
+
+@keyframes spriteMoodCurious {
+  0%, 100% { transform: rotate(0deg); }
+  40% { transform: rotate(-6deg) translateY(-1px); }
+  80% { transform: rotate(4deg); }
+}
+
+.sprite-mood-purr {
+  animation: spriteMoodPurr 0.62s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+.sprite-mood-annoyed {
+  animation: spriteMoodAnnoyed 0.42s ease-in-out 2;
+  transform-origin: bottom center;
+}
+.sprite-mood-dangling {
+  animation: spriteMoodDangling 0.56s ease-in-out infinite;
+  transform-origin: top center;
+}
+.sprite-mood-yawn {
+  animation: spriteMoodYawn 1.35s ease-in-out 1;
+  transform-origin: bottom center;
+}
+.sprite-mood-sneeze {
+  animation: spriteMoodSneeze 0.55s ease-out 1;
+  transform-origin: bottom center;
+}
+.sprite-mood-shiver {
+  animation: spriteMoodShiver 0.16s linear infinite;
+  transform-origin: bottom center;
+}
+.sprite-mood-bask {
+  animation: spriteMoodBask 2.2s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+.sprite-mood-curious {
+  animation: spriteMoodCurious 0.9s ease-in-out 1;
+  transform-origin: bottom center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .room-theme-wipe-enter {
     animation: roomThemeFadeOut 0.2s reverse ease-out forwards;
@@ -539,8 +624,17 @@
   .sprite-pet-aura,
   .sprite-pet-sparkle-l,
   .sprite-pet-sparkle-r,
-  .voice-eq-bar {
+  .voice-eq-bar,
+  .sprite-mood-purr,
+  .sprite-mood-annoyed,
+  .sprite-mood-dangling,
+  .sprite-mood-yawn,
+  .sprite-mood-sneeze,
+  .sprite-mood-shiver,
+  .sprite-mood-bask,
+  .sprite-mood-curious {
     animation: none;
   }
 }
+
 

@@ -8,8 +8,9 @@ import { Capacitor } from '@capacitor/core';
 import { AppUpdatePlugin, resolveTalkEndpointCandidates } from './appUpdater';
 import { DIGIMON_DATABASE } from '../data/digidex';
 
-import { DigimonStage, TamerBondProfile } from '../types/digimon';
+import { DigimonStage, RoomWeatherTheme, TamerBondProfile } from '../types/digimon';
 import { DigimonVoicePersona, resolveDigimonVoiceProfile } from './digimonVoice';
+import { getBondTierInfo, getTimeOfDaySegment } from './livingCompanion';
 
 export interface DigimonPersonalityProfile {
   name: string;
@@ -612,6 +613,7 @@ export function getContextualQuote(
     isSleeping?: boolean;
     batteryLevel?: number;
     currentTimeStr?: string;
+    roomWeather?: RoomWeatherTheme;
   }
 ): string {
   const profile = getPersonalityProfile(speciesId);
@@ -642,9 +644,11 @@ export function getContextualQuote(
     now - lastCuriousQuestionAtMs >= QUESTION_COOLDOWN_MS;
 
   const roll = Math.random();
+  const timeSeg = getTimeOfDaySegment();
+  const bond = getBondTierInfo(state?.tamerProfile, state?.happiness ?? 70);
 
-  // Occasional warm question about the Tamer (~22% only when cooldown is ready)
-  if (canAskQuestion && roll < 0.22) {
+  // Occasional warm question about the Tamer (~20% only when cooldown is ready)
+  if (canAskQuestion && roll < 0.2) {
     const qList = profile.curiousQuestions.length
       ? profile.curiousQuestions
       : DEFAULT_PERSONALITY.curiousQuestions;
@@ -655,9 +659,14 @@ export function getContextualQuote(
 
   quotesSinceCuriousQuestion += 1;
 
-  // Occasional callback to remembered facts about the Tamer
+  // Occasional callback to shared milestone memories & remembered facts
   const tp = state?.tamerProfile;
-  if (tp && roll < 0.34) {
+  if (tp?.milestoneMemories && tp.milestoneMemories.length > 0 && roll < 0.28) {
+    const mem = tp.milestoneMemories[Math.floor(Math.random() * Math.min(4, tp.milestoneMemories.length))];
+    return finalize(`Still remember ${mem.summary.toLowerCase()}—that was awesome, Tamer! ✨`);
+  }
+
+  if (tp && roll < 0.42) {
     if (tp.favoriteFood && Math.random() < 0.5) {
       return finalize(
         `I still remember you love ${tp.favoriteFood}, Tamer! Hope you get some soon! 😋`
@@ -671,8 +680,36 @@ export function getContextualQuote(
     }
   }
 
-  // Share something about itself (~28% of ambient remarks)
-  if (roll < 0.62) {
+  // Time-of-day or weather flavor (~18%)
+  if (roll < 0.56) {
+    if (state?.roomWeather === 'rainy') {
+      return finalize('Pitter-patter rain outside makes hanging out with you extra cozy, Tamer! 🌧️');
+    }
+    if (state?.roomWeather === 'snowy') {
+      return finalize('Snowflakes everywhere! Stay bundled up warm, Tamer! ❄️');
+    }
+    if (timeSeg === 'morning') {
+      return finalize('Fresh morning energy! Ready to tackle today together, Tamer! 🌅');
+    }
+    if (timeSeg === 'evening') {
+      return finalize('Evening skies look amazing... glad we made it through today together, Tamer! 🌇');
+    }
+    if (timeSeg === 'night') {
+      return finalize('Quiet starry night—I will keep watch right beside you, Tamer! 🌙');
+    }
+  }
+
+  // Deep bond warmth when trusted or soulbound
+  if ((bond.tier === 'soulbound' || bond.tier === 'trusted') && roll < 0.68) {
+    return finalize(
+      bond.tier === 'soulbound'
+        ? `No matter how crazy the Digital World gets, we're partners for life, Tamer! 💖`
+        : `You always look out for me, Tamer—I've got your back too! 🤝`
+    );
+  }
+
+  // Share something about itself
+  if (roll < 0.82) {
     const stories = profile.selfStories.length
       ? profile.selfStories
       : DEFAULT_PERSONALITY.selfStories;
@@ -842,6 +879,7 @@ export interface DigimonTalkParams {
   careMistakes?: number;
   userMessage?: string;
   actionContext?: string;
+  roomWeather?: RoomWeatherTheme;
   history?: DigimonChatTurn[];
   voicePersona?: DigimonVoicePersona;
   voiceMode?: boolean;
@@ -888,6 +926,8 @@ export async function fetchDigimonAiDialogue(params: DigimonTalkParams): Promise
     (params.stage as DigimonStage) || dbMon?.stage,
     dbMon
   );
+  const bondInfo = getBondTierInfo(params.tamerProfile, params.happiness ?? 70);
+  const timeOfDay = getTimeOfDaySegment();
 
   const { signal: externalSignal, ...serializableParams } = params;
   const payload = {
@@ -898,6 +938,9 @@ export async function fetchDigimonAiDialogue(params: DigimonTalkParams): Promise
     signatureMove: params.signatureMove || dbMon?.signatureMove?.name,
     playerName: params.playerName?.trim() || undefined,
     voicePersona: params.voicePersona || resolvedProfile.persona,
+    bondTier: bondInfo.label,
+    bondToneHint: bondInfo.toneHint,
+    timeOfDay,
   };
   const bodyJson = JSON.stringify(payload);
 

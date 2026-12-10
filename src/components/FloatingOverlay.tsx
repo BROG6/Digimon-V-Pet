@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue } from 'motion/react';
-import { PetState, DigimonSpecies, DigiEggInfo } from '../types/digimon';
+import { PetState, DigimonSpecies, DigiEggInfo, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './PixelItemIcons';
-import { sound } from '../utils/audio';
+import { sound, triggerHaptic } from '../utils/audio';
 import { getBatteryStatus, DeviceBatteryInfo } from '../utils/battery';
 import {
   Battery,
@@ -26,6 +26,11 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { fetchDigimonAiDialogue, getContextualQuote, DigimonChatTurn } from '../utils/digimonPersonality';
 import { digimonVoice, resolveDigimonVoiceProfile, unlockVoiceAudio } from '../utils/digimonVoice';
+import {
+  pickDropInVisitor,
+  pickSpeciesHabit,
+  pickSpontaneousCheckInQuote,
+} from '../utils/livingCompanion';
 import {
   OverlayPetState,
   GridLayoutPresetId,
@@ -58,6 +63,8 @@ interface FloatingOverlayProps {
   onOpenStats?: () => void;
   onOpenNativePip?: () => void;
   onUpdatePlayerName?: (name: string) => void;
+  onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
+  onVisitorGift?: (gift: VisitorGiftReward) => void;
   isOverlayActive: boolean;
   onToggleOverlay: () => void;
 }
@@ -150,6 +157,8 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   onOpenTraining: _onOpenTraining,
   onOpenNativePip,
   onUpdatePlayerName,
+  onTouchBond,
+  onVisitorGift,
   isOverlayActive,
   onToggleOverlay,
 }) => {
@@ -166,6 +175,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [currentAction, setCurrentAction] = useState<'idle' | 'walk' | 'sleep' | 'sick' | 'eat' | 'happy' | 'sit' | 'poop'>('idle');
+  const [floatMicroMood, setFloatMicroMood] = useState<SpriteMicroMood | null>(null);
   const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin'>('meat');
   const [speechBubble, setSpeechBubble] = useState<string | null>(null);
   const [bubblePlacement, setBubblePlacement] = useState<{ align: 'left' | 'center' | 'right'; below: boolean }>({
@@ -173,6 +183,16 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     below: false,
   });
   const [carriedItem, setCarriedItem] = useState<'meat' | null>(null);
+  const [dustMote, setDustMote] = useState<{ id: number; x: number; y: number; vx: number; vy: number } | null>(null);
+  const [floatVisitor, setFloatVisitor] = useState<{
+    species: DigimonSpecies;
+    greeting: string;
+    reply: string;
+    gift: VisitorGiftReward;
+    x: number;
+    y: number;
+    claimed: boolean;
+  } | null>(null);
   const [isOffScreenHidden, setIsOffScreenHidden] = useState<boolean>(false);
   const [isEvolvingFlash, setIsEvolvingFlash] = useState<boolean>(false);
   const [isDraggingPet, setIsDraggingPet] = useState<boolean>(false);
@@ -197,13 +217,27 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const speechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const carriedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const poopAnimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const microMoodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const visitorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapCountRef = useRef<number>(0);
   const lastTapMsRef = useRef<number>(0);
+  const singleTapPokeTimesRef = useRef<number[]>([]);
+  const dragStartXRef = useRef<number>(0);
+  const lastDragXRef = useRef<number>(0);
+  const dragDirRef = useRef<number>(0);
+  const dragFlipCountRef = useRef<number>(0);
+  const rubTriggeredDuringDragRef = useRef<boolean>(false);
   const prevSpeciesIdRef = useRef<string | undefined>(species?.id);
   const prevPoopCountRef = useRef<number>(pet.poopCount);
   const wasActiveForPoopRef = useRef<boolean>(false);
   const nextPoopIdRef = useRef<number>(1);
+  const dustMoteRef = useRef<{ id: number; x: number; y: number; vx: number; vy: number } | null>(null);
+  dustMoteRef.current = dustMote;
+  const onTouchBondRef = useRef(onTouchBond);
+  onTouchBondRef.current = onTouchBond;
+  const onVisitorGiftRef = useRef(onVisitorGift);
+  onVisitorGiftRef.current = onVisitorGift;
   const isFlying = isFlyingSpecies(species);
   const isPetSleeping = Boolean(pet.isSleeping || pet.lightsOff);
 
@@ -370,6 +404,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     speechTimerRef.current = setTimeout(() => {
       setSpeechBubble(null);
     }, readMs);
+  };
+
+  const triggerFloatMicroMood = (mood: SpriteMicroMood, durationMs: number = 2200) => {
+    if (microMoodTimerRef.current) clearTimeout(microMoodTimerRef.current);
+    setFloatMicroMood(mood);
+    microMoodTimerRef.current = setTimeout(() => {
+      setFloatMicroMood(null);
+    }, durationMs);
   };
 
   const wasOverlayActiveRef = useRef<boolean>(false);
@@ -847,8 +889,232 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   useEffect(() => {
     return () => {
       if (poopAnimTimerRef.current) clearTimeout(poopAnimTimerRef.current);
+      if (microMoodTimerRef.current) clearTimeout(microMoodTimerRef.current);
+      if (visitorTimerRef.current) clearTimeout(visitorTimerRef.current);
     };
   }, []);
+
+  // Screen awareness: welcome back, battery check-in, edge peeking, species habits, digital dust mote & drop-in visitors
+  useEffect(() => {
+    if (!isOverlayActive || pet.isDead || pet.isFrozen) {
+      setDustMote(null);
+      setFloatVisitor(null);
+      setFloatMicroMood(null);
+      return;
+    }
+
+    const lastSeen = pet.tamerProfile?.lastInteractionAt;
+    if (!isPetSleeping && lastSeen && Date.now() - lastSeen > 2 * 60 * 60 * 1000) {
+      const welcomeTimer = setTimeout(() => {
+        if (!isDraggingRef.current && !isOffScreenHidden) {
+          sound.playChirp();
+          triggerFloatMicroMood('purr', 2200);
+          showShortSpeech(
+            pickSpontaneousCheckInQuote({
+              speciesName: species?.name,
+              playerName: pet.playerName,
+              tamerProfile: pet.tamerProfile,
+              happiness: pet.happiness,
+              hunger: pet.hunger,
+              energy: pet.energy,
+              weather: pet.roomWeather,
+              reason: 'welcome_back',
+            }),
+            4800
+          );
+        }
+      }, 2400);
+      return () => clearTimeout(welcomeTimer);
+    }
+  }, [isOverlayActive]);
+
+  useEffect(() => {
+    if (!isOverlayActive || pet.isDead || pet.isFrozen || isPetSleeping) return;
+
+    const awarenessTimer = setInterval(() => {
+      if (
+        isDraggingRef.current ||
+        isMenuOpenRef.current ||
+        isChatInputOpen ||
+        isOffScreenHidden ||
+        Date.now() < eatLockUntilRef.current
+      ) {
+        return;
+      }
+
+      const roll = Math.random();
+      const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+      const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+      const rowYs = computeSurfaceRowYs(h, getGridRowRatios(gridPreset));
+
+      // 1. Spawn a friendly Drop-In Visitor (if none active)
+      if (roll < 0.17 && !floatVisitor) {
+        const plan = pickDropInVisitor(pet.currentSpeciesId, pet.unlockedSpeciesIds, pet.playerName);
+        if (plan) {
+          const p = physicsRef.current;
+          const placeLeft = p.posX > w * 0.5;
+          const vx = placeLeft ? 18 : Math.max(18, w - 104);
+          const vy = isFlying
+            ? Math.max(110, Math.min(h - 190, p.posY))
+            : (rowYs[Math.min(p.rowIndex, Math.max(0, rowYs.length - 1))] ?? h - 120) - 72;
+          setFloatVisitor({
+            ...plan,
+            x: vx,
+            y: vy,
+            claimed: false,
+          });
+          sound.playVisitorChime();
+          setFacing(vx >= p.posX ? 'right' : 'left');
+          showShortSpeech(`${plan.species.name} dropped by! Tap their 🎁!`, 4200);
+          if (visitorTimerRef.current) clearTimeout(visitorTimerRef.current);
+          visitorTimerRef.current = setTimeout(() => {
+            setFloatVisitor(null);
+          }, 13500);
+          return;
+        }
+      }
+
+      // 2. Spawn a drifting digital dust mote for the Digimon to notice/chase
+      if (roll < 0.36 && !dustMoteRef.current) {
+        const moteX = Math.max(36, Math.min(w - 48, 40 + Math.random() * (w - 90)));
+        const moteY = Math.max(120, Math.min(h - 170, 140 + Math.random() * (h - 330)));
+        setDustMote({
+          id: Date.now(),
+          x: moteX,
+          y: moteY,
+          vx: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.45),
+          vy: (Math.random() - 0.5) * 0.5,
+        });
+        triggerFloatMicroMood('curious', 2400);
+        setFacing(moteX >= physicsRef.current.posX ? 'right' : 'left');
+        if (Math.random() < 0.55) {
+          showShortSpeech('Ooh, a drifting pixel spark! ✨', 2800);
+        }
+        return;
+      }
+
+      // 3. Edge peeking curiosity
+      if (roll < 0.52) {
+        const p = physicsRef.current;
+        const peekLeft = Math.random() < 0.5;
+        p.petState = 'WALKING_GRID';
+        p.targetX = peekLeft ? 6 : Math.max(12, w - SPRITE_BOX_WIDTH - 6);
+        setFacing(peekLeft ? 'right' : 'left');
+        triggerFloatMicroMood('curious', 2500);
+        showShortSpeech(
+          battery.level <= 20
+            ? pickSpontaneousCheckInQuote({
+                playerName: pet.playerName,
+                happiness: pet.happiness,
+                hunger: pet.hunger,
+                energy: pet.energy,
+                batteryLevel: battery.level,
+                batteryCharging: battery.charging,
+                reason: 'battery',
+              })
+            : 'Keeping watch from the edge of your screen! 👀',
+          3600
+        );
+        return;
+      }
+
+      // 4. Battery / time-of-day / species habit
+      if (roll < 0.72 && (battery.level <= 20 || battery.charging)) {
+        triggerFloatMicroMood(battery.charging ? 'bask' : 'curious', 2500);
+        showShortSpeech(
+          pickSpontaneousCheckInQuote({
+            speciesName: species?.name,
+            playerName: pet.playerName,
+            tamerProfile: pet.tamerProfile,
+            happiness: pet.happiness,
+            hunger: pet.hunger,
+            energy: pet.energy,
+            batteryLevel: battery.level,
+            batteryCharging: battery.charging,
+            reason: 'battery',
+          }),
+          4200
+        );
+        return;
+      }
+
+      const habit = pickSpeciesHabit({
+        speciesId: pet.currentSpeciesId,
+        species,
+        hunger: pet.hunger,
+        energy: pet.energy,
+        happiness: pet.happiness,
+        isSick: pet.isSick,
+        weather: pet.roomWeather,
+      });
+      triggerFloatMicroMood(habit.mood, 2500);
+      if (habit.mood === 'yawn') sound.playYawn();
+      else if (habit.mood === 'sneeze') sound.playSneeze();
+      else sound.playChirp();
+      showShortSpeech(habit.caption, 3200);
+    }, 26000);
+
+    return () => clearInterval(awarenessTimer);
+  }, [
+    isOverlayActive,
+    pet.isDead,
+    pet.isFrozen,
+    isPetSleeping,
+    isChatInputOpen,
+    isOffScreenHidden,
+    gridPreset,
+    isFlying,
+    floatVisitor,
+    battery.level,
+    battery.charging,
+    pet.currentSpeciesId,
+    pet.unlockedSpeciesIds,
+    pet.playerName,
+    pet.happiness,
+    pet.hunger,
+    pet.energy,
+    pet.isSick,
+    pet.roomWeather,
+    species,
+  ]);
+
+  // Animate digital dust mote gently and let the Digimon catch it if nearby
+  useEffect(() => {
+    if (!dustMote || !isOverlayActive) return;
+    const moteTick = setInterval(() => {
+      setDustMote((prev) => {
+        if (!prev) return null;
+        const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+        const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+        let nx = prev.x + prev.vx;
+        let ny = prev.y + prev.vy + Math.sin(Date.now() * 0.004) * 0.35;
+        let nvx = prev.vx;
+        let nvy = prev.vy;
+        if (nx < 20 || nx > w - 42) nvx = -nvx;
+        if (ny < 95 || ny > h - 140) nvy = -nvy;
+        nx = Math.max(20, Math.min(w - 42, nx));
+        ny = Math.max(95, Math.min(h - 140, ny));
+
+        const p = physicsRef.current;
+        const petCenterX = p.posX + SPRITE_BOX_WIDTH * 0.5;
+        const petCenterY = p.posY + 42;
+        if (Math.hypot(nx - petCenterX, ny - petCenterY) < 42 && !isOffScreenHidden) {
+          sound.playChirp();
+          triggerFloatMicroMood('purr', 1800);
+          setCurrentAction('happy');
+          onTouchBondRef.current?.('rub', 2);
+          showShortSpeech('Caught the pixel spark! ✨', 2400);
+          setTimeout(() => {
+            setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+          }, 1200);
+          return null;
+        }
+        if (Date.now() - prev.id > 15000) return null;
+        return { ...prev, x: nx, y: ny, vx: nvx, vy: nvy };
+      });
+    }, 60);
+    return () => clearInterval(moteTick);
+  }, [dustMote?.id, isOverlayActive, isOffScreenHidden]);
 
   // Safety watchdog to prevent talk function from ever getting stuck
   useEffect(() => {
@@ -909,6 +1175,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           history: priorHistory,
           voicePersona: profile.persona,
           voiceMode: canAutoSpeak && !sound.getMuted(),
+          roomWeather: pet.roomWeather,
         });
 
         setChatHistory((prev) => [...prev, { role: 'model', text: result.text }]);
@@ -919,6 +1186,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         } else {
           sound.playAlert();
         }
+        onTouchBondRef.current?.('rub', 2);
         setCurrentAction('happy');
         setTimeout(() => {
           setCurrentAction(pet.isSick ? 'sick' : 'idle');
@@ -937,6 +1205,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           hunger: pet.hunger,
           poopCount: pet.poopCount,
           happiness: pet.happiness,
+          roomWeather: pet.roomWeather,
         });
         updateBubblePlacement();
         setSpeechBubble(fallback);
@@ -957,6 +1226,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       isSleeping: pet.isSleeping,
       batteryLevel: battery.level,
       currentTimeStr,
+      roomWeather: pet.roomWeather,
     });
 
     updateBubblePlacement();
@@ -1001,10 +1271,35 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       tapCountRef.current = 0;
       lastTapMsRef.current = 0;
       if (currentTapCount === 2) {
+        singleTapPokeTimesRef.current = [];
         sound.playButton();
         setIsMenuOpen((prev) => !prev);
       } else {
-        sound.playButton();
+        const pokeNow = Date.now();
+        const recentPokes = singleTapPokeTimesRef.current.filter((t) => pokeNow - t < 7000);
+        recentPokes.push(pokeNow);
+        singleTapPokeTimesRef.current = recentPokes;
+
+        if (!isPetSleeping && recentPokes.length >= 4) {
+          singleTapPokeTimesRef.current = [];
+          sound.playNudgeAnnoyed();
+          triggerHaptic('medium');
+          triggerFloatMicroMood('annoyed', 2100);
+          onTouchBondRef.current?.('poke', 0);
+
+          const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+          const p = physicsRef.current;
+          const dodgeRight = p.posX < w * 0.5;
+          const nextX = Math.max(12, Math.min(w - SPRITE_BOX_WIDTH - 12, p.posX + (dodgeRight ? 42 : -42)));
+          p.posX = nextX;
+          p.targetX = nextX;
+          xMotion.set(nextX);
+          setFacing(dodgeRight ? 'left' : 'right');
+          showShortSpeech('Hey! Stop poking me! 💢', 2400);
+          return;
+        }
+
+        sound.playChirp();
         if (!speechBubble) {
           triggerSpeech();
         }
@@ -1244,6 +1539,86 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         ))}
       </AnimatePresence>
 
+      {/* Drifting Digital Dust Mote (tappable or catchable by Digimon) */}
+      <AnimatePresence>
+        {dustMote && (
+          <motion.button
+            key={`float-mote-${dustMote.id}`}
+            type="button"
+            initial={{ scale: 0, opacity: 0 }}
+            animate={{ scale: [0.9, 1.25, 0.9], opacity: [0.7, 1, 0.7] }}
+            exit={{ scale: 0, opacity: 0 }}
+            transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
+            style={{ left: dustMote.x, top: dustMote.y }}
+            onClick={(e) => {
+              e.stopPropagation();
+              sound.playChirp();
+              triggerHaptic('light');
+              triggerFloatMicroMood('purr', 1800);
+              onTouchBondRef.current?.('rub', 2);
+              showShortSpeech('Caught that pixel spark! ✨', 2400);
+              setDustMote(null);
+            }}
+            aria-label="Catch floating pixel spark"
+            className="fixed z-20 w-11 h-11 flex items-center justify-center pointer-events-auto cursor-pointer select-none"
+          >
+            <span className="w-3.5 h-3.5 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.95)] ring-2 ring-cyan-300/70" />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* Friendly Drop-In Visitor Cameo in Float Mode */}
+      <AnimatePresence>
+        {floatVisitor && (
+          <motion.div
+            key={`float-visitor-${floatVisitor.species.id}`}
+            initial={{ scale: 0.4, opacity: 0, y: 12 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.4, opacity: 0, y: 12 }}
+            style={{ left: floatVisitor.x, top: floatVisitor.y }}
+            className="fixed z-20 flex flex-col items-center pointer-events-auto select-none"
+          >
+            <div className="mb-1 max-w-[150px] bg-amber-50/95 text-slate-900 border-2 border-slate-900 rounded-xl px-2 py-0.5 text-[9px] font-bold shadow-lg text-center leading-tight">
+              {floatVisitor.greeting}
+            </div>
+            <div className="relative flex items-center">
+              <div className="opacity-95 filter drop-shadow-md">
+                <DigimonSprite
+                  species={floatVisitor.species}
+                  action={floatVisitor.claimed ? 'happy' : 'idle'}
+                  facing={floatVisitor.x > winW * 0.5 ? 'left' : 'right'}
+                  scale={0.62}
+                />
+              </div>
+              {!floatVisitor.claimed && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sound.playVisitorChime();
+                    triggerHaptic('success');
+                    onVisitorGiftRef.current?.(floatVisitor.gift);
+                    setFloatVisitor((prev) => (prev ? { ...prev, claimed: true } : null));
+                    showShortSpeech(
+                      `${floatVisitor.reply} (${floatVisitor.gift.label}!)`,
+                      4200
+                    );
+                    triggerFloatMicroMood('purr', 2200);
+                    if (visitorTimerRef.current) clearTimeout(visitorTimerRef.current);
+                    visitorTimerRef.current = setTimeout(() => setFloatVisitor(null), 2600);
+                  }}
+                  aria-label={`Accept gift from ${floatVisitor.species.name}`}
+                  className="ml-0.5 min-w-[44px] min-h-[44px] px-2 py-1 rounded-2xl bg-amber-400 hover:bg-amber-300 border-2 border-slate-950 text-slate-950 font-pixel text-[9px] shadow-xl flex flex-col items-center justify-center cursor-pointer active:scale-90 transition-transform animate-bounce"
+                >
+                  <span>🎁</span>
+                  <span>GIFT</span>
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Floating Digimon Companion Hitbox */}
       <motion.div
         drag={!isOffScreenHidden}
@@ -1251,18 +1626,48 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         style={{ x: xMotion, y: yMotion }}
         onDragStart={() => {
           isDraggingRef.current = true;
+          dragStartXRef.current = xMotion.get();
+          lastDragXRef.current = xMotion.get();
+          dragDirRef.current = 0;
+          dragFlipCountRef.current = 0;
+          rubTriggeredDuringDragRef.current = false;
           if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
           tapCountRef.current = 0;
           lastTapMsRef.current = 0;
           setIsMenuOpen(false);
           setIsDraggingPet(true);
           setIsOverDismissZone(false);
+          if (!isPetSleeping) {
+            if (microMoodTimerRef.current) clearTimeout(microMoodTimerRef.current);
+            setFloatMicroMood('dangling');
+          }
           setCurrentAction('walk');
         }}
         onDrag={() => {
+          const curX = xMotion.get();
+          const curY = yMotion.get();
           const screenH = typeof window !== 'undefined' ? window.innerHeight : 760;
-          const over = yMotion.get() + SPRITE_FOOT_OFFSET >= screenH - 105;
+          const over = curY + SPRITE_FOOT_OFFSET >= screenH - 105;
           setIsOverDismissZone(over);
+
+          // Gentle back-and-forth wiggle in place counts as rubbing/petting
+          const dx = curX - lastDragXRef.current;
+          if (Math.abs(dx) >= 4) {
+            const nextDir = dx > 0 ? 1 : -1;
+            if (dragDirRef.current !== 0 && nextDir !== dragDirRef.current && Math.abs(curX - dragStartXRef.current) < 85) {
+              dragFlipCountRef.current += 1;
+              if (dragFlipCountRef.current >= 4 && !rubTriggeredDuringDragRef.current && !over) {
+                rubTriggeredDuringDragRef.current = true;
+                sound.playPurr();
+                triggerHaptic('light');
+                triggerFloatMicroMood('purr', 2200);
+                onTouchBondRef.current?.('rub', 3);
+                showShortSpeech('Purring~ that feels cozy! 💕', 2600);
+              }
+            }
+            dragDirRef.current = nextDir;
+            lastDragXRef.current = curX;
+          }
         }}
         onDragEnd={() => {
           isDraggingRef.current = false;
@@ -1272,6 +1677,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           const shouldClose = yMotion.get() + SPRITE_FOOT_OFFSET >= screenH - 105;
           setIsOverDismissZone(false);
           if (shouldClose) {
+            setFloatMicroMood(null);
             sound.playButton();
             onToggleOverlay();
             return;
@@ -1295,6 +1701,10 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           p.posY = droppedY;
           xMotion.set(clampedX);
           yMotion.set(droppedY);
+          if (!rubTriggeredDuringDragRef.current) {
+            setFloatMicroMood(null);
+            onTouchBondRef.current?.('dangle', 1);
+          }
           setCurrentAction(isPetSleeping ? 'sleep' : pet.isSick ? 'sick' : 'idle');
         }}
         className={`absolute top-0 left-0 flex flex-col items-center select-none transition-opacity duration-200 ${
@@ -1448,6 +1858,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             action={currentAction}
             eatItem={activeEatItem}
             facing={facing}
+            microMood={floatMicroMood}
             scale={0.8}
             onClick={handleSpriteClick}
           />

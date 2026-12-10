@@ -312,6 +312,10 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
         careMistakes = 0,
         userMessage,
         actionContext,
+        roomWeather = '',
+        bondTier = '',
+        bondToneHint = '',
+        timeOfDay = '',
         history = [],
         voicePersona = null,
         voiceMode = false,
@@ -333,6 +337,15 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
         }
         if (tamerProfile.favoriteColor) memoryParts.push(`Favorite color: ${String(tamerProfile.favoriteColor)}`);
         if (tamerProfile.moodNote) memoryParts.push(`Recent mood/day note: ${String(tamerProfile.moodNote)}`);
+        if (Array.isArray(tamerProfile.milestoneMemories) && tamerProfile.milestoneMemories.length > 0) {
+          const recentMilestones = tamerProfile.milestoneMemories
+            .slice(0, 4)
+            .map((m: any) => String(m?.summary || '').trim())
+            .filter(Boolean);
+          if (recentMilestones.length > 0) {
+            memoryParts.push(`Shared milestone memories together: ${recentMilestones.join(' | ')}`);
+          }
+        }
       }
 
       const personaLines: string[] = [];
@@ -373,7 +386,8 @@ ${signatureMove ? `- Signature Attack: ${signatureMove}` : ''}
 ${description ? `- Lore: ${description}` : ''}
 ${cleanPlayerName ? `- Your Human Partner's Name: ${cleanPlayerName} — IMPORTANT: Address them directly by their name "${cleanPlayerName}" warmly and naturally when talking to them!` : '- Human Partner Name: Not set yet (call them warmly "Tamer" or "partner").'}
 ${tamerName ? `- Egg Baby Lineage / Lore Note: ${tamerName}` : ''}
-${memoryParts.length > 0 ? `\nWHAT YOU REMEMBER ABOUT YOUR HUMAN PARTNER:\n- ${memoryParts.join('\n- ')}` : ''}
+${bondTier ? `- Relationship Bond Tier: ${String(bondTier)} (${String(bondToneHint || 'warm loyal partner')})` : ''}
+${memoryParts.length > 0 ? `\nWHAT YOU REMEMBER ABOUT YOUR HUMAN PARTNER & SHARED JOURNEY:\n- ${memoryParts.join('\n- ')}` : ''}
 
 CURRENT LIVE VITALS & RECORD:
 - Hunger: ${hunger}/100 (${hunger < 30 ? 'STARVING — craving Big Meat!' : hunger > 80 ? 'Full & satisfied' : 'Normal'})
@@ -383,6 +397,7 @@ CURRENT LIVE VITALS & RECORD:
 - Health: ${isSick ? 'SICK (needs Vitamins/Medicine!)' : 'Healthy'}
 - Mess on screen: ${poopCount > 0 ? `${poopCount} poop(s) need flushing!` : 'Clean'}
 - Colosseum Record: ${battlesWon} wins out of ${battlesTotal} battles • Care mistakes: ${careMistakes}
+${timeOfDay || roomWeather ? `- Current Time & Room Weather: ${[timeOfDay, roomWeather].filter(Boolean).join(' · ')}` : ''}
 ${actionContext ? `- Recent Event: ${actionContext}` : ''}
 
 VOICE & ROLEPLAY GUIDELINES:

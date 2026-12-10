@@ -234,6 +234,30 @@ export type ShopItemId =
 
 export type RoomWeatherTheme = 'sunny' | 'rainy' | 'snowy';
 
+export interface BondMemoryEvent {
+  id: string;
+  kind: 'evolution' | 'comeback' | 'recovery' | 'visitor' | 'bond' | 'streak';
+  summary: string;
+  timestamp: number;
+}
+
+export interface VisitorGiftReward {
+  kind: 'meat' | 'bits' | 'happiness';
+  amount: number;
+  label: string;
+  visitorName: string;
+}
+
+export type SpriteMicroMood =
+  | 'purr'
+  | 'annoyed'
+  | 'dangling'
+  | 'yawn'
+  | 'sneeze'
+  | 'shiver'
+  | 'bask'
+  | 'curious';
+
 export interface TamerBondProfile {
   favoriteFood?: string;
   hobbies?: string[];
@@ -242,6 +266,11 @@ export interface TamerBondProfile {
   recentFacts?: string[];
   lastCuriousTopic?: string;
   lastQuestionAskedAt?: number;
+  bondScore?: number;
+  praiseStreak?: number;
+  lastInteractionAt?: number;
+  lastWeatherSeen?: RoomWeatherTheme;
+  milestoneMemories?: BondMemoryEvent[];
 }
 
 export interface PetState {

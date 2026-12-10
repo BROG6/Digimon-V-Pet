@@ -126,6 +126,18 @@ public class FloatingPetService extends Service {
     private String currentAmbientMood = "";
     private long nextAmbientPulseAtMs = 0L;
 
+    // Stationary tappable on-screen poop piles (remain on screen even if Digimon walks off-screen)
+    private static class PoopWindowItem {
+        FrameLayout container;
+        PoopPileView view;
+        WindowManager.LayoutParams lp;
+        float x;
+        float y;
+        int rowIndex;
+    }
+    private final List<PoopWindowItem> poopWindows = new ArrayList<>();
+    private int lastSyncedPoopCount = 0;
+
     // Bottom drag-to-close dismiss drop target
     private LinearLayout dismissContainer;
     private TextView dismissCircleView;
@@ -268,6 +280,8 @@ public class FloatingPetService extends Service {
     private long hungerHeartMs = 3600000L;
     private long lastHungerDropAtMs = 0L;
     private long lastHungerClockStepMs = 0L;
+    private long poopIntervalMs = 3600000L;
+    private long lastPoopAtMs = 0L;
     private boolean isPetSleeping = false;
     private String currentSpeciesName = "Digimon";
     private String currentSpeciesId = "agumon";
@@ -1391,10 +1405,12 @@ public class FloatingPetService extends Service {
             }
             int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
             int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
+            boolean pendingPoopCleaned = syncPrefs.getBoolean("pendingPoopCleaned", false);
+            long lastOverlayPoopCleanAtMs = syncPrefs.getLong("lastOverlayPoopCleanAtMs", 0L);
             petHunger = syncPrefs.getInt("lastKnownHunger", petHunger);
             petHappiness = syncPrefs.getInt("lastKnownHappiness", petHappiness);
             petEnergy = syncPrefs.getInt("lastKnownEnergy", petEnergy);
-            petPoopCount = syncPrefs.getInt("lastKnownPoopCount", petPoopCount);
+            petPoopCount = pendingPoopCleaned ? 0 : syncPrefs.getInt("lastKnownPoopCount", petPoopCount);
             isPetSick = syncPrefs.getBoolean("lastKnownIsSick", isPetSick);
             isPetSleepy = syncPrefs.getBoolean("lastKnownIsSleepy", isPetSleepy);
             isPetInjured = syncPrefs.getBoolean("lastKnownIsInjured", isPetInjured);
@@ -1405,6 +1421,12 @@ public class FloatingPetService extends Service {
             isPetFrozen = syncPrefs.getBoolean("isPetFrozen", isPetFrozen);
             hungerHeartMs = syncPrefs.getLong("hungerHeartMs", hungerHeartMs);
             lastHungerDropAtMs = syncPrefs.getLong("lastHungerDropAtMs", nowMs);
+            poopIntervalMs = syncPrefs.getLong("poopIntervalMs", poopIntervalMs);
+            long savedPoopAt = syncPrefs.getLong("lastPoopAtMs", nowMs);
+            if (pendingPoopCleaned && lastOverlayPoopCleanAtMs > savedPoopAt) {
+                savedPoopAt = lastOverlayPoopCleanAtMs;
+            }
+            lastPoopAtMs = savedPoopAt;
             if (lastOffScreenAtMs == 0L) {
                 lastOffScreenAtMs = nowMs;
             }
@@ -1426,11 +1448,16 @@ public class FloatingPetService extends Service {
         hungerHeartMs = intent.getLongExtra("hungerHeartMs", syncPrefs.getLong("hungerHeartMs", hungerHeartMs));
         long incAnchor = intent.getLongExtra("lastHungerDropAtMs", syncPrefs.getLong("lastHungerDropAtMs", nowMs));
         if (incAnchor <= 0L) incAnchor = nowMs;
+        poopIntervalMs = intent.getLongExtra("poopIntervalMs", syncPrefs.getLong("poopIntervalMs", poopIntervalMs));
+        long incPoopAnchor = intent.getLongExtra("lastPoopAtMs", syncPrefs.getLong("lastPoopAtMs", nowMs));
+        if (incPoopAnchor <= 0L) incPoopAnchor = nowMs;
 
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
         int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
         int pendingPraise = Math.max(0, syncPrefs.getInt("pendingPraiseCount", 0));
         long lastOverlayMeatAtMs = syncPrefs.getLong("lastOverlayMeatAtMs", 0L);
+        boolean pendingPoopCleaned = syncPrefs.getBoolean("pendingPoopCleaned", false);
+        long lastOverlayPoopCleanAtMs = syncPrefs.getLong("lastOverlayPoopCleanAtMs", 0L);
 
         pendingPreviewRowIndex = intent.getIntExtra("previewRowIndex", -1);
         petHunger = intent.getIntExtra("hunger", syncPrefs.getInt("lastKnownHunger", 80));
@@ -1467,10 +1494,20 @@ public class FloatingPetService extends Service {
             isPetSick = false;
             petEnergy = Math.min(100, petEnergy + pendingVit * 20);
         }
-        if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0) {
-            petHappiness = Math.min(100, petHappiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15);
+        if (pendingPoopCleaned) {
+            petPoopCount = 0;
+            if (lastOverlayPoopCleanAtMs > incPoopAnchor) {
+                incPoopAnchor = lastOverlayPoopCleanAtMs;
+            }
+        }
+        if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0 || pendingPoopCleaned) {
+            petHappiness = Math.min(
+                100,
+                petHappiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0)
+            );
         }
         lastHungerDropAtMs = incAnchor;
+        lastPoopAtMs = incPoopAnchor;
 
         String sName = intent.getStringExtra("speciesName");
         if (sName != null && !sName.isEmpty()) currentSpeciesName = sName;
@@ -1829,6 +1866,7 @@ public class FloatingPetService extends Service {
                             setChatBarVisible(false);
                             hideNativeBubble();
                             hideNeedsBubbleWindow();
+                            clearPoopWindows();
                             markOverlayShouldRun(false);
                             stopForegroundCompat();
                             stopSelf();
@@ -1890,6 +1928,7 @@ public class FloatingPetService extends Service {
         setupDismissOverlay(layoutType);
         scheduleTopOffsetCalibration();
         refreshNeedsBubbleState();
+        syncPoopWindowsToCount(false);
     }
 
     private void openMainApp() {
@@ -2499,6 +2538,289 @@ public class FloatingPetService extends Service {
                 px(canvas, x0, y0, ps, 7, 11, 2, 2, 0xFFFDE047);
             }
         }
+    }
+
+    private static class PoopPileView extends View {
+        private final Paint paint = new Paint();
+        private final RectF shadowRect = new RectF();
+        private int stinkStep = 0;
+
+        private static final String[] POOP_GRID = new String[] {
+            "................",
+            "................",
+            "........KK......",
+            ".......KHHK.....",
+            "......KHHLLK....",
+            "......KHLLMK....",
+            "....KKKKLMKKKK..",
+            "...KHHHHLLLLMMK.",
+            "..KHHLLLLLLMMMDK",
+            "..KLLMMMMMMMDDDK",
+            ".KKKMMMMMMMMDDKK",
+            "KHHHLLLLLLLLMMDK",
+            "KHLLLLLMMMMMMMDK",
+            "KLLMMMMDDDDDDDDK",
+            ".KKKKKKKKKKKKKK.",
+            "................",
+        };
+
+        public PoopPileView(Context context) {
+            super(context);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setAntiAlias(false);
+        }
+
+        public void setStinkStep(int step) {
+            if (this.stinkStep != step) {
+                this.stinkStep = step;
+                invalidate();
+            }
+        }
+
+        private int colorForChar(char ch) {
+            switch (ch) {
+                case 'K': return 0xFF3B2109;
+                case 'H': return 0xFFF3C16E;
+                case 'L': return 0xFFD99A44;
+                case 'M': return 0xFFB5752B;
+                case 'D': return 0xFF865018;
+                default: return 0;
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0f || h <= 0f) return;
+
+            float density = getResources().getDisplayMetrics().density;
+            float topStinkSpace = 7f * density;
+            float iconSize = Math.min(w - 4f * density, h - topStinkSpace - 3f * density);
+            if (iconSize <= 0f) return;
+            float ps = iconSize / 16f;
+            float x0 = (w - iconSize) * 0.5f;
+            float y0 = h - iconSize - 2f * density;
+
+            // Ground shadow beneath pile
+            paint.setAntiAlias(true);
+            paint.setColor(0x66000000);
+            shadowRect.set(x0 + iconSize * 0.14f, h - 4.5f * density, x0 + iconSize * 0.86f, h - 0.5f * density);
+            canvas.drawOval(shadowRect, paint);
+            paint.setAntiAlias(false);
+
+            // Subtle rising pixel stink wisps
+            float wispOffsetA = (stinkStep % 2 == 0) ? 0f : -1.5f * density;
+            float wispOffsetB = (stinkStep % 2 == 0) ? -1.5f * density : 0f;
+            paint.setColor(0xCCA3E635);
+            canvas.drawRect(x0 + iconSize * 0.30f, y0 - 4f * density + wispOffsetA, x0 + iconSize * 0.30f + 2.2f * density, y0 - 0.5f * density + wispOffsetA, paint);
+            paint.setColor(0xCCFCD34D);
+            canvas.drawRect(x0 + iconSize * 0.64f, y0 - 5f * density + wispOffsetB, x0 + iconSize * 0.64f + 2.2f * density, y0 - 1.2f * density + wispOffsetB, paint);
+
+            // Crisp 16x16 pixel poop coil
+            for (int r = 0; r < POOP_GRID.length; r++) {
+                String row = POOP_GRID[r];
+                for (int c = 0; c < row.length(); c++) {
+                    int color = colorForChar(row.charAt(c));
+                    if (color == 0) continue;
+                    paint.setColor(color);
+                    canvas.drawRect(
+                        x0 + c * ps,
+                        y0 + r * ps,
+                        x0 + (c + 1) * ps,
+                        y0 + (r + 1) * ps,
+                        paint
+                    );
+                }
+            }
+        }
+    }
+
+    private void clearPoopWindows() {
+        if (windowManager != null) {
+            for (PoopWindowItem item : poopWindows) {
+                if (item != null && item.container != null) {
+                    try {
+                        windowManager.removeView(item.container);
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        poopWindows.clear();
+        lastSyncedPoopCount = 0;
+    }
+
+    private int getOverlayWindowLayoutType() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+        }
+        return WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    private float[] clampPoopWindowCoords(float rawX, float rawY, int boxW, int boxH) {
+        int minX = dpToPx(10);
+        int maxX = Math.max(minX + 20, screenW - boxW - dpToPx(10));
+        int minY = Math.max(dpToPx(24), dpToPx(64) - topSystemOffsetPx);
+        int maxY = Math.max(minY + 40, screenH - boxH - dpToPx(22) - topSystemOffsetPx);
+        float cx = Math.max(minX, Math.min(maxX, rawX));
+        float cy = Math.max(minY, Math.min(maxY, rawY));
+        return new float[] { cx, cy };
+    }
+
+    private float[] pickScatteredPoopCoords(int boxW, int boxH, int[] outRowIdx) {
+        int minX = dpToPx(14);
+        int maxX = Math.max(minX + 24, screenW - boxW - dpToPx(14));
+        float bestX = minX;
+        float bestY = Math.max(dpToPx(80), screenH * 0.65f);
+        int bestRow = -1;
+        float bestDist = -1f;
+
+        for (int attempt = 0; attempt < 18; attempt++) {
+            int candRow = -1;
+            float rawY;
+            if (!isFlyingPet && rowYs != null && rowYs.length > 0) {
+                candRow = random.nextInt(rowYs.length);
+                rawY = rowYs[candRow] - boxH - topSystemOffsetPx;
+            } else {
+                float minFlyY = Math.max(dpToPx(60), screenH * 0.42f);
+                float maxFlyY = Math.max(minFlyY + 40f, screenH - boxH - dpToPx(30) - topSystemOffsetPx);
+                rawY = minFlyY + random.nextFloat() * (maxFlyY - minFlyY);
+            }
+            float rawX = minX + random.nextFloat() * (maxX - minX);
+            float[] clamped = clampPoopWindowCoords(rawX, rawY, boxW, boxH);
+
+            float minDist = Float.MAX_VALUE;
+            for (PoopWindowItem existing : poopWindows) {
+                float d = (float) Math.hypot(clamped[0] - existing.x, clamped[1] - existing.y);
+                if (d < minDist) minDist = d;
+            }
+            if (minDist > bestDist) {
+                bestDist = minDist;
+                bestX = clamped[0];
+                bestY = clamped[1];
+                bestRow = candRow;
+            }
+            if (minDist >= dpToPx(56)) break;
+        }
+        outRowIdx[0] = bestRow;
+        return new float[] { bestX, bestY };
+    }
+
+    private void syncPoopWindowsToCount(boolean preferDropAtPet) {
+        if (windowManager == null) return;
+        int targetCount = Math.max(0, Math.min(4, petPoopCount));
+        if (targetCount == 0 || isDepartingForBattle) {
+            if (!poopWindows.isEmpty()) {
+                clearPoopWindows();
+            }
+            lastSyncedPoopCount = targetCount;
+            return;
+        }
+
+        refreshScreenMetrics();
+        int boxW = dpToPx(42);
+        int boxH = dpToPx(46);
+
+        while (poopWindows.size() > targetCount) {
+            PoopWindowItem removed = poopWindows.remove(poopWindows.size() - 1);
+            if (removed != null && removed.container != null) {
+                try {
+                    windowManager.removeView(removed.container);
+                } catch (Exception ignored) {}
+            }
+        }
+
+        int layoutType = getOverlayWindowLayoutType();
+        boolean droppedAtPet = false;
+        while (poopWindows.size() < targetCount) {
+            float px;
+            float py;
+            int rowIdx = -1;
+
+            if (preferDropAtPet && !droppedAtPet && floatingView != null && offScreenPhase != OffScreenPhase.HIDDEN && !isPetSleeping) {
+                float rawX = facingRight ? (posX - dpToPx(8)) : (posX + viewW - boxW + dpToPx(8));
+                float rawY = getFootYForTopY(posY) - topSystemOffsetPx - boxH;
+                float[] clamped = clampPoopWindowCoords(rawX, rawY, boxW, boxH);
+                px = clamped[0];
+                py = clamped[1];
+                rowIdx = isFlyingPet ? -1 : currentRowIndex;
+                droppedAtPet = true;
+            } else {
+                int[] rowHolder = new int[] { -1 };
+                float[] picked = pickScatteredPoopCoords(boxW, boxH, rowHolder);
+                px = picked[0];
+                py = picked[1];
+                rowIdx = rowHolder[0];
+            }
+
+            FrameLayout container = new FrameLayout(this);
+            container.setBackgroundColor(Color.TRANSPARENT);
+            PoopPileView pileView = new PoopPileView(this);
+            pileView.setContentDescription("Clean Digimon poop");
+            container.addView(pileView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ));
+            container.setClickable(true);
+            container.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    onOverlayPoopTapped();
+                }
+            });
+
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                boxW,
+                boxH,
+                layoutType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            );
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.x = Math.round(px);
+            lp.y = Math.round(py);
+
+            try {
+                windowManager.addView(container, lp);
+                PoopWindowItem item = new PoopWindowItem();
+                item.container = container;
+                item.view = pileView;
+                item.lp = lp;
+                item.x = px;
+                item.y = py;
+                item.rowIndex = rowIdx;
+                poopWindows.add(item);
+            } catch (Exception ignored) {
+                break;
+            }
+        }
+        lastSyncedPoopCount = targetCount;
+    }
+
+    private void onOverlayPoopTapped() {
+        clearPoopWindows();
+        long nowMs = System.currentTimeMillis();
+        petPoopCount = 0;
+        lastPoopAtMs = nowMs;
+        petHappiness = Math.min(100, petHappiness + 5);
+
+        getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
+            .edit()
+            .putBoolean("pendingPoopCleaned", true)
+            .putLong("lastOverlayPoopCleanAtMs", nowMs)
+            .putInt("lastKnownPoopCount", 0)
+            .putLong("lastPoopAtMs", nowMs)
+            .putInt("lastKnownHappiness", petHappiness)
+            .apply();
+
+        OverlayPlugin.reschedulePoopAlarmsFromOverlay(this, 0, poopIntervalMs, nowMs);
+        updateHudStatsText();
+        refreshNeedsBubbleState();
+        triggerHudHopFeedback("All clean! Feels fresh! ✨");
     }
 
     private void setupCareHudOverlay(int layoutType) {
@@ -3138,7 +3460,7 @@ public class FloatingPetService extends Service {
             return "Ouch! My battle HP is low, " + caller + "... need healing! 🩹";
         }
         if (petPoopCount > 0) {
-            return "Whoa, " + caller + "! Please clean up that poop in the Digivice! 💩";
+            return "Whoa, " + caller + "! Tap the poop on screen to flush it! 💩";
         }
         if (petHunger <= 25) {
             return "Tummy's growling so loud, " + caller + "! Got any Big Meat? 🍖";
@@ -3659,41 +3981,85 @@ public class FloatingPetService extends Service {
                 }
             }
         }
+        syncPoopWindowsToCount(petPoopCount > lastSyncedPoopCount);
     }
 
     private void advanceOverlayHungerClock(long nowMs) {
-        if (isPetFrozen || isPetSleeping || "egg".equals(petStage) || hungerHeartMs <= 0L) {
+        if (isPetFrozen || isPetSleeping || "egg".equals(petStage)) {
+            boolean touched = false;
+            SharedPreferences.Editor ed = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE).edit();
             if (lastHungerDropAtMs != nowMs) {
                 lastHungerDropAtMs = nowMs;
-                getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
-                    .edit()
-                    .putLong("lastHungerDropAtMs", lastHungerDropAtMs)
-                    .apply();
+                ed.putLong("lastHungerDropAtMs", lastHungerDropAtMs);
+                touched = true;
             }
+            if (lastPoopAtMs != nowMs) {
+                lastPoopAtMs = nowMs;
+                ed.putLong("lastPoopAtMs", lastPoopAtMs);
+                touched = true;
+            }
+            if (touched) ed.apply();
             return;
         }
-        if (lastHungerDropAtMs <= 0L) {
-            lastHungerDropAtMs = nowMs;
-            return;
+        if (hungerHeartMs > 0L) {
+            if (lastHungerDropAtMs <= 0L) {
+                lastHungerDropAtMs = nowMs;
+            } else {
+                long msPerPoint = Math.max(1000L, hungerHeartMs / 25L);
+                long elapsed = Math.min(4L * 3_600_000L, Math.max(0L, nowMs - lastHungerDropAtMs));
+                int pointsToDrop = (int) (elapsed / msPerPoint);
+                if (pointsToDrop > 0) {
+                    int nextHunger = Math.max(0, petHunger - pointsToDrop);
+                    lastHungerDropAtMs = (elapsed >= 4L * 3_600_000L)
+                        ? nowMs
+                        : (lastHungerDropAtMs + pointsToDrop * msPerPoint);
+                    boolean changed = nextHunger != petHunger;
+                    petHunger = nextHunger;
+                    getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
+                        .edit()
+                        .putInt("lastKnownHunger", petHunger)
+                        .putLong("lastHungerDropAtMs", lastHungerDropAtMs)
+                        .apply();
+                    if (changed) {
+                        updateHudStatsText();
+                        refreshNeedsBubbleState();
+                    }
+                }
+            }
         }
-        long msPerPoint = Math.max(1000L, hungerHeartMs / 25L);
-        long elapsed = Math.min(4L * 3_600_000L, Math.max(0L, nowMs - lastHungerDropAtMs));
-        int pointsToDrop = (int) (elapsed / msPerPoint);
-        if (pointsToDrop > 0) {
-            int nextHunger = Math.max(0, petHunger - pointsToDrop);
-            lastHungerDropAtMs = (elapsed >= 4L * 3_600_000L)
-                ? nowMs
-                : (lastHungerDropAtMs + pointsToDrop * msPerPoint);
-            boolean changed = nextHunger != petHunger;
-            petHunger = nextHunger;
-            getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
-                .edit()
-                .putInt("lastKnownHunger", petHunger)
-                .putLong("lastHungerDropAtMs", lastHungerDropAtMs)
-                .apply();
-            if (changed) {
-                updateHudStatsText();
-                refreshNeedsBubbleState();
+
+        if (petPoopCount >= 4) {
+            lastPoopAtMs = nowMs;
+        } else if (poopIntervalMs > 0L) {
+            if (lastPoopAtMs <= 0L) {
+                lastPoopAtMs = nowMs;
+            } else {
+                long poopElapsed = Math.min(4L * 3_600_000L, Math.max(0L, nowMs - lastPoopAtMs));
+                int newPiles = (int) (poopElapsed / poopIntervalMs);
+                if (newPiles > 0) {
+                    int nextPoop = Math.min(4, petPoopCount + newPiles);
+                    boolean added = nextPoop > petPoopCount;
+                    petPoopCount = nextPoop;
+                    lastPoopAtMs = petPoopCount >= 4 ? nowMs : (lastPoopAtMs + newPiles * poopIntervalMs);
+                    if (petPoopCount >= 4) {
+                        isPetSick = true;
+                    }
+                    getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
+                        .edit()
+                        .putInt("lastKnownPoopCount", petPoopCount)
+                        .putLong("lastPoopAtMs", lastPoopAtMs)
+                        .putBoolean("lastKnownIsSick", isPetSick)
+                        .putBoolean("pendingPoopCleaned", false)
+                        .apply();
+                    if (added) {
+                        syncPoopWindowsToCount(true);
+                        updateHudStatsText();
+                        refreshNeedsBubbleState();
+                        if (isRunning && floatingView != null && offScreenPhase != OffScreenPhase.HIDDEN) {
+                            showNativeBubble("Oops... needed to go! 💩", 3200, bubbleSpriteHeightDp);
+                        }
+                    }
+                }
             }
         }
     }
@@ -3989,6 +4355,17 @@ public class FloatingPetService extends Service {
             needsBubbleView.setTranslationX(buzzX);
             needsBubbleView.setTranslationY(bobY);
         }
+
+        if (!poopWindows.isEmpty()) {
+            int stinkStep = (int) ((nowMs / 480L) % 2L);
+            float wiggle = (float) (Math.sin(nowMs * 0.0052) * 3.0);
+            for (PoopWindowItem item : poopWindows) {
+                if (item != null && item.view != null) {
+                    item.view.setStinkStep(stinkStep);
+                    item.view.setRotation(wiggle);
+                }
+            }
+        }
     }
 
     private void onActionCycleComplete(long nowMs) {
@@ -4094,6 +4471,7 @@ public class FloatingPetService extends Service {
         setHudVisible(false);
         setChatBarVisible(false);
         setDismissTargetVisible(false, false);
+        clearPoopWindows();
 
         if (isPetSleeping) {
             isPetSleeping = false;
@@ -5031,6 +5409,7 @@ public class FloatingPetService extends Service {
             }
             needsBubbleContainer = null;
         }
+        clearPoopWindows();
         if (floatingView != null && windowManager != null) {
             try {
                 floatingView.setAlpha(0f);

@@ -233,6 +233,11 @@ public class OverlayPlugin extends Plugin {
         if (lastHungerDropAtMs <= 0L) {
             lastHungerDropAtMs = System.currentTimeMillis();
         }
+        long poopIntervalMs = readLongOption(call, "poopIntervalMsStr", 3600000L);
+        long lastPoopAtMs = readLongOption(call, "lastPoopAtMsStr", System.currentTimeMillis());
+        if (lastPoopAtMs <= 0L) {
+            lastPoopAtMs = System.currentTimeMillis();
+        }
         String evolvedMessage = call.getString("evolvedMessage", "");
         String nextEvoTriggerMsStr = call.getString("nextEvoTriggerMsStr", "0");
         String nextEvoPayloadJson = call.getString("nextEvoPayloadJson", "");
@@ -265,6 +270,8 @@ public class OverlayPlugin extends Plugin {
         int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
         int pendingPraise = Math.max(0, syncPrefs.getInt("pendingPraiseCount", 0));
         long lastOverlayMeatAtMs = syncPrefs.getLong("lastOverlayMeatAtMs", 0L);
+        boolean pendingPoopCleaned = syncPrefs.getBoolean("pendingPoopCleaned", false);
+        long lastOverlayPoopCleanAtMs = syncPrefs.getLong("lastOverlayPoopCleanAtMs", 0L);
 
         if (bigMeatStock < 0) {
             bigMeatStock = Math.max(0, syncPrefs.getInt("lastKnownMeatStock", 0) - pendingMeat);
@@ -286,8 +293,17 @@ public class OverlayPlugin extends Plugin {
             isSick = false;
             energy = Math.min(100, energy + pendingVit * 20);
         }
-        if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0) {
-            happiness = Math.min(100, happiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15);
+        if (pendingPoopCleaned) {
+            poopCount = 0;
+            if (lastOverlayPoopCleanAtMs > lastPoopAtMs) {
+                lastPoopAtMs = lastOverlayPoopCleanAtMs;
+            }
+        }
+        if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0 || pendingPoopCleaned) {
+            happiness = Math.min(
+                100,
+                happiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0)
+            );
         }
 
         android.content.SharedPreferences.Editor prefEd = syncPrefs.edit()
@@ -304,7 +320,9 @@ public class OverlayPlugin extends Plugin {
             .putString("petStage", stage != null ? stage : "rookie")
             .putBoolean("isPetFrozen", isFrozen != null ? isFrozen : false)
             .putLong("hungerHeartMs", hungerHeartMs)
-            .putLong("lastHungerDropAtMs", lastHungerDropAtMs);
+            .putLong("lastHungerDropAtMs", lastHungerDropAtMs)
+            .putLong("poopIntervalMs", poopIntervalMs)
+            .putLong("lastPoopAtMs", lastPoopAtMs);
         if (hasSoundMuted) {
             prefEd.putBoolean("soundMuted", soundMuted);
         }
@@ -370,6 +388,8 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("isFrozen", isFrozen != null ? isFrozen : false);
         serviceIntent.putExtra("hungerHeartMs", hungerHeartMs);
         serviceIntent.putExtra("lastHungerDropAtMs", lastHungerDropAtMs);
+        serviceIntent.putExtra("poopIntervalMs", poopIntervalMs);
+        serviceIntent.putExtra("lastPoopAtMs", lastPoopAtMs);
         serviceIntent.putExtra("evolvedMessage", evolvedMessage != null ? evolvedMessage : "");
         serviceIntent.putExtra("nextEvoTriggerMsStr", nextEvoTriggerMsStr != null ? nextEvoTriggerMsStr : "0");
         serviceIntent.putExtra("nextEvoPayloadJson", nextEvoPayloadJson != null ? nextEvoPayloadJson : "");
@@ -473,14 +493,18 @@ public class OverlayPlugin extends Plugin {
         int vitUsed = prefs.getInt("pendingVitUsed", 0);
         int praiseCount = prefs.getInt("pendingPraiseCount", 0);
         long lastMeatAtMs = prefs.getLong("lastOverlayMeatAtMs", 0L);
+        boolean poopCleaned = prefs.getBoolean("pendingPoopCleaned", false);
+        long lastPoopCleanedAtMs = prefs.getLong("lastOverlayPoopCleanAtMs", 0L);
         String pendingUserChatJson = prefs.getString("pendingUserChatJson", "");
         boolean hasChat = pendingUserChatJson != null && !pendingUserChatJson.isEmpty();
-        if (meatUsed != 0 || vitUsed != 0 || praiseCount != 0 || lastMeatAtMs != 0L || hasChat) {
+        if (meatUsed != 0 || vitUsed != 0 || praiseCount != 0 || lastMeatAtMs != 0L || poopCleaned || lastPoopCleanedAtMs != 0L || hasChat) {
             prefs.edit()
                 .remove("pendingMeatUsed")
                 .remove("pendingVitUsed")
                 .remove("pendingPraiseCount")
                 .remove("lastOverlayMeatAtMs")
+                .remove("pendingPoopCleaned")
+                .remove("lastOverlayPoopCleanAtMs")
                 .remove("pendingUserChatJson")
                 .apply();
         }
@@ -489,6 +513,8 @@ public class OverlayPlugin extends Plugin {
         ret.put("vitUsed", vitUsed);
         ret.put("praiseCount", praiseCount);
         ret.put("lastMeatAtMs", lastMeatAtMs);
+        ret.put("poopCleaned", poopCleaned);
+        ret.put("lastPoopCleanedAtMs", lastPoopCleanedAtMs);
         ret.put("pendingUserMessagesJson", hasChat ? pendingUserChatJson : "[]");
         call.resolve(ret);
     }
@@ -693,6 +719,66 @@ public class OverlayPlugin extends Plugin {
             starvingAtMs,
             "🚨 " + petName + " is Starving!",
             petName + " hit 0% hunger! Feed within 10 minutes before a Care Mistake."
+        );
+    }
+
+    public static void reschedulePoopAlarmsFromOverlay(
+        Context ctx,
+        int poopCount,
+        long poopIntervalMs,
+        long lastPoopAtMs
+    ) {
+        if (ctx == null || poopIntervalMs <= 0L) return;
+        android.content.SharedPreferences syncPrefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
+        if (!syncPrefs.getBoolean("careAlertsEnabled", true)) return;
+        String petName = syncPrefs.getString("careAlertPetName", "Your Digimon");
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        long nowMs = System.currentTimeMillis();
+        long anchor = lastPoopAtMs > 0L ? lastPoopAtMs : nowMs;
+        int nextCount = Math.min(4, poopCount + 1);
+        long nextPoopAtMs = poopCount < 4 ? Math.max(nowMs + 5000L, anchor + poopIntervalMs) : 0L;
+        long poop2AtMs = poopCount < 2 ? Math.max(nowMs + 5000L, anchor + 2L * poopIntervalMs) : 0L;
+        long poop3AtMs = poopCount < 3 ? Math.max(nowMs + 5000L, anchor + (long) (3 - poopCount) * poopIntervalMs) : 0L;
+        long poopFullAtMs = poopCount < 4 ? Math.max(nowMs + 5000L, anchor + (long) (4 - poopCount) * poopIntervalMs) : 0L;
+
+        scheduleOrCancelAlarm(
+            ctx,
+            am,
+            3003,
+            2002,
+            nextPoopAtMs,
+            "💩 Toilet Alert: " + petName,
+            nextCount >= 4
+                ? petName + " has 4 toilet piles — got sick & +1 Care Mistake! Flush & cure now."
+                : petName + " needs the toilet! (" + nextCount + "/4 piles)"
+        );
+        scheduleOrCancelAlarm(
+            ctx,
+            am,
+            3006,
+            2002,
+            poop2AtMs,
+            "💩 Toilet Alert: " + petName,
+            petName + " needs the toilet! (" + Math.min(3, nextCount + 1) + "/4 piles)"
+        );
+        scheduleOrCancelAlarm(
+            ctx,
+            am,
+            3007,
+            2002,
+            poop3AtMs,
+            "💩 Toilet Alert: " + petName,
+            petName + " needs the toilet! (3/4 piles — flush soon!)"
+        );
+        scheduleOrCancelAlarm(
+            ctx,
+            am,
+            3004,
+            2002,
+            poopFullAtMs,
+            "🚨 Toilet Full Alert: " + petName,
+            petName + " hit 4 toilet piles — got sick & +1 Care Mistake! Flush & give medicine right away."
         );
     }
 

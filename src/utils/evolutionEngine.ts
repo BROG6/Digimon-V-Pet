@@ -20,7 +20,7 @@ import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getPersonalityProfile, personalizeQuoteForPlayer } from './digimonPersonality';
 import { getGridRowRatios, GridLayoutPresetId, isFlyingSpecies } from './petOverlayEngine';
 import { OverlayLaunchParams } from './nativeOverlay';
-import { getEffectivePetCurrentHp, getStageHungerHeartMs, isWithinSleepWindow } from './carePacing';
+import { getEffectivePetCurrentHp, getStageHungerHeartMs, getStagePoopIntervalMs, isWithinSleepWindow } from './carePacing';
 import { resolveSpeakEndpointCandidates, resolveTalkEndpointCandidates } from './appUpdater';
 import {
   computeVocalPlaybackTuning,
@@ -1293,6 +1293,8 @@ export function buildNativeOverlayPayload(params: {
 
   const stageHungerHeartMs = getStageHungerHeartMs(pet.stage);
   const lastHungerDropAtMs = Math.round(pet.lastHungerDropAt ?? pet.lastCareCheck ?? nowMs);
+  const stagePoopIntervalMs = getStagePoopIntervalMs(pet.stage);
+  const lastPoopAtMs = Math.round(pet.lastPoopAt ?? pet.lastCareCheck ?? nowMs);
 
   const voiceProfile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species);
   const neuralParams = resolveNeuralTtsParams(voiceProfile, false);
@@ -1359,6 +1361,8 @@ export function buildNativeOverlayPayload(params: {
     isFrozen: Boolean(pet.isFrozen),
     hungerHeartMsStr: String(stageHungerHeartMs),
     lastHungerDropAtMsStr: String(lastHungerDropAtMs),
+    poopIntervalMsStr: String(stagePoopIntervalMs),
+    lastPoopAtMsStr: String(lastPoopAtMs),
     evolvedMessage: evolvedMessage || '',
     nextEvoTriggerMsStr,
     nextEvoPayloadJson,

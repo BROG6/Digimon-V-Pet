@@ -1487,7 +1487,8 @@ export default function App() {
         }
 
         const care = await consumeNativeOverlayCareActions();
-        const hasCareDelta = care.meatUsed > 0 || care.vitUsed > 0 || care.praiseCount > 0;
+        const hasPoopCleaned = Boolean(care.poopCleaned);
+        const hasCareDelta = care.meatUsed > 0 || care.vitUsed > 0 || care.praiseCount > 0 || hasPoopCleaned;
         const hasChatMsgs = care.pendingUserMessages && care.pendingUserMessages.length > 0;
         if (hasCareDelta || hasChatMsgs) {
           const now = Date.now();
@@ -1499,6 +1500,7 @@ export default function App() {
             const curedSick = usedVit > 0;
             const nextHunger = Math.min(100, prev.hunger + usedMeat * 25);
             const nextEnergy = Math.min(100, prev.energy + usedVit * 20);
+            const nextPoopCount = hasPoopCleaned ? 0 : prev.poopCount;
             let nextTamerProfile = prev.tamerProfile;
             if (hasChatMsgs) {
               for (const msg of care.pendingUserMessages) {
@@ -1515,18 +1517,28 @@ export default function App() {
               hunger: nextHunger,
               weight: prev.weight + usedMeat * 2,
               energy: nextEnergy,
+              poopCount: nextPoopCount,
+              lastPoopAt: hasPoopCleaned
+                ? Math.max(prev.lastPoopAt ?? 0, care.lastPoopCleanedAtMs || now)
+                : prev.lastPoopAt,
               isSick: curedSick ? false : prev.isSick,
               sickSince: curedSick ? undefined : prev.sickSince,
-              neglectTicks: curedSick || usedMeat > 0 ? 0 : prev.neglectTicks,
+              neglectTicks: curedSick || usedMeat > 0 || hasPoopCleaned ? 0 : prev.neglectTicks,
               lastHungerDropAt:
                 usedMeat > 0
                   ? Math.max(prev.lastHungerDropAt ?? 0, care.lastMeatAtMs || now)
                   : prev.lastHungerDropAt,
               careCallStartedAt:
-                nextHunger > 0 && prev.poopCount < 4 && nextEnergy > 0
+                nextHunger > 0 && nextPoopCount < 4 && nextEnergy > 0
                   ? undefined
                   : prev.careCallStartedAt,
-              happiness: Math.min(100, prev.happiness + usedMeat * 10 + usedVit * 20 + praises * 15),
+              happiness: Math.min(
+                100,
+                prev.happiness + usedMeat * 10 + usedVit * 20 + praises * 15 + (hasPoopCleaned ? 5 : 0)
+              ),
+              discipline: hasPoopCleaned
+                ? Math.min(100, (prev.discipline ?? 50) + 1)
+                : prev.discipline,
               tamerProfile: nextTamerProfile,
             };
           });
@@ -1670,6 +1682,7 @@ export default function App() {
     pet.bigMeatStock,
     pet.vitaminStock,
     pet.lastHungerDropAt,
+    pet.lastPoopAt,
     pet.isSleeping,
     pet.lightsOff,
     pet.isFrozen,

@@ -65,6 +65,74 @@ interface FloatingOverlayProps {
 const SPRITE_FOOT_OFFSET = 86;
 const SPRITE_BOX_WIDTH = 96;
 const JUMP_DURATION_MS = 560;
+const POOP_HITBOX_SIZE = 44;
+const POOP_TOP_SAFE_Y = 84;
+
+interface FloatPoopSpot {
+  id: number;
+  x: number;
+  y: number;
+  rowIndex: number;
+}
+
+function clampFloatPoopSpot(rawX: number, rawY: number, w: number, h: number): { x: number; y: number } {
+  const minX = 12;
+  const maxX = Math.max(minX + 20, w - POOP_HITBOX_SIZE - 12);
+  const minY = POOP_TOP_SAFE_Y;
+  const maxY = Math.max(minY + 32, h - POOP_HITBOX_SIZE - 16);
+  return {
+    x: Math.round(Math.max(minX, Math.min(maxX, rawX))),
+    y: Math.round(Math.max(minY, Math.min(maxY, rawY))),
+  };
+}
+
+function pickScatteredPoopSpot(
+  id: number,
+  existing: FloatPoopSpot[],
+  w: number,
+  h: number,
+  rowYs: number[],
+  isFlying: boolean
+): FloatPoopSpot {
+  const minX = 16;
+  const maxX = Math.max(minX + 24, w - POOP_HITBOX_SIZE - 16);
+  const validRows = rowYs
+    .map((ry, idx) => ({ ry, idx }))
+    .filter((entry) => entry.ry >= POOP_TOP_SAFE_Y + 36 && entry.ry <= h - 18);
+
+  let best: FloatPoopSpot | null = null;
+  let bestMinDist = -1;
+
+  for (let attempt = 0; attempt < 18; attempt++) {
+    let candRow = -1;
+    let rawY: number;
+    if (!isFlying && (validRows.length > 0 || rowYs.length > 0)) {
+      const pool = validRows.length > 0 ? validRows : rowYs.map((ry, idx) => ({ ry, idx }));
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      candRow = chosen.idx;
+      rawY = chosen.ry - 40;
+    } else {
+      const minFlyY = Math.max(POOP_TOP_SAFE_Y + 12, h * 0.45);
+      const maxFlyY = Math.max(minFlyY + 40, h - POOP_HITBOX_SIZE - 24);
+      rawY = minFlyY + Math.random() * (maxFlyY - minFlyY);
+    }
+    const rawX = minX + Math.random() * (maxX - minX);
+    const clamped = clampFloatPoopSpot(rawX, rawY, w, h);
+
+    let minDist = Number.POSITIVE_INFINITY;
+    for (const spot of existing) {
+      const d = Math.hypot(clamped.x - spot.x, clamped.y - spot.y);
+      if (d < minDist) minDist = d;
+    }
+    if (minDist > bestMinDist) {
+      bestMinDist = minDist;
+      best = { id, x: clamped.x, y: clamped.y, rowIndex: candRow };
+    }
+    if (minDist >= 56) break;
+  }
+
+  return best || { id, ...clampFloatPoopSpot(w * 0.5, h * 0.7, w, h), rowIndex: -1 };
+}
 
 const PRESET_ORDER: GridLayoutPresetId[] = ['asus-4row', 'compact-5row', 'dock-only'];
 
@@ -109,6 +177,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const [isEvolvingFlash, setIsEvolvingFlash] = useState<boolean>(false);
   const [isDraggingPet, setIsDraggingPet] = useState<boolean>(false);
   const [isOverDismissZone, setIsOverDismissZone] = useState<boolean>(false);
+  const [poopSpots, setPoopSpots] = useState<FloatPoopSpot[]>([]);
 
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isChatInputOpen, setIsChatInputOpen] = useState<boolean>(false);
@@ -127,10 +196,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const eatLockUntilRef = useRef<number>(0);
   const speechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const carriedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const poopAnimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapCountRef = useRef<number>(0);
   const lastTapMsRef = useRef<number>(0);
   const prevSpeciesIdRef = useRef<string | undefined>(species?.id);
+  const prevPoopCountRef = useRef<number>(pet.poopCount);
+  const wasActiveForPoopRef = useRef<boolean>(false);
+  const nextPoopIdRef = useRef<number>(1);
   const isFlying = isFlyingSpecies(species);
   const isPetSleeping = Boolean(pet.isSleeping || pet.lightsOff);
 
@@ -217,33 +290,65 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     setSavedGridPreset(nextPreset);
     setGridPreset(nextPreset);
 
+    const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+    const rowYs = computeSurfaceRowYs(h, getGridRowRatios(nextPreset));
     if (!isFlying) {
-      const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-      const rowYs = computeSurfaceRowYs(h, getGridRowRatios(nextPreset));
       const p = physicsRef.current;
       const snapped = snapToNearestSurfaceRow(p.posY + SPRITE_FOOT_OFFSET, rowYs);
       p.rowIndex = snapped.rowIndex;
       p.posY = snapped.y - SPRITE_FOOT_OFFSET;
       yMotion.set(p.posY);
     }
+    setPoopSpots((prev) =>
+      prev.map((spot) => {
+        if (!isFlying && spot.rowIndex >= 0 && rowYs.length > 0) {
+          const idx = Math.max(0, Math.min(spot.rowIndex, rowYs.length - 1));
+          return {
+            ...spot,
+            rowIndex: idx,
+            ...clampFloatPoopSpot(spot.x, rowYs[idx] - 40, w, h),
+          };
+        }
+        return { ...spot, ...clampFloatPoopSpot(spot.x, spot.y, w, h) };
+      })
+    );
   };
 
   useEffect(() => {
-    const handleGridUpdated = () => {
+    const syncLayoutMetrics = () => {
       const nextPreset = getSavedGridPreset();
       setGridPreset(nextPreset);
+      const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+      const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+      const rowYs = computeSurfaceRowYs(h, getGridRowRatios(nextPreset));
       if (!isFlying) {
-        const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-        const rowYs = computeSurfaceRowYs(h, getGridRowRatios(nextPreset));
         const p = physicsRef.current;
         const idx = Math.max(0, Math.min(p.rowIndex, rowYs.length - 1));
         p.rowIndex = idx;
         p.posY = (rowYs[idx] ?? h - 120) - SPRITE_FOOT_OFFSET;
         yMotion.set(p.posY);
       }
+      setPoopSpots((prev) =>
+        prev.map((spot) => {
+          if (!isFlying && spot.rowIndex >= 0 && rowYs.length > 0) {
+            const idx = Math.max(0, Math.min(spot.rowIndex, rowYs.length - 1));
+            return {
+              ...spot,
+              rowIndex: idx,
+              ...clampFloatPoopSpot(spot.x, rowYs[idx] - 40, w, h),
+            };
+          }
+          return { ...spot, ...clampFloatPoopSpot(spot.x, spot.y, w, h) };
+        })
+      );
     };
-    window.addEventListener(GRID_RATIOS_CHANGED_EVENT, handleGridUpdated);
-    return () => window.removeEventListener(GRID_RATIOS_CHANGED_EVENT, handleGridUpdated);
+    window.addEventListener(GRID_RATIOS_CHANGED_EVENT, syncLayoutMetrics);
+    window.addEventListener('resize', syncLayoutMetrics);
+    return () => {
+      window.removeEventListener(GRID_RATIOS_CHANGED_EVENT, syncLayoutMetrics);
+      window.removeEventListener('resize', syncLayoutMetrics);
+    };
   }, [isFlying, yMotion]);
 
   const updateBubblePlacement = () => {
@@ -681,6 +786,70 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     return () => clearTimeout(flashTimer);
   }, [species?.id, isOverlayActive]);
 
+  // Keep stationary on-screen poop piles synced with pet.poopCount
+  useEffect(() => {
+    const targetCount = Math.max(0, Math.min(4, Math.round(pet.poopCount || 0)));
+
+    if (!isOverlayActive) {
+      wasActiveForPoopRef.current = false;
+      prevPoopCountRef.current = targetCount;
+      setPoopSpots([]);
+      return;
+    }
+
+    const justActivatedNow = !wasActiveForPoopRef.current;
+    wasActiveForPoopRef.current = true;
+    const prevCount = prevPoopCountRef.current;
+    prevPoopCountRef.current = targetCount;
+
+    const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+    const rowYs = computeSurfaceRowYs(h, getGridRowRatios(gridPreset));
+    const p = physicsRef.current;
+    const canDropAtPet = !justActivatedNow && targetCount > prevCount && !isOffScreenHidden && !isPetSleeping;
+
+    setPoopSpots((prev) => {
+      if (targetCount === 0) return [];
+      if (prev.length > targetCount) return prev.slice(0, targetCount);
+      if (prev.length === targetCount) return prev;
+
+      const nextList = [...prev];
+      if (canDropAtPet && nextList.length < targetCount) {
+        const rawDropX = facing === 'right' ? p.posX - 18 : p.posX + SPRITE_BOX_WIDTH - 26;
+        const rawDropY = p.posY + SPRITE_FOOT_OFFSET - 40;
+        const clamped = clampFloatPoopSpot(rawDropX, rawDropY, w, h);
+        nextList.push({
+          id: nextPoopIdRef.current++,
+          x: clamped.x,
+          y: clamped.y,
+          rowIndex: isFlying ? -1 : p.rowIndex,
+        });
+      }
+      while (nextList.length < targetCount) {
+        nextList.push(pickScatteredPoopSpot(nextPoopIdRef.current++, nextList, w, h, rowYs, isFlying));
+      }
+      return nextList;
+    });
+
+    if (canDropAtPet) {
+      sound.playAlert();
+      showShortSpeech('Oops... needed to go! 💩', 3200);
+      if (!isDraggingRef.current && Date.now() >= eatLockUntilRef.current) {
+        setCurrentAction('poop');
+        if (poopAnimTimerRef.current) clearTimeout(poopAnimTimerRef.current);
+        poopAnimTimerRef.current = setTimeout(() => {
+          setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+        }, 1250);
+      }
+    }
+  }, [pet.poopCount, isOverlayActive, gridPreset, isFlying, isOffScreenHidden, isPetSleeping, facing]);
+
+  useEffect(() => {
+    return () => {
+      if (poopAnimTimerRef.current) clearTimeout(poopAnimTimerRef.current);
+    };
+  }, []);
+
   // Safety watchdog to prevent talk function from ever getting stuck
   useEffect(() => {
     if (!isAiThinking) return;
@@ -1029,6 +1198,52 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         )}
       </AnimatePresence>
 
+      {/* Stationary On-Screen Poop Piles (remain grounded on screen even when Digimon roams or goes off-screen) */}
+      <AnimatePresence>
+        {poopSpots.map((spot) => (
+          <motion.button
+            key={`float-poop-${spot.id}`}
+            type="button"
+            initial={{ scale: 0.25, opacity: 0, y: -10 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.2, opacity: 0, y: -12 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            style={{ left: spot.x, top: spot.y }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCleanPoop();
+            }}
+            aria-label="Clean Digimon poop"
+            title="Tap to flush poop!"
+            className="fixed z-20 w-11 h-11 flex flex-col items-center justify-end pb-1 pointer-events-auto cursor-pointer group focus-visible:outline-2 focus-visible:outline-cyan-400 rounded-lg select-none"
+          >
+            <div className="flex items-end gap-1.5 mb-0.5 pointer-events-none" aria-hidden="true">
+              <motion.span
+                animate={{ y: [0, -3, 0], opacity: [0.45, 0.9, 0.45] }}
+                transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
+                className="w-1 h-2 bg-lime-400/80 rounded-full"
+              />
+              <motion.span
+                animate={{ y: [-1, -4, -1], opacity: [0.35, 0.85, 0.35] }}
+                transition={{ repeat: Infinity, duration: 1.8, delay: 0.35, ease: 'easeInOut' }}
+                className="w-1 h-2.5 bg-amber-300/80 rounded-full"
+              />
+            </div>
+            <motion.div
+              animate={{ rotate: [-3, 3, -3] }}
+              transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
+              className="filter drop-shadow-[0_3px_4px_rgba(0,0,0,0.55)] group-hover:scale-110 group-active:scale-90 transition-transform"
+            >
+              <PixelPoopIcon className="w-8 h-8" />
+            </motion.div>
+            <span
+              aria-hidden="true"
+              className="w-6 h-1 bg-black/40 rounded-full -mt-0.5 pointer-events-none"
+            />
+          </motion.button>
+        ))}
+      </AnimatePresence>
+
       {/* Floating Digimon Companion Hitbox */}
       <motion.div
         drag={!isOffScreenHidden}
@@ -1213,22 +1428,6 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* Poop next to Digimon if present */}
-        {pet.poopCount > 0 && !isOffScreenHidden && (
-          <motion.div
-            animate={{ rotate: [-4, 4, -4] }}
-            transition={{ repeat: Infinity, duration: 1 }}
-            onClick={(e) => {
-              e.stopPropagation();
-              onCleanPoop();
-            }}
-            className="absolute -right-7 bottom-2 cursor-pointer filter drop-shadow-md z-30"
-            title="Clean Poop!"
-          >
-            <PixelPoopIcon className="w-7 h-7" />
-          </motion.div>
-        )}
 
         {/* Digimon Sprite (with in-place evolution aura) */}
         <div className={`relative z-20 transition-all duration-300 ${isEvolvingFlash ? 'scale-125 brightness-150 drop-shadow-[0_0_16px_rgba(250,204,21,0.95)]' : ''}`}>

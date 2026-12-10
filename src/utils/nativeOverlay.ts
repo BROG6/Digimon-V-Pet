@@ -41,6 +41,8 @@ export interface OverlayLaunchParams {
   isFrozen?: boolean;
   hungerHeartMsStr?: string;
   lastHungerDropAtMsStr?: string;
+  poopIntervalMsStr?: string;
+  lastPoopAtMsStr?: string;
   evolvedMessage?: string;
   nextEvoTriggerMsStr?: string;
   nextEvoPayloadJson?: string;
@@ -85,6 +87,8 @@ export interface OverlayPluginInterface {
     vitUsed: number;
     praiseCount: number;
     lastMeatAtMs?: number;
+    poopCleaned?: boolean;
+    lastPoopCleanedAtMs?: number;
     pendingUserMessagesJson?: string;
   }>;
   enterPip(): Promise<{ success: boolean }>;
@@ -244,10 +248,20 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   vitUsed: number;
   praiseCount: number;
   lastMeatAtMs: number;
+  poopCleaned: boolean;
+  lastPoopCleanedAtMs: number;
   pendingUserMessages: string[];
 }> {
   if (!Capacitor.isNativePlatform()) {
-    return { meatUsed: 0, vitUsed: 0, praiseCount: 0, lastMeatAtMs: 0, pendingUserMessages: [] };
+    return {
+      meatUsed: 0,
+      vitUsed: 0,
+      praiseCount: 0,
+      lastMeatAtMs: 0,
+      poopCleaned: false,
+      lastPoopCleanedAtMs: 0,
+      pendingUserMessages: [],
+    };
   }
   try {
     const res = await OverlayPlugin.consumePendingCareActions();
@@ -265,10 +279,20 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       vitUsed: typeof res?.vitUsed === 'number' ? res.vitUsed : 0,
       praiseCount: typeof res?.praiseCount === 'number' ? res.praiseCount : 0,
       lastMeatAtMs: typeof res?.lastMeatAtMs === 'number' ? res.lastMeatAtMs : 0,
+      poopCleaned: Boolean(res?.poopCleaned),
+      lastPoopCleanedAtMs: typeof res?.lastPoopCleanedAtMs === 'number' ? res.lastPoopCleanedAtMs : 0,
       pendingUserMessages,
     };
   } catch {
-    return { meatUsed: 0, vitUsed: 0, praiseCount: 0, lastMeatAtMs: 0, pendingUserMessages: [] };
+    return {
+      meatUsed: 0,
+      vitUsed: 0,
+      praiseCount: 0,
+      lastMeatAtMs: 0,
+      poopCleaned: false,
+      lastPoopCleanedAtMs: 0,
+      pendingUserMessages: [],
+    };
   }
 }
 

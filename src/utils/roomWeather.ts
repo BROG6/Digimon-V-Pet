@@ -149,3 +149,54 @@ export function advanceWeatherHappiness(prev: PetState, nowMs: number = Date.now
     lastWeatherHappinessAt: nextAnchor,
   };
 }
+
+export const WEATHER_SHIFT_MIN_MS = 2 * 3_600_000; // 2 hours
+export const WEATHER_SHIFT_MAX_MS = 4.5 * 3_600_000; // 4.5 hours
+
+export function rollNextWeatherChangeIntervalMs(): number {
+  return Math.round(
+    WEATHER_SHIFT_MIN_MS + Math.random() * (WEATHER_SHIFT_MAX_MS - WEATHER_SHIFT_MIN_MS)
+  );
+}
+
+export function pickNextRandomWeather(current?: RoomWeatherTheme | string | null): RoomWeatherTheme {
+  const normalized = normalizeRoomWeather(current);
+  const candidates = ROOM_WEATHER_ORDER.filter((w) => w !== normalized);
+  return candidates[Math.floor(Math.random() * candidates.length)] || 'sunny';
+}
+
+export function advanceDynamicWeather(
+  prev: PetState,
+  nowMs: number = Date.now()
+): { nextPet: PetState; changedTo?: RoomWeatherTheme } {
+  const curWeather = normalizeRoomWeather(prev.roomWeather);
+  const scheduledAt = prev.nextWeatherChangeAt;
+
+  if (!scheduledAt || !Number.isFinite(scheduledAt)) {
+    return {
+      nextPet: {
+        ...prev,
+        roomWeather: curWeather,
+        nextWeatherChangeAt: nowMs + rollNextWeatherChangeIntervalMs(),
+      },
+    };
+  }
+
+  if (prev.isDead || prev.isFrozen || nowMs < scheduledAt) {
+    return { nextPet: prev };
+  }
+
+  const nextWeather = pickNextRandomWeather(curWeather);
+  return {
+    changedTo: nextWeather,
+    nextPet: {
+      ...prev,
+      roomWeather: nextWeather,
+      nextWeatherChangeAt: nowMs + rollNextWeatherChangeIntervalMs(),
+      tamerProfile: {
+        ...(prev.tamerProfile || {}),
+        lastWeatherSeen: nextWeather,
+      },
+    },
+  };
+}

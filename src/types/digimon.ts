@@ -312,6 +312,7 @@ export interface PetState {
   activeRoomTheme: string;
   roomWeather?: RoomWeatherTheme;
   lastWeatherHappinessAt?: number;
+  nextWeatherChangeAt?: number;
   placedFurniture: PlacedFurniture[];
   lastCareCheck: number;
   stageEnteredAt?: number;

@@ -139,9 +139,11 @@ import {
   isRankRequirementMet,
 } from './utils/tamerRank';
 import {
+  advanceDynamicWeather,
   advanceWeatherHappiness,
   getRoomWeatherSpec,
   normalizeRoomWeather,
+  rollNextWeatherChangeIntervalMs,
 } from './utils/roomWeather';
 import { PixelConfettiBurst } from './components/PixelConfettiBurst';
 import { CloudSaveModal, CloudSyncStatus, GoogleGLogo } from './components/CloudSaveModal';
@@ -309,6 +311,10 @@ export default function App() {
           activeRoomTheme: syncedTheme,
           roomWeather: normalizeRoomWeather(parsed.roomWeather),
           lastWeatherHappinessAt: parsed.lastWeatherHappinessAt || parsed.lastCareCheck || Date.now(),
+          nextWeatherChangeAt:
+            typeof parsed.nextWeatherChangeAt === 'number'
+              ? parsed.nextWeatherChangeAt
+              : Date.now() + rollNextWeatherChangeIntervalMs(),
           stageEnteredAt: parsed.stageEnteredAt || Date.now(),
           lastHungerDropAt: parsed.lastHungerDropAt || parsed.lastCareCheck || Date.now(),
           lastPoopAt: parsed.lastPoopAt || parsed.lastCareCheck || Date.now(),
@@ -362,6 +368,7 @@ export default function App() {
       activeRoomTheme: syncRoomThemeForLightCycle('file-island', initialNight),
       roomWeather: 'sunny',
       lastWeatherHappinessAt: Date.now(),
+      nextWeatherChangeAt: Date.now() + rollNextWeatherChangeIntervalMs(),
       placedFurniture: [
         { instanceId: 'init-1', furnitureId: 'meat-grill', x: 28, y: 68 },
         { instanceId: 'init-2', furnitureId: 'cozy-cushion', x: 74, y: 72 },
@@ -1098,8 +1105,9 @@ export default function App() {
     }
   };
 
-  // Stage-accurate Virtual Pet Care Loop (Hunger, Toilet, 10m Care Grace & Death)
+  // Stage-accurate Virtual Pet Care Loop (Hunger, Toilet, 10m Care Grace, Dynamic Weather & Death)
   const lastStepEventsRef = useRef<ReturnType<typeof advanceCareState>['events'] | null>(null);
+  const lastNotifiedWeatherRef = useRef<RoomWeatherTheme>(normalizeRoomWeather(pet.roomWeather));
   useEffect(() => {
     const runCareTick = () => {
       const now = Date.now();
@@ -1110,7 +1118,8 @@ export default function App() {
         ).maxHp;
         const res = advanceCareState(prev, now, effectiveMaxHp);
         lastStepEventsRef.current = res.events;
-        return advanceWeatherHappiness(res.nextPet, now);
+        const weatherStep = advanceDynamicWeather(res.nextPet, now);
+        return advanceWeatherHappiness(weatherStep.nextPet, now);
       });
     };
 
@@ -2885,14 +2894,25 @@ export default function App() {
     }));
   };
 
+  useEffect(() => {
+    const currentWeather = normalizeRoomWeather(pet.roomWeather);
+    if (lastNotifiedWeatherRef.current !== currentWeather) {
+      lastNotifiedWeatherRef.current = currentWeather;
+      const spec = getRoomWeatherSpec(currentWeather);
+      showNotification(`${spec.icon} Weather shifted to ${spec.label}! (${spec.trainingEffectLabel})`);
+    }
+  }, [pet.roomWeather]);
+
   const handleChangeRoomWeather = (nextWeather: RoomWeatherTheme) => {
     const normalized = normalizeRoomWeather(nextWeather);
     const spec = getRoomWeatherSpec(normalized);
     const now = Date.now();
+    lastNotifiedWeatherRef.current = normalized;
     setPet((prev) => ({
       ...prev,
       roomWeather: normalized,
       lastWeatherHappinessAt: now,
+      nextWeatherChangeAt: now + rollNextWeatherChangeIntervalMs(),
       tamerProfile: {
         ...(prev.tamerProfile || {}),
         lastWeatherSeen: normalized,

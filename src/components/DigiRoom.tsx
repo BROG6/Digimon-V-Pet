@@ -3,7 +3,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
-import { PixelMeatIcon } from './PixelItemIcons';
+import {
+  PixelFurnitureSprite,
+  PixelRoomCrownIcon,
+  PixelRoomFlowerIcon,
+  PixelRoomShellIcon,
+  PixelRoomStarfishIcon,
+} from './PixelFurnitureIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { computeTamerRankProgress, getTamerRankTier } from '../utils/tamerRank';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
@@ -54,54 +60,52 @@ const RAIN_SPLASHES = [
 ];
 
 interface RoomFurnitureDisplaySpec {
-  emojiClass: string;
-  meatClass?: string;
+  sizeClass: string;
   shadowClass: string;
   isWallDecor?: boolean;
 }
 
 const ROOM_FURNITURE_DISPLAY: Record<string, RoomFurnitureDisplaySpec> = {
   'meat-grill': {
-    emojiClass: 'text-2xl sm:text-3xl leading-none',
-    meatClass: 'w-7 h-7 sm:w-8 sm:h-8',
-    shadowClass: 'w-7 sm:w-8 h-1.5 -mt-0.5 bg-black/35',
+    sizeClass: 'w-14 h-14 sm:w-16 sm:h-16',
+    shadowClass: 'w-11 sm:w-13 h-1.5 -mt-0.5 bg-black/40',
   },
   'digivice-pedestal': {
-    emojiClass: 'text-[2.125rem] sm:text-[2.5rem] leading-none',
-    shadowClass: 'w-8 sm:w-9 h-1.5 -mt-0.5 bg-black/30',
+    sizeClass: 'w-12 h-[52px] sm:w-14 sm:h-[60px]',
+    shadowClass: 'w-10 sm:w-11 h-1.5 -mt-0.5 bg-black/35',
   },
   'colosseum-trophy': {
-    emojiClass: 'text-[2.375rem] sm:text-[2.875rem] leading-none',
-    shadowClass: 'w-9 sm:w-11 h-1.5 -mt-0.5 bg-black/30',
+    sizeClass: 'w-11 h-10 sm:w-12 sm:h-11',
+    shadowClass: 'w-9 sm:w-10 h-1.5 -mt-0.5 bg-black/35',
   },
   'egg-incubator': {
-    emojiClass: 'text-[2.75rem] sm:text-[3.25rem] leading-none',
-    shadowClass: 'w-10 sm:w-12 h-2 -mt-1 bg-black/30',
+    sizeClass: 'w-14 h-11 sm:w-16 sm:h-[52px]',
+    shadowClass: 'w-12 sm:w-14 h-1.5 -mt-0.5 bg-black/35',
   },
   'punching-bag': {
-    emojiClass: 'text-[3.5rem] sm:text-[4.25rem] leading-none',
-    shadowClass: 'w-12 sm:w-14 h-2 -mt-1 bg-black/30',
+    sizeClass: 'w-16 h-20 sm:w-[74px] sm:h-[90px]',
+    shadowClass: 'w-12 sm:w-14 h-2 -mt-0.5 bg-black/40',
   },
   'crest-banner': {
-    emojiClass: 'text-[3.75rem] sm:text-[4.5rem] leading-none',
+    sizeClass: 'w-13 h-13 sm:w-[60px] sm:h-[60px]',
     shadowClass: 'w-10 sm:w-12 h-1.5 mt-0.5 bg-black/20',
     isWallDecor: true,
   },
   'knight-statue': {
-    emojiClass: 'text-[4.25rem] sm:text-[4.875rem] leading-none',
-    shadowClass: 'w-14 sm:w-16 h-2 -mt-1 bg-black/35',
+    sizeClass: 'w-16 h-[60px] sm:w-[76px] sm:h-[70px]',
+    shadowClass: 'w-14 sm:w-16 h-2 -mt-0.5 bg-black/40',
   },
   'neon-arcade-cab': {
-    emojiClass: 'text-[4.375rem] sm:text-[5.125rem] leading-none',
-    shadowClass: 'w-16 sm:w-18 h-2.5 -mt-1.5 bg-black/35',
+    sizeClass: 'w-16 h-16 sm:w-[74px] sm:h-[74px]',
+    shadowClass: 'w-14 sm:w-16 h-2 -mt-0.5 bg-black/40',
   },
   'sovereign-throne': {
-    emojiClass: 'text-[4.5rem] sm:text-[5.25rem] leading-none',
-    shadowClass: 'w-16 sm:w-20 h-2.5 -mt-1.5 bg-black/35',
+    sizeClass: 'w-[72px] h-[60px] sm:w-20 sm:h-[68px]',
+    shadowClass: 'w-16 sm:w-18 h-2 -mt-0.5 bg-black/40',
   },
   'cozy-cushion': {
-    emojiClass: 'text-[5.25rem] sm:text-[6.25rem] leading-none',
-    shadowClass: 'w-20 sm:w-24 h-2.5 -mt-2 bg-black/35',
+    sizeClass: 'w-20 h-12 sm:w-24 sm:h-14',
+    shadowClass: 'w-18 sm:w-22 h-2 -mt-1 bg-black/35',
   },
 };
 
@@ -198,9 +202,13 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
           <path d="M40,36 Q64,28 74,44 Q56,38 40,36 Z" fill="#15803d" />
         </svg>
 
-        {/* Beach Starfish & Seashell Details on Shore */}
-        <div className="absolute bottom-[18%] left-[15%] text-sm opacity-75">🐚</div>
-        <div className="absolute bottom-[12%] right-[18%] text-sm opacity-70">⭐</div>
+        {/* Pixel Beach Starfish & Seashell Details on Shore */}
+        <div className="absolute bottom-[18%] left-[15%] opacity-85">
+          <PixelRoomShellIcon className="w-5 h-3.5" />
+        </div>
+        <div className="absolute bottom-[12%] right-[18%] opacity-85">
+          <PixelRoomStarfishIcon className="w-4 h-4" />
+        </div>
       </div>
     );
   }
@@ -271,10 +279,6 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
         <div className="room-float-bob absolute top-10 left-1/2 -translate-x-1/2 w-24 h-24 rounded-full border border-emerald-400/40 flex items-center justify-center shadow-[0_0_24px_rgba(16,185,129,0.22)]">
           <div className="w-14 h-14 rotate-45 border border-cyan-400/45" />
         </div>
-
-        {/* Hex Nodes */}
-        <span className="absolute top-6 left-8 font-mono text-[9px] text-emerald-300/45">0x4F 0xA2</span>
-        <span className="absolute top-8 right-10 font-mono text-[9px] text-cyan-300/45">SYS://DIGI</span>
       </div>
     );
   }
@@ -327,9 +331,13 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
           </div>
         </div>
 
-        {/* Scattered Nursery Flowers */}
-        <div className="absolute bottom-[16%] left-[12%] text-xs opacity-80">🌼</div>
-        <div className="absolute bottom-[26%] right-[14%] text-xs opacity-80">🌷</div>
+        {/* Scattered Pixel Nursery Flowers */}
+        <div className="absolute bottom-[16%] left-[12%] opacity-90">
+          <PixelRoomFlowerIcon className="w-4 h-4" />
+        </div>
+        <div className="absolute bottom-[26%] right-[14%] opacity-90">
+          <PixelRoomFlowerIcon className="w-4 h-4" />
+        </div>
       </div>
     );
   }
@@ -340,13 +348,6 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
         {/* Sweeping Stadium Floodlight Cones */}
         <div className="absolute -top-8 left-[10%] w-28 h-52 bg-gradient-to-b from-cyan-300/20 via-sky-200/8 to-transparent rotate-[18deg] blur-sm" />
         <div className="absolute -top-8 right-[10%] w-28 h-52 bg-gradient-to-b from-amber-300/20 via-amber-200/8 to-transparent -rotate-[18deg] blur-sm" />
-
-        {/* Central Colosseum Crest & Scoreboard */}
-        <div className="absolute top-5 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-lg bg-slate-950/80 border border-indigo-400/45 flex items-center gap-2 shadow-[0_0_20px_rgba(99,102,241,0.3)]">
-          <span className="w-2 h-2 rounded-full bg-rose-400" />
-          <span className="font-pixel text-[8px] tracking-widest text-amber-300">DIGI-COLOSSEUM</span>
-          <span className="w-2 h-2 rounded-full bg-cyan-400" />
-        </div>
 
         {/* Championship Banners */}
         <div className="absolute top-0 left-5 w-8 h-24 bg-gradient-to-b from-indigo-600/65 to-indigo-900/20 border-x border-amber-300/35 [clip-path:polygon(0_0,100%_0,100%_82%,50%_100%,0_82%)]" />
@@ -466,19 +467,19 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
   if (themeId === 'sovereign-throne') {
     return (
       <div className="absolute inset-0 pointer-events-none z-[5] overflow-hidden">
-        {/* Molten Gold Gothic Arch & Sovereign Crest */}
+        {/* Molten Gold Gothic Arch & Pixel Sovereign Crest */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-52 h-[56%] border-x-2 border-amber-400/45 bg-gradient-to-b from-amber-500/15 to-transparent rounded-t-full" />
-        <div className="absolute top-5 left-1/2 -translate-x-1/2 flex flex-col items-center">
-          <span className="text-3xl opacity-55 drop-shadow-[0_0_12px_rgba(251,191,36,0.65)]">👑</span>
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 flex flex-col items-center opacity-80">
+          <PixelRoomCrownIcon className="w-9 h-5 drop-shadow-[0_0_10px_rgba(251,191,36,0.55)]" />
           <div className="w-16 h-0.5 bg-gradient-to-r from-transparent via-amber-400/75 to-transparent mt-1" />
         </div>
 
         {/* Crimson Royal Banners & Golden Wall Sconces */}
         <div className="absolute top-0 left-6 w-9 h-28 bg-gradient-to-b from-rose-700/80 to-rose-950/60 border-x border-amber-400/55 [clip-path:polygon(0_0,100%_0,100%_85%,50%_100%,0_85%)] flex justify-center pt-4">
-          <span className="text-amber-300/75 text-xs">✦</span>
+          <span className="w-2 h-2 rotate-45 bg-amber-300/80" />
         </div>
         <div className="absolute top-0 right-6 w-9 h-28 bg-gradient-to-b from-rose-700/80 to-rose-950/60 border-x border-amber-400/55 [clip-path:polygon(0_0,100%_0,100%_85%,50%_100%,0_85%)] flex justify-center pt-4">
-          <span className="text-amber-300/75 text-xs">✦</span>
+          <span className="w-2 h-2 rotate-45 bg-amber-300/80" />
         </div>
         <div className="absolute bottom-[49%] left-20 w-3 h-5 rounded-t-full bg-amber-300/85 shadow-[0_0_14px_rgba(251,191,36,0.9)] animate-pulse" />
         <div className="absolute bottom-[49%] right-20 w-3 h-5 rounded-t-full bg-amber-300/85 shadow-[0_0_14px_rgba(251,191,36,0.9)] animate-pulse" />
@@ -1137,10 +1138,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
 
         {/* TAB 1: THE VIRTUAL ROOM */}
         {activeTab === 'room' && (
-          <div
-            ref={roomContainerRef}
-            className="relative w-full h-[360px] sm:h-[420px] rounded-2xl overflow-hidden border-2 border-slate-700 select-none flex flex-col justify-between bg-slate-950"
-          >
+          <div className="flex flex-col gap-2.5">
+            <div
+              ref={roomContainerRef}
+              className="relative w-full h-[360px] sm:h-[420px] rounded-2xl overflow-hidden border-2 border-slate-700 select-none flex flex-col justify-between bg-slate-950"
+            >
             {/* Outgoing Theme Layer (cross-fades out underneath incoming wipe) */}
             {outgoingTheme && outgoingTheme.id !== currentTheme.id && (
               <RoomThemeStageLayer
@@ -1285,53 +1287,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               )}
             </div>
 
-            {/* Hint Overlay */}
-            <div className="hidden sm:flex absolute top-2.5 left-2.5 z-30 bg-slate-950/75 backdrop-blur-sm px-2.5 py-1 rounded-lg text-[9px] font-pixel text-slate-300 border border-slate-700 items-center gap-1.5 pointer-events-none">
-              <span>💡</span>
-              <span>Drag furniture • Tap Digimon to cheer</span>
-            </div>
-
-            {/* Interactive Weather System Overlay Segmented Toggle */}
-            <div
-              className="absolute top-2.5 right-2.5 z-30 bg-slate-950/80 backdrop-blur-sm p-1 rounded-xl border border-slate-700/90 flex items-center gap-1 shadow-lg"
-              role="group"
-              aria-label="Room Weather Theme"
-            >
-              {ROOM_WEATHER_ORDER.map((wId) => {
-                const spec = ROOM_WEATHER_SPECS[wId];
-                const isActive = activeWeather === wId;
-                return (
-                  <button
-                    key={wId}
-                    type="button"
-                    onClick={() => handleSelectWeather(wId)}
-                    title={`${spec.label}: ${spec.happinessEffectLabel} | ${spec.trainingEffectLabel}`}
-                    className={`px-2 py-1 rounded-lg font-chakra text-[11px] font-bold border transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                      isActive
-                        ? spec.activeButtonClasses
-                        : 'bg-slate-900/85 border-transparent text-slate-300 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    <span>{spec.icon}</span>
-                    <span>{spec.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Interactive Message Banner */}
-            <AnimatePresence>
-              {interactMsg && (
-                <motion.div
-                  initial={{ y: -16, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: -16, opacity: 0 }}
-                  className="absolute top-12 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 border border-emerald-400 text-emerald-300 font-pixel text-[10px] sm:text-xs px-3.5 py-1.5 rounded-full shadow-lg whitespace-nowrap max-w-[92%] truncate"
-                >
-                  {interactMsg}
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {/* Clean viewable habitat canvas: zero headers or overlay bars inside */}
 
             {/* Placed Furniture Items */}
             {pet.placedFurniture.map((placed) => {
@@ -1371,15 +1327,14 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   >
                     <div className="relative flex flex-col items-center pointer-events-none select-none">
                       <div
-                        className={`filter drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] flex items-center justify-center transition-transform duration-300 ${
+                        className={`filter drop-shadow-[0_4px_5px_rgba(0,0,0,0.5)] flex items-center justify-center transition-transform duration-300 ${
                           activeFurnitureInstanceId === placed.instanceId ? 'scale-110 brightness-110' : ''
                         }`}
                       >
-                        {item.id === 'meat-grill' ? (
-                          <PixelMeatIcon className={displaySpec.meatClass || 'w-7 h-7 sm:w-8 sm:h-8'} />
-                        ) : (
-                          <span className={displaySpec.emojiClass}>{item.icon}</span>
-                        )}
+                        <PixelFurnitureSprite
+                          furnitureId={item.id}
+                          className={displaySpec.sizeClass}
+                        />
                       </div>
                       <div
                         aria-hidden="true"
@@ -1434,7 +1389,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   species={roomVisitor.species}
                   action={roomVisitor.x < 5 || roomVisitor.x > 95 ? 'walk' : 'happy'}
                   facing={roomVisitor.facing}
-                  scale={0.95}
+                  scale={0.9}
                   showMoodIndicator={false}
                 />
               </div>
@@ -1453,7 +1408,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               onPointerCancel={handleRoomPetPointerUpOrCancel}
               onPointerLeave={handleRoomPetPointerUpOrCancel}
               onClick={handleDigimonPet}
-              className="absolute bottom-8 -translate-x-1/2 z-20 cursor-pointer touch-none flex flex-col items-center"
+              className="absolute bottom-6 -translate-x-1/2 z-20 cursor-pointer touch-none flex flex-col items-center"
             >
               <AnimatePresence>
                 {roomThought && (
@@ -1471,7 +1426,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 species={species}
                 action={pet.isSleeping ? 'sleep' : digimonAction}
                 facing={digimonFacing}
-                scale={1.1}
+                scale={1.0}
                 hunger={pet.hunger}
                 happiness={pet.happiness}
                 energy={pet.energy}
@@ -1484,43 +1439,73 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
               />
             </motion.div>
+            </div>
 
-            {/* Bottom Overlay Row: Room Theme Switcher + Active Weather Effects */}
-            <div className="absolute bottom-2 inset-x-2 z-30 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
-              <div className="pointer-events-auto bg-slate-900/88 backdrop-blur-sm px-2.5 py-1 rounded-xl text-slate-200 font-pixel text-[9px] sm:text-[10px] border border-slate-700 flex items-center gap-1.5">
-                {unlockedThemes.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => stepTheme(-1)}
-                    className="p-0.5 rounded hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
-                    aria-label="Previous room theme"
-                    title="Previous room theme"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <span>{currentTheme.name}</span>
-                {unlockedThemes.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => stepTheme(1)}
-                    className="p-0.5 rounded hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
-                    aria-label="Next room theme"
-                    title="Next room theme"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
+            {/* External Controls & Status Bar (outside viewable room area) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="bg-slate-950/80 px-2 py-0.5 rounded-xl text-slate-200 font-pixel text-[9px] sm:text-[10px] border border-slate-800 flex items-center gap-1">
+                  {unlockedThemes.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => stepTheme(-1)}
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                      aria-label="Previous room theme"
+                      title="Previous room theme"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  )}
+                  <span className="px-1">{currentTheme.name}</span>
+                  {unlockedThemes.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => stepTheme(1)}
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                      aria-label="Next room theme"
+                      title="Next room theme"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  className="bg-slate-950/80 p-1 rounded-xl border border-slate-800 flex items-center gap-1"
+                  role="group"
+                  aria-label="Room Weather Theme"
+                >
+                  {ROOM_WEATHER_ORDER.map((wId) => {
+                    const spec = ROOM_WEATHER_SPECS[wId];
+                    const isActive = activeWeather === wId;
+                    return (
+                      <button
+                        key={wId}
+                        type="button"
+                        onClick={() => handleSelectWeather(wId)}
+                        title={`${spec.label}: ${spec.happinessEffectLabel} | ${spec.trainingEffectLabel}`}
+                        className={`min-h-[36px] px-2.5 py-1 rounded-lg font-chakra text-[11px] font-bold border transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                          isActive
+                            ? spec.activeButtonClasses
+                            : 'bg-slate-900/70 border-transparent text-slate-300 hover:bg-slate-800 hover:text-white'
+                        }`}
+                      >
+                        <span>{spec.icon}</span>
+                        <span>{spec.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div
-                className={`pointer-events-auto backdrop-blur-sm px-2.5 py-1 rounded-xl border font-chakra text-[11px] font-semibold flex items-center gap-1.5 bg-slate-950/82 ${activeWeatherSpec.badgeClasses}`}
-              >
-                <span>{activeWeatherSpec.icon}</span>
-                <span className="font-bold">{activeWeatherSpec.label}:</span>
-                <span className="truncate max-w-[230px] sm:max-w-none">
-                  {activeWeatherSpec.happinessEffectLabel.split('·')[0].trim()} · {activeWeatherSpec.trainingEffectLabel}
-                </span>
+              <div className="flex items-center justify-between sm:justify-end gap-2 text-[11px] font-chakra min-w-0">
+                {interactMsg ? (
+                  <span className="text-emerald-300 font-semibold truncate">{interactMsg}</span>
+                ) : (
+                  <span className="text-slate-400 truncate">
+                    {activeWeatherSpec.icon} {activeWeatherSpec.happinessEffectLabel.split('·')[0].trim()} · {activeWeatherSpec.trainingEffectLabel} · Auto-shifts every few hours
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -1546,15 +1531,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`text-3xl p-2 bg-slate-800/80 rounded-xl border border-slate-700 flex items-center justify-center shrink-0 ${
+                      className={`p-2 bg-slate-800/80 rounded-xl border border-slate-700 flex items-center justify-center shrink-0 ${
                         !isUnlocked ? 'grayscale opacity-70' : ''
                       }`}
                     >
-                      {item.id === 'meat-grill' ? (
-                        <PixelMeatIcon className="w-8 h-8" />
-                      ) : (
-                        item.icon
-                      )}
+                      <PixelFurnitureSprite furnitureId={item.id} className="w-9 h-9" />
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">

@@ -110,6 +110,102 @@ export function rollBattleFoodDrops(
   return { mushroom, berry, sirloin };
 }
 
+export interface TrailForkChoice {
+  id: string;
+  label: string;
+  sublabel: string;
+  effectKind: 'heal_hp_mp' | 'campfire_rest' | 'berry_cache' | 'bits_cache' | 'ambush_sp' | 'focus_crit';
+}
+
+export interface TrailForkEvent {
+  id: string;
+  title: string;
+  prompt: string;
+  choices: [TrailForkChoice, TrailForkChoice];
+}
+
+const TRAIL_FORK_EVENTS: TrailForkEvent[] = [
+  {
+    id: 'spring-vs-cache',
+    title: 'Glowing Trail Fork',
+    prompt: 'Two side paths split before the next clearing. Which path do you follow?',
+    choices: [
+      {
+        id: 'spring',
+        label: 'Crystal Healing Spring',
+        sublabel: 'Restore +30% Battle HP & +15 MP',
+        effectKind: 'heal_hp_mp',
+      },
+      {
+        id: 'cache',
+        label: 'Abandoned Supply Crate',
+        sublabel: '+45 DigiBits & +1 Digi-Berry',
+        effectKind: 'bits_cache',
+      },
+    ],
+  },
+  {
+    id: 'campfire-vs-shortcut',
+    title: 'Ember Campfire Clearings',
+    prompt: 'Warm embers flicker beside an old stone sign. Rest up or rush the ridge?',
+    choices: [
+      {
+        id: 'campfire',
+        label: 'Rest by Campfire',
+        sublabel: 'Restore +25% HP & warm battle spirit',
+        effectKind: 'campfire_rest',
+      },
+      {
+        id: 'shortcut',
+        label: 'Sprint High Shortcut',
+        sublabel: 'Start battle with +35 SP & +30 Bits',
+        effectKind: 'ambush_sp',
+      },
+    ],
+  },
+  {
+    id: 'grove-vs-shrine',
+    title: 'Wild Harvest & Data Shrine',
+    prompt: 'A berry thicket hums beside an ancient Data Altar ahead.',
+    choices: [
+      {
+        id: 'berries',
+        label: 'Forage Wild Thicket',
+        sublabel: '+1 Digi-Berry & +1 Digi-Mushroom',
+        effectKind: 'berry_cache',
+      },
+      {
+        id: 'shrine',
+        label: 'Channel Data Altar',
+        sublabel: '+15% Crit & +12% DMG opening focus',
+        effectKind: 'focus_crit',
+      },
+    ],
+  },
+];
+
+export function rollTrailForkEvent(rng: () => number = Math.random): TrailForkEvent | null {
+  if (rng() > 0.55) return null;
+  return TRAIL_FORK_EVENTS[Math.floor(rng() * TRAIL_FORK_EVENTS.length)] || TRAIL_FORK_EVENTS[0];
+}
+
+export function buildBossRematchWave(zone: AdventureZone): AdventureWave {
+  const baseBoss = zone.waves[zone.waves.length - 1];
+  const bossSpecies = DIGIMON_DATABASE[baseBoss.speciesId];
+  return {
+    ...baseBoss,
+    title: `${baseBoss.title} (EX Rematch)`,
+    statMultiplier: Number((baseBoss.statMultiplier * 1.15).toFixed(2)),
+    strengthReward: Math.round(baseBoss.strengthReward * 1.5),
+    dpReward: Math.round(baseBoss.dpReward * 1.5),
+    effortReward: baseBoss.effortReward + 1,
+    bitsReward: Math.round(baseBoss.bitsReward * 1.5),
+    meatDrop: baseBoss.meatDrop + 1,
+    vitaminDrop: baseBoss.vitaminDrop + 1,
+    bossFlavor: `REMATCH CHALLENGE: ${bossSpecies?.name || 'Zone Boss'} powers up at 1.15x strength for 1.5x Boss Spoils!`,
+  };
+}
+
 export const ADVENTURE_ZONES: AdventureZone[] = [
   {
     id: 'emerald-jungle',

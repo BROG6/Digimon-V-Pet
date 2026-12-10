@@ -343,16 +343,23 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
               {tag}
             </span>
           )}
-          <div className="h-14 w-14 rounded-lg bg-slate-900/70 border border-slate-800/80 border-dashed flex flex-col items-center justify-center gap-0.5">
-            <Lock className="w-3.5 h-3.5 text-slate-600" />
-            <span className="font-pixel text-[10px] text-slate-600">???</span>
+          <div className="h-14 w-14 rounded-lg bg-slate-900/70 border border-slate-800/80 border-dashed flex items-center justify-center overflow-hidden">
+            <div className="brightness-0 contrast-200 opacity-45 pointer-events-none">
+              <DigimonSprite species={sp} scale={0.52} />
+            </div>
           </div>
-          <div className="font-chakra font-bold text-xs text-slate-600 mt-1">
+          <div className="font-chakra font-bold text-xs text-slate-500 mt-1">
             ???
           </div>
-          <div className="font-pixel text-[8px] text-slate-600 uppercase">
-            BLANK • LOCKED
+          <div className="inline-flex items-center gap-1 font-pixel text-[8px] text-slate-600 uppercase">
+            <Lock className="w-2.5 h-2.5" />
+            <span>SILHOUETTE</span>
           </div>
+          {ruleHint && (
+            <div className="mt-1 w-full px-1 py-0.5 rounded bg-slate-900/90 border border-slate-800 font-pixel text-[7px] leading-tight text-slate-400 truncate">
+              {ruleHint}
+            </div>
+          )}
         </div>
       );
     }
@@ -686,9 +693,10 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                       className="p-3 rounded-2xl border border-dashed border-slate-800 bg-slate-950/95 flex items-center justify-between gap-3 select-none"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-16 h-16 flex flex-col items-center justify-center bg-slate-900/70 rounded-xl border border-dashed border-slate-800 shrink-0">
-                          <Lock className="w-4 h-4 text-slate-600 mb-0.5" />
-                          <span className="font-pixel text-[10px] text-slate-600">???</span>
+                        <div className="w-16 h-16 flex items-center justify-center bg-slate-900/70 rounded-xl border border-dashed border-slate-800 shrink-0 overflow-hidden">
+                          <div className="brightness-0 contrast-200 opacity-45 pointer-events-none">
+                            <DigimonSprite species={mon} scale={0.62} />
+                          </div>
                         </div>
                         <div className="min-w-0">
                           <div className="font-chakra font-bold text-slate-500 text-sm">
@@ -698,12 +706,13 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                             <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-500 font-pixel text-[8px] uppercase">
                               {mon.stage}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-600 font-pixel text-[8px]">
-                              LOCKED
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 text-slate-600 font-pixel text-[8px]">
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>LOCKED</span>
                             </span>
                           </div>
-                          <div className="text-[10px] text-slate-600 truncate mt-1">
-                            Evolve into this Digimon to unlock
+                          <div className="text-[10px] text-slate-500 truncate mt-1">
+                            Evolve via Digidex Tree to unlock
                           </div>
                         </div>
                       </div>

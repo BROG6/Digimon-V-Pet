@@ -230,7 +230,8 @@ export type ShopItemId =
   | 'recovery_max'
   | 'training_chip'
   | 'miracle_elixir'
-  | 'sovereign_core';
+  | 'sovereign_core'
+  | 'mystery_capsule';
 
 export type RoomWeatherTheme = 'sunny' | 'rainy' | 'snowy';
 
@@ -344,6 +345,61 @@ export interface PetState {
   equippedAttackIds?: string[];
   battleHistory?: BattleHistoryEntry[];
   currentWinStreak?: number;
+  rivalRecords?: Record<string, RivalRecord>;
+  dailyBounties?: DailyBountiesState;
+  unlockedCharms?: KeychainCharmId[];
+  equippedCharm?: KeychainCharmId | null;
+  capsuleSpins?: number;
+}
+
+export type KeychainCharmId = 'crest' | 'meat' | 'trophy' | 'egg' | 'star';
+
+export interface RivalRecord {
+  wins: number;
+  losses: number;
+  lastFoughtAt: number;
+}
+
+export type DailyBountyKind =
+  | 'win_battles'
+  | 'train_sessions'
+  | 'feed_favorite'
+  | 'room_play'
+  | 'clean_care';
+
+export interface DailyBounty {
+  id: string;
+  kind: DailyBountyKind;
+  title: string;
+  description: string;
+  target: number;
+  progress: number;
+  claimed: boolean;
+  rewardBits: number;
+  rewardLabel: string;
+  rewardKind: 'bits' | 'sirloin' | 'berries' | 'recovery_medium';
+  rewardQty: number;
+}
+
+export interface DailyBountiesState {
+  dateKey: string;
+  streak: number;
+  lastStreakDateKey?: string;
+  bounties: DailyBounty[];
+}
+
+export interface CapsuleRewardResult {
+  id: string;
+  title: string;
+  subtitle: string;
+  rarity: 'Common' | 'Rare' | 'Super Rare' | 'Jackpot';
+  bitsGain?: number;
+  meatGain?: number;
+  sirloinGain?: number;
+  berryGain?: number;
+  vitaminGain?: number;
+  recoveryMediumGain?: number;
+  charmUnlocked?: KeychainCharmId;
 }
 
 export interface AdventureWave {

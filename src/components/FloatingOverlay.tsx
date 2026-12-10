@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useMotionValue } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './PixelItemIcons';
-import { PixelToyBallIcon } from './PixelFurnitureIcons';
+import { PixelToyBallIcon, PixelLaserOrbIcon } from './PixelFurnitureIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { getBatteryStatus, DeviceBatteryInfo } from '../utils/battery';
 import {
@@ -67,6 +67,7 @@ interface FloatingOverlayProps {
   onUpdatePlayerName?: (name: string) => void;
   onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
   onVisitorGift?: (gift: VisitorGiftReward) => void;
+  onRoomPlay?: () => void;
   isOverlayActive: boolean;
   onToggleOverlay: () => void;
 }
@@ -161,6 +162,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   onUpdatePlayerName,
   onTouchBond,
   onVisitorGift,
+  onRoomPlay,
   isOverlayActive,
   onToggleOverlay,
 }) => {
@@ -211,6 +213,20 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const [isDraggingPet, setIsDraggingPet] = useState<boolean>(false);
   const [isOverDismissZone, setIsOverDismissZone] = useState<boolean>(false);
   const [poopSpots, setPoopSpots] = useState<FloatPoopSpot[]>([]);
+  const [isFloatLaserMode, setIsFloatLaserMode] = useState<boolean>(false);
+  const [floatLaser, setFloatLaser] = useState<{ active: boolean; x: number; y: number }>({
+    active: false,
+    x: 0,
+    y: 0,
+  });
+  const [floatTossedMeat, setFloatTossedMeat] = useState<{
+    id: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rotation: number;
+  } | null>(null);
 
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isChatInputOpen, setIsChatInputOpen] = useState<boolean>(false);
@@ -277,6 +293,16 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     vySample: 0,
   });
   const lastFloatToyBondAtRef = useRef<number>(0);
+  const floatLaserRef = useRef(floatLaser);
+  floatLaserRef.current = floatLaser;
+  const floatTossedMeatRef = useRef(floatTossedMeat);
+  floatTossedMeatRef.current = floatTossedMeat;
+  const petMeatStockRef = useRef(pet.bigMeatStock);
+  petMeatStockRef.current = pet.bigMeatStock;
+  const onFeedMeatRef = useRef(onFeedMeat);
+  onFeedMeatRef.current = onFeedMeat;
+  const onRoomPlayRef = useRef(onRoomPlay);
+  onRoomPlayRef.current = onRoomPlay;
   const onTouchBondRef = useRef(onTouchBond);
   onTouchBondRef.current = onTouchBond;
   const onVisitorGiftRef = useRef(onVisitorGift);
@@ -679,6 +705,121 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
       const now = Date.now();
       const { w, h, rowYs, minX, maxX } = getBounds();
+
+      // Priority 1: Steer toward tossed Big Meat snack if active!
+      const meatObj = floatTossedMeatRef.current;
+      if (meatObj && !isOffScreenHidden) {
+        const floorY = h - 56;
+        let nx = meatObj.x + meatObj.vx;
+        let nvy = meatObj.vy + 0.55;
+        let ny = meatObj.y + nvy;
+        let nvx = meatObj.vx;
+        if (nx <= 14) {
+          nx = 14;
+          nvx = Math.abs(nvx) * 0.85;
+        } else if (nx >= w - 46) {
+          nx = w - 46;
+          nvx = -Math.abs(nvx) * 0.85;
+        }
+        if (ny >= floorY) {
+          ny = floorY;
+          nvy = Math.abs(nvy) > 1.8 ? -Math.abs(nvy) * 0.62 : 0;
+          nvx *= 0.92;
+        } else if (ny < 76) {
+          ny = 76;
+          nvy = Math.abs(nvy) * 0.6;
+        }
+
+        const petCenterX = p.posX + SPRITE_BOX_WIDTH * 0.5;
+        const petCenterY = p.posY + 46;
+        const dxToMeat = nx + 16 - petCenterX;
+        const dyToMeat = ny + 16 - petCenterY;
+        const distToMeat = Math.hypot(dxToMeat, dyToMeat);
+
+        if (distToMeat <= 44) {
+          setFloatTossedMeat(null);
+          eatLockUntilRef.current = now + 2200;
+          setActiveEatItem('meat');
+          setCurrentAction('eat');
+          onFeedMeatRef.current?.();
+          onTouchBondRef.current?.('rub', 2);
+          onRoomPlayRef.current?.();
+          sound.playEat();
+          triggerHaptic('success');
+          triggerFloatMicroMood('purr', 2200);
+          showShortSpeech('Caught the flying Meat! Yum! 🍖✨', 2600);
+          window.setTimeout(() => {
+            setCurrentAction('happy');
+            window.setTimeout(() => {
+              setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+            }, 900);
+          }, 1200);
+          return;
+        }
+
+        setFloatTossedMeat({
+          ...meatObj,
+          x: nx,
+          y: ny,
+          vx: nvx,
+          vy: nvy,
+          rotation: (meatObj.rotation + nvx * 9) % 360,
+        });
+
+        p.posX = Math.max(minX, Math.min(maxX, p.posX + Math.sign(dxToMeat) * Math.min(3.6, Math.abs(dxToMeat))));
+        if (isFlying) {
+          p.posY = Math.max(76, Math.min(h - 120, p.posY + Math.sign(dyToMeat) * Math.min(3.2, Math.abs(dyToMeat))));
+        } else {
+          const snapped = snapToNearestSurfaceRow(ny + 24, rowYs);
+          p.rowIndex = snapped.rowIndex;
+          const targetRowY = (rowYs[p.rowIndex] ?? h - 120) - SPRITE_FOOT_OFFSET;
+          p.posY += Math.sign(targetRowY - p.posY) * Math.min(4.2, Math.abs(targetRowY - p.posY));
+        }
+        setFacing(dxToMeat >= 0 ? 'right' : 'left');
+        setCurrentAction('walk');
+        xMotion.set(p.posX);
+        yMotion.set(p.posY);
+        return;
+      }
+
+      // Priority 2: Follow Holo-Laser dot while pointer is held down!
+      const laserObj = floatLaserRef.current;
+      if (laserObj.active && !isOffScreenHidden) {
+        const petCenterX = p.posX + SPRITE_BOX_WIDTH * 0.5;
+        const petCenterY = p.posY + 46;
+        const dx = laserObj.x - petCenterX;
+        const dy = laserObj.y - petCenterY;
+        setFacing(dx >= 0 ? 'right' : 'left');
+
+        if (Math.hypot(dx, dy) <= 32) {
+          setCurrentAction('happy');
+          triggerFloatMicroMood('purr', 1500);
+          if (now - lastFloatToyBondAtRef.current >= 4500) {
+            lastFloatToyBondAtRef.current = now;
+            sound.playChirp();
+            triggerHaptic('light');
+            onTouchBondRef.current?.('rub', 1);
+            onRoomPlayRef.current?.();
+            showShortSpeech('Caught the Holo-Laser! 🔆', 1800);
+          }
+        } else {
+          const speed = 3.8;
+          p.posX = Math.max(minX, Math.min(maxX, p.posX + Math.sign(dx) * Math.min(speed, Math.abs(dx))));
+          if (isFlying) {
+            p.posY = Math.max(76, Math.min(h - 120, p.posY + Math.sign(dy) * Math.min(speed, Math.abs(dy))));
+          } else {
+            const snapped = snapToNearestSurfaceRow(laserObj.y + 16, rowYs);
+            p.rowIndex = snapped.rowIndex;
+            const targetRowY = (rowYs[p.rowIndex] ?? h - 120) - SPRITE_FOOT_OFFSET;
+            p.posY += Math.sign(targetRowY - p.posY) * Math.min(4.5, Math.abs(targetRowY - p.posY));
+          }
+          setCurrentAction('walk');
+          triggerFloatMicroMood('curious', 900);
+          xMotion.set(p.posX);
+          yMotion.set(p.posY);
+        }
+        return;
+      }
 
       switch (p.petState) {
         case 'WALKING_GRID': {
@@ -1247,6 +1388,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               lastFloatToyBondAtRef.current = now;
               sound.playChirp();
               onTouchBondRef.current?.('rub', 2);
+              onRoomPlayRef.current?.();
               showShortSpeech('Kicked it! Flick it back! ⚽ (+2 Bond)', 2400);
             }
           } else if (dist > 34) {
@@ -1656,6 +1798,54 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     );
   };
 
+  const handleToggleFloatLaserMode = () => {
+    if (isFloatLaserMode) {
+      sound.playButton();
+      setIsFloatLaserMode(false);
+      setFloatLaser({ active: false, x: 0, y: 0 });
+      return;
+    }
+    if (isPetSleeping || pet.isDead || pet.isFrozen) {
+      sound.playAlert();
+      return;
+    }
+    sound.playArcadeBlip();
+    triggerHaptic('light');
+    setIsOffScreenHidden(false);
+    physicsRef.current.offScreenPhase = 'none';
+    setIsFloatLaserMode(true);
+    showShortSpeech('Press & hold anywhere — I will chase the laser! 🔆', 2600);
+  };
+
+  const handleTossFloatMeat = () => {
+    if (pet.isDead || pet.isFrozen || isPetSleeping) {
+      sound.playAlert();
+      return;
+    }
+    if (petMeatStockRef.current <= 0) {
+      sound.playAlert();
+      showShortSpeech('Out of Big Meat! Grab some in Shop 🛒', 2400);
+      return;
+    }
+    const w = typeof window !== 'undefined' ? window.innerWidth : 380;
+    const p = physicsRef.current;
+    const tossRight = p.posX < w * 0.5;
+    const startX = Math.max(24, Math.min(w - 56, tossRight ? w * 0.78 : w * 0.22));
+    sound.playToyBounce();
+    triggerHaptic('light');
+    setIsOffScreenHidden(false);
+    p.offScreenPhase = 'none';
+    setFloatTossedMeat({
+      id: Date.now(),
+      x: startX,
+      y: 96,
+      vx: tossRight ? -3.4 : 3.4,
+      vy: -2.2,
+      rotation: 0,
+    });
+    showShortSpeech('Ooh! Flying Big Meat!! 🍖', 2200);
+  };
+
   if (!isOverlayActive) return null;
 
   const shortPresetLabel =
@@ -1726,6 +1916,30 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         >
           <PixelToyBallIcon className="w-3.5 h-3.5" />
           <span>{floatBall ? 'STOP' : 'TOY'}</span>
+        </button>
+
+        {/* Holo-Laser Hold button */}
+        <button
+          onClick={handleToggleFloatLaserMode}
+          className={`px-2 py-0.5 rounded-full border flex items-center gap-1 text-[10px] font-pixel transition-all active:scale-90 shrink-0 cursor-pointer ${
+            isFloatLaserMode
+              ? 'bg-fuchsia-500/35 border-fuchsia-400 text-fuchsia-100 shadow-[0_0_10px_rgba(232,121,249,0.4)]'
+              : 'bg-fuchsia-950/80 hover:bg-fuchsia-500/30 border-fuchsia-500/40 text-fuchsia-200'
+          }`}
+          title={isFloatLaserMode ? 'Turn off Holo-Laser' : 'Turn on Holo-Laser (press & hold screen to steer your Digimon!)'}
+        >
+          <PixelLaserOrbIcon className="w-3.5 h-3.5" />
+          <span>{isFloatLaserMode ? 'LASER ON' : 'LASER'}</span>
+        </button>
+
+        {/* Meat Toss snack button */}
+        <button
+          onClick={handleTossFloatMeat}
+          className="px-2 py-0.5 rounded-full border flex items-center gap-1 text-[10px] font-pixel transition-all active:scale-90 shrink-0 cursor-pointer bg-amber-950/80 hover:bg-amber-500/30 border-amber-500/45 text-amber-200"
+          title={`Toss a Big Meat onto screen (${pet.bigMeatStock} left)`}
+        >
+          <PixelMeatIcon className="w-3.5 h-3.5" />
+          <span>MEAT</span>
         </button>
 
         <div className="h-3 w-[1px] bg-slate-700 shrink-0" />
@@ -1898,6 +2112,59 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           <div style={{ transform: `rotate(${floatBall.rotation}deg)` }}>
             <PixelToyBallIcon className="w-8 h-8 drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]" />
           </div>
+        </div>
+      )}
+
+      {/* Tossed Flying Big Meat in Float Mode */}
+      {floatTossedMeat && (
+        <div
+          style={{ left: floatTossedMeat.x, top: floatTossedMeat.y }}
+          className="fixed z-30 pointer-events-none select-none"
+        >
+          <div style={{ transform: `rotate(${floatTossedMeat.rotation}deg)` }}>
+            <PixelMeatIcon className="w-8 h-8 drop-shadow-[0_4px_8px_rgba(251,191,36,0.65)]" />
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Pointer-Capture Layer when Holo-Laser Mode is active */}
+      {isFloatLaserMode && (
+        <div
+          onPointerDown={(e) => {
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+            setFloatLaser({ active: true, x: e.clientX, y: e.clientY });
+          }}
+          onPointerMove={(e) => {
+            if (!floatLaserRef.current.active) return;
+            setFloatLaser({ active: true, x: e.clientX, y: e.clientY });
+          }}
+          onPointerUp={(e) => {
+            try {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            } catch {
+              // ignore
+            }
+            setFloatLaser((prev) => ({ ...prev, active: false }));
+          }}
+          onPointerCancel={() => setFloatLaser((prev) => ({ ...prev, active: false }))}
+          className="fixed inset-0 z-10 pointer-events-auto touch-none cursor-crosshair"
+        />
+      )}
+
+      {/* Active Holo-Laser Target Dot */}
+      {isFloatLaserMode && floatLaser.active && (
+        <div
+          style={{ left: floatLaser.x, top: floatLaser.y }}
+          className="fixed -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none select-none flex items-center justify-center"
+        >
+          <span className="absolute w-9 h-9 rounded-full bg-fuchsia-400/35 animate-ping" />
+          <PixelLaserOrbIcon className="w-6 h-6 drop-shadow-[0_0_12px_rgba(232,121,249,0.95)]" />
         </div>
       )}
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PetState, DigimonSpecies, DigiEggInfo, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
+import { PetState, DigimonSpecies, DigiEggInfo, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward, KeychainCharmId } from '../types/digimon';
 import { DigimonSprite, DigimonPose } from './DigimonSprite';
 import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
@@ -65,7 +65,85 @@ interface DigiviceHUDProps {
   roomWeather?: RoomWeatherTheme;
   onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
   onVisitorGift?: (gift: VisitorGiftReward) => void;
+  onSelectCharm?: (charmId: KeychainCharmId) => void;
 }
+
+const KEYCHAIN_CHARMS: Array<{
+  id: KeychainCharmId;
+  label: string;
+  unlockHint: string;
+}> = [
+  { id: 'crest', label: 'Crest Gem', unlockHint: 'Starter charm' },
+  { id: 'egg', label: 'Digitama', unlockHint: 'Hatch a Digi-Egg' },
+  { id: 'meat', label: 'Big Meat', unlockHint: 'Feed or Capsule' },
+  { id: 'trophy', label: 'Gold Cup', unlockHint: '3+ Battle Wins' },
+  { id: 'star', label: 'Prism Star', unlockHint: 'Rank 3 or Capsule' },
+];
+
+const PixelKeychainCharmSvg: React.FC<{ charmId: KeychainCharmId; crestColor?: string }> = ({
+  charmId,
+  crestColor = '#f59e0b',
+}) => {
+  if (charmId === 'meat') {
+    return (
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="w-7 h-7 pixel-art drop-shadow-md">
+        <rect x="6" y="1" width="4" height="2" fill="#e2e8f0" />
+        <rect x="7" y="3" width="2" height="2" fill="#cbd5e1" />
+        <rect x="4" y="5" width="8" height="7" fill="#dc2626" />
+        <rect x="5" y="6" width="6" height="5" fill="#ef4444" />
+        <rect x="5" y="7" width="3" height="2" fill="#fca5a5" />
+        <rect x="6" y="12" width="4" height="2" fill="#f8fafc" />
+        <rect x="5" y="14" width="6" height="1" fill="#cbd5e1" />
+      </svg>
+    );
+  }
+  if (charmId === 'trophy') {
+    return (
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="w-7 h-7 pixel-art drop-shadow-md">
+        <rect x="4" y="2" width="8" height="2" fill="#fde047" />
+        <rect x="3" y="4" width="10" height="4" fill="#facc15" />
+        <rect x="5" y="8" width="6" height="2" fill="#eab308" />
+        <rect x="7" y="10" width="2" height="3" fill="#ca8a04" />
+        <rect x="5" y="13" width="6" height="2" fill="#b45309" />
+        <rect x="5" y="4" width="2" height="3" fill="#fef9c3" />
+      </svg>
+    );
+  }
+  if (charmId === 'egg') {
+    return (
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="w-7 h-7 pixel-art drop-shadow-md">
+        <rect x="6" y="2" width="4" height="2" fill="#e0f2fe" />
+        <rect x="4" y="4" width="8" height="8" fill="#bae6fd" />
+        <rect x="5" y="12" width="6" height="2" fill="#7dd3fc" />
+        <rect x="5" y="6" width="2" height="2" fill="#38bdf8" />
+        <rect x="9" y="8" width="2" height="2" fill="#0284c7" />
+        <rect x="6" y="4" width="2" height="2" fill="#ffffff" />
+      </svg>
+    );
+  }
+  if (charmId === 'star') {
+    return (
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="w-7 h-7 pixel-art drop-shadow-md">
+        <rect x="7" y="1" width="2" height="3" fill="#fde047" />
+        <rect x="2" y="5" width="12" height="3" fill="#facc15" />
+        <rect x="4" y="4" width="8" height="6" fill="#fde047" />
+        <rect x="5" y="8" width="6" height="3" fill="#eab308" />
+        <rect x="4" y="11" width="3" height="3" fill="#f59e0b" />
+        <rect x="9" y="11" width="3" height="3" fill="#f59e0b" />
+        <rect x="7" y="6" width="2" height="2" fill="#ffffff" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="w-7 h-7 pixel-art drop-shadow-md">
+      <rect x="7" y="1" width="2" height="2" fill="#cbd5e1" />
+      <rect x="4" y="3" width="8" height="9" fill="#334155" />
+      <rect x="5" y="4" width="6" height="7" fill={crestColor} />
+      <rect x="6" y="5" width="2" height="2" fill="#ffffff" />
+      <rect x="6" y="12" width="4" height="2" fill="#475569" />
+    </svg>
+  );
+};
 
 // Authentic Bandai 1997 / Digimon Color Toy Shell Colorways (Original Photo & Releases)
 export const SHELL_STYLES = [
@@ -200,11 +278,14 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   roomWeather,
   onTouchBond,
   onVisitorGift,
+  onSelectCharm,
 }) => {
   const [shellIndex, setShellIndex] = useState<number>(0);
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
   const [activeSubMenu, setActiveSubMenu] = useState<'screen' | 'stats' | 'food' | 'lights'>('screen');
   const [statsPage, setStatsPage] = useState<number>(0);
+  const [isCharmMenuOpen, setIsCharmMenuOpen] = useState<boolean>(false);
+  const [charmJingleNonce, setCharmJingleNonce] = useState<number>(0);
 
   // Stats Calculations
   const ageMs = Date.now() - (pet.birthTimestamp || Date.now());
@@ -1039,8 +1120,17 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   };
 
   const handleKeychainJingle = () => {
-    sound.playButton();
+    sound.playChirp();
+    triggerHaptic('light');
+    setCharmJingleNonce((n) => n + 1);
+    setIsCharmMenuOpen((prev) => !prev);
   };
+
+  const unlockedCharmSet = new Set<KeychainCharmId>(pet.unlockedCharms ?? ['crest']);
+  const activeCharm: KeychainCharmId =
+    pet.equippedCharm && unlockedCharmSet.has(pet.equippedCharm)
+      ? pet.equippedCharm
+      : 'crest';
 
   // High contrast screen colors based on lighting
   const isLightsOff = pet.lightsOff;
@@ -1864,29 +1954,100 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
         </div>
 
-        {/* BOTTOM-RIGHT MOLDED CORNER EYELET LUG & AUTHENTIC CHROME KEYCHAIN (MATCHING PHOTO) */}
-        <div 
-          onClick={handleKeychainJingle}
-          className="absolute -bottom-14 right-2 z-30 cursor-pointer flex flex-col items-center group pointer-events-auto"
-          title="Click to jingle Digivice Keychain!"
-        >
-          {/* Triangular molded plastic lug on corner */}
-          <div className="w-4 h-4 bg-[#781f1f] rounded-xs rotate-45 border border-[#3b0f0f] -mb-1 shadow" />
-          
-          {/* Silver Split Ring */}
-          <div className="w-5 h-5 rounded-full border-2 border-slate-300 bg-transparent shadow -mb-1" />
-          
-          {/* Metal Chain Links */}
-          <div className="flex flex-col items-center -space-y-1">
-            <div className="w-2.5 h-3.5 rounded-full border-2 border-slate-300 bg-slate-400/40 shadow-sm" />
-            <div className="w-2.5 h-3.5 rounded-full border-2 border-slate-300 bg-slate-400/40 shadow-sm" />
-            <div className="w-2.5 h-3.5 rounded-full border-2 border-slate-300 bg-slate-400/40 shadow-sm" />
-          </div>
+        {/* BOTTOM-RIGHT MOLDED CORNER EYELET LUG & AUTHENTIC CHROME KEYCHAIN + DANGLING CHARM */}
+        <div className="absolute -bottom-20 right-2 z-30 flex flex-col items-center pointer-events-auto">
+          {isCharmMenuOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-full mb-2 right-0 w-52 p-2.5 rounded-2xl bg-slate-950/95 border border-amber-400/50 shadow-2xl space-y-1.5 z-50"
+            >
+              <div className="flex items-center justify-between text-[9px] font-pixel text-amber-300 border-b border-slate-800 pb-1">
+                <span>SHELL CHARMS</span>
+                <button
+                  type="button"
+                  onClick={() => setIsCharmMenuOpen(false)}
+                  className="text-slate-400 hover:text-white cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="space-y-1">
+                {KEYCHAIN_CHARMS.map((charm) => {
+                  const isUnlocked = unlockedCharmSet.has(charm.id);
+                  const isEquipped = activeCharm === charm.id;
+                  return (
+                    <button
+                      key={charm.id}
+                      type="button"
+                      disabled={!isUnlocked || !onSelectCharm}
+                      onClick={() => {
+                        sound.playButton();
+                        onSelectCharm?.(charm.id);
+                        setCharmJingleNonce((n) => n + 1);
+                        setIsCharmMenuOpen(false);
+                      }}
+                      className={`w-full px-2 py-1 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                        isEquipped
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200 cursor-pointer'
+                          : isUnlocked
+                          ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200 cursor-pointer'
+                          : 'bg-slate-950 border-slate-800/80 text-slate-500 opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className={`shrink-0 ${!isUnlocked ? 'grayscale opacity-50' : ''}`}>
+                          <PixelKeychainCharmSvg charmId={charm.id} crestColor={egg?.crestColor} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-chakra font-bold text-[11px] truncate">
+                            {charm.label}
+                          </div>
+                          <div className="font-chakra text-[9px] text-slate-400 truncate">
+                            {isUnlocked ? (isEquipped ? 'Equipped' : 'Tap to equip') : charm.unlockHint}
+                          </div>
+                        </div>
+                      </div>
+                      {isEquipped && <span className="font-pixel text-[8px] text-amber-300">★</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-          {/* Chrome Swivel Snap Hook Clasp */}
-          <div className="w-4 h-7 bg-gradient-to-b from-slate-200 via-slate-300 to-slate-400 rounded-b-md rounded-t-sm border border-slate-500 shadow-md flex items-center justify-center -mt-0.5">
-            <div className="w-1.5 h-3 border-r-2 border-slate-600 rounded-r-xs" />
-          </div>
+          <motion.div
+            key={`charm-sway-${charmJingleNonce}`}
+            initial={{ rotate: charmJingleNonce > 0 ? -14 : 0 }}
+            animate={{ rotate: charmJingleNonce > 0 ? [14, -10, 6, -3, 0] : 0 }}
+            transition={{ duration: 0.75, ease: 'easeOut' }}
+            style={{ transformOrigin: 'top center' }}
+            onClick={handleKeychainJingle}
+            className="cursor-pointer flex flex-col items-center group"
+            title="Tap to jingle & swap Digivice Keychain Charm!"
+          >
+            {/* Triangular molded plastic lug on corner */}
+            <div className="w-4 h-4 bg-[#781f1f] rounded-xs rotate-45 border border-[#3b0f0f] -mb-1 shadow" />
+
+            {/* Silver Split Ring */}
+            <div className="w-5 h-5 rounded-full border-2 border-slate-300 bg-transparent shadow -mb-1" />
+
+            {/* Metal Chain Links */}
+            <div className="flex flex-col items-center -space-y-1">
+              <div className="w-2.5 h-3.5 rounded-full border-2 border-slate-300 bg-slate-400/40 shadow-sm" />
+              <div className="w-2.5 h-3.5 rounded-full border-2 border-slate-300 bg-slate-400/40 shadow-sm" />
+              <div className="w-2.5 h-3.5 rounded-full border-2 border-slate-300 bg-slate-400/40 shadow-sm" />
+            </div>
+
+            {/* Chrome Swivel Snap Hook Clasp */}
+            <div className="w-4 h-6 bg-gradient-to-b from-slate-200 via-slate-300 to-slate-400 rounded-b-md rounded-t-sm border border-slate-500 shadow-md flex items-center justify-center -mt-0.5">
+              <div className="w-1.5 h-2.5 border-r-2 border-slate-600 rounded-r-xs" />
+            </div>
+
+            {/* Dangling Collectible Pixel Charm */}
+            <div className="-mt-0.5 group-hover:scale-110 transition-transform">
+              <PixelKeychainCharmSvg charmId={activeCharm} crestColor={egg?.crestColor} />
+            </div>
+          </motion.div>
         </div>
 
       </div>

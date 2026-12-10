@@ -168,6 +168,7 @@ export function resolveTacticalAttack(params: {
   tacticalEffect?: BattleTacticalEffect;
   damageScaleMult?: number; // Adventure tier multiplier
   bonusCritChance?: number;
+  timingDamageMult?: number; // Optional active timing ring multiplier
 }): TacticalAttackResult {
   const {
     attacker,
@@ -181,6 +182,7 @@ export function resolveTacticalAttack(params: {
     tacticalEffect,
     damageScaleMult = 1.0,
     bonusCritChance = 0,
+    timingDamageMult = 1.0,
   } = params;
 
   const atkSpd = getEffectiveSpeed(attacker, attackerStatus);
@@ -242,7 +244,7 @@ export function resolveTacticalAttack(params: {
     isSignature ? 18 : isTechnique ? 14 : 9,
     Math.floor((rawPowerCore - defMitigation) * typeMult * crit.multiplier)
   );
-  const tierScaled = Math.max(4, Math.floor(preShield * damageScaleMult));
+  const tierScaled = Math.max(4, Math.floor(preShield * damageScaleMult * timingDamageMult));
   const shieldBroken = Boolean(defenderStatus.defending && isPierce);
   const damage =
     defenderStatus.defending && !isPierce ? Math.max(3, Math.floor(tierScaled * 0.4)) : tierScaled;

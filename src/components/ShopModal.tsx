@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Award, HeartPulse, Lock, Sparkles, X } from 'lucide-react';
-import { PetState, ShopItemId } from '../types/digimon';
+import { CapsuleRewardResult, PetState, ShopItemId } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
 import {
@@ -27,6 +27,7 @@ interface ShopModalProps {
   pet: PetState;
   onBuyItem: (itemId: ShopItemId, cost: number) => void;
   onOpenTamerRank?: () => void;
+  onOpenMysteryCapsule?: () => CapsuleRewardResult | null;
 }
 
 interface ShopCatalogItem {
@@ -48,8 +49,54 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   pet,
   onBuyItem,
   onOpenTamerRank,
+  onOpenMysteryCapsule,
 }) => {
+  const [capsuleState, setCapsuleState] = useState<'idle' | 'shaking' | 'revealed'>('idle');
+  const [lastCapsuleReward, setLastCapsuleReward] = useState<CapsuleRewardResult | null>(null);
+  const capsuleTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (capsuleTimerRef.current) {
+        window.clearTimeout(capsuleTimerRef.current);
+        capsuleTimerRef.current = null;
+      }
+      setCapsuleState('idle');
+      setLastCapsuleReward(null);
+    }
+    return () => {
+      if (capsuleTimerRef.current) {
+        window.clearTimeout(capsuleTimerRef.current);
+        capsuleTimerRef.current = null;
+      }
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const CAPSULE_COST = 120;
+  const handleSpinCapsule = () => {
+    if (!onOpenMysteryCapsule || capsuleState === 'shaking') return;
+    if (pet.digiBits < CAPSULE_COST) {
+      sound.playAlert();
+      return;
+    }
+    sound.playButton();
+    setCapsuleState('shaking');
+    if (capsuleTimerRef.current) window.clearTimeout(capsuleTimerRef.current);
+    capsuleTimerRef.current = window.setTimeout(() => {
+      capsuleTimerRef.current = null;
+      const result = onOpenMysteryCapsule();
+      if (result) {
+        sound.playSuccess();
+        setLastCapsuleReward(result);
+        setCapsuleState('revealed');
+      } else {
+        sound.playAlert();
+        setCapsuleState('idle');
+      }
+    }, 550);
+  };
 
   const rankProgress = computeTamerRankProgress(pet);
   const partnerUnavailable = Boolean(pet.isDead || pet.isFrozen || pet.stage === 'egg');
@@ -426,6 +473,84 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
         {/* Catalog Items */}
         <div className="overflow-y-auto space-y-4 py-3 pr-1 flex-1">
+          {onOpenMysteryCapsule && (
+            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-fuchsia-950/60 via-slate-950/90 to-indigo-950/60 border border-fuchsia-500/45 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-12 h-12 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/50 flex items-center justify-center text-2xl shrink-0 transition-transform ${
+                      capsuleState === 'shaking' ? 'animate-bounce scale-110' : ''
+                    }`}
+                  >
+                    🔮
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-chakra font-bold text-white text-sm sm:text-base">
+                        Mystery Digi-Capsule Machine
+                      </h4>
+                      <span className="font-pixel text-[8px] px-1.5 py-0.5 rounded bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-400/40">
+                        GACHA · {pet.capsuleSpins ?? 0} SPINS
+                      </span>
+                    </div>
+                    <p className="text-slate-300 text-xs mt-0.5">
+                      Win Sirloin, Berries, Vitamins, Recovery Disks, Bits Jackpots, or rare Digivice Shell Charms!
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className="font-pixel text-xs text-amber-300 font-bold tabular-nums">
+                    🪙 {CAPSULE_COST} BITS
+                  </span>
+                  <button
+                    type="button"
+                    disabled={pet.digiBits < CAPSULE_COST || capsuleState === 'shaking'}
+                    onClick={handleSpinCapsule}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-pixel text-[10px] font-bold whitespace-nowrap active:scale-95 transition-transform shadow-md shadow-fuchsia-500/25 cursor-pointer"
+                  >
+                    {capsuleState === 'shaking' ? 'ROLLING...' : 'SPIN CAPSULE'}
+                  </button>
+                </div>
+              </div>
+
+              {capsuleState === 'revealed' && lastCapsuleReward && (
+                <div className="p-2.5 rounded-xl bg-slate-900/95 border border-amber-400/50 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-pixel text-[8px] font-bold ${
+                          lastCapsuleReward.rarity === 'Jackpot'
+                            ? 'bg-amber-400 text-slate-950'
+                            : lastCapsuleReward.rarity === 'Super Rare'
+                            ? 'bg-fuchsia-400 text-slate-950'
+                            : lastCapsuleReward.rarity === 'Rare'
+                            ? 'bg-cyan-400 text-slate-950'
+                            : 'bg-slate-700 text-slate-200'
+                        }`}
+                      >
+                        {lastCapsuleReward.rarity.toUpperCase()}
+                      </span>
+                      <span className="font-chakra font-bold text-sm text-white">
+                        {lastCapsuleReward.title}
+                      </span>
+                    </div>
+                    <div className="text-xs font-chakra text-emerald-300 mt-0.5">
+                      {lastCapsuleReward.subtitle}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCapsuleState('idle')}
+                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-pixel text-[8px] shrink-0 cursor-pointer"
+                  >
+                    OK
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2.5">
             <div className="font-pixel text-[9px] text-emerald-300 px-1 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5">

@@ -50,6 +50,8 @@ interface GymStationVisualProps {
   actionSprite: 'idle' | 'attack' | 'happy';
   roundResult: { text: string; isCrit: boolean } | null;
   roomWeather?: PetState['roomWeather'];
+  hyperZone?: boolean;
+  critStreak?: number;
 }
 
 const STATION_SIGN_LABELS: Record<TrainingStatKey, string> = {
@@ -71,10 +73,18 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
   actionSprite,
   roundResult,
   roomWeather,
+  hyperZone = false,
+  critStreak = 0,
 }) => {
   const weatherTheme = normalizeRoomWeather(roomWeather);
   return (
-    <div className="relative w-full h-56 rounded-2xl border-2 border-emerald-700/60 overflow-hidden flex items-end justify-center pb-4 px-4 select-none shadow-inner bg-slate-950">
+    <div
+      className={`relative w-full h-56 rounded-2xl border-2 overflow-hidden flex items-end justify-center pb-4 px-4 select-none shadow-inner bg-slate-950 transition-all ${
+        hyperZone
+          ? 'border-amber-400 shadow-[0_0_24px_rgba(251,146,60,0.6)] ring-2 ring-orange-500/45'
+          : 'border-emerald-700/60'
+      }`}
+    >
       {/* Authentic Digi-Gym Backdrop (Indoor Dojo / Outdoor Waterfall Clearing) */}
       <TrainingRoomBackdrop statKey={statKey} />
 
@@ -95,8 +105,20 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
       </div>
 
       {/* Top Left Round HUD */}
-      <div className="absolute top-2.5 left-3 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-700/80 font-pixel text-[9px] text-amber-300 z-30">
-        ROUND {round}/3
+      <div className="absolute top-2.5 left-3 flex items-center gap-1.5 z-30">
+        <div className="px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-700/80 font-pixel text-[9px] text-amber-300">
+          ROUND {round}/3
+        </div>
+        {hyperZone ? (
+          <div className="px-2 py-1 rounded-lg bg-gradient-to-r from-orange-500 to-amber-400 border border-yellow-200 font-pixel text-[8px] text-slate-950 font-bold flex items-center gap-1 animate-pulse shadow-lg">
+            <Flame className="w-3 h-3 fill-slate-950" />
+            <span>HYPER x{critStreak}</span>
+          </div>
+        ) : critStreak > 0 ? (
+          <div className="px-2 py-1 rounded-lg bg-slate-950/85 border border-orange-500/45 font-pixel text-[8px] text-orange-300">
+            STREAK {critStreak}/3
+          </div>
+        ) : null}
       </div>
 
       {/* Round Result Popup (CRITICAL!! / NICE HIT) */}
@@ -361,10 +383,11 @@ interface TrainingArenaProps {
   species?: DigimonSpecies;
   isOpen: boolean;
   onClose: () => void;
-  onTrainingComplete: (success: boolean, statKey: TrainingStatKey, hits: number) => void;
+  onTrainingComplete: (success: boolean, statKey: TrainingStatKey, hits: number, hyperZoneBoost?: boolean) => void;
   onPendulumTrainingComplete?: (outcome: PendulumTrainingOutcome) => void;
   onToggleEquipAttack?: (moveId: string) => void;
   onOpenFoodGame: () => void;
+  onOpenSparringGame?: () => void;
 }
 
 export const TrainingArena: React.FC<TrainingArenaProps> = ({
@@ -376,12 +399,14 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   onPendulumTrainingComplete,
   onToggleEquipAttack,
   onOpenFoodGame,
+  onOpenSparringGame,
 }) => {
   const [activeTab, setActiveTab] = useState<'menu' | 'punch' | 'pendulum' | 'moves'>('menu');
   const [selectedStat, setSelectedStat] = useState<TrainingStatKey>('offense');
   const [meterVal, setMeterVal] = useState<number>(0);
   const [round, setRound] = useState<number>(1);
   const [hits, setHits] = useState<number>(0);
+  const [critStreak, setCritStreak] = useState<number>(0);
   const [isPunching, setIsPunching] = useState<boolean>(false);
   const [actionSprite, setActionSprite] = useState<'idle' | 'attack' | 'happy'>('idle');
   const [roundResult, setRoundResult] = useState<{ text: string; isCrit: boolean } | null>(null);
@@ -427,6 +452,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab('menu');
+      setCritStreak(0);
       setPendulumPhase('ready');
       setPendulumShakes(0);
       setPendulumTimeLeftMs(PENDULUM_DURATION_MS);
@@ -502,10 +528,22 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
 
     const isSuccess = meterVal >= 75;
     const nextHits = hits + (isSuccess ? 1 : 0);
+    const nextCritStreak = isSuccess ? critStreak + 1 : 0;
+    const reachedHyperZone = nextCritStreak >= 3;
+    setCritStreak(nextCritStreak);
+
     if (isSuccess) {
-      sound.playBlast();
+      if (reachedHyperZone) {
+        sound.playArcadeSuccess();
+        triggerHaptic('heavy');
+      } else {
+        sound.playBlast();
+      }
       setHits(nextHits);
-      setRoundResult({ text: 'GREAT TIMING! +1', isCrit: true });
+      setRoundResult({
+        text: reachedHyperZone ? `HYPER ZONE!! x${nextCritStreak}` : 'GREAT TIMING! +1',
+        isCrit: true,
+      });
       setBagHitState('critical');
     } else {
       setRoundResult({ text: 'GLANCING HIT', isCrit: false });
@@ -528,7 +566,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
           setActionSprite('happy');
         }
         const tDone = window.setTimeout(() => {
-          onTrainingComplete(totalSuccess, selectedStat, nextHits);
+          onTrainingComplete(totalSuccess, selectedStat, nextHits, reachedHyperZone);
           setActiveTab('menu');
         }, 650);
         timersRef.current.push(tDone);
@@ -861,32 +899,62 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               })}
             </div>
 
-            {/* Meat Catch Shortcut */}
-            <button
-              onClick={() => {
-                sound.playButton();
-                onClose();
-                onOpenFoodGame();
-              }}
-              className="w-full p-3.5 bg-slate-800/80 hover:bg-amber-950/40 border border-slate-700 hover:border-amber-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
-                  <PixelMeatIcon className="w-6 h-6" />
+            {/* Minigame Drills: Meat Catch + Reflex Dodge Sparring */}
+            <div className={`grid grid-cols-1 ${onOpenSparringGame ? 'sm:grid-cols-2' : ''} gap-2.5`}>
+              <button
+                onClick={() => {
+                  sound.playButton();
+                  onClose();
+                  onOpenFoodGame();
+                }}
+                className="w-full p-3.5 bg-slate-800/80 hover:bg-amber-950/40 border border-slate-700 hover:border-amber-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
+                    <PixelMeatIcon className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="font-chakra font-bold text-white text-sm truncate">
+                      Meat Catch
+                    </h4>
+                    <p className="text-slate-400 text-xs truncate">
+                      Big Meat, Vitamins &amp; +2 EF
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h4 className="font-chakra font-bold text-white text-sm truncate">
-                    "I'm Hungry!" Meat Catch
-                  </h4>
-                  <p className="text-slate-400 text-xs truncate">
-                    Catch Big Meat & Vitamins while boosting Effort (+2 EF)
-                  </p>
-                </div>
-              </div>
-              <span className="bg-amber-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                Play
-              </span>
-            </button>
+                <span className="bg-amber-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
+                  Play
+                </span>
+              </button>
+
+              {onOpenSparringGame && (
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenSparringGame();
+                  }}
+                  className="w-full p-3.5 bg-slate-800/80 hover:bg-cyan-950/40 border border-slate-700 hover:border-cyan-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center shrink-0">
+                      <Sparkles className="w-5 h-5 text-cyan-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-chakra font-bold text-white text-sm truncate">
+                        Reflex Sparring
+                      </h4>
+                      <p className="text-slate-400 text-xs truncate">
+                        Dodge Meteors · SPD + OFF + Bits
+                      </p>
+                    </div>
+                  </div>
+                  <span className="bg-cyan-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
+                    Play
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -1261,6 +1329,16 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               </span>
             </div>
 
+            {critStreak >= 3 && (
+              <div className="w-full mb-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-orange-500/20 via-amber-500/20 to-orange-500/20 border border-amber-400/60 flex items-center justify-between text-xs font-chakra text-amber-200 font-bold">
+                <span className="flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-amber-300 animate-pulse" />
+                  <span>HYPER ZONE ACTIVE! (+35% Stat Gain &amp; +20 Bits)</span>
+                </span>
+                <span className="text-amber-300">x{critStreak}</span>
+              </div>
+            )}
+
             <GymStationVisual
               statKey={selectedStat}
               species={species}
@@ -1271,6 +1349,8 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               actionSprite={actionSprite}
               roundResult={roundResult}
               roomWeather={pet.roomWeather}
+              hyperZone={critStreak >= 3}
+              critStreak={critStreak}
             />
 
             <div className="w-full mt-3.5">

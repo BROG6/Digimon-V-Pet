@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, SpecialItemId } from '../types/digimon';
-import { DIGIMON_DATABASE, SPECIAL_ITEMS } from '../data/digidex';
+import { DIGIMON_DATABASE, EGG_LINE_MATRIX, SPECIAL_ITEMS } from '../data/digidex';
 import {
   checkEvolutionEligibility,
   computeNaturalEvoTiming,
@@ -9,6 +9,7 @@ import {
   evaluateBranchReadiness,
   formatDurationMs,
   getStageBranchRequirements,
+  loadUnlockedSpeciesIds,
 } from '../utils/evolutionEngine';
 import {
   formatBedtimeLabel,
@@ -119,6 +120,82 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const bondInfo = getBondProgressInfo(pet.tamerProfile, pet.happiness);
   const foodSummary = getSpeciesFavoriteFoodSummary(pet.currentSpeciesId, species);
   const milestoneMemories = pet.tamerProfile?.milestoneMemories || [];
+  const unlockedSet = new Set(
+    loadUnlockedSpeciesIds([
+      ...(pet.unlockedSpeciesIds || []),
+      ...(pet.stage !== 'egg' && pet.currentSpeciesId ? [pet.currentSpeciesId] : []),
+    ])
+  );
+  const rivalBestiaryEntries = Object.entries(pet.rivalRecords || {})
+    .filter(([speciesId]) => Boolean(DIGIMON_DATABASE[speciesId]))
+    .map(([speciesId, rec]) => ({
+      speciesId,
+      species: DIGIMON_DATABASE[speciesId],
+      wins: rec.wins,
+      losses: rec.losses,
+      total: rec.wins + rec.losses,
+      lastFoughtAt: rec.lastFoughtAt,
+    }))
+    .sort((a, b) => b.total - a.total || b.lastFoughtAt - a.lastFoughtAt)
+    .slice(0, 6);
+
+  const nextEvolutionCandidates = (() => {
+    const matrix = EGG_LINE_MATRIX[pet.eggId];
+    if (!matrix || pet.isDead || pet.evolutionLocked || pet.stage === 'mega') return [];
+    const list: Array<{ label: string; speciesId: string; badgeCls: string }> = [];
+    if (pet.stage === 'egg') {
+      list.push({
+        label: 'Baby I',
+        speciesId: matrix.baby1,
+        badgeCls: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/40',
+      });
+    } else if (pet.stage === 'fresh') {
+      list.push({
+        label: 'Baby II',
+        speciesId: matrix.baby2,
+        badgeCls: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/40',
+      });
+    } else {
+      const stageMatrix =
+        pet.stage === 'in-training'
+          ? matrix.rookie
+          : pet.stage === 'rookie'
+          ? matrix.champion
+          : pet.stage === 'champion'
+          ? matrix.ultimate
+          : matrix.mega;
+      list.push(
+        {
+          label: 'Vaccine',
+          speciesId: stageMatrix.vaccine,
+          badgeCls: 'text-sky-300 border-sky-500/40 bg-sky-950/40',
+        },
+        {
+          label: 'Data',
+          speciesId: stageMatrix.data,
+          badgeCls: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/40',
+        },
+        {
+          label: 'Virus',
+          speciesId: stageMatrix.virus,
+          badgeCls: 'text-rose-300 border-rose-500/40 bg-rose-950/40',
+        },
+        {
+          label: 'Corrupted',
+          speciesId: stageMatrix.corrupted,
+          badgeCls: 'text-purple-300 border-purple-500/40 bg-purple-950/40',
+        }
+      );
+      if (stageMatrix.armor?.speciesId) {
+        list.push({
+          label: 'Armor',
+          speciesId: stageMatrix.armor.speciesId,
+          badgeCls: 'text-amber-300 border-amber-500/45 bg-amber-950/40',
+        });
+      }
+    }
+    return list.filter((item) => Boolean(DIGIMON_DATABASE[item.speciesId]));
+  })();
 
   // Attack & 6-Stat RPG Profile (Digimon World: Next Order)
   const rpgStats = getEffectiveBattleStats(pet, species);
@@ -730,6 +807,51 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Rival Bestiary Record */}
+            <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <span className="text-xs font-pixel text-cyan-300">RIVAL BESTIARY</span>
+                </div>
+                <span className="text-[10px] font-chakra text-slate-400 tabular-nums">
+                  {Object.keys(pet.rivalRecords || {}).length} Rivals Scouted
+                </span>
+              </div>
+
+              {rivalBestiaryEntries.length === 0 ? (
+                <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 border-dashed text-center text-xs font-chakra text-slate-400">
+                  Fight foes in the Colosseum or Adventure Zones to log personal Win–Loss records per rival.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {rivalBestiaryEntries.map((entry) => (
+                    <div
+                      key={entry.speciesId}
+                      className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                          <DigimonSprite species={entry.species} action="idle" scale={0.34} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-chakra font-bold text-xs text-white truncate">
+                            {entry.species.name}
+                          </div>
+                          <div className="text-[10px] font-chakra text-slate-400">
+                            {entry.species.stage} · {entry.species.attribute}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-950 border border-slate-700 font-pixel text-[9px] text-amber-300 tabular-nums shrink-0">
+                        {entry.wins}W–{entry.losses}L
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1033,24 +1155,67 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   </div>
 
                   {/* Mystery Evolution Slot */}
-                  <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 border-dashed flex items-center gap-3">
-                    <div className="w-16 h-16 rounded-xl bg-slate-950 border border-slate-800 border-dashed flex items-center justify-center shrink-0">
-                      <span className="font-pixel text-xl text-slate-600 select-none">?</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-chakra font-bold text-slate-200 text-base">
-                          NEXT EVOLUTION: ??? (UNKNOWN)
-                        </span>
+                  <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 border-dashed space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-16 h-16 rounded-xl bg-slate-950 border border-slate-800 border-dashed flex items-center justify-center shrink-0">
+                        <span className="font-pixel text-xl text-slate-600 select-none">?</span>
                       </div>
-                      <p className="text-[11px] font-chakra text-slate-400 mt-0.5">
-                        {pet.stage === 'egg'
-                          ? 'Wait for the Digitama incubation timer to hatch into Baby I.'
-                          : pet.stage === 'fresh'
-                          ? 'Wait 10 minutes for Baby I to grow into Baby II.'
-                          : 'Care mistakes, effort, weight, battles, and equipped relics decide the outcome at 0.'}
-                      </p>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-chakra font-bold text-slate-200 text-base">
+                            NEXT EVOLUTION: ??? (UNKNOWN)
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-chakra text-slate-400 mt-0.5">
+                          {pet.stage === 'egg'
+                            ? 'Wait for the Digitama incubation timer to hatch into Baby I.'
+                            : pet.stage === 'fresh'
+                            ? 'Wait 10 minutes for Baby I to grow into Baby II.'
+                            : 'Care mistakes, effort, weight, battles, and equipped relics decide the outcome at 0.'}
+                        </p>
+                      </div>
                     </div>
+
+                    {nextEvolutionCandidates.length > 0 && (
+                      <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                        <div className="font-pixel text-[9px] text-slate-400">
+                          NEXT-STAGE EVOLUTION SILHOUETTES
+                        </div>
+                        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                          {nextEvolutionCandidates.map((cand) => {
+                            const candSpecies = DIGIMON_DATABASE[cand.speciesId];
+                            if (!candSpecies) return null;
+                            const isKnown = unlockedSet.has(cand.speciesId);
+                            return (
+                              <div
+                                key={`${cand.label}-${cand.speciesId}`}
+                                className="min-w-[82px] px-2 py-2 rounded-xl bg-slate-950/90 border border-slate-800 flex flex-col items-center text-center shrink-0"
+                              >
+                                <span
+                                  className={`px-1.5 py-0.5 rounded border font-pixel text-[7px] mb-1 ${cand.badgeCls}`}
+                                >
+                                  {cand.label}
+                                </span>
+                                <div className="h-11 w-11 flex items-center justify-center overflow-hidden">
+                                  <div
+                                    className={
+                                      isKnown
+                                        ? ''
+                                        : 'brightness-0 contrast-200 opacity-45 pointer-events-none'
+                                    }
+                                  >
+                                    <DigimonSprite species={candSpecies} scale={0.42} />
+                                  </div>
+                                </div>
+                                <span className="font-chakra font-bold text-[10px] text-slate-300 truncate max-w-[74px] mt-0.5">
+                                  {isKnown ? candSpecies.name : '???'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

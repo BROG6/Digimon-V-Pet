@@ -177,6 +177,9 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
   if (Array.isArray(sanitized.battleHistory)) {
     sanitized.battleHistory = sanitized.battleHistory.slice(0, 15);
   }
+  if (Array.isArray(sanitized.unlockedCharms)) {
+    sanitized.unlockedCharms = sanitized.unlockedCharms.slice(0, 12);
+  }
 
   return stripUndefinedDeep(sanitized);
 }
@@ -248,6 +251,10 @@ export function hydrateCloudPetToLocal(rawPet: Partial<PetState>, isNightMode: b
     evolutionLocked: false,
     isDead: false,
     neglectTicks: 0,
+    unlockedCharms: ['crest'],
+    equippedCharm: 'crest',
+    rivalRecords: {},
+    capsuleSpins: 0,
     ...rawPet,
     currentHp: typeof rawPet.currentHp === 'number' ? Math.max(0, Math.round(rawPet.currentHp)) : undefined,
     lastHpRegenAt: rawPet.lastHpRegenAt || rawPet.lastCareCheck || now,

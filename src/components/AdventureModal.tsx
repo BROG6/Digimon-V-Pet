@@ -11,10 +11,14 @@ import {
 } from '../types/digimon';
 import {
   ADVENTURE_ZONES,
+  TrailForkChoice,
+  TrailForkEvent,
+  buildBossRematchWave,
   generateAllRandomizedZoneWaves,
   generateRandomizedZoneWaves,
   getStageTierCombatModifiers,
   rollBattleFoodDrops,
+  rollTrailForkEvent,
   rollWalkFoodDiscoveries,
 } from '../data/adventureZones';
 import { DIGIMON_DATABASE, SPECIAL_ITEMS } from '../data/digidex';
@@ -54,6 +58,7 @@ import {
 } from '../utils/carePacing';
 import { DigimonSprite } from './DigimonSprite';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
+import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { preloadBattleVfxSheets } from '../data/vfxSpriteCatalog';
 import {
   PixelBerryIcon,
@@ -299,6 +304,20 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const [walkLootClaimedIndex, setWalkLootClaimedIndex] = useState<number>(0);
   const [walkDiscoveryBanner, setWalkDiscoveryBanner] = useState<string | null>(null);
   const walkLootRef = useRef<('mushroom' | 'berry')[]>([]);
+  const [trailForkEvent, setTrailForkEvent] = useState<TrailForkEvent | null>(null);
+  const [forkChoiceResolved, setForkChoiceResolved] = useState<boolean>(false);
+  const forkEffectRef = useRef<{
+    bonusSp: number;
+    bonusCrit: number;
+    bonusDmg: number;
+    bonusBits: number;
+    extraMushroom: number;
+    extraBerry: number;
+    hpBoost: number;
+  }>({ bonusSp: 0, bonusCrit: 0, bonusDmg: 0, bonusBits: 0, extraMushroom: 0, extraBerry: 0, hpBoost: 0 });
+  const [activeTimingEvent, setActiveTimingEvent] = useState<BattleTimingEvent | null>(null);
+  const strikeTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
+  const guardTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
 
   // Combat State
   const [playerFighter, setPlayerFighter] = useState<BattleFighter | null>(null);
@@ -549,7 +568,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     if (!species || pet.stage === 'egg') return;
 
     const stats = getEffectiveBattleStats(pet, species);
-    const startingHp = Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp));
+    const startingHp = Math.min(
+      stats.maxHp,
+      Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp) + forkEffectRef.current.hpBoost)
+    );
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
 
@@ -564,7 +586,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       maxHp: stats.maxHp,
       mp: stats.maxMp,
       maxMp: stats.maxMp,
-      sp: 0,
+      sp: Math.min(100, forkEffectRef.current.bonusSp),
       atk: stats.offense,
       def: stats.defense,
       spd: stats.speed,
@@ -692,62 +714,119 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setWalkLoot(rolledWalkLoot);
     setWalkLootClaimedIndex(0);
     setWalkDiscoveryBanner(null);
+    setTrailForkEvent(rollTrailForkEvent());
+    setForkChoiceResolved(false);
+    forkEffectRef.current = {
+      bonusSp: 0,
+      bonusCrit: 0,
+      bonusDmg: 0,
+      bonusBits: 0,
+      extraMushroom: 0,
+      extraBerry: 0,
+      hpBoost: 0,
+    };
+    setActiveTimingEvent(null);
     setWalkProgress(0);
     setView('walking');
   };
 
-  // Walking Expedition Timer Loop
+  const handleResolveTrailFork = (choice: TrailForkChoice) => {
+    sound.playArcadeSuccess();
+    triggerHaptic('medium');
+    const eff = forkEffectRef.current;
+    if (choice.effectKind === 'heal_hp_mp') {
+      eff.hpBoost += Math.max(15, Math.round(persistentMaxHp * 0.3));
+      eff.bonusSp += 10;
+      setWalkDiscoveryBanner('Crystal Spring! +30% HP & +10 SP ready!');
+    } else if (choice.effectKind === 'campfire_rest') {
+      eff.hpBoost += Math.max(12, Math.round(persistentMaxHp * 0.25));
+      eff.bonusDmg = 0.08;
+      setWalkDiscoveryBanner('Cozy Campfire! +25% HP & +8% Strike Focus!');
+    } else if (choice.effectKind === 'bits_cache') {
+      eff.bonusBits += 45;
+      eff.extraBerry += 1;
+      setWalkDiscoveryBanner('Found Supply Crate: +45 Bits & +1 Berry!');
+    } else if (choice.effectKind === 'berry_cache') {
+      eff.extraBerry += 1;
+      eff.extraMushroom += 1;
+      setWalkDiscoveryBanner('Harvested +1 Digi-Berry & +1 Digi-Mushroom!');
+    } else if (choice.effectKind === 'ambush_sp') {
+      eff.bonusSp += 35;
+      eff.bonusBits += 30;
+      setWalkDiscoveryBanner('High Shortcut! +35 Opening SP & +30 Bits!');
+    } else if (choice.effectKind === 'focus_crit') {
+      eff.bonusCrit = 0.15;
+      eff.bonusDmg = 0.12;
+      setWalkDiscoveryBanner('Altar Focus! +15% Crit & +12% Damage!');
+    }
+    setForkChoiceResolved(true);
+  };
+
+  const handleTimingResult = (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => {
+    if (mode === 'strike') {
+      strikeTimingRef.current = quality === 'miss' ? 'none' : quality;
+    } else {
+      guardTimingRef.current = quality === 'miss' ? 'none' : quality;
+    }
+  };
+
+  // Walking Expedition Timer Loop (pauses smoothly at 48% when a Trail Fork event occurs)
   useEffect(() => {
     if (view !== 'walking' || !activeWave) return;
-
-    const startTime = Date.now();
-    const walkDurationMs = 2800;
+    const isPausedAtFork = Boolean(trailForkEvent && !forkChoiceResolved && walkProgress >= 48);
+    if (isPausedAtFork) return;
 
     const interval = window.setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      const pct = Math.min(100, Math.round((elapsed / walkDurationMs) * 100));
-      setWalkProgress(pct);
+      setWalkProgress((prevPct) => {
+        const nextPct = Math.min(100, prevPct + 2.5);
+        if (trailForkEvent && !forkChoiceResolved && nextPct >= 48) {
+          sound.playChirp();
+          return 48;
+        }
+        const pct = Math.round(nextPct);
 
-      // Reveal first trail pickup at 32% and second at 56%
-      if (pct >= 32 && walkLootRef.current.length >= 1) {
-        setWalkLootClaimedIndex((prev) => {
-          if (prev < 1) {
-            sound.playEat();
-            triggerHaptic('light');
-            const item = walkLootRef.current[0];
-            setWalkDiscoveryBanner(
-              item === 'mushroom' ? 'Found +1 Digi-Mushroom on the trail!' : 'Found +1 Digi-Berry on the trail!'
-            );
-            return 1;
-          }
-          return prev;
-        });
-      }
-      if (pct >= 56 && walkLootRef.current.length >= 2) {
-        setWalkLootClaimedIndex((prev) => {
-          if (prev < 2) {
-            sound.playEat();
-            triggerHaptic('light');
-            const item = walkLootRef.current[1];
-            setWalkDiscoveryBanner(
-              item === 'mushroom' ? 'Found another +1 Digi-Mushroom!' : 'Found another +1 Digi-Berry!'
-            );
-            return 2;
-          }
-          return prev;
-        });
-      }
+        if (pct >= 32 && walkLootRef.current.length >= 1) {
+          setWalkLootClaimedIndex((prev) => {
+            if (prev < 1) {
+              sound.playEat();
+              triggerHaptic('light');
+              const item = walkLootRef.current[0];
+              setWalkDiscoveryBanner(
+                item === 'mushroom' ? 'Found +1 Digi-Mushroom on the trail!' : 'Found +1 Digi-Berry on the trail!'
+              );
+              return 1;
+            }
+            return prev;
+          });
+        }
+        if (pct >= 58 && walkLootRef.current.length >= 2) {
+          setWalkLootClaimedIndex((prev) => {
+            if (prev < 2) {
+              sound.playEat();
+              triggerHaptic('light');
+              const item = walkLootRef.current[1];
+              setWalkDiscoveryBanner(
+                item === 'mushroom' ? 'Found another +1 Digi-Mushroom!' : 'Found another +1 Digi-Berry!'
+              );
+              return 2;
+            }
+            return prev;
+          });
+        }
 
-      if (pct >= 100) {
-        window.clearInterval(interval);
-        sound.playAlert();
-        triggerHaptic('medium');
-        beginBattleEncounter(selectedZone, activeWave);
-      }
-    }, 60);
+        if (pct >= 100) {
+          window.clearInterval(interval);
+          sound.playAlert();
+          triggerHaptic('medium');
+          beginBattleEncounter(selectedZone, activeWave);
+        }
+        return pct;
+      });
+    }, 65);
 
     return () => window.clearInterval(interval);
-  }, [view, activeWave, selectedZone]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, activeWave, selectedZone, trailForkEvent, forkChoiceResolved, walkProgress >= 48]);
 
   // Enemy Turn Loop (runs once per turn transition & waits cleanly for player anim + voice)
   useEffect(() => {
@@ -923,8 +1002,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
       const isSignature = aiAction.kind === 'signature';
       const isTechnique = aiAction.kind === 'technique';
-      const animDurationMs = isSignature ? 1750 : 1250;
-      const hitDelayMs = isSignature ? 680 : 480;
+      const animDurationMs = isSignature ? 1820 : 1380;
+      const hitDelayMs = isSignature ? 760 : 640;
 
       const moveEl = isSignature
         ? mapMoveTypeToElement(of.signatureMove, oppSpecies)
@@ -975,6 +1054,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         ? 'Energy Shot'
         : 'Strike';
 
+      guardTimingRef.current = 'none';
+      if (!res.dodged) {
+        setActiveTimingEvent({
+          id: Date.now() + Math.random(),
+          mode: 'guard',
+          durationMs: hitDelayMs,
+          label: `INCOMING ${spokenMoveName.toUpperCase()} — GUARD NOW!`,
+        });
+      }
+
       battleSoundLibrary.playAttackSound({
         spec: atkSpec,
         isCrit: res.isCrit,
@@ -1022,26 +1111,56 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       const dotOpp = tickEndOfTurnStatuses(of, res.nextAttackerStatus);
       const afterAttackPlayerStatus: CombatStatusState = { ...res.nextDefenderStatus, defending: false };
 
+      const actionLabel = isSignature
+        ? `${atkSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${of.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label})`
+        : isTechnique
+        ? `used ${aiAction.move.name} (${ATTACK_ELEMENT_META[moveEl].label})`
+        : aiAction.ranged
+        ? 'fired an energy shot'
+        : 'attacked';
+      const effectText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+      const dotText = dotOpp.logs.length ? ` ${dotOpp.logs.join(' ')}` : '';
+
       trackTimer(() => {
+        setActiveTimingEvent(null);
+        const guardQ = guardTimingRef.current;
+        guardTimingRef.current = 'none';
+        const guardMult = guardQ === 'perfect' ? 0.65 : guardQ === 'good' ? 0.82 : 1.0;
+        const finalOppDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult));
+
         if (res.dodged) {
           showDamagePopup('player', 'DODGED!', 'text-sky-300 font-black');
         } else {
           setPlayerEffect('hit');
           triggerArenaShake();
           const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+          const guardPrefix =
+            guardQ === 'perfect' ? 'PERFECT GUARD! ' : guardQ === 'good' ? 'GUARD! ' : '';
           showDamagePopup(
             'player',
-            `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
-            res.isCrit
+            `${guardPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalOppDamage}${tagSuffix}`,
+            guardQ === 'perfect'
+              ? 'text-cyan-300 font-black'
+              : res.isCrit
               ? 'text-yellow-300 font-black'
-              : pStatus.defending && !res.shieldBroken
+              : guardQ === 'good' || (pStatus.defending && !res.shieldBroken)
               ? 'text-cyan-300'
               : res.typeMult < 1
               ? 'text-slate-300 font-bold'
               : 'text-rose-400 font-extrabold'
           );
           setPlayerFighter((prev) =>
-            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+            prev
+              ? {
+                  ...prev,
+                  currentHp: Math.max(0, prev.currentHp - finalOppDamage),
+                  mp:
+                    guardQ === 'perfect'
+                      ? Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 6)
+                      : prev.mp,
+                  sp: guardQ === 'perfect' ? Math.min(100, prev.sp + 8) : prev.sp,
+                }
+              : null
           );
           if (res.drainHeal > 0 || res.recoilDamage > 0) {
             setOpponentFighter((prev) =>
@@ -1054,6 +1173,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             );
           }
         }
+        setBattleLogs((logs) => [
+          {
+            id: `opp-${Date.now()}`,
+            text: res.dodged
+              ? `${of.name} ${actionLabel}, but ${pf.name} dodged with superior Speed!${dotText}`
+              : `${of.name} ${actionLabel} for ${finalOppDamage} damage${guardQ === 'perfect' ? ' [PERFECT GUARD -35%! +6 MP]' : guardQ === 'good' ? ' [GUARDED -18%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effectText}${dotText}`,
+            type: isSignature || res.isCrit ? 'special' : 'damage',
+          },
+          ...logs,
+        ]);
         setPlayerStatus(afterAttackPlayerStatus);
         setOpponentStatus(dotOpp.nextStatus);
         if (dotOpp.totalDotDamage > 0) {
@@ -1063,26 +1192,6 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           );
         }
       }, hitDelayMs);
-
-      const actionLabel = isSignature
-        ? `${atkSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${of.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label})`
-        : isTechnique
-        ? `used ${aiAction.move.name} (${ATTACK_ELEMENT_META[moveEl].label})`
-        : aiAction.ranged
-        ? 'fired an energy shot'
-        : 'attacked';
-      const effectText = res.effectSummary ? ` [${res.effectSummary}]` : '';
-      const dotText = dotOpp.logs.length ? ` ${dotOpp.logs.join(' ')}` : '';
-      setBattleLogs((logs) => [
-        {
-          id: `opp-${Date.now()}`,
-          text: res.dodged
-            ? `${of.name} ${actionLabel}, but ${pf.name} dodged with superior Speed!${dotText}`
-            : `${of.name} ${actionLabel} for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effectText}${dotText}`,
-          type: isSignature || res.isCrit ? 'special' : 'damage',
-        },
-        ...logs,
-      ]);
 
       trackTimer(() => {
         setOpponentActionAnim('idle');
@@ -1133,11 +1242,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       return;
     }
 
-    const walkMushrooms = walkLootRef.current.filter((f) => f === 'mushroom').length;
-    const walkBerries = walkLootRef.current.filter((f) => f === 'berry').length;
+    const walkMushrooms = walkLootRef.current.filter((f) => f === 'mushroom').length + forkEffectRef.current.extraMushroom;
+    const walkBerries = walkLootRef.current.filter((f) => f === 'berry').length + forkEffectRef.current.extraBerry;
+    const forkBonusBits = forkEffectRef.current.bonusBits;
 
     if (opponentFighter.currentHp <= 0) {
       completionReportedRef.current = true;
+      setActiveTimingEvent(null);
       clearPendingCriticalCry();
       digimonVoice.stopSpeaking();
       sound.playVictory();
@@ -1168,7 +1279,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         strengthGained: activeWave.strengthReward + (isFirstClearOfWave ? 2 : 0),
         dpGained: activeWave.dpReward + (isFirstClearOfWave ? 5 : 0),
         effortGained: activeWave.effortReward,
-        bitsGained: activeWave.bitsReward + supplyCacheBonusBits + (isFirstClearOfWave ? 20 : 0),
+        bitsGained: activeWave.bitsReward + supplyCacheBonusBits + (isFirstClearOfWave ? 20 : 0) + forkBonusBits,
         meatGained: activeWave.meatDrop + supplyCacheBonusMeat,
         vitaminsGained: activeWave.vitaminDrop + supplyCacheBonusVit,
         mushroomGained: walkMushrooms + battleFood.mushroom,
@@ -1190,6 +1301,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       return;
     } else if (playerFighter.currentHp <= 0) {
       completionReportedRef.current = true;
+      setActiveTimingEvent(null);
       clearPendingCriticalCry();
       digimonVoice.stopSpeaking();
       const result: AdventureBattleResult = {
@@ -1199,7 +1311,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         strengthGained: 2,
         dpGained: 5,
         effortGained: 1,
-        bitsGained: 15,
+        bitsGained: 15 + forkBonusBits,
         meatGained: 0,
         vitaminsGained: 0,
         mushroomGained: walkMushrooms,
@@ -1277,7 +1389,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   // Player Combat Actions
   const handlePlayerAttack = () => {
     if (!isPlayerTurn || !playerFighter || !opponentFighter || !activeWave) return;
-    playerActionReadyAtRef.current = Date.now() + 1250;
+    const hitDelayMs = 640;
+    const animDurationMs = 1380;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
 
     const stageMods = getStageTierCombatModifiers(pet.stage, activeWave.stageLabel);
@@ -1289,8 +1403,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       defenderStatus: opponentStatus,
       movePower: 0,
       moveElement: playerFighter.element || 'neutral',
-      damageScaleMult: stageMods.playerDamageMult,
+      damageScaleMult: stageMods.playerDamageMult * (1 + forkEffectRef.current.bonusDmg),
+      bonusCritChance: forkEffectRef.current.bonusCrit,
     });
+
+    strikeTimingRef.current = 'none';
+    if (!res.dodged) {
+      setActiveTimingEvent({
+        id: Date.now() + Math.random(),
+        mode: 'strike',
+        durationMs: hitDelayMs,
+        label: 'STRIKE TIMING — TAP TO BOOST!',
+      });
+    }
 
     const atkSpec = getBasicAttackVisual(playerFighter.element || 'neutral', species);
     battleSoundLibrary.playAttackSound({
@@ -1326,17 +1451,30 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         : null
     );
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
+    const attackerName = playerFighter.name;
+    const defenderName = opponentFighter.name;
 
     setTimeout(() => {
+      setActiveTimingEvent(null);
+      const strikeQ = strikeTimingRef.current;
+      strikeTimingRef.current = 'none';
+      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
         setOpponentEffect('hit');
         triggerArenaShake();
+        const timingPrefix =
+          strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
         showDamagePopup(
           'opponent',
-          `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${res.isCrit ? '!' : ''}`,
-          res.isCrit
+          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${res.isCrit ? '!' : ''}`,
+          strikeQ === 'perfect'
+            ? 'text-amber-300 font-black'
+            : res.isCrit
             ? 'text-yellow-300 font-black'
             : res.typeMult > 1
             ? 'text-emerald-300 font-extrabold'
@@ -1345,9 +1483,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             : 'text-amber-300 font-bold'
         );
         setOpponentFighter((prev) =>
-          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
       }
+      setBattleLogs((logs) => [
+        {
+          id: `pl-${Date.now()}`,
+          text: res.dodged
+            ? `${attackerName} struck ${defenderName}, but it dodged! (+8 MP)${dotText}`
+            : `${attackerName} struck ${defenderName} for ${finalDamage} damage (+8 MP)${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
+          type: res.isCrit || strikeQ === 'perfect' ? 'special' : 'damage',
+        },
+        ...logs,
+      ]);
       setPlayerStatus(dotPlayer.nextStatus);
       setOpponentStatus(res.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
@@ -1356,31 +1504,21 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
         );
       }
-    }, 480);
-
-    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
-    setBattleLogs((logs) => [
-      {
-        id: `pl-${Date.now()}`,
-        text: res.dodged
-          ? `${playerFighter.name} struck ${opponentFighter.name}, but it dodged! (+8 MP)${dotText}`
-          : `${playerFighter.name} struck ${opponentFighter.name} for ${res.damage} damage (+8 MP)${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
-        type: res.isCrit ? 'special' : 'damage',
-      },
-      ...logs,
-    ]);
+    }, hitDelayMs);
 
     setTimeout(() => {
       setPlayerActionAnim('idle');
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
-    }, 1250);
+    }, animDurationMs);
   };
 
   const handlePlayerSpecial = () => {
     if (!isPlayerTurn || !playerFighter || !opponentFighter || !activeWave || playerFighter.sp < 50) return;
-    playerActionReadyAtRef.current = Date.now() + 1750;
+    const hitDelayMs = 760;
+    const animDurationMs = 1820;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
 
     const stageMods = getStageTierCombatModifiers(pet.stage, activeWave.stageLabel);
@@ -1395,7 +1533,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       moveElement: moveEl,
       isSignature: true,
       tacticalEffect: inferSignatureTacticalEffect(playerFighter.signatureMove.type),
-      damageScaleMult: stageMods.playerDamageMult,
+      damageScaleMult: stageMods.playerDamageMult * (1 + forkEffectRef.current.bonusDmg),
+      bonusCritChance: forkEffectRef.current.bonusCrit,
+    });
+
+    strikeTimingRef.current = 'none';
+    setActiveTimingEvent({
+      id: Date.now() + Math.random(),
+      mode: 'strike',
+      durationMs: hitDelayMs,
+      label: `CHARGE ${playerFighter.signatureMove.name.toUpperCase()}!`,
     });
 
     const moveSpec = classifyAttackVisual(playerFighter.signatureMove, species);
@@ -1427,15 +1574,29 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
     setPlayerFighter((prev) => (prev ? { ...prev, sp: Math.max(0, prev.sp - 50) } : null));
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
+    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
+    const attackerName = playerFighter.name;
+    const sigName = playerFighter.signatureMove.name;
 
     setTimeout(() => {
+      setActiveTimingEvent(null);
+      const strikeQ = strikeTimingRef.current;
+      strikeTimingRef.current = 'none';
+      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      const finalDamage = Math.max(1, Math.round(res.damage * strikeMult));
+
       setOpponentEffect('hit');
       triggerArenaShake();
       const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+      const timingPrefix =
+        strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
       showDamagePopup(
         'opponent',
-        `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
-        res.isCrit
+        `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}`,
+        strikeQ === 'perfect'
+          ? 'text-amber-300 font-black'
+          : res.isCrit
           ? 'text-yellow-300 font-black'
           : res.typeMult > 1
           ? 'text-emerald-300 font-extrabold'
@@ -1444,7 +1605,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           : 'text-orange-400 font-extrabold'
       );
       setOpponentFighter((prev) =>
-        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
       );
       if (res.drainHeal > 0 || res.recoilDamage > 0) {
         setPlayerFighter((prev) =>
@@ -1456,6 +1617,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             : null
         );
       }
+      setBattleLogs((logs) => [
+        {
+          id: `pl-${Date.now()}`,
+          text: `${attackerName} unleashed ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          type: 'special',
+        },
+        ...logs,
+      ]);
       setPlayerStatus(dotPlayer.nextStatus);
       setOpponentStatus(res.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
@@ -1464,25 +1633,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
         );
       }
-    }, 680);
-
-    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
-    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
-    setBattleLogs((logs) => [
-      {
-        id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} unleashed ${playerFighter.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label}) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
-        type: 'special',
-      },
-      ...logs,
-    ]);
+    }, hitDelayMs);
 
     setTimeout(() => {
       setPlayerActionAnim('idle');
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
-    }, 1750);
+    }, animDurationMs);
   };
 
   const handleUseLearnedTechnique = (move: BattleMove) => {
@@ -1490,7 +1648,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     const currentMp = playerFighter.mp ?? 0;
     if (currentMp < move.mpCost) return;
 
-    playerActionReadyAtRef.current = Date.now() + 1250;
+    const hitDelayMs = 640;
+    const animDurationMs = 1380;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
     const stageMods = getStageTierCombatModifiers(pet.stage, activeWave.stageLabel);
     const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
@@ -1503,8 +1663,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       moveElement: move.element,
       isTechnique: true,
       tacticalEffect: move.tacticalEffect,
-      damageScaleMult: stageMods.playerDamageMult,
+      damageScaleMult: stageMods.playerDamageMult * (1 + forkEffectRef.current.bonusDmg),
+      bonusCritChance: forkEffectRef.current.bonusCrit,
     });
+
+    strikeTimingRef.current = 'none';
+    if (!res.dodged) {
+      setActiveTimingEvent({
+        id: Date.now() + Math.random(),
+        mode: 'strike',
+        durationMs: hitDelayMs,
+        label: `AMPLIFY ${move.name.toUpperCase()}!`,
+      });
+    }
 
     const moveSpec = classifyAttackVisual(move, species);
     battleSoundLibrary.playAttackSound({
@@ -1542,18 +1713,32 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         : null
     );
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
+    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
+    const attackerName = playerFighter.name;
+    const defenderName = opponentFighter.name;
 
     setTimeout(() => {
+      setActiveTimingEvent(null);
+      const strikeQ = strikeTimingRef.current;
+      strikeTimingRef.current = 'none';
+      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
         setOpponentEffect('hit');
         triggerArenaShake();
         const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+        const timingPrefix =
+          strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
         showDamagePopup(
           'opponent',
-          `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
-          res.isCrit
+          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}`,
+          strikeQ === 'perfect'
+            ? 'text-amber-300 font-black'
+            : res.isCrit
             ? 'text-yellow-300 font-black'
             : res.typeMult > 1
             ? 'text-emerald-300 font-extrabold'
@@ -1562,7 +1747,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             : 'text-cyan-300 font-bold'
         );
         setOpponentFighter((prev) =>
-          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
         if (res.drainHeal > 0 || res.recoilDamage > 0) {
           setPlayerFighter((prev) =>
@@ -1575,6 +1760,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           );
         }
       }
+      setBattleLogs((logs) => [
+        {
+          id: `pl-tech-${Date.now()}`,
+          text: res.dodged
+            ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${move.mpCost} MP), but ${defenderName} evaded!${dotText}`
+            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' ? 'special' : 'damage',
+        },
+        ...logs,
+      ]);
       setPlayerStatus(dotPlayer.nextStatus);
       setOpponentStatus(res.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
@@ -1583,27 +1778,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
         );
       }
-    }, 480);
-
-    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
-    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
-    setBattleLogs((logs) => [
-      {
-        id: `pl-tech-${Date.now()}`,
-        text: res.dodged
-          ? `${playerFighter.name} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${move.mpCost} MP), but ${opponentFighter.name} evaded!${dotText}`
-          : `${playerFighter.name} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
-        type: res.isCrit || res.typeMult > 1 ? 'special' : 'damage',
-      },
-      ...logs,
-    ]);
+    }, hitDelayMs);
 
     setTimeout(() => {
       setPlayerActionAnim('idle');
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
-    }, 1250);
+    }, animDurationMs);
   };
 
   const handlePlayerDefend = () => {
@@ -2073,17 +2255,31 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={pet.stage === 'egg' || persistentCurrentHp <= 0}
-                          onClick={() => handleEnterAdventureZone(zone)}
-                          className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 border border-white/25 hover:border-amber-300/70 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed"
-                        >
-                          <Footprints className="w-4 h-4 text-emerald-300 shrink-0" />
-                          <span className="truncate">
-                            {persistentCurrentHp <= 0 ? 'Heal HP Before Entering' : `Enter ${zone.name}`}
-                          </span>
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={pet.stage === 'egg' || persistentCurrentHp <= 0}
+                            onClick={() => handleEnterAdventureZone(zone)}
+                            className="flex-1 min-w-[140px] min-h-[42px] px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 border border-white/25 hover:border-amber-300/70 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            <Footprints className="w-4 h-4 text-emerald-300 shrink-0" />
+                            <span className="truncate">
+                              {persistentCurrentHp <= 0 ? 'Heal HP Before Entering' : `Enter ${zone.name}`}
+                            </span>
+                          </button>
+                          {isBossDefeated && (
+                            <button
+                              type="button"
+                              disabled={pet.stage === 'egg' || persistentCurrentHp <= 0}
+                              onClick={() => startWaveBattle(zone, buildBossRematchWave(zone))}
+                              className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                              title="Challenge powered-up Zone Boss immediately for 1.5x spoils"
+                            >
+                              <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                              <span>Boss Rematch (1.5x)</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -2123,6 +2319,31 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   <div className="relative z-20 self-center px-3.5 py-1.5 rounded-full bg-amber-950/90 border border-amber-400/70 text-amber-200 font-chakra font-bold text-xs flex items-center gap-1.5 shadow-lg animate-bounce">
                     <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                     <span>{walkDiscoveryBanner}</span>
+                  </div>
+                )}
+
+                {/* Trail Fork Choice Overlay (pauses walk cleanly at 48%) */}
+                {trailForkEvent && !forkChoiceResolved && walkProgress >= 48 && (
+                  <div className="relative z-30 self-center w-full max-w-md rounded-2xl bg-slate-950/95 border-2 border-amber-400/75 p-3 sm:p-3.5 shadow-2xl">
+                    <div className="text-[11px] font-chakra font-bold text-amber-300 uppercase tracking-wider">
+                      {trailForkEvent.title}
+                    </div>
+                    <div className="text-xs text-slate-200 font-chakra mt-0.5 mb-2.5">
+                      {trailForkEvent.prompt}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {trailForkEvent.choices.map((choice) => (
+                        <button
+                          key={choice.id}
+                          type="button"
+                          onClick={() => handleResolveTrailFork(choice)}
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-600 hover:border-emerald-400 text-left flex flex-col justify-center cursor-pointer transition-all active:scale-[0.98]"
+                        >
+                          <span className="font-chakra font-bold text-xs text-white">{choice.label}</span>
+                          <span className="font-chakra text-[10px] text-emerald-300">{choice.sublabel}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -2390,13 +2611,34 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                         />
                       </div>
                     </div>
-                    {(opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0) && (
+                    {(opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
                       <div className="flex flex-wrap gap-1 mt-1">
                         {opponentFighter.sp >= 50 && (
                           <span className="px-1 py-0.5 rounded border border-amber-400/70 bg-amber-950/90 text-amber-300 text-[9px] font-bold leading-none">
                             SIG READY
                           </span>
                         )}
+                        {(() => {
+                          const rec = pet.rivalRecords?.[opponentFighter.speciesId];
+                          if (!rec || rec.wins + rec.losses <= 0) return null;
+                          const weakList = (
+                            ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
+                          )
+                            .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
+                            .map((el) => ATTACK_ELEMENT_META[el].shortLabel);
+                          return (
+                            <>
+                              <span className="px-1 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 text-[9px] font-bold leading-none">
+                                VS {rec.wins}W-{rec.losses}L
+                              </span>
+                              {weakList.length > 0 && (
+                                <span className="px-1 py-0.5 rounded border border-emerald-500/45 bg-emerald-950/80 text-emerald-300 text-[9px] font-bold leading-none">
+                                  WEAK: {weakList.slice(0, 2).join('/')}
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
                         {getStatusHudPills(opponentStatus).map((pill) => (
                           <span
                             key={pill.label}
@@ -2461,6 +2703,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              <BattleTimingBar event={activeTimingEvent} onResult={handleTimingResult} />
 
               {/* Equipped Techniques (Max 4 MP Attacks) */}
               {playerFighter.equippedMoves && playerFighter.equippedMoves.length > 0 && (

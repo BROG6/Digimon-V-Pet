@@ -743,6 +743,14 @@ class SoundEngine {
   public playClean() {
     this.playFlush();
   }
+
+  public playSuccess() {
+    this.playVictory();
+  }
+
+  public playArcadeSuccess() {
+    this.playArcadeBlip();
+  }
 }
 
 export const sound = new SoundEngine();

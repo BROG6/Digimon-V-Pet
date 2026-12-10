@@ -37,6 +37,7 @@ import {
 } from '../utils/carePacing';
 import { DigimonSprite } from './DigimonSprite';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
+import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { preloadBattleVfxSheets } from '../data/vfxSpriteCatalog';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
@@ -259,6 +260,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const [arenaShake, setArenaShake] = useState<boolean>(false);
   const [damagePopups, setDamagePopups] = useState<{ id: number; target: 'player' | 'opponent'; text: string; color: string }[]>([]);
   const [battleVoiceEnabled, setBattleVoiceEnabled] = useState<boolean>(() => isBattleVoiceCriesEnabled());
+  const [activeTimingEvent, setActiveTimingEvent] = useState<BattleTimingEvent | null>(null);
+  const strikeTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
+  const guardTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
 
   const prevPlayerHpRef = useRef<number>(0);
   const prevOpponentHpRef = useRef<number>(0);
@@ -414,6 +418,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setActiveVfx(null);
       setArenaShake(false);
       setDamagePopups([]);
+      setActiveTimingEvent(null);
+      strikeTimingRef.current = 'none';
+      guardTimingRef.current = 'none';
       playerCriticalSpokenRef.current = false;
       opponentCriticalSpokenRef.current = false;
       if (species?.id) {
@@ -610,7 +617,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     return COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice) || COLOSSEUM_ARENAS[0];
   };
 
-  const handleStartQuickMatch = () => {
+  const handleTimingResult = (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => {
+    if (mode === 'strike') {
+      strikeTimingRef.current = quality === 'miss' ? 'none' : quality;
+    } else {
+      guardTimingRef.current = quality === 'miss' ? 'none' : quality;
+    }
+  };
+
+  const handleStartQuickMatch = (rivalSpeciesId?: string) => {
     if (persistentCurrentHp <= 0) {
       sound.playAlert();
       return;
@@ -623,7 +638,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineRoom(null);
     setRoomCode('');
     setOnlineError(null);
-    setupFighters();
+    setActiveTimingEvent(null);
+    setupFighters(rivalSpeciesId);
     setMatchState('matching');
     setTimeout(() => {
       setMatchState('battling');
@@ -1414,8 +1430,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
       const isSignature = aiAction.kind === 'signature';
       const isTechnique = aiAction.kind === 'technique';
-      const animDurationMs = isSignature ? 1750 : 1250;
-      const hitDelayMs = isSignature ? 680 : 480;
+      const animDurationMs = isSignature ? 1820 : 1380;
+      const hitDelayMs = isSignature ? 760 : 640;
 
       const moveEl = isSignature
         ? mapMoveTypeToElement(of.signatureMove, oppSpecies)
@@ -1460,6 +1476,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         : aiAction.ranged
         ? 'Energy Shot'
         : 'Strike';
+
+      guardTimingRef.current = 'none';
+      if (!res.dodged) {
+        setActiveTimingEvent({
+          id: Date.now() + Math.random(),
+          mode: 'guard',
+          durationMs: hitDelayMs,
+          label: `INCOMING ${spokenMoveName.toUpperCase()} — GUARD NOW!`,
+        });
+      }
 
       battleSoundLibrary.playAttackSound({
         spec: atkSpec,
@@ -1508,19 +1534,39 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       const dotOpp = tickEndOfTurnStatuses(of, res.nextAttackerStatus);
       const afterAttackPlayerStatus: CombatStatusState = { ...res.nextDefenderStatus, defending: false };
 
+      const actionLabel = isSignature
+        ? `unleashed ${of.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label})`
+        : isTechnique
+        ? `used ${aiAction.move.name} (${ATTACK_ELEMENT_META[moveEl].label})`
+        : aiAction.ranged
+        ? 'fired an energy shot'
+        : 'attacked';
+      const effectText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+      const dotText = dotOpp.logs.length ? ` ${dotOpp.logs.join(' ')}` : '';
+
       trackTimer(() => {
+        setActiveTimingEvent(null);
+        const guardQ = guardTimingRef.current;
+        guardTimingRef.current = 'none';
+        const guardMult = guardQ === 'perfect' ? 0.65 : guardQ === 'good' ? 0.82 : 1.0;
+        const finalOppDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult));
+
         if (res.dodged) {
           showDamagePopup('player', 'DODGED!', 'text-sky-300 font-black');
         } else {
           setPlayerEffect('hit');
           triggerArenaShake();
           const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+          const guardPrefix =
+            guardQ === 'perfect' ? 'PERFECT GUARD! ' : guardQ === 'good' ? 'GUARD! ' : '';
           showDamagePopup(
             'player',
-            `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
-            res.isCrit
+            `${guardPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalOppDamage}${tagSuffix}`,
+            guardQ === 'perfect'
+              ? 'text-cyan-300 font-black text-sm'
+              : res.isCrit
               ? 'text-yellow-300 font-black text-sm'
-              : pStatus.defending && !res.shieldBroken
+              : guardQ === 'good' || (pStatus.defending && !res.shieldBroken)
               ? 'text-cyan-300'
               : res.typeMult < 1
               ? 'text-slate-300 font-bold'
@@ -1528,7 +1574,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           );
 
           setPlayerFighter((prev) =>
-            prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+            prev
+              ? {
+                  ...prev,
+                  currentHp: Math.max(0, prev.currentHp - finalOppDamage),
+                  mp:
+                    guardQ === 'perfect'
+                      ? Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 6)
+                      : prev.mp,
+                  sp: guardQ === 'perfect' ? Math.min(100, prev.sp + 8) : prev.sp,
+                }
+              : null
           );
           if (res.drainHeal > 0 || res.recoilDamage > 0) {
             setOpponentFighter((prev) =>
@@ -1541,6 +1597,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             );
           }
         }
+        setBattleLogs((logs) => [
+          {
+            id: `opp-${Date.now()}`,
+            text: res.dodged
+              ? `${of.name} ${actionLabel}, but ${pf.name} dodged with superior Speed!${dotText}`
+              : `${of.name} ${actionLabel} for ${finalOppDamage} damage${guardQ === 'perfect' ? ' [PERFECT GUARD -35%! +6 MP]' : guardQ === 'good' ? ' [GUARDED -18%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}.${effectText}${dotText}`,
+            type: isSignature || res.isCrit ? 'special' : 'damage',
+          },
+          ...logs,
+        ]);
         setPlayerStatus(afterAttackPlayerStatus);
         setOpponentStatus(dotOpp.nextStatus);
         if (dotOpp.totalDotDamage > 0) {
@@ -1550,26 +1616,6 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           );
         }
       }, hitDelayMs);
-
-      const actionLabel = isSignature
-        ? `unleashed ${of.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label})`
-        : isTechnique
-        ? `used ${aiAction.move.name} (${ATTACK_ELEMENT_META[moveEl].label})`
-        : aiAction.ranged
-        ? 'fired an energy shot'
-        : 'attacked';
-      const effectText = res.effectSummary ? ` [${res.effectSummary}]` : '';
-      const dotText = dotOpp.logs.length ? ` ${dotOpp.logs.join(' ')}` : '';
-      setBattleLogs((logs) => [
-        {
-          id: `opp-${Date.now()}`,
-          text: res.dodged
-            ? `${of.name} ${actionLabel}, but ${pf.name} dodged with superior Speed!${dotText}`
-            : `${of.name} ${actionLabel} for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}.${effectText}${dotText}`,
-          type: isSignature || res.isCrit ? 'special' : 'damage',
-        },
-        ...logs,
-      ]);
 
       trackTimer(() => {
         setOpponentActionAnim('idle');
@@ -1618,12 +1664,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     // In Online PvP, KO transition is handled cleanly right after the synced hit popup & VFX
     if (battleMode === 'offline_cpu') {
       if (opponentFighter.currentHp <= 0) {
+        setActiveTimingEvent(null);
         clearPendingCriticalCry();
         digimonVoice.stopSpeaking();
         sound.playVictory();
         setMatchState('victory');
         return;
       } else if (playerFighter.currentHp <= 0) {
+        setActiveTimingEvent(null);
         clearPendingCriticalCry();
         digimonVoice.stopSpeaking();
         setMatchState('defeat');
@@ -1989,7 +2037,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       void dispatchOnlineCombatMove({ kind: 'strike' });
       return;
     }
-    playerActionReadyAtRef.current = Date.now() + 1250;
+    const hitDelayMs = 640;
+    const animDurationMs = 1380;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
 
     const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
@@ -2001,6 +2051,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       movePower: 0,
       moveElement: playerFighter.element || 'neutral',
     });
+
+    strikeTimingRef.current = 'none';
+    if (!res.dodged) {
+      setActiveTimingEvent({
+        id: Date.now() + Math.random(),
+        mode: 'strike',
+        durationMs: hitDelayMs,
+        label: 'STRIKE TIMING — TAP TO BOOST!',
+      });
+    }
 
     const atkSpec = getBasicAttackVisual(playerFighter.element || 'neutral', species);
     battleSoundLibrary.playAttackSound({
@@ -2037,17 +2097,30 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     );
 
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
+    const attackerName = playerFighter.name;
+    const defenderName = opponentFighter.name;
 
     setTimeout(() => {
+      setActiveTimingEvent(null);
+      const strikeQ = strikeTimingRef.current;
+      strikeTimingRef.current = 'none';
+      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
         setOpponentEffect('hit');
         triggerArenaShake();
+        const timingPrefix =
+          strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
         showDamagePopup(
           'opponent',
-          `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${res.isCrit ? '!' : ''}`,
-          res.isCrit
+          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${res.isCrit ? '!' : ''}`,
+          strikeQ === 'perfect'
+            ? 'text-amber-300 font-black text-sm'
+            : res.isCrit
             ? 'text-yellow-300 font-black text-sm'
             : res.typeMult > 1
             ? 'text-emerald-300 font-extrabold'
@@ -2057,9 +2130,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         );
 
         setOpponentFighter((prev) =>
-          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
       }
+      setBattleLogs((logs) => [
+        {
+          id: `pl-${Date.now()}`,
+          text: res.dodged
+            ? `${attackerName} struck, but ${defenderName} dodged! (+8 MP)${dotText}`
+            : `${attackerName} struck for ${finalDamage} damage (+8 MP)${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x Type Advantage!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
+          type: res.isCrit || strikeQ === 'perfect' ? 'special' : 'damage',
+        },
+        ...logs,
+      ]);
       setPlayerStatus(dotPlayer.nextStatus);
       setOpponentStatus(res.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
@@ -2068,26 +2151,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
         );
       }
-    }, 480);
-
-    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
-    setBattleLogs((logs) => [
-      {
-        id: `pl-${Date.now()}`,
-        text: res.dodged
-          ? `${playerFighter.name} struck, but ${opponentFighter.name} dodged! (+8 MP)${dotText}`
-          : `${playerFighter.name} struck for ${res.damage} damage (+8 MP)${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x Type Advantage!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
-        type: res.isCrit ? 'special' : 'damage',
-      },
-      ...logs,
-    ]);
+    }, hitDelayMs);
 
     setTimeout(() => {
       setPlayerActionAnim('idle');
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
-    }, 1250);
+    }, animDurationMs);
   };
 
   const handlePlayerSpecial = () => {
@@ -2096,7 +2167,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       void dispatchOnlineCombatMove({ kind: 'signature' });
       return;
     }
-    playerActionReadyAtRef.current = Date.now() + 1750;
+    const hitDelayMs = 760;
+    const animDurationMs = 1820;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
 
     const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
@@ -2110,6 +2183,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveElement: moveEl,
       isSignature: true,
       tacticalEffect: inferSignatureTacticalEffect(playerFighter.signatureMove.type),
+    });
+
+    strikeTimingRef.current = 'none';
+    setActiveTimingEvent({
+      id: Date.now() + Math.random(),
+      mode: 'strike',
+      durationMs: hitDelayMs,
+      label: `CHARGE ${playerFighter.signatureMove.name.toUpperCase()}!`,
     });
 
     const moveSpec = classifyAttackVisual(playerFighter.signatureMove, species);
@@ -2141,15 +2222,29 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
     setPlayerFighter((prev) => (prev ? { ...prev, sp: Math.max(0, prev.sp - 50) } : null));
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
+    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
+    const attackerName = playerFighter.name;
+    const sigName = playerFighter.signatureMove.name;
 
     setTimeout(() => {
+      setActiveTimingEvent(null);
+      const strikeQ = strikeTimingRef.current;
+      strikeTimingRef.current = 'none';
+      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      const finalDamage = Math.max(1, Math.round(res.damage * strikeMult));
+
       setOpponentEffect('hit');
       triggerArenaShake();
       const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+      const timingPrefix =
+        strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
       showDamagePopup(
         'opponent',
-        `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
-        res.isCrit
+        `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}`,
+        strikeQ === 'perfect'
+          ? 'text-amber-300 font-black text-base'
+          : res.isCrit
           ? 'text-yellow-300 font-black text-base'
           : res.typeMult > 1
           ? 'text-emerald-300 font-extrabold text-sm'
@@ -2159,7 +2254,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       );
 
       setOpponentFighter((prev) =>
-        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
       );
       if (res.drainHeal > 0 || res.recoilDamage > 0) {
         setPlayerFighter((prev) =>
@@ -2171,6 +2266,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             : null
         );
       }
+      setBattleLogs((logs) => [
+        {
+          id: `pl-${Date.now()}`,
+          text: `SIGNATURE: ${attackerName} ${moveSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          type: 'special',
+        },
+        ...logs,
+      ]);
       setPlayerStatus(dotPlayer.nextStatus);
       setOpponentStatus(res.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
@@ -2179,25 +2282,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
         );
       }
-    }, 680);
-
-    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
-    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
-    setBattleLogs((logs) => [
-      {
-        id: `pl-${Date.now()}`,
-        text: `SIGNATURE: ${playerFighter.name} ${moveSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${playerFighter.signatureMove.name} (${ATTACK_ELEMENT_META[moveEl].label}) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
-        type: 'special',
-      },
-      ...logs,
-    ]);
+    }, hitDelayMs);
 
     setTimeout(() => {
       setPlayerActionAnim('idle');
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
-    }, 1750);
+    }, animDurationMs);
   };
 
   const handleUseLearnedTechnique = (move: BattleMove) => {
@@ -2209,7 +2301,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       return;
     }
 
-    playerActionReadyAtRef.current = Date.now() + 1250;
+    const hitDelayMs = 640;
+    const animDurationMs = 1380;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
 
     const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
@@ -2223,6 +2317,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isTechnique: true,
       tacticalEffect: move.tacticalEffect,
     });
+
+    strikeTimingRef.current = 'none';
+    if (!res.dodged) {
+      setActiveTimingEvent({
+        id: Date.now() + Math.random(),
+        mode: 'strike',
+        durationMs: hitDelayMs,
+        label: `AMPLIFY ${move.name.toUpperCase()}!`,
+      });
+    }
 
     const moveSpec = classifyAttackVisual(move, species);
     battleSoundLibrary.playAttackSound({
@@ -2260,18 +2364,32 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         : null
     );
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
+    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
+    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
+    const attackerName = playerFighter.name;
+    const defenderName = opponentFighter.name;
 
     setTimeout(() => {
+      setActiveTimingEvent(null);
+      const strikeQ = strikeTimingRef.current;
+      strikeTimingRef.current = 'none';
+      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
         setOpponentEffect('hit');
         triggerArenaShake();
         const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
+        const timingPrefix =
+          strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
         showDamagePopup(
           'opponent',
-          `${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${res.damage}${tagSuffix}`,
-          res.isCrit
+          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}`,
+          strikeQ === 'perfect'
+            ? 'text-amber-300 font-black text-sm'
+            : res.isCrit
             ? 'text-yellow-300 font-black text-sm'
             : res.typeMult > 1
             ? 'text-emerald-300 font-extrabold text-sm'
@@ -2281,7 +2399,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         );
 
         setOpponentFighter((prev) =>
-          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - res.damage) } : null
+          prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
         if (res.drainHeal > 0 || res.recoilDamage > 0) {
           setPlayerFighter((prev) =>
@@ -2294,6 +2412,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           );
         }
       }
+      setBattleLogs((logs) => [
+        {
+          id: `pl-tech-${Date.now()}`,
+          text: res.dodged
+            ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${move.mpCost} MP), but ${defenderName} evaded!${dotText}`
+            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' ? 'special' : 'damage',
+        },
+        ...logs,
+      ]);
       setPlayerStatus(dotPlayer.nextStatus);
       setOpponentStatus(res.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
@@ -2302,27 +2430,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage) } : null
         );
       }
-    }, 480);
-
-    const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
-    const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
-    setBattleLogs((logs) => [
-      {
-        id: `pl-tech-${Date.now()}`,
-        text: res.dodged
-          ? `${playerFighter.name} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${move.mpCost} MP), but ${opponentFighter.name} evaded!${dotText}`
-          : `${playerFighter.name} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${res.damage} damage${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
-        type: res.isCrit || res.typeMult > 1 ? 'special' : 'damage',
-      },
-      ...logs,
-    ]);
+    }, hitDelayMs);
 
     setTimeout(() => {
       setPlayerActionAnim('idle');
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
-    }, 1250);
+    }, animDurationMs);
   };
 
   const handlePlayerDefend = () => {
@@ -2734,7 +2849,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             {/* ARENA BATTLE & WORLD ADVENTURE */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div
-                onClick={handleStartQuickMatch}
+                onClick={() => handleStartQuickMatch()}
                 className={`p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-2xl transition-all flex items-center justify-between gap-3 ${
                   persistentCurrentHp <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400/70 cursor-pointer'
                 }`}
@@ -2783,6 +2898,46 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 </div>
               )}
             </div>
+
+            {/* REMATCH PAST RIVALS */}
+            {(() => {
+              const rivalEntries = Object.entries(pet.rivalRecords || {})
+                .filter(([id, rec]) => Boolean(DIGIMON_DATABASE[id]) && (rec.wins + rec.losses > 0))
+                .sort((a, b) => (b[1].lastFoughtAt || 0) - (a[1].lastFoughtAt || 0))
+                .slice(0, 6);
+              if (rivalEntries.length === 0) return null;
+              return (
+                <div className="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-chakra">
+                    <span className="font-bold text-amber-200 flex items-center gap-1.5">
+                      <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Rematch Past Rivals</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">Pick a defeated or rival foe</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {rivalEntries.map(([oppId, rec]) => {
+                      const oppSp = DIGIMON_DATABASE[oppId];
+                      if (!oppSp) return null;
+                      return (
+                        <button
+                          key={oppId}
+                          type="button"
+                          disabled={persistentCurrentHp <= 0}
+                          onClick={() => handleStartQuickMatch(oppId)}
+                          className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-indigo-950/70 border border-slate-700 hover:border-indigo-400/70 disabled:opacity-45 text-xs font-chakra flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <span className="font-bold text-white">{oppSp.name}</span>
+                          <span className="text-[10px] text-slate-300 tabular-nums">
+                            {rec.wins}W-{rec.losses}L
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* ONLINE PVP SECTION */}
             <div className="p-4 bg-gradient-to-br from-indigo-950/80 via-slate-900 to-cyan-950/60 border border-cyan-500/45 rounded-2xl space-y-3.5">
@@ -3238,13 +3393,34 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       />
                     </div>
                   </div>
-                  {(opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0) && (
+                  {(opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
                     <div className="flex flex-wrap gap-1 mt-1">
                       {opponentFighter.sp >= 50 && (
                         <span className="px-1 py-0.5 rounded border border-amber-400/70 bg-amber-950/90 text-amber-300 text-[9px] font-bold leading-none">
                           SIG READY
                         </span>
                       )}
+                      {(() => {
+                        const rec = pet.rivalRecords?.[opponentFighter.speciesId];
+                        if (!rec || rec.wins + rec.losses <= 0) return null;
+                        const weakList = (
+                          ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
+                        )
+                          .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
+                          .map((el) => ATTACK_ELEMENT_META[el].shortLabel);
+                        return (
+                          <>
+                            <span className="px-1 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 text-[9px] font-bold leading-none">
+                              VS {rec.wins}W-{rec.losses}L
+                            </span>
+                            {weakList.length > 0 && (
+                              <span className="px-1 py-0.5 rounded border border-emerald-500/45 bg-emerald-950/80 text-emerald-300 text-[9px] font-bold leading-none">
+                                WEAK: {weakList.slice(0, 2).join('/')}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                       {getStatusHudPills(opponentStatus).map((pill) => (
                         <span
                           key={pill.label}
@@ -3309,6 +3485,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 </div>
               </div>
             </div>
+
+            {battleMode === 'offline_cpu' && (
+              <BattleTimingBar event={activeTimingEvent} onResult={handleTimingResult} />
+            )}
 
             {/* Equipped Techniques Row (Up to 4 Learned Attacks using MP) */}
             {playerFighter.equippedMoves && playerFighter.equippedMoves.length > 0 && (

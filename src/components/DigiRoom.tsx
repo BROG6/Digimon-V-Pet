@@ -52,6 +52,7 @@ import {
   ChevronRight,
   Volume2,
   VolumeX,
+  Camera,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
 
@@ -588,6 +589,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   } | null>(null);
 
   const roomContainerRef = useRef<HTMLDivElement>(null);
+  const roomPetElRef = useRef<HTMLDivElement>(null);
   const roomMicroTimerRef = useRef<number | null>(null);
   const roomThoughtTimerRef = useRef<number | null>(null);
   const roomAutonomyLockRef = useRef<boolean>(false);
@@ -1499,6 +1501,189 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     }
   };
 
+  const handleTakePolaroidSnapshot = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 380;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // Retro off-white Polaroid frame
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 320, 380);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 316, 376);
+
+      const sx = 18;
+      const sy = 18;
+      const sw = 284;
+      const sh = 250;
+
+      // Scene backdrop colors matching active theme & day/night
+      const darkScene =
+        isNightTime ||
+        currentTheme.id === 'starlit-island' ||
+        currentTheme.id === 'infinity-nexus' ||
+        currentTheme.id === 'cyber-matrix' ||
+        currentTheme.id === 'colosseum-arena' ||
+        currentTheme.id === 'neon-arcade' ||
+        currentTheme.id === 'sovereign-throne';
+
+      const skyTop = darkScene
+        ? '#0f172a'
+        : currentTheme.id === 'sunny-meadow'
+        ? '#38bdf8'
+        : currentTheme.id === 'celestial-sky'
+        ? '#7dd3fc'
+        : currentTheme.id === 'ancient-temple'
+        ? '#065f46'
+        : '#0ea5e9';
+      const skyBottom = darkScene
+        ? '#1e1b4b'
+        : currentTheme.id === 'sunny-meadow'
+        ? '#bae6fd'
+        : '#38bdf8';
+      const groundColor =
+        currentTheme.id === 'sunny-meadow'
+          ? '#22c55e'
+          : currentTheme.id === 'ancient-temple'
+          ? '#166534'
+          : currentTheme.id === 'sovereign-throne'
+          ? '#7f1d1d'
+          : darkScene
+          ? '#1e293b'
+          : '#0284c7';
+
+      const skyGrad = ctx.createLinearGradient(0, sy, 0, sy + Math.round(sh * 0.62));
+      skyGrad.addColorStop(0, skyTop);
+      skyGrad.addColorStop(1, skyBottom);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(sx, sy, sw, Math.round(sh * 0.62));
+
+      // Ground plane
+      ctx.fillStyle = groundColor;
+      ctx.fillRect(sx, sy + Math.round(sh * 0.58), sw, Math.round(sh * 0.42));
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(sx, sy + Math.round(sh * 0.58), sw, 3);
+
+      // Sun / Moon & Weather accents
+      if (darkScene) {
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(sx + sw - 46, sy + 18, 18, 18);
+        ctx.fillStyle = skyTop;
+        ctx.fillRect(sx + sw - 40, sy + 16, 14, 14);
+        ctx.fillStyle = '#e0f2fe';
+        [36, 84, 142, 198].forEach((starX, idx) => {
+          ctx.fillRect(sx + starX, sy + 20 + (idx % 2) * 16, 3, 3);
+        });
+      } else {
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(sx + 20, sy + 18, 22, 22);
+      }
+
+      if (activeWeather === 'rainy') {
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.25)';
+        ctx.fillRect(sx, sy, sw, sh);
+        ctx.fillStyle = '#7dd3fc';
+        for (let i = 0; i < 22; i++) {
+          const rx = sx + ((i * 29 + 11) % (sw - 8));
+          const ry = sy + ((i * 37 + 9) % (sh - 24));
+          ctx.fillRect(rx, ry, 2, 12);
+        }
+      } else if (activeWeather === 'snowy') {
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.2)';
+        ctx.fillRect(sx, sy, sw, sh);
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < 24; i++) {
+          const rx = sx + ((i * 31 + 7) % (sw - 10));
+          const ry = sy + ((i * 23 + 13) % (sh - 20));
+          ctx.fillRect(rx, ry, 4, 4);
+        }
+      }
+
+      // Draw active Digimon sprite crisp on the floor
+      ctx.imageSmoothingEnabled = false;
+      const spriteNode = roomPetElRef.current?.querySelector('canvas, img') as
+        | HTMLCanvasElement
+        | HTMLImageElement
+        | null;
+      const targetCenterX = sx + Math.round((digimonPos / 100) * sw);
+      const groundBaselineY = sy + sh - 26;
+
+      if (spriteNode) {
+        const naturalW =
+          spriteNode instanceof HTMLImageElement
+            ? spriteNode.naturalWidth || spriteNode.width || 48
+            : spriteNode.width || 48;
+        const naturalH =
+          spriteNode instanceof HTMLImageElement
+            ? spriteNode.naturalHeight || spriteNode.height || 48
+            : spriteNode.height || 48;
+        const maxDraw = 112;
+        const ratio = Math.min(maxDraw / Math.max(1, naturalW), maxDraw / Math.max(1, naturalH));
+        const dw = Math.max(32, Math.round(naturalW * ratio));
+        const dh = Math.max(32, Math.round(naturalH * ratio));
+
+        // Shadow ellipse
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.fillRect(targetCenterX - Math.round(dw * 0.35), groundBaselineY - 4, Math.round(dw * 0.7), 6);
+
+        ctx.save();
+        ctx.translate(targetCenterX, groundBaselineY - dh);
+        if (digimonFacing === 'left') {
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(spriteNode, -Math.round(dw / 2), 0, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = species?.colorTheme || '#f59e0b';
+        ctx.fillRect(targetCenterX - 24, groundBaselineY - 56, 48, 48);
+      }
+
+      // Polaroid frame inner border
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(sx, sy, sw, sh);
+
+      // Polaroid handwritten-style caption & date footer
+      const partnerName = pet.nickname?.trim() || species?.name || 'Digitama';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText(`${partnerName} · ${currentTheme.name}`, 20, 304, 280);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 13px monospace';
+      const weatherTag = `${activeWeatherSpec.icon} ${activeWeatherSpec.label}`;
+      const dateStr = new Date().toLocaleDateString([], {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+      ctx.fillText(`${weatherTag} · Mood ${pet.happiness}%`, 20, 330, 280);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px monospace';
+      ctx.fillText(`DIGITAL PARTNER MEMORY · ${dateStr}`, 20, 354, 280);
+
+      const url = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      const slug = partnerName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'digimon';
+      link.download = `room-snapshot-${slug}.png`;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      sound.playSuccess();
+      triggerHaptic('success');
+      setInteractMsg('📸 Polaroid snapshot saved!');
+      window.setTimeout(() => setInteractMsg(null), 2600);
+    } catch {
+      sound.playAlert();
+    }
+  };
+
   return (
     <div
       onClick={onClose}
@@ -1945,6 +2130,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
 
             {/* Roaming Digimon inside the room (supports autonomous furniture use, rub/poke/dangle, and thought bubble) */}
             <motion.div
+              ref={roomPetElRef}
               animate={{ left: `${digimonPos}%`, y: digimonLiftY }}
               transition={{
                 left: {
@@ -2113,6 +2299,15 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   >
                     <PixelLaserOrbIcon className="w-4 h-4" />
                     <span>{isLaserMode ? 'Laser On' : 'Laser'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleTakePolaroidSnapshot}
+                    title="Capture & download a retro Polaroid snapshot of your Digimon in the room!"
+                    className="min-h-[36px] px-2.5 py-1 rounded-lg border font-chakra text-[11px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap bg-slate-900/90 hover:bg-amber-950/70 border-amber-500/45 text-amber-200"
+                  >
+                    <Camera className="w-4 h-4 text-amber-300" />
+                    <span>Snap</span>
                   </button>
                 </div>
               </div>

@@ -45,11 +45,10 @@ import {
   Swords,
   History,
   BookOpen,
-  Utensils,
 } from 'lucide-react';
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
-import { getBondProgressInfo, getSpeciesFavoriteFoodSummary } from '../utils/livingCompanion';
+import { getBondProgressInfo } from '../utils/livingCompanion';
 
 interface StatsModalProps {
   isOpen: boolean;
@@ -118,7 +117,6 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const equippedItem = pet.equippedSpecialItem ? SPECIAL_ITEMS[pet.equippedSpecialItem] : null;
   const tamerRank = computeTamerRankProgress(pet);
   const bondInfo = getBondProgressInfo(pet.tamerProfile, pet.happiness);
-  const foodSummary = getSpeciesFavoriteFoodSummary(pet.currentSpeciesId, species);
   const milestoneMemories = pet.tamerProfile?.milestoneMemories || [];
   const unlockedSet = new Set(
     loadUnlockedSpeciesIds([
@@ -1413,37 +1411,6 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <p className="text-[11px] font-chakra text-slate-400">
                   Earn Bond by petting, tossing toys, using room furniture, talking, feeding favorites, and battling together.
                 </p>
-              </div>
-            </div>
-
-            {/* Species Diet Quirks & Favorite Foods */}
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-amber-500/30 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-pixel text-amber-300">
-                  <Utensils className="w-3.5 h-3.5" />
-                  <span>TASTE &amp; PERSONALITY QUIRKS</span>
-                </div>
-                <span className="text-[11px] font-chakra text-cyan-300 font-semibold">
-                  {foodSummary.quirkBadge}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-chakra">
-                <div className="p-2.5 rounded-xl bg-emerald-950/35 border border-emerald-500/35">
-                  <div className="text-[10px] font-pixel text-emerald-300">⭐ FAVORITE FOODS</div>
-                  <div className="text-white font-bold mt-0.5">{foodSummary.favoriteLabel}</div>
-                  <div className="text-[11px] text-slate-400">Grants bonus Happiness &amp; +3 Bond!</div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
-                  <div className="text-[10px] font-pixel text-slate-300">😅 PICKY ABOUT</div>
-                  <div className="text-slate-100 font-bold mt-0.5">
-                    {foodSummary.dislikeLabel || 'Nothing! Enjoys all snacks equally'}
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    {foodSummary.dislikeLabel
-                      ? 'Still fills Hunger normally, with a funny reaction!'
-                      : 'Easygoing eater with no dislikes.'}
-                  </div>
-                </div>
               </div>
             </div>
 

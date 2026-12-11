@@ -17,7 +17,6 @@ import { getEffectiveBattleStats } from '../data/battleTechniques';
 import {
   FoodKind,
   FOOD_LABELS,
-  getSpeciesFoodAffinity,
   pickDropInVisitor,
   pickSpeciesHabit,
   pickSpontaneousCheckInQuote,
@@ -1157,8 +1156,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       onTouchBond?.('poke', 1);
       return;
     }
-
-    onPetDigimon?.();
   };
 
   // Trigger animations
@@ -1576,7 +1573,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           initial={{ opacity: 0, scale: 0.72, y: 4 }}
                           animate={{ opacity: 1, scale: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.72, y: 4 }}
-                          className="absolute top-0.5 z-40 pointer-events-none select-none transition-[left] duration-[900ms] ease-linear max-w-[92%]"
+                          className="absolute top-0.5 z-10 pointer-events-none select-none transition-[left] duration-[900ms] ease-linear max-w-[92%]"
                           style={{
                             left: `${Math.max(32, Math.min(68, monX))}%`,
                             transform: 'translateX(-50%)',
@@ -1687,11 +1684,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                             !pet.lightsOff &&
                             !lcdMicroMood
                           }
-                          onClick={
-                            canInteractWithLcdPet && onPetDigimon
-                              ? handleLcdSpriteTap
-                              : undefined
-                          }
+                          onClick={canInteractWithLcdPet ? handleLcdSpriteTap : undefined}
                         />
                       </div>
                     )}
@@ -1837,7 +1830,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
               {/* LCD VIEW: FOOD MENU WITH FOOD SCROLLER */}
               {activeSubMenu === 'food' && (() => {
-                const foodAffinity = getSpeciesFoodAffinity(pet.currentSpeciesId, species, selectedFood);
                 const foodStock = getFoodStock(selectedFood);
                 const shortFoodName =
                   selectedFood === 'meat'
@@ -1851,16 +1843,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   <div className="relative z-20 flex-1 flex flex-col items-center justify-center gap-1 bg-slate-950/90 rounded border border-slate-700 px-2 py-1.5">
                     <div className="w-full flex items-center justify-between gap-1">
                       <span className="text-[7.5px] font-pixel text-amber-300 font-bold">NOURISHMENT</span>
-                      {foodAffinity.level === 'favorite' && (
-                        <span className="text-[6.5px] font-pixel px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/60">
-                          ★ FAV
-                        </span>
-                      )}
-                      {foodAffinity.level === 'dislike' && (
-                        <span className="text-[6.5px] font-pixel px-1 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-500/60">
-                          💢 DISLIKE
-                        </span>
-                      )}
                     </div>
 
                     <div className="flex items-center justify-center gap-1.5 w-full">

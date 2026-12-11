@@ -622,7 +622,7 @@ export function getSpeciesFoodAffinity(
         bonusHappiness: 8,
         bonusBond: 3,
         microMood: 'purr',
-        reactionLine: food === 'sirloin' ? 'ROAR! Juicy Prime Sirloin is the BEST!! ⭐' : 'Chomp chomp! Favorite Big Meat!! ⭐',
+        reactionLine: food === 'sirloin' ? 'ROAR! Juicy Prime Sirloin is the BEST!!' : 'Chomp chomp! Big Meat is SO good!!',
       };
     }
     if (food === 'mushroom') {

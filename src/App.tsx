@@ -2007,7 +2007,7 @@ export default function App() {
           speech: `Blech! No ${FOOD_LABELS[food]}! 💢`,
         });
         showNotification(
-          `💢 ${monName} refused ${FOOD_LABELS[food]} (least favorite)! Use SCOLD to make them eat it.`
+          `💢 ${monName} refused ${FOOD_LABELS[food]}! Use SCOLD to make them eat it.`
         );
         return { ok: false, refused: true };
       }
@@ -2093,7 +2093,7 @@ export default function App() {
       ]
         .filter(Boolean)
         .join(', ');
-      showNotification(`⭐ Favorite! ${affinity.reactionLine} (${extraBits})`);
+      showNotification(`${affinity.reactionLine} (${extraBits})`);
     } else if (affinity.level === 'dislike') {
       const extraBits = [`+${hungerGain} Hunger`, energyGain ? `+${energyGain} Energy` : '']
         .filter(Boolean)
@@ -4483,91 +4483,21 @@ export default function App() {
         />
 
         {/* Quick Care Actions Ribbon */}
-        {(() => {
-          const activeFood: FoodKind = pet.lastFedFood || 'meat';
-          const activeFoodStock =
-            activeFood === 'meat'
-              ? pet.bigMeatStock
-              : activeFood === 'sirloin'
-              ? pet.sirloinStock ?? 0
-              : activeFood === 'mushroom'
-              ? pet.mushroomStock ?? 0
-              : pet.berryStock ?? 0;
-          const activeFoodShort =
-            activeFood === 'meat'
-              ? 'MEAT'
-              : activeFood === 'sirloin'
-              ? 'SIRLOIN'
-              : activeFood === 'mushroom'
-              ? 'SHROOM'
-              : 'BERRY';
-          return (
-            <div className="w-full px-2.5 sm:px-4 grid grid-cols-4 gap-1.5 mt-3">
-              <button
-                onClick={() => {
-                  handleFeedFood(activeFood);
-                  triggerHaptic('heavy');
-                }}
-                className="py-2.5 px-1.5 bg-slate-900/90 hover:bg-slate-800 border border-amber-500/40 rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] text-amber-300 shadow-md active:scale-95 transition-all cursor-pointer"
-                title={`Feed ${FOOD_LABELS[activeFood]}`}
-              >
-                {activeFood === 'meat' && <PixelMeatIcon className="w-4 h-4 shrink-0" />}
-                {activeFood === 'sirloin' && <PixelSirloinIcon className="w-4 h-4 shrink-0" />}
-                {activeFood === 'mushroom' && <PixelMushroomIcon className="w-4 h-4 shrink-0" />}
-                {activeFood === 'berry' && <PixelBerryIcon className="w-4 h-4 shrink-0" />}
-                <span className="truncate">
-                  {activeFoodShort} ({activeFoodStock})
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  handleGiveVitamin();
-                  triggerHaptic('heavy');
-                }}
-                className="py-2.5 px-1.5 bg-slate-900/90 hover:bg-slate-800 border border-purple-500/40 rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] text-purple-300 shadow-md active:scale-95 transition-all cursor-pointer"
-              >
-                <PixelVitaminIcon className="w-4 h-4 shrink-0" />
-                <span className="truncate">VIT ({pet.vitaminStock})</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  if (refusedFood) {
-                    handleScoldDigimon();
-                    triggerHaptic('heavy');
-                  } else {
-                    handlePetDigimon();
-                    triggerHaptic('medium');
-                  }
-                }}
-                className={`py-2.5 px-1.5 border rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] shadow-md active:scale-95 transition-all cursor-pointer ${
-                  refusedFood
-                    ? 'bg-amber-950/90 hover:bg-amber-900 border-amber-400 text-amber-200 animate-pulse'
-                    : 'bg-slate-900/90 hover:bg-slate-800 border-rose-500/40 text-rose-300'
-                }`}
-                title={refusedFood ? 'Scold Digimon to eat refused food' : 'Praise Digimon (+Happy, +Discipline)'}
-              >
-                <span className="text-xs leading-none">{refusedFood ? '💢' : '💖'}</span>
-                <span className="truncate">{refusedFood ? 'SCOLD' : 'PRAISE'}</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  if (!requireAliveAndHatched()) return;
-                  sound.playButton();
-                  unlockVoiceAudio();
-                  triggerHaptic('light');
-                  setIsTalkModalOpen(true);
-                }}
-                className="py-2.5 px-1.5 bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] text-cyan-300 shadow-md active:scale-95 transition-all cursor-pointer"
-              >
-                <MessageSquare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span className="truncate">TALK</span>
-              </button>
-            </div>
-          );
-        })()}
+        <div className="w-full px-2.5 sm:px-4 mt-3">
+          <button
+            onClick={() => {
+              if (!requireAliveAndHatched()) return;
+              sound.playButton();
+              unlockVoiceAudio();
+              triggerHaptic('light');
+              setIsTalkModalOpen(true);
+            }}
+            className="w-full py-2.5 px-3 bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 rounded-2xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-cyan-300 shadow-md active:scale-95 transition-all cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4 text-cyan-400 shrink-0" />
+            <span>TALK</span>
+          </button>
+        </div>
 
         {/* Food refusal urgent alert */}
         {refusedFood && (
@@ -5284,6 +5214,7 @@ export default function App() {
         species={currentSpecies}
         egg={pet.stage === 'egg' ? currentEgg : undefined}
         onFeedMeat={handleFeedMeat}
+        onFeedFood={handleFeedFood}
         onGiveVitamin={handleGiveVitamin}
         onCleanPoop={handleCleanPoop}
         onPet={handlePetDigimon}

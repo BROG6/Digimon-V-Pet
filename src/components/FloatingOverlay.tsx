@@ -2,7 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
-import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './PixelItemIcons';
+import {
+  PixelMeatIcon,
+  PixelSirloinIcon,
+  PixelMushroomIcon,
+  PixelBerryIcon,
+  PixelVitaminIcon,
+  PixelPoopIcon,
+} from './PixelItemIcons';
 import { PixelToyBallIcon, PixelLaserOrbIcon } from './PixelFurnitureIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { getBatteryStatus, DeviceBatteryInfo } from '../utils/battery';
@@ -28,6 +35,8 @@ import { Capacitor } from '@capacitor/core';
 import { fetchDigimonAiDialogue, getContextualQuote, DigimonChatTurn } from '../utils/digimonPersonality';
 import { digimonVoice, resolveDigimonVoiceProfile, unlockVoiceAudio } from '../utils/digimonVoice';
 import {
+  FoodKind,
+  FOOD_LABELS,
   getSpeciesFoodAffinity,
   pickDropInVisitor,
   pickSpeciesHabit,
@@ -54,6 +63,7 @@ interface FloatingOverlayProps {
   species?: DigimonSpecies;
   egg?: DigiEggInfo;
   onFeedMeat: () => void;
+  onFeedFood?: (food: FoodKind) => { ok: boolean; refused?: boolean } | boolean | void;
   onGiveVitamin: () => void;
   onCleanPoop: () => void;
   onPet: () => void;
@@ -151,6 +161,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   species,
   egg,
   onFeedMeat,
+  onFeedFood,
   onGiveVitamin,
   onCleanPoop,
   onPet,
@@ -180,7 +191,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [currentAction, setCurrentAction] = useState<'idle' | 'walk' | 'sleep' | 'sick' | 'eat' | 'happy' | 'sit' | 'poop'>('idle');
   const [floatMicroMood, setFloatMicroMood] = useState<SpriteMicroMood | null>(null);
-  const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin'>('meat');
+  const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry'>('meat');
   const [speechBubble, setSpeechBubble] = useState<string | null>(null);
   const [bubblePlacement, setBubblePlacement] = useState<{ align: 'left' | 'center' | 'right'; below: boolean }>({
     align: 'center',
@@ -219,8 +230,9 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     x: 0,
     y: 0,
   });
-  const [floatTossedMeat, setFloatTossedMeat] = useState<{
+  const [floatTossedFood, setFloatTossedFood] = useState<{
     id: number;
+    food: FoodKind;
     x: number;
     y: number;
     vx: number;
@@ -295,12 +307,34 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const lastFloatToyBondAtRef = useRef<number>(0);
   const floatLaserRef = useRef(floatLaser);
   floatLaserRef.current = floatLaser;
-  const floatTossedMeatRef = useRef(floatTossedMeat);
-  floatTossedMeatRef.current = floatTossedMeat;
-  const petMeatStockRef = useRef(pet.bigMeatStock);
-  petMeatStockRef.current = pet.bigMeatStock;
+  const floatTossedFoodRef = useRef(floatTossedFood);
+  floatTossedFoodRef.current = floatTossedFood;
+  const activeFood: FoodKind = pet.lastFedFood || 'meat';
+  const getFoodStock = (food: FoodKind): number => {
+    if (food === 'meat') return pet.bigMeatStock;
+    if (food === 'sirloin') return pet.sirloinStock ?? 0;
+    if (food === 'mushroom') return pet.mushroomStock ?? 0;
+    return pet.berryStock ?? 0;
+  };
+  const activeFoodStock = getFoodStock(activeFood);
+  const activeFoodShort =
+    activeFood === 'meat'
+      ? 'MEAT'
+      : activeFood === 'sirloin'
+      ? 'SIRLOIN'
+      : activeFood === 'mushroom'
+      ? 'SHROOM'
+      : 'BERRY';
+  const activeFoodRef = useRef<FoodKind>(activeFood);
+  activeFoodRef.current = activeFood;
+  const activeFoodStockRef = useRef<number>(activeFoodStock);
+  activeFoodStockRef.current = activeFoodStock;
+  const petFoodContextRef = useRef({ speciesId: pet.currentSpeciesId, species });
+  petFoodContextRef.current = { speciesId: pet.currentSpeciesId, species };
   const onFeedMeatRef = useRef(onFeedMeat);
   onFeedMeatRef.current = onFeedMeat;
+  const onFeedFoodRef = useRef(onFeedFood);
+  onFeedFoodRef.current = onFeedFood;
   const onRoomPlayRef = useRef(onRoomPlay);
   onRoomPlayRef.current = onRoomPlay;
   const onTouchBondRef = useRef(onTouchBond);
@@ -706,14 +740,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       const now = Date.now();
       const { w, h, rowYs, minX, maxX } = getBounds();
 
-      // Priority 1: Steer toward tossed Big Meat snack if active!
-      const meatObj = floatTossedMeatRef.current;
-      if (meatObj && !isOffScreenHidden) {
+      // Priority 1: Steer toward tossed snack if active!
+      const foodObj = floatTossedFoodRef.current;
+      if (foodObj && !isOffScreenHidden) {
         const floorY = h - 56;
-        let nx = meatObj.x + meatObj.vx;
-        let nvy = meatObj.vy + 0.55;
-        let ny = meatObj.y + nvy;
-        let nvx = meatObj.vx;
+        let nx = foodObj.x + foodObj.vx;
+        let nvy = foodObj.vy + 0.55;
+        let ny = foodObj.y + nvy;
+        let nvx = foodObj.vx;
         if (nx <= 14) {
           nx = 14;
           nvx = Math.abs(nvx) * 0.85;
@@ -737,17 +771,44 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         const distToMeat = Math.hypot(dxToMeat, dyToMeat);
 
         if (distToMeat <= 44) {
-          setFloatTossedMeat(null);
+          setFloatTossedFood(null);
+          const feedRes = onFeedFoodRef.current
+            ? onFeedFoodRef.current(foodObj.food)
+            : foodObj.food === 'meat'
+            ? (onFeedMeatRef.current?.(), { ok: true })
+            : { ok: false };
+          const wasRefused =
+            typeof feedRes === 'object' && feedRes !== null && Boolean(feedRes.refused);
+          const wasBlocked =
+            feedRes === false || (typeof feedRes === 'object' && feedRes !== null && !feedRes.ok);
+
+          if (wasRefused) {
+            sound.playNudgeAnnoyed();
+            triggerHaptic('alert');
+            triggerFloatMicroMood('annoyed', 2100);
+            showShortSpeech(`Blech! No ${FOOD_LABELS[foodObj.food]}! 💢`, 2800);
+            return;
+          }
+          if (wasBlocked) {
+            return;
+          }
+
           eatLockUntilRef.current = now + 2200;
-          setActiveEatItem('meat');
+          setActiveEatItem(foodObj.food);
           setCurrentAction('eat');
-          onFeedMeatRef.current?.();
           onTouchBondRef.current?.('rub', 2);
           onRoomPlayRef.current?.();
           sound.playEat();
           triggerHaptic('success');
-          triggerFloatMicroMood('purr', 2200);
-          showShortSpeech('Caught the flying Meat! Yum! 🍖✨', 2600);
+          const { speciesId: ctxSpeciesId, species: ctxSpecies } = petFoodContextRef.current;
+          const catchAffinity = getSpeciesFoodAffinity(ctxSpeciesId, ctxSpecies, foodObj.food);
+          if (catchAffinity.level !== 'neutral') {
+            triggerFloatMicroMood(catchAffinity.microMood || 'purr', 2200);
+            showShortSpeech(catchAffinity.reactionLine, 2800);
+          } else {
+            triggerFloatMicroMood('purr', 2200);
+            showShortSpeech(`Caught the flying ${FOOD_LABELS[foodObj.food]}! Yum! ✨`, 2600);
+          }
           window.setTimeout(() => {
             setCurrentAction('happy');
             window.setTimeout(() => {
@@ -757,13 +818,13 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           return;
         }
 
-        setFloatTossedMeat({
-          ...meatObj,
+        setFloatTossedFood({
+          ...foodObj,
           x: nx,
           y: ny,
           vx: nvx,
           vy: nvy,
-          rotation: (meatObj.rotation + nvx * 9) % 360,
+          rotation: (foodObj.rotation + nvx * 9) % 360,
         });
 
         p.posX = Math.max(minX, Math.min(maxX, p.posX + Math.sign(dxToMeat) * Math.min(3.6, Math.abs(dxToMeat))));
@@ -1627,24 +1688,40 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     }, 1500);
   };
 
-  const handleFeedMeat = () => {
-    if (pet.bigMeatStock <= 0) {
-      onFeedMeat();
+  const handleFeedActiveFood = () => {
+    const food = activeFood;
+    const stock = activeFoodStock;
+    if (stock <= 0) {
+      if (onFeedFood) {
+        onFeedFood(food);
+      } else {
+        onFeedMeat();
+      }
       return;
     }
-    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, species, 'meat');
+    const feedRes = onFeedFood
+      ? onFeedFood(food)
+      : food === 'meat'
+      ? (onFeedMeat(), { ok: true })
+      : { ok: false };
+    const wasRefused = typeof feedRes === 'object' && feedRes !== null && Boolean(feedRes.refused);
+    const wasBlocked = feedRes === false || (typeof feedRes === 'object' && feedRes !== null && !feedRes.ok);
+    if (wasRefused) {
+      triggerFloatMicroMood('annoyed', 2100);
+      showShortSpeech(`Blech! No ${FOOD_LABELS[food]}! 💢`, 2800);
+      return;
+    }
+    if (wasBlocked) return;
+
+    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, species, food);
     eatLockUntilRef.current = Date.now() + 2650;
-    setActiveEatItem('meat');
+    setActiveEatItem(food);
     setCurrentAction('eat');
-    onFeedMeat();
     setTimeout(() => {
       setCurrentAction('happy');
       if (affinity.level !== 'neutral') {
         if (affinity.microMood) triggerFloatMicroMood(affinity.microMood, 2100);
-        showShortSpeech(
-          affinity.level === 'favorite' ? `⭐ ${affinity.reactionLine}` : affinity.reactionLine,
-          3200
-        );
+        showShortSpeech(affinity.reactionLine, 3200);
       }
       setTimeout(() => {
         setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : pet.isSick ? 'sick' : 'idle');
@@ -1817,14 +1894,22 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     showShortSpeech('Press & hold anywhere — I will chase the laser! 🔆', 2600);
   };
 
-  const handleTossFloatMeat = () => {
+  const renderFoodIcon = (food: FoodKind, className: string) => {
+    if (food === 'sirloin') return <PixelSirloinIcon className={className} />;
+    if (food === 'mushroom') return <PixelMushroomIcon className={className} />;
+    if (food === 'berry') return <PixelBerryIcon className={className} />;
+    return <PixelMeatIcon className={className} />;
+  };
+
+  const handleTossFloatFood = () => {
     if (pet.isDead || pet.isFrozen || isPetSleeping) {
       sound.playAlert();
       return;
     }
-    if (petMeatStockRef.current <= 0) {
+    const food = activeFoodRef.current;
+    if (activeFoodStockRef.current <= 0) {
       sound.playAlert();
-      showShortSpeech('Out of Big Meat! Grab some in Shop 🛒', 2400);
+      showShortSpeech(`Out of ${FOOD_LABELS[food]}! Grab some in Shop 🛒`, 2400);
       return;
     }
     const w = typeof window !== 'undefined' ? window.innerWidth : 380;
@@ -1835,15 +1920,16 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     triggerHaptic('light');
     setIsOffScreenHidden(false);
     p.offScreenPhase = 'none';
-    setFloatTossedMeat({
+    setFloatTossedFood({
       id: Date.now(),
+      food,
       x: startX,
       y: 96,
       vx: tossRight ? -3.4 : 3.4,
       vy: -2.2,
       rotation: 0,
     });
-    showShortSpeech('Ooh! Flying Big Meat!! 🍖', 2200);
+    showShortSpeech(`Ooh! Flying ${FOOD_LABELS[food]}!! ✨`, 2200);
   };
 
   if (!isOverlayActive) return null;
@@ -1932,14 +2018,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           <span>{isFloatLaserMode ? 'LASER ON' : 'LASER'}</span>
         </button>
 
-        {/* Meat Toss snack button */}
+        {/* Last Fed Food Toss snack button */}
         <button
-          onClick={handleTossFloatMeat}
+          onClick={handleTossFloatFood}
           className="px-2 py-0.5 rounded-full border flex items-center gap-1 text-[10px] font-pixel transition-all active:scale-90 shrink-0 cursor-pointer bg-amber-950/80 hover:bg-amber-500/30 border-amber-500/45 text-amber-200"
-          title={`Toss a Big Meat onto screen (${pet.bigMeatStock} left)`}
+          title={`Toss a ${FOOD_LABELS[activeFood]} onto screen (${activeFoodStock} left)`}
         >
-          <PixelMeatIcon className="w-3.5 h-3.5" />
-          <span>MEAT</span>
+          {renderFoodIcon(activeFood, 'w-3.5 h-3.5')}
+          <span>{activeFoodShort}</span>
         </button>
 
         <div className="h-3 w-[1px] bg-slate-700 shrink-0" />
@@ -2115,14 +2201,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         </div>
       )}
 
-      {/* Tossed Flying Big Meat in Float Mode */}
-      {floatTossedMeat && (
+      {/* Tossed Flying Food in Float Mode */}
+      {floatTossedFood && (
         <div
-          style={{ left: floatTossedMeat.x, top: floatTossedMeat.y }}
+          style={{ left: floatTossedFood.x, top: floatTossedFood.y }}
           className="fixed z-30 pointer-events-none select-none"
         >
-          <div style={{ transform: `rotate(${floatTossedMeat.rotation}deg)` }}>
-            <PixelMeatIcon className="w-8 h-8 drop-shadow-[0_4px_8px_rgba(251,191,36,0.65)]" />
+          <div style={{ transform: `rotate(${floatTossedFood.rotation}deg)` }}>
+            {renderFoodIcon(floatTossedFood.food, 'w-8 h-8 drop-shadow-[0_4px_8px_rgba(251,191,36,0.65)]')}
           </div>
         </div>
       )}
@@ -2363,7 +2449,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               initial={{ scale: 0, opacity: 0, y: bubblePlacement.below ? -8 : 8 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0, opacity: 0, y: bubblePlacement.below ? -8 : 8 }}
-              className={`absolute pointer-events-none max-w-[min(260px,calc(100vw-24px))] w-max z-30 select-none ${
+              className={`absolute pointer-events-none max-w-[min(260px,calc(100vw-24px))] w-max z-10 select-none ${
                 bubblePlacement.below
                   ? (isMenuOpen ? 'top-full mt-16' : 'top-full mt-2')
                   : (isMenuOpen ? 'bottom-full mb-9' : 'bottom-full mb-2')
@@ -2476,12 +2562,12 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 bg-slate-950/95 backdrop-blur-md border border-cyan-500/40 rounded-2xl p-1.5 shadow-2xl grid grid-cols-4 gap-1 z-50 text-slate-100 w-max pointer-events-auto"
             >
               <button
-                onClick={handleFeedMeat}
+                onClick={handleFeedActiveFood}
                 className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-slate-800/85 hover:bg-amber-500/30 text-amber-300 border border-amber-500/35 transition-transform active:scale-90 cursor-pointer min-w-[52px]"
-                title={`Feed Big Meat (${pet.bigMeatStock})`}
+                title={`Feed ${FOOD_LABELS[activeFood]} (${activeFoodStock})`}
               >
-                <PixelMeatIcon className="w-4 h-4" />
-                <span className="text-[8px] font-pixel mt-0.5">MEAT {pet.bigMeatStock}</span>
+                {renderFoodIcon(activeFood, 'w-4 h-4')}
+                <span className="text-[8px] font-pixel mt-0.5">{activeFoodShort} {activeFoodStock}</span>
               </button>
 
               <button

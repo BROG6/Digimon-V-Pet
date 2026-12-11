@@ -53,6 +53,7 @@ import {
   Volume2,
   VolumeX,
   Camera,
+  Pencil,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
 
@@ -566,6 +567,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const [activeTab, setActiveTab] = useState<'room' | 'shop' | 'themes'>('room');
   const [interactMsg, setInteractMsg] = useState<string | null>(null);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
+  const [isEditRoomMode, setIsEditRoomMode] = useState<boolean>(false);
   const [outgoingThemeId, setOutgoingThemeId] = useState<string | null>(null);
   const [themeTransitionEpoch, setThemeTransitionEpoch] = useState<number>(0);
   const prevThemeIdRef = useRef<string>(pet.activeRoomTheme);
@@ -1186,6 +1188,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       setTimeout(() => setInteractMsg(null), 2400);
       return;
     }
+    setIsEditRoomMode(false);
+    setSelectedFurnitureId(null);
     setIsLaserMode(false);
     setLaserPointer((prev) => ({ ...prev, active: false }));
     roomAutonomyLockRef.current = true;
@@ -1230,6 +1234,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       setTimeout(() => setInteractMsg(null), 2400);
       return;
     }
+    setIsEditRoomMode(false);
+    setSelectedFurnitureId(null);
     setRoomBall(null);
     roomAutonomyLockRef.current = true;
     sound.playArcadeBlip();
@@ -1238,6 +1244,25 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     setLaserPointer({ active: false, xPct: Math.min(85, Math.max(15, digimonPos)), yPct: 72 });
     triggerRoomMicroMood('curious', 1800);
     setInteractMsg('🔆 Press & hold anywhere in the room to shine the Holo-Laser!');
+  };
+
+  const handleToggleEditRoomMode = () => {
+    sound.playButton();
+    triggerHaptic('light');
+    if (isEditRoomMode) {
+      setIsEditRoomMode(false);
+      setSelectedFurnitureId(null);
+      setInteractMsg('✔ Room layout saved!');
+      setTimeout(() => setInteractMsg(null), 2000);
+      return;
+    }
+    setRoomBall(null);
+    setIsLaserMode(false);
+    setLaserPointer((prev) => ({ ...prev, active: false }));
+    roomAutonomyLockRef.current = false;
+    setSelectedFurnitureId(null);
+    setIsEditRoomMode(true);
+    setInteractMsg('🛠️ Edit Mode: Drag furniture to move or tap an item to remove');
   };
 
   const updateLaserCoordsFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1397,6 +1422,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   };
 
   const handleRoomFloorClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isEditRoomMode) {
+      setSelectedFurnitureId(null);
+      return;
+    }
     if (isLaserMode || roomBallRef.current || pet.isSleeping || pet.isDead || pet.isFrozen || pet.stage === 'egg') {
       return;
     }
@@ -1430,7 +1459,12 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     e?: React.MouseEvent
   ) => {
     e?.stopPropagation();
-    setSelectedFurnitureId((prev) => (prev === instanceId ? null : instanceId));
+    if (isEditRoomMode) {
+      sound.playButton();
+      setSelectedFurnitureId((prev) => (prev === instanceId ? null : instanceId));
+      return;
+    }
+    setSelectedFurnitureId(null);
     const now = Date.now();
     const lastUsed = furnitureCooldownsRef.current[instanceId] ?? 0;
     const cooldownMs = 15_000;
@@ -1531,15 +1565,6 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       onTouchBond?.('poke', 1);
       return;
     }
-
-    sound.playHappy();
-    setDigimonAction('happy');
-    setInteractMsg(`❤ ${pet.nickname || species?.name} feels loved and happy!`);
-    onTouchBond?.('rub', 2);
-    setTimeout(() => {
-      setInteractMsg(null);
-      setDigimonAction('idle');
-    }, 2000);
   };
 
   const handleRoomPetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1888,7 +1913,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               <span>{pet.digiBits}</span>
             </div>
             <button
-              onClick={onClose}
+              onClick={() => {
+                setIsEditRoomMode(false);
+                setSelectedFurnitureId(null);
+                onClose();
+              }}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
               aria-label="Close Room"
             >
@@ -1911,7 +1940,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               VIEW ROOM
             </button>
             <button
-              onClick={() => setActiveTab('shop')}
+              onClick={() => {
+                setIsEditRoomMode(false);
+                setSelectedFurnitureId(null);
+                setActiveTab('shop');
+              }}
               className={`px-3 py-2 rounded-xl transition-all cursor-pointer ${
                 activeTab === 'shop'
                   ? 'bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/30'
@@ -1921,7 +1954,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               FURNITURE SHOP
             </button>
             <button
-              onClick={() => setActiveTab('themes')}
+              onClick={() => {
+                setIsEditRoomMode(false);
+                setSelectedFurnitureId(null);
+                setActiveTab('themes');
+              }}
               className={`px-3 py-2 rounded-xl transition-all cursor-pointer ${
                 activeTab === 'themes'
                   ? 'bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/30'
@@ -2116,7 +2153,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
             {pet.placedFurniture.map((placed) => {
               const item = FURNITURE_SHOP.find((f) => f.id === placed.furnitureId);
               if (!item) return null;
-              const isSelected = selectedFurnitureId === placed.instanceId;
+              const isSelected = isEditRoomMode && selectedFurnitureId === placed.instanceId;
               const displaySpec = getRoomFurnitureDisplay(item);
               const depthZIndex = getRoomDepthZIndex(placed.y, Boolean(displaySpec.isWallDecor));
 
@@ -2131,10 +2168,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   }}
                 >
                   <motion.div
-                    drag
+                    drag={isEditRoomMode}
                     dragMomentum={false}
                     dragConstraints={roomContainerRef}
                     onDragEnd={(_e, info) => {
+                      if (!isEditRoomMode) return;
                       if (roomContainerRef.current && onUpdateFurniturePosition) {
                         const rect = roomContainerRef.current.getBoundingClientRect();
                         const xPercent = Math.min(88, Math.max(12, placed.x + (info.offset.x / rect.width) * 100));
@@ -2142,9 +2180,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                         onUpdateFurniturePosition(placed.instanceId, Math.round(xPercent), Math.round(yPercent));
                       }
                     }}
-                    whileHover={{ scale: 1.06 }}
+                    whileHover={isEditRoomMode ? { scale: 1.06 } : undefined}
                     onClick={(e) => handleFurnitureClick(item, placed.instanceId, placed.x, placed.y, e)}
-                    className={`cursor-grab active:cursor-grabbing flex flex-col items-center group touch-none ${
+                    className={`${
+                      isEditRoomMode
+                        ? 'cursor-grab active:cursor-grabbing touch-none'
+                        : 'cursor-pointer'
+                    } flex flex-col items-center group ${
                       isSelected ? 'ring-2 ring-amber-400 rounded-2xl p-1.5 bg-black/25' : ''
                     }`}
                   >
@@ -2193,24 +2235,26 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                       />
                     </div>
 
-                    <div
-                      className={`flex items-center gap-1 transition-opacity bg-slate-900/95 text-white text-[9px] font-pixel px-2 py-0.5 rounded-full mt-1 border border-slate-700 shadow-lg whitespace-nowrap ${
-                        isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                      }`}
-                    >
-                      <span>{item.name}</span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          sound.playAlert();
-                          onRemoveFurniture(placed.instanceId);
-                        }}
-                        title="Remove furniture"
-                        className="text-rose-400 hover:text-rose-300 ml-1 p-0.5 cursor-pointer"
+                    {isEditRoomMode && (
+                      <div
+                        className={`flex items-center gap-1 transition-opacity bg-slate-900/95 text-white text-[9px] font-pixel px-2 py-0.5 rounded-full mt-1 border border-slate-700 shadow-lg whitespace-nowrap ${
+                          isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
                       >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
+                        <span>{item.name}</span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            sound.playAlert();
+                            onRemoveFurniture(placed.instanceId);
+                          }}
+                          title="Remove furniture"
+                          className="text-rose-400 hover:text-rose-300 ml-1 p-0.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                   </motion.div>
                 </div>
               );
@@ -2306,28 +2350,30 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                       initial={{ opacity: 0, y: 6, scale: 0.85 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 4, scale: 0.85 }}
-                      className="mb-1.5 bg-white/95 text-slate-950 border-2 border-slate-900 rounded-xl px-2.5 py-1 text-[11px] font-chakra font-bold shadow-lg max-w-[190px] text-center leading-tight pointer-events-none"
+                      className="relative z-0 mb-1.5 bg-white/95 text-slate-950 border-2 border-slate-900 rounded-xl px-2.5 py-1 text-[11px] font-chakra font-bold shadow-lg max-w-[190px] text-center leading-tight pointer-events-none"
                     >
                       {roomThought}
                     </motion.div>
                   )}
                 </AnimatePresence>
-                <DigimonSprite
-                  species={species}
-                  action={pet.isSleeping ? 'sleep' : digimonAction}
-                  facing={digimonFacing}
-                  scale={1.0}
-                  hunger={pet.hunger}
-                  happiness={pet.happiness}
-                  energy={pet.energy}
-                  poopCount={pet.poopCount}
-                  isSick={pet.isSick}
-                  isSleepy={isRoomSleepy}
-                  isInjured={isRoomInjured}
-                  canEvolve={roomCanEvolve}
-                  microMood={roomMicroMood}
-                  showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
-                />
+                <div className="relative z-20">
+                  <DigimonSprite
+                    species={species}
+                    action={pet.isSleeping ? 'sleep' : digimonAction}
+                    facing={digimonFacing}
+                    scale={1.0}
+                    hunger={pet.hunger}
+                    happiness={pet.happiness}
+                    energy={pet.energy}
+                    poopCount={pet.poopCount}
+                    isSick={pet.isSick}
+                    isSleepy={isRoomSleepy}
+                    isInjured={isRoomInjured}
+                    canEvolve={roomCanEvolve}
+                    microMood={roomMicroMood}
+                    showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
+                  />
+                </div>
                 </motion.div>
               </div>
             </motion.div>
@@ -2463,6 +2509,19 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={handleToggleEditRoomMode}
+                    title={isEditRoomMode ? 'Finish editing furniture layout' : 'Edit Room (drag furniture to move or remove items)'}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg border font-chakra text-[11px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap ${
+                      isEditRoomMode
+                        ? 'bg-emerald-500/30 border-emerald-400 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
+                        : 'bg-slate-900/90 hover:bg-emerald-950/70 border-emerald-500/45 text-emerald-200'
+                    }`}
+                  >
+                    {isEditRoomMode ? <Check className="w-4 h-4 text-emerald-300" /> : <Pencil className="w-4 h-4 text-emerald-300" />}
+                    <span>{isEditRoomMode ? 'Done Editing' : 'Edit Room'}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleTakePolaroidSnapshot}
                     title="Capture & download a retro Polaroid snapshot of your Digimon in the room!"
                     className="min-h-[36px] px-2.5 py-1 rounded-lg border font-chakra text-[11px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap bg-slate-900/90 hover:bg-amber-950/70 border-amber-500/45 text-amber-200"
@@ -2478,7 +2537,9 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   <span className="text-emerald-300 font-semibold truncate">{interactMsg}</span>
                 ) : (
                   <span className="text-slate-400 truncate">
-                    {activeWeatherSpec.icon} {activeWeatherSpec.happinessEffectLabel.split('·')[0].trim()} · Tap furniture for perks or toss a toy!
+                    {isEditRoomMode
+                      ? '🛠️ Edit Mode: Drag furniture to move or tap an item to remove.'
+                      : `${activeWeatherSpec.icon} ${activeWeatherSpec.happinessEffectLabel.split('·')[0].trim()} · Tap furniture for perks or toss a toy!`}
                   </span>
                 )}
               </div>

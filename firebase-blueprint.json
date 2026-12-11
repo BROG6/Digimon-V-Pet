@@ -71,7 +71,7 @@
         },
         "pet": {
           "type": "object",
-          "description": "Complete structured PetState object (native Firestore map, never JSON-stringified)."
+          "description": "Complete structured PetState object (native Firestore map, never JSON-stringified) including vitals, inventory, room furniture/weather schedule, battle bestiary records, daily bounties, charms, and capsule spins."
         },
         "createdAt": {
           "type": "string",

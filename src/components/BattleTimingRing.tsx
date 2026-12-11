@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Shield, Zap } from 'lucide-react';
 import { sound, triggerHaptic } from '../utils/audio';
 
@@ -22,11 +22,46 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
   const outcomeRef = useRef<'idle' | 'perfect' | 'good' | 'miss'>('idle');
   const cursorRef = useRef<number>(0);
 
-  // Sweet spot centered around 52%..78%
-  const zoneStart = 48;
-  const zoneEnd = 80;
-  const perfectStart = 58;
-  const perfectEnd = 72;
+  const challenge = useMemo(() => {
+    if (!event) {
+      return {
+        zoneStart: 48,
+        zoneEnd: 80,
+        perfectStart: 58,
+        perfectEnd: 72,
+        direction: 'ltr' as 'ltr' | 'rtl',
+        sweepMs: 1200,
+      };
+    }
+
+    const direction: 'ltr' | 'rtl' = Math.random() < 0.5 ? 'ltr' : 'rtl';
+    const zoneWidth = 26 + Math.floor(Math.random() * 6); // 26..31% good zone
+    const perfectWidth = 10 + Math.floor(Math.random() * 4); // 10..13% perfect sweet spot
+    // Keep at least ~34% lead-in distance from the starting edge so reactions stay fair
+    const minCenter = direction === 'ltr' ? 36 : 16;
+    const maxCenter = direction === 'ltr' ? 84 : 64;
+    const perfectCenter = minCenter + Math.random() * (maxCenter - minCenter);
+
+    const perfectStart = Math.max(
+      6,
+      Math.min(94 - perfectWidth, Math.round(perfectCenter - perfectWidth / 2))
+    );
+    const perfectEnd = perfectStart + perfectWidth;
+    const idealZoneStart = Math.round(perfectCenter - zoneWidth / 2);
+    const zoneStart = Math.max(4, Math.min(perfectStart - 3, idealZoneStart));
+    const zoneEnd = Math.min(96, Math.max(perfectEnd + 3, zoneStart + zoneWidth));
+    const speedFactor = 0.78 + Math.random() * 0.2;
+    const sweepMs = Math.max(650, Math.round(event.durationMs * speedFactor));
+
+    return {
+      zoneStart,
+      zoneEnd,
+      perfectStart,
+      perfectEnd,
+      direction,
+      sweepMs,
+    };
+  }, [event]);
 
   useEffect(() => {
     if (!event) {
@@ -37,20 +72,22 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
       return;
     }
 
+    const startCursor = challenge.direction === 'rtl' ? 100 : 0;
     setOutcome('idle');
     outcomeRef.current = 'idle';
-    setCursorPct(0);
-    cursorRef.current = 0;
+    setCursorPct(startCursor);
+    cursorRef.current = startCursor;
 
     const start = performance.now();
     let rafId = 0;
 
     const step = (now: number) => {
       if (outcomeRef.current !== 'idle') return;
-      const pct = Math.min(100, ((now - start) / event.durationMs) * 100);
+      const progress = Math.min(1, (now - start) / challenge.sweepMs);
+      const pct = challenge.direction === 'rtl' ? (1 - progress) * 100 : progress * 100;
       cursorRef.current = pct;
       setCursorPct(pct);
-      if (pct < 100) {
+      if (progress < 1) {
         rafId = window.requestAnimationFrame(step);
       }
     };
@@ -59,17 +96,17 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [event]);
+  }, [event, challenge]);
 
-  const triggerHit = () => {
+  const triggerHit = useCallback(() => {
     if (!event || outcomeRef.current !== 'idle') return;
     const pct = cursorRef.current;
     let q: 'perfect' | 'good' | 'miss' = 'miss';
-    if (pct >= perfectStart && pct <= perfectEnd) {
+    if (pct >= challenge.perfectStart && pct <= challenge.perfectEnd) {
       q = 'perfect';
       sound.playArcadeSuccess();
       triggerHaptic('heavy');
-    } else if (pct >= zoneStart && pct <= zoneEnd) {
+    } else if (pct >= challenge.zoneStart && pct <= challenge.zoneEnd) {
       q = 'good';
       sound.playChirp();
       triggerHaptic('medium');
@@ -81,7 +118,7 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
     outcomeRef.current = q;
     setOutcome(q);
     onResult(event.mode, q);
-  };
+  }, [event, challenge, onResult]);
 
   useEffect(() => {
     if (!event) return;
@@ -93,12 +130,12 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event]);
+  }, [event, triggerHit]);
 
   if (!event) return null;
 
   const isGuard = event.mode === 'guard';
+  const dirArrow = challenge.direction === 'rtl' ? '◀' : '▶';
 
   return (
     <button
@@ -151,7 +188,7 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
               : 'GOOD HIT! +12% DMG'
             : outcome === 'miss'
             ? 'NORMAL'
-            : 'TAP BAR / SPACE!'}
+            : `${dirArrow} TAP BAR / SPACE!`}
         </span>
       </div>
 
@@ -159,12 +196,18 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
         {/* Good timing zone */}
         <div
           className={`absolute inset-y-0 ${isGuard ? 'bg-cyan-500/35' : 'bg-emerald-500/35'}`}
-          style={{ left: `${zoneStart}%`, width: `${zoneEnd - zoneStart}%` }}
+          style={{
+            left: `${challenge.zoneStart}%`,
+            width: `${challenge.zoneEnd - challenge.zoneStart}%`,
+          }}
         />
-        {/* Perfect center zone */}
+        {/* Randomized Perfect sweet-spot zone */}
         <div
-          className="absolute inset-y-0 bg-amber-400/75"
-          style={{ left: `${perfectStart}%`, width: `${perfectEnd - perfectStart}%` }}
+          className="absolute inset-y-0 bg-amber-400/80 border-x border-amber-100/75"
+          style={{
+            left: `${challenge.perfectStart}%`,
+            width: `${challenge.perfectEnd - challenge.perfectStart}%`,
+          }}
         />
         {/* Moving cursor */}
         <div
@@ -175,3 +218,4 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
     </button>
   );
 };
+

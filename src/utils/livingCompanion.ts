@@ -215,9 +215,14 @@ export interface FurnitureAutonomyGoal {
   instanceId: string;
   furnitureId: string;
   x: number;
+  y: number;
   pose: 'sit' | 'sleep' | 'happy' | 'idle';
   microMood: SpriteMicroMood | null;
   caption: string;
+}
+
+function clampAutonomousFloorY(rawY: number): number {
+  return Math.max(59, Math.min(90, Math.round(rawY + 3)));
 }
 
 /**
@@ -245,6 +250,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: restSpot.instanceId,
         furnitureId: restSpot.furnitureId,
         x: Math.max(16, Math.min(84, restSpot.x)),
+        y: clampAutonomousFloorY(restSpot.y),
         pose: restSpot.furnitureId === 'star-projector' ? 'sit' : isNight ? 'sleep' : 'sit',
         microMood: isNight ? 'yawn' : 'purr',
         caption:
@@ -264,6 +270,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: grill.instanceId,
         furnitureId: grill.furnitureId,
         x: Math.max(16, Math.min(84, grill.x)),
+        y: clampAutonomousFloorY(grill.y),
         pose: 'happy',
         microMood: 'curious',
         caption: 'Mmm... sniffing that sizzling Meat Grill! 🍖',
@@ -278,6 +285,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: warmSpot.instanceId,
         furnitureId: warmSpot.furnitureId,
         x: Math.max(16, Math.min(84, warmSpot.x)),
+        y: clampAutonomousFloorY(warmSpot.y),
         pose: 'sit',
         microMood: 'purr',
         caption: 'Huddling somewhere cozy out of the frost~ ❄️',
@@ -287,6 +295,7 @@ export function pickAutonomousFurnitureGoal(params: {
 
   const chosen = params.placedFurniture[Math.floor(Math.random() * params.placedFurniture.length)];
   const x = Math.max(16, Math.min(84, chosen.x));
+  const y = clampAutonomousFloorY(chosen.y);
 
   switch (chosen.furnitureId) {
     case 'meat-grill':
@@ -294,6 +303,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'happy',
         microMood: 'bask',
         caption: 'Toasting paws by the warm Meat Grill! 🔥',
@@ -303,6 +313,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'happy',
         microMood: null,
         caption: 'Hyaa! Shadowboxing the Punching Bag! 🥊',
@@ -312,6 +323,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'happy',
         microMood: 'curious',
         caption: 'Beating the high score on the Arcade! 🕹️',
@@ -321,6 +333,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'sit',
         microMood: 'purr',
         caption: 'Resting comfortably on the Cushion~ 🛋️',
@@ -330,6 +343,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'sit',
         microMood: 'curious',
         caption: 'Inspecting the glowing Digital Fern~ 🌿',
@@ -340,6 +354,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'happy',
         microMood: 'bask',
         caption: 'Admiring our Colosseum glory! 🏆',
@@ -349,6 +364,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'sit',
         microMood: 'curious',
         caption: 'Watching constellations spin across the ceiling~ 🌌',
@@ -358,6 +374,7 @@ export function pickAutonomousFurnitureGoal(params: {
         instanceId: chosen.instanceId,
         furnitureId: chosen.furnitureId,
         x,
+        y,
         pose: 'sit',
         microMood: 'curious',
         caption: 'Checking out the room decor! ✨',

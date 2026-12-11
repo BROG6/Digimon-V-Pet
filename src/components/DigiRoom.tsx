@@ -136,6 +136,23 @@ function getRoomFurnitureDisplay(item: FurnitureItem): RoomFurnitureDisplaySpec 
   return ROOM_FURNITURE_DISPLAY['colosseum-trophy'];
 }
 
+const ROOM_FLOOR_MIN_Y = 59;
+const ROOM_FLOOR_MAX_Y = 91;
+
+function clampRoomFloorY(y: number): number {
+  return Math.max(ROOM_FLOOR_MIN_Y, Math.min(ROOM_FLOOR_MAX_Y, y));
+}
+
+function getRoomDepthScale(depthY: number): number {
+  const t = (clampRoomFloorY(depthY) - ROOM_FLOOR_MIN_Y) / (ROOM_FLOOR_MAX_Y - ROOM_FLOOR_MIN_Y);
+  return Number((0.74 + t * 0.44).toFixed(3));
+}
+
+function getRoomDepthZIndex(y: number, isWallDecor: boolean = false): number {
+  if (isWallDecor) return 16;
+  return 20 + Math.round(Math.max(0, Math.min(95, y)) * 0.35);
+}
+
 interface DigiRoomProps {
   pet: PetState;
   species?: DigimonSpecies;
@@ -555,6 +572,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const lastViewedThemeRef = useRef<string>(pet.activeRoomTheme);
 
   const [digimonPos, setDigimonPos] = useState<number>(45);
+  const [digimonDepthY, setDigimonDepthY] = useState<number>(76);
   const [digimonLiftY, setDigimonLiftY] = useState<number>(0);
   const [digimonFacing, setDigimonFacing] = useState<'left' | 'right'>('right');
   const [digimonAction, setDigimonAction] = useState<'walk' | 'idle' | 'happy' | 'sit' | 'sleep'>('idle');
@@ -567,8 +585,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     lastActiveAt: number;
     x: number;
     y: number;
+    depthY: number;
     vx: number;
     vy: number;
+    vDepth: number;
     rotation: number;
     dragging: boolean;
     lastKickAt: number;
@@ -592,9 +612,12 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const roomPetElRef = useRef<HTMLDivElement>(null);
   const roomMicroTimerRef = useRef<number | null>(null);
   const roomThoughtTimerRef = useRef<number | null>(null);
+  const floorWalkTimerRef = useRef<number | null>(null);
   const roomAutonomyLockRef = useRef<boolean>(false);
   const digimonPosRef = useRef<number>(45);
   digimonPosRef.current = digimonPos;
+  const digimonDepthYRef = useRef<number>(76);
+  digimonDepthYRef.current = digimonDepthY;
   const furnitureCooldownsRef = useRef<Record<string, number>>({});
   const roomBallRef = useRef<typeof roomBall>(null);
   roomBallRef.current = roomBall;
@@ -608,6 +631,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     lastTime: number;
     vxSample: number;
     vySample: number;
+    vDepthSample: number;
   }>({
     active: false,
     pointerId: null,
@@ -616,6 +640,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     lastTime: 0,
     vxSample: 0,
     vySample: 0,
+    vDepthSample: 0,
   });
   const lastToyBondAtRef = useRef<number>(0);
   const roomPokeTimesRef = useRef<number[]>([]);
@@ -668,6 +693,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     return () => {
       if (roomMicroTimerRef.current) window.clearTimeout(roomMicroTimerRef.current);
       if (roomThoughtTimerRef.current) window.clearTimeout(roomThoughtTimerRef.current);
+      if (floorWalkTimerRef.current) window.clearTimeout(floorWalkTimerRef.current);
       sound.stopRoomAmbient();
     };
   }, []);
@@ -710,7 +736,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     }
   }, [isOpen, activeTab]);
 
-  // Flickable & Kickable Digi-Ball Physics & Chase Loop
+  // Flickable & Kickable 2.5D Digi-Ball Physics & Chase Loop
   useEffect(() => {
     if (!roomBall || !isOpen || activeTab !== 'room') return;
 
@@ -721,8 +747,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
 
         let nx = prev.x;
         let ny = prev.y;
+        let nDepthY = prev.depthY;
         let nvx = prev.vx;
         let nvy = prev.vy;
+        let nvDepth = prev.vDepth;
         let nRot = prev.rotation;
         let lastKickAt = prev.lastKickAt;
         let lastActiveAt = prev.lastActiveAt;
@@ -731,6 +759,15 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
           nvy += 0.65; // gravity
           nx += nvx;
           ny += nvy;
+          nDepthY += nvDepth;
+
+          if (nDepthY < ROOM_FLOOR_MIN_Y + 1) {
+            nDepthY = ROOM_FLOOR_MIN_Y + 1;
+            nvDepth = Math.abs(nvDepth) * 0.72;
+          } else if (nDepthY > ROOM_FLOOR_MAX_Y - 1) {
+            nDepthY = ROOM_FLOOR_MAX_Y - 1;
+            nvDepth = -Math.abs(nvDepth) * 0.72;
+          }
 
           if (ny >= 0) {
             ny = 0;
@@ -743,11 +780,16 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               nvy = 0;
             }
             nvx *= 0.94;
+            nvDepth *= 0.92;
             if (Math.abs(nvx) < 0.04) nvx = 0;
-          } else if (ny <= -245) {
-            ny = -245;
-            nvy = Math.abs(nvy) * 0.65;
-            sound.playToyBounce();
+            if (Math.abs(nvDepth) < 0.04) nvDepth = 0;
+          } else {
+            nvDepth *= 0.98;
+            if (ny <= -220) {
+              ny = -220;
+              nvy = Math.abs(nvy) * 0.65;
+              sound.playToyBounce();
+            }
           }
 
           if (nx < 8) {
@@ -763,16 +805,20 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
           nRot = (nRot + nvx * 11) % 360;
         }
 
-        // Digimon chases the ball & kicks it playfully across the room
+        // Digimon chases the ball across X and depth Y & kicks it playfully around the room
         const curPetX = digimonPosRef.current;
+        const curPetY = digimonDepthYRef.current;
         const dxToBall = nx - curPetX;
+        const dyToBall = nDepthY - curPetY;
+        const distToBall = Math.hypot(dxToBall, dyToBall * 1.15);
+
         if (!pet.isSleeping && !pet.isDead && pet.stage !== 'egg') {
-          if (!prev.dragging && Math.abs(dxToBall) <= 6.5 && ny >= -36 && now - lastKickAt >= 850) {
-            // Kick toward open space in the room!
-            const kickDir =
-              curPetX < 24 ? 1 : curPetX > 76 ? -1 : dxToBall >= 0 ? 1 : -1;
+          if (!prev.dragging && Math.abs(dxToBall) <= 6.8 && Math.abs(dyToBall) <= 6.0 && ny >= -36 && now - lastKickAt >= 850) {
+            const kickDir = curPetX < 24 ? 1 : curPetX > 76 ? -1 : dxToBall >= 0 ? 1 : -1;
+            const depthKickDir = curPetY < 66 ? 1 : curPetY > 83 ? -1 : Math.random() < 0.5 ? 1 : -1;
             nvx = kickDir * (1.85 + Math.random() * 1.15);
             nvy = -(5.4 + Math.random() * 3.4);
+            nvDepth = depthKickDir * (0.45 + Math.random() * 0.85);
             lastKickAt = now;
             lastActiveAt = now;
             sound.playToyBounce();
@@ -787,15 +833,17 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               showRoomThought('Goal! Kicked the Digi-Ball! ⚽✨', 2200);
               setInteractMsg('⚽ Kicked the ball! Grab & flick it anywhere!');
             }
-          } else if (Math.abs(dxToBall) > 4.2) {
-            const stepSpeed = prev.dragging ? 1.45 : 2.15;
-            const stepX = Math.max(
-              12,
-              Math.min(88, curPetX + (dxToBall > 0 ? Math.min(stepSpeed, dxToBall) : Math.max(-stepSpeed, dxToBall)))
-            );
-            setDigimonFacing(dxToBall >= 0 ? 'right' : 'left');
+          } else if (distToBall > 4.4) {
+            const stepSpeed = prev.dragging ? 1.55 : 2.25;
+            const stepRatio = Math.min(1, stepSpeed / Math.max(0.01, distToBall));
+            const stepX = Math.max(12, Math.min(88, curPetX + dxToBall * stepRatio));
+            const stepY = clampRoomFloorY(curPetY + dyToBall * stepRatio * 0.9);
+            if (Math.abs(dxToBall) > 1.2) {
+              setDigimonFacing(dxToBall >= 0 ? 'right' : 'left');
+            }
             setDigimonAction('walk');
             setDigimonPos(stepX);
+            setDigimonDepthY(stepY);
           } else if (prev.dragging) {
             setDigimonFacing(dxToBall >= 0 ? 'right' : 'left');
             setDigimonAction('idle');
@@ -813,8 +861,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
           ...prev,
           x: nx,
           y: ny,
+          depthY: nDepthY,
           vx: nvx,
           vy: nvy,
+          vDepth: nvDepth,
           rotation: nRot,
           lastKickAt,
           lastActiveAt,
@@ -825,7 +875,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     return () => window.clearInterval(tick);
   }, [roomBall?.id, isOpen, activeTab, pet.isSleeping, pet.isDead, pet.stage, onTouchBond]);
 
-  // Hold-on-Screen Holo-Laser Follow Loop
+  // Hold-on-Screen Holo-Laser Follow Loop (2.5D X + Back/Forward Depth)
   useEffect(() => {
     if (!isLaserMode || !laserPointer.active || !isOpen || activeTab !== 'room') return;
 
@@ -835,11 +885,18 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       if (!target.active) return;
 
       const curPetX = digimonPosRef.current;
+      const curPetY = digimonDepthYRef.current;
+      const targetY = clampRoomFloorY(target.yPct);
       const dx = target.xPct - curPetX;
+      const dy = targetY - curPetY;
+      const dist = Math.hypot(dx, dy);
       const now = Date.now();
-      setDigimonFacing(dx >= 0 ? 'right' : 'left');
 
-      if (Math.abs(dx) <= 3.8) {
+      if (Math.abs(dx) > 1.2) {
+        setDigimonFacing(dx >= 0 ? 'right' : 'left');
+      }
+
+      if (dist <= 4.2) {
         if (target.yPct >= 54) {
           setDigimonAction('happy');
           triggerRoomMicroMood('purr', 1500);
@@ -855,13 +912,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
           triggerRoomMicroMood('curious', 1200);
         }
       } else {
-        const stepSpeed = 2.65;
-        const stepX = Math.max(
-          10,
-          Math.min(90, curPetX + (dx > 0 ? Math.min(stepSpeed, dx) : Math.max(-stepSpeed, dx)))
-        );
+        const stepSpeed = 2.75;
+        const stepRatio = Math.min(1, stepSpeed / Math.max(0.01, dist));
+        const stepX = Math.max(10, Math.min(90, curPetX + dx * stepRatio));
+        const stepY = clampRoomFloorY(curPetY + dy * stepRatio);
         setDigimonAction('walk');
         setDigimonPos(stepX);
+        setDigimonDepthY(stepY);
         triggerRoomMicroMood('curious', 900);
       }
     }, 50);
@@ -902,7 +959,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     }
   }, [isOpen, activeTab, pet.activeRoomTheme]);
 
-  // Autonomous Room Loop: furniture interaction goals, weather behaviors, & species habits
+  // Autonomous Room Loop: 2.5D furniture visits, free-roam back/forward depth, weather behaviors & species habits
   useEffect(() => {
     if (!isOpen || activeTab !== 'room') return;
 
@@ -918,6 +975,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     const interval = window.setInterval(() => {
       if (roomAutonomyLockRef.current || roomGestureRef.current.active) return;
 
+      const curX = digimonPosRef.current;
       const rand = Math.random();
       // 46% chance: autonomously pick placed furniture based on hunger/energy/weather/time
       if (pet.placedFurniture.length > 0 && rand < 0.46) {
@@ -931,9 +989,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         });
         if (goal) {
           roomAutonomyLockRef.current = true;
-          setDigimonFacing(goal.x >= digimonPos ? 'right' : 'left');
+          setDigimonFacing(goal.x >= curX ? 'right' : 'left');
           setDigimonAction('walk');
           setDigimonPos(goal.x);
+          setDigimonDepthY(clampRoomFloorY(goal.y));
           setActiveFurnitureInstanceId(goal.instanceId);
 
           arrivalTimer = window.setTimeout(() => {
@@ -950,12 +1009,14 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         }
       }
 
-      // Free roaming + weather/species reactions
+      // Free roaming in both horizontal and forward/backward depth + weather/species reactions
       if (rand < 0.78) {
-        const target = Math.floor(Math.random() * 65 + 18);
-        setDigimonFacing(target > digimonPos ? 'right' : 'left');
+        const targetX = Math.floor(Math.random() * 65 + 18);
+        const targetDepthY = Math.floor(Math.random() * 29 + 60); // 60 (back) .. 88 (front)
+        setDigimonFacing(targetX >= curX ? 'right' : 'left');
         setDigimonAction('walk');
-        setDigimonPos(target);
+        setDigimonPos(targetX);
+        setDigimonDepthY(clampRoomFloorY(targetDepthY));
         setActiveFurnitureInstanceId(null);
 
         arrivalTimer = window.setTimeout(() => {
@@ -1007,7 +1068,6 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     species,
     activeWeatherForAutonomy,
     isNightTime,
-    digimonPos,
   ]);
 
   // Occasional Friendly Drop-In Visitor inside DigiRoom
@@ -1131,6 +1191,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     roomAutonomyLockRef.current = true;
     const startLeft = digimonPos >= 50;
     const startX = startLeft ? 18 : 82;
+    const startDepthY = clampRoomFloorY(digimonDepthYRef.current + (Math.random() * 14 - 7));
     const vx = startLeft ? 2.0 : -2.0;
     const now = Date.now();
     sound.playToyBounce();
@@ -1140,8 +1201,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       lastActiveAt: now,
       x: startX,
       y: -52,
+      depthY: startDepthY,
       vx,
       vy: -4.4,
+      vDepth: (Math.random() - 0.5) * 0.7,
       rotation: 0,
       dragging: false,
       lastKickAt: 0,
@@ -1238,10 +1301,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       lastTime: now,
       vxSample: 0,
       vySample: 0,
+      vDepthSample: 0,
     };
     roomAutonomyLockRef.current = true;
     triggerHaptic('light');
-    setRoomBall((prev) => (prev ? { ...prev, dragging: true, vx: 0, vy: 0, lastActiveAt: now } : null));
+    setRoomBall((prev) =>
+      prev ? { ...prev, dragging: true, vx: 0, vy: 0, vDepth: 0, lastActiveAt: now } : null
+    );
   };
 
   const handleRoomBallPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1249,19 +1315,22 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     if (!drag.active || (drag.pointerId !== null && drag.pointerId !== e.pointerId)) return;
     e.stopPropagation();
     const rect = roomContainerRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
 
     const now = Date.now();
     const dt = Math.max(8, now - drag.lastTime);
     const dxPx = e.clientX - drag.lastClientX;
     const dyPx = e.clientY - drag.lastClientY;
     const dxPct = (dxPx / rect.width) * 100;
+    const dyPct = (dyPx / rect.height) * 100;
 
     // Convert pointer speed into 50ms simulation tick velocity with exponential smoothing
     const instVx = (dxPct / dt) * 50;
     const instVy = (dyPx / dt) * 50;
+    const instVDepth = ((dyPct * 0.45) / dt) * 50;
     drag.vxSample = drag.vxSample * 0.45 + instVx * 0.55;
     drag.vySample = drag.vySample * 0.45 + instVy * 0.55;
+    drag.vDepthSample = drag.vDepthSample * 0.45 + instVDepth * 0.55;
     drag.lastClientX = e.clientX;
     drag.lastClientY = e.clientY;
     drag.lastTime = now;
@@ -1269,11 +1338,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     setRoomBall((prev) => {
       if (!prev) return null;
       const nextX = Math.max(8, Math.min(92, prev.x + dxPct));
-      const nextY = Math.max(-245, Math.min(0, prev.y + dyPx));
+      const nextY = Math.max(-220, Math.min(0, prev.y + dyPx));
+      const nextDepthY = clampRoomFloorY(prev.depthY + dyPct * 0.5);
       return {
         ...prev,
         x: nextX,
         y: nextY,
+        depthY: nextDepthY,
         rotation: (prev.rotation + dxPx * 2.5) % 360,
         lastActiveAt: now,
       };
@@ -1295,6 +1366,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     drag.pointerId = null;
 
     const launchVx = Math.max(-5.5, Math.min(5.5, drag.vxSample));
+    const launchVDepth = Math.max(-1.6, Math.min(1.6, drag.vDepthSample));
     let launchVy = Math.max(-15, Math.min(14, drag.vySample));
     if (Math.hypot(launchVx, launchVy) < 1.2) {
       launchVy = -4.6;
@@ -1308,6 +1380,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
             dragging: false,
             vx: launchVx,
             vy: launchVy,
+            vDepth: launchVDepth,
             lastActiveAt: now,
           }
         : null
@@ -1323,7 +1396,40 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     setTimeout(() => setInteractMsg(null), 2200);
   };
 
-  const handleFurnitureClick = (item: FurnitureItem, instanceId: string, xPos: number) => {
+  const handleRoomFloorClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isLaserMode || roomBallRef.current || pet.isSleeping || pet.isDead || pet.isFrozen || pet.stage === 'egg') {
+      return;
+    }
+    const rect = roomContainerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+    const xPct = Math.max(12, Math.min(88, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = clampRoomFloorY(((e.clientY - rect.top) / rect.height) * 100);
+
+    setSelectedFurnitureId(null);
+    setActiveFurnitureInstanceId(null);
+    setDigimonFacing(xPct >= digimonPosRef.current ? 'right' : 'left');
+    setDigimonAction('walk');
+    setDigimonPos(Math.round(xPct));
+    setDigimonDepthY(Math.round(yPct));
+    sound.playButton();
+
+    if (floorWalkTimerRef.current) window.clearTimeout(floorWalkTimerRef.current);
+    floorWalkTimerRef.current = window.setTimeout(() => {
+      if (!pet.isSleeping && !roomBallRef.current && !isLaserMode) {
+        setDigimonAction('idle');
+      }
+      floorWalkTimerRef.current = null;
+    }, 1850);
+  };
+
+  const handleFurnitureClick = (
+    item: FurnitureItem,
+    instanceId: string,
+    xPos: number,
+    yPos: number,
+    e?: React.MouseEvent
+  ) => {
+    e?.stopPropagation();
     setSelectedFurnitureId((prev) => (prev === instanceId ? null : instanceId));
     const now = Date.now();
     const lastUsed = furnitureCooldownsRef.current[instanceId] ?? 0;
@@ -1356,9 +1462,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
 
     roomAutonomyLockRef.current = true;
     const targetX = Math.max(16, Math.min(84, xPos));
+    const targetY = clampRoomFloorY(yPos + 3);
     setDigimonFacing(targetX >= digimonPos ? 'right' : 'left');
     setDigimonAction('walk');
     setDigimonPos(targetX);
+    setDigimonDepthY(targetY);
     setActiveFurnitureInstanceId(instanceId);
     onFurnitureAction?.(reward);
     setInteractMsg(`✨ ${reward.caption}`);
@@ -1402,7 +1510,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     onPlaceFurniture(item.id, slot.x, slot.y);
   };
 
-  const handleDigimonPet = () => {
+  const handleDigimonPet = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (roomSuppressClickRef.current) {
       roomSuppressClickRef.current = false;
       return;
@@ -1418,6 +1527,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       const dodgeLeft = digimonPos > 50;
       setDigimonFacing(dodgeLeft ? 'left' : 'right');
       setDigimonPos((prev) => Math.max(15, Math.min(85, dodgeLeft ? prev - 14 : prev + 14)));
+      setDigimonDepthY((prev) => clampRoomFloorY(prev > 76 ? prev - 7 : prev + 7));
       onTouchBond?.('poke', 1);
       return;
     }
@@ -1603,14 +1713,17 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         }
       }
 
-      // Draw active Digimon sprite crisp on the floor
+      // Draw active Digimon sprite crisp on the floor scaled by 2.5D depth
       ctx.imageSmoothingEnabled = false;
       const spriteNode = roomPetElRef.current?.querySelector('canvas, img') as
         | HTMLCanvasElement
         | HTMLImageElement
         | null;
       const targetCenterX = sx + Math.round((digimonPos / 100) * sw);
-      const groundBaselineY = sy + sh - 26;
+      const depthScaleFactor = getRoomDepthScale(digimonDepthY);
+      const depthNorm =
+        (clampRoomFloorY(digimonDepthY) - ROOM_FLOOR_MIN_Y) / (ROOM_FLOOR_MAX_Y - ROOM_FLOOR_MIN_Y);
+      const groundBaselineY = sy + Math.round(sh * (0.68 + depthNorm * 0.25));
 
       if (spriteNode) {
         const naturalW =
@@ -1621,10 +1734,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
           spriteNode instanceof HTMLImageElement
             ? spriteNode.naturalHeight || spriteNode.height || 48
             : spriteNode.height || 48;
-        const maxDraw = 112;
+        const maxDraw = Math.round(108 * depthScaleFactor);
         const ratio = Math.min(maxDraw / Math.max(1, naturalW), maxDraw / Math.max(1, naturalH));
-        const dw = Math.max(32, Math.round(naturalW * ratio));
-        const dh = Math.max(32, Math.round(naturalH * ratio));
+        const dw = Math.max(28, Math.round(naturalW * ratio));
+        const dh = Math.max(28, Math.round(naturalH * ratio));
 
         // Shadow ellipse
         ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
@@ -1638,8 +1751,14 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         ctx.drawImage(spriteNode, -Math.round(dw / 2), 0, dw, dh);
         ctx.restore();
       } else {
+        const boxSize = Math.round(46 * depthScaleFactor);
         ctx.fillStyle = species?.colorTheme || '#f59e0b';
-        ctx.fillRect(targetCenterX - 24, groundBaselineY - 56, 48, 48);
+        ctx.fillRect(
+          targetCenterX - Math.round(boxSize / 2),
+          groundBaselineY - boxSize - 4,
+          boxSize,
+          boxSize
+        );
       }
 
       // Polaroid frame inner border
@@ -1838,6 +1957,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
           <div className="flex flex-col gap-2.5">
             <div
               ref={roomContainerRef}
+              onClick={handleRoomFloorClick}
               onPointerDown={handleRoomLaserPointerDown}
               onPointerMove={handleRoomLaserPointerMove}
               onPointerUp={handleRoomLaserPointerRelease}
@@ -1998,7 +2118,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               if (!item) return null;
               const isSelected = selectedFurnitureId === placed.instanceId;
               const displaySpec = getRoomFurnitureDisplay(item);
-              const depthZIndex = displaySpec.isWallDecor ? 16 : placed.y >= 78 ? 22 : 18;
+              const depthZIndex = getRoomDepthZIndex(placed.y, Boolean(displaySpec.isWallDecor));
 
               return (
                 <div
@@ -2007,7 +2127,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   style={{
                     left: `${placed.x}%`,
                     top: `${placed.y}%`,
-                    zIndex: isSelected ? 25 : depthZIndex,
+                    zIndex: isSelected ? 55 : depthZIndex,
                   }}
                 >
                   <motion.div
@@ -2023,7 +2143,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                       }
                     }}
                     whileHover={{ scale: 1.06 }}
-                    onClick={() => handleFurnitureClick(item, placed.instanceId, placed.x)}
+                    onClick={(e) => handleFurnitureClick(item, placed.instanceId, placed.x, placed.y, e)}
                     className={`cursor-grab active:cursor-grabbing flex flex-col items-center group touch-none ${
                       isSelected ? 'ring-2 ring-amber-400 rounded-2xl p-1.5 bg-black/25' : ''
                     }`}
@@ -2109,8 +2229,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   setInteractMsg(`🎁 ${roomVisitor.species.name} shared a gift: ${roomVisitor.gift.label}!`);
                   setTimeout(() => setInteractMsg(null), 3200);
                 }}
-                style={{ left: `${roomVisitor.x}%`, transform: 'translateX(-50%)' }}
-                className={`absolute bottom-8 z-20 transition-[left] duration-[1800ms] ease-in-out flex flex-col items-center ${
+                style={{
+                  left: `${roomVisitor.x}%`,
+                  top: '83%',
+                  zIndex: getRoomDepthZIndex(83),
+                  transform: 'translate(-50%, -100%)',
+                }}
+                className={`absolute transition-[left] duration-[1800ms] ease-in-out flex flex-col items-center ${
                   isLaserMode ? 'pointer-events-none' : 'cursor-pointer'
                 }`}
                 title={`Tap ${roomVisitor.species.name} to greet & accept gift!`}
@@ -2122,80 +2247,116 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   species={roomVisitor.species}
                   action={roomVisitor.x < 5 || roomVisitor.x > 95 ? 'walk' : 'happy'}
                   facing={roomVisitor.facing}
-                  scale={0.9}
+                  scale={0.94}
                   showMoodIndicator={false}
                 />
               </div>
             )}
 
-            {/* Roaming Digimon inside the room (supports autonomous furniture use, rub/poke/dangle, and thought bubble) */}
+            {/* Roaming 2.5D Digimon inside the room (walks left/right & back/forward with perspective depth scale) */}
             <motion.div
-              ref={roomPetElRef}
-              animate={{ left: `${digimonPos}%`, y: digimonLiftY }}
+              animate={{
+                left: `${digimonPos}%`,
+                top: `${digimonDepthY}%`,
+                scale: getRoomDepthScale(digimonDepthY),
+              }}
               transition={{
                 left: {
-                  duration: roomBall || (isLaserMode && laserPointer.active) ? 0.08 : digimonAction === 'walk' ? 2.2 : 0.35,
+                  duration: roomBall || (isLaserMode && laserPointer.active) ? 0.08 : digimonAction === 'walk' ? 2.1 : 0.35,
                   ease: roomBall || (isLaserMode && laserPointer.active) ? 'linear' : 'easeInOut',
                 },
-                y: { duration: 0.22, ease: 'easeOut' },
+                top: {
+                  duration: roomBall || (isLaserMode && laserPointer.active) ? 0.08 : digimonAction === 'walk' ? 2.1 : 0.35,
+                  ease: roomBall || (isLaserMode && laserPointer.active) ? 'linear' : 'easeInOut',
+                },
+                scale: {
+                  duration: roomBall || (isLaserMode && laserPointer.active) ? 0.08 : digimonAction === 'walk' ? 2.1 : 0.35,
+                  ease: roomBall || (isLaserMode && laserPointer.active) ? 'linear' : 'easeInOut',
+                },
               }}
-              onPointerDown={handleRoomPetPointerDown}
-              onPointerMove={handleRoomPetPointerMove}
-              onPointerUp={handleRoomPetPointerUpOrCancel}
-              onPointerCancel={handleRoomPetPointerUpOrCancel}
-              onPointerLeave={handleRoomPetPointerUpOrCancel}
-              onClick={handleDigimonPet}
-              className={`absolute bottom-6 -translate-x-1/2 z-20 touch-none flex flex-col items-center ${
-                isLaserMode ? 'pointer-events-none' : 'cursor-pointer'
-              }`}
+              style={{
+                zIndex: getRoomDepthZIndex(digimonDepthY),
+                transformOrigin: '0px 0px',
+              }}
+              className={`absolute w-0 h-0 ${isLaserMode ? 'pointer-events-none' : ''}`}
             >
-              <AnimatePresence>
-                {roomThought && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.85 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.85 }}
-                    className="mb-1.5 bg-white/95 text-slate-950 border-2 border-slate-900 rounded-xl px-2.5 py-1 text-[11px] font-chakra font-bold shadow-lg max-w-[190px] text-center leading-tight pointer-events-none"
-                  >
-                    {roomThought}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              <DigimonSprite
-                species={species}
-                action={pet.isSleeping ? 'sleep' : digimonAction}
-                facing={digimonFacing}
-                scale={1.0}
-                hunger={pet.hunger}
-                happiness={pet.happiness}
-                energy={pet.energy}
-                poopCount={pet.poopCount}
-                isSick={pet.isSick}
-                isSleepy={isRoomSleepy}
-                isInjured={isRoomInjured}
-                canEvolve={roomCanEvolve}
-                microMood={roomMicroMood}
-                showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
+              {/* Soft ground contact shadow anchored directly beneath feet */}
+              <div
+                aria-hidden="true"
+                className="w-16 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/35 blur-[2px] pointer-events-none"
               />
+              <div className="w-max -translate-x-1/2 -translate-y-full">
+                <motion.div
+                  ref={roomPetElRef}
+                  animate={{ y: digimonLiftY }}
+                  transition={{ y: { duration: 0.22, ease: 'easeOut' } }}
+                  onPointerDown={handleRoomPetPointerDown}
+                  onPointerMove={handleRoomPetPointerMove}
+                  onPointerUp={handleRoomPetPointerUpOrCancel}
+                  onPointerCancel={handleRoomPetPointerUpOrCancel}
+                  onPointerLeave={handleRoomPetPointerUpOrCancel}
+                  onClick={handleDigimonPet}
+                  className={`touch-none flex flex-col items-center ${
+                    isLaserMode ? 'pointer-events-none' : 'cursor-pointer'
+                  }`}
+                >
+                <AnimatePresence>
+                  {roomThought && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.85 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.85 }}
+                      className="mb-1.5 bg-white/95 text-slate-950 border-2 border-slate-900 rounded-xl px-2.5 py-1 text-[11px] font-chakra font-bold shadow-lg max-w-[190px] text-center leading-tight pointer-events-none"
+                    >
+                      {roomThought}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+                <DigimonSprite
+                  species={species}
+                  action={pet.isSleeping ? 'sleep' : digimonAction}
+                  facing={digimonFacing}
+                  scale={1.0}
+                  hunger={pet.hunger}
+                  happiness={pet.happiness}
+                  energy={pet.energy}
+                  poopCount={pet.poopCount}
+                  isSick={pet.isSick}
+                  isSleepy={isRoomSleepy}
+                  isInjured={isRoomInjured}
+                  canEvolve={roomCanEvolve}
+                  microMood={roomMicroMood}
+                  showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
+                />
+                </motion.div>
+              </div>
             </motion.div>
 
-            {/* Interactive Grab/Flick & Kickable Digi-Ball */}
+            {/* Interactive 2.5D Grab/Flick & Kickable Digi-Ball */}
             {roomBall && (
               <div
+                onClick={(e) => e.stopPropagation()}
                 onPointerDown={handleRoomBallPointerDown}
                 onPointerMove={handleRoomBallPointerMove}
                 onPointerUp={handleRoomBallPointerUp}
                 onPointerCancel={handleRoomBallPointerUp}
                 style={{
                   left: `${roomBall.x}%`,
-                  transform: `translate(-50%, ${roomBall.y}px)`,
+                  top: `${roomBall.depthY}%`,
+                  zIndex: getRoomDepthZIndex(roomBall.depthY),
+                  transformOrigin: '50% 100%',
+                  transform: `translate(-50%, -100%) scale(${getRoomDepthScale(roomBall.depthY)})`,
                 }}
                 title="Grab & flick the Digi-Ball!"
-                className="absolute bottom-6 z-25 pointer-events-auto cursor-grab active:cursor-grabbing touch-none select-none p-1.5 flex flex-col items-center"
+                className="absolute pointer-events-auto cursor-grab active:cursor-grabbing touch-none select-none p-1.5 flex flex-col items-center"
               >
-                <div style={{ transform: `rotate(${roomBall.rotation}deg)` }}>
+                <div style={{ transform: `translateY(${roomBall.y}px) rotate(${roomBall.rotation}deg)` }}>
                   <PixelToyBallIcon className="w-8 h-8 drop-shadow-[0_4px_6px_rgba(0,0,0,0.55)]" />
                 </div>
+                <div
+                  aria-hidden="true"
+                  className="w-6 h-1.5 -mt-0.5 rounded-full bg-black/35 blur-[1.5px] pointer-events-none"
+                />
               </div>
             )}
 
@@ -2206,7 +2367,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   left: `${laserPointer.xPct}%`,
                   top: `${laserPointer.yPct}%`,
                 }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none select-none flex items-center justify-center"
+                className="absolute -translate-x-1/2 -translate-y-1/2 z-[60] pointer-events-none select-none flex items-center justify-center"
               >
                 <span className="absolute w-9 h-9 rounded-full bg-fuchsia-400/35 animate-ping" />
                 <PixelLaserOrbIcon className="w-6 h-6 drop-shadow-[0_0_12px_rgba(232,121,249,0.95)]" />

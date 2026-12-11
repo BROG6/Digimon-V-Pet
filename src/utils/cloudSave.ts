@@ -165,6 +165,20 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
   if (typeof sanitized.deathReason === 'string') {
     sanitized.deathReason = sanitized.deathReason.slice(0, 200);
   }
+  if (typeof sanitized.nextWeatherChangeAt === 'number' || sanitized.nextWeatherChangeAt !== undefined) {
+    sanitized.nextWeatherChangeAt = Math.max(0, Math.round(Number(sanitized.nextWeatherChangeAt) || Date.now()));
+  }
+  if (sanitized.capsuleSpins !== undefined) {
+    sanitized.capsuleSpins = Math.max(0, Math.round(Number(sanitized.capsuleSpins) || 0));
+  }
+  if (sanitized.equippedCharm !== undefined) {
+    const rawCharm: unknown = sanitized.equippedCharm;
+    if (typeof rawCharm === 'string' && rawCharm.length > 0) {
+      sanitized.equippedCharm = rawCharm.slice(0, 32) as PetState['equippedCharm'];
+    } else {
+      sanitized.equippedCharm = null;
+    }
+  }
   if (Array.isArray(sanitized.ownedSpecialItems)) {
     sanitized.ownedSpecialItems = sanitized.ownedSpecialItems.slice(0, 16);
   }
@@ -178,7 +192,33 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
     sanitized.battleHistory = sanitized.battleHistory.slice(0, 15);
   }
   if (Array.isArray(sanitized.unlockedCharms)) {
-    sanitized.unlockedCharms = sanitized.unlockedCharms.slice(0, 12);
+    sanitized.unlockedCharms = sanitized.unlockedCharms
+      .filter((c): c is NonNullable<PetState['equippedCharm']> => typeof c === 'string' && c.length > 0)
+      .slice(0, 12);
+  }
+  if (sanitized.rivalRecords && typeof sanitized.rivalRecords === 'object' && !Array.isArray(sanitized.rivalRecords)) {
+    const trimmedRivals: PetState['rivalRecords'] = {};
+    for (const [rid, rec] of Object.entries(sanitized.rivalRecords).slice(0, 300)) {
+      if (rid && rec && typeof rec === 'object') {
+        trimmedRivals[rid.slice(0, 64)] = {
+          wins: Math.max(0, Math.round(Number(rec.wins) || 0)),
+          losses: Math.max(0, Math.round(Number(rec.losses) || 0)),
+          lastFoughtAt: Math.max(0, Math.round(Number(rec.lastFoughtAt) || 0)),
+        };
+      }
+    }
+    sanitized.rivalRecords = trimmedRivals;
+  }
+  if (sanitized.dailyBounties && typeof sanitized.dailyBounties === 'object') {
+    const dbState = sanitized.dailyBounties;
+    sanitized.dailyBounties = {
+      dateKey: clampStr(dbState.dateKey, 16, ''),
+      streak: Math.max(0, Math.round(Number(dbState.streak) || 0)),
+      ...(typeof dbState.lastStreakDateKey === 'string'
+        ? { lastStreakDateKey: clampStr(dbState.lastStreakDateKey, 16, '') }
+        : {}),
+      bounties: Array.isArray(dbState.bounties) ? stripUndefinedDeep(dbState.bounties).slice(0, 5) : [],
+    };
   }
 
   return stripUndefinedDeep(sanitized);

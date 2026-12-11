@@ -32,14 +32,15 @@ const ALLOWED_PET_KEYS = new Set([
   'trainingCount', 'stageBattlesWon', 'stageBattlesTotal', 'stageTrainingCount',
   'equippedSpecialItem', 'ownedSpecialItems', 'digiBits', 'bigMeatStock',
   'sirloinStock', 'mushroomStock', 'berryStock', 'vitaminStock', 'activeRoomTheme',
-  'roomWeather', 'lastWeatherHappinessAt', 'placedFurniture', 'lastCareCheck',
+  'roomWeather', 'lastWeatherHappinessAt', 'nextWeatherChangeAt', 'placedFurniture', 'lastCareCheck',
   'stageEnteredAt', 'evoGoalMetAt', 'evolutionLocked', 'isDead', 'diedAt',
   'deathReason', 'sickSince', 'neglectTicks', 'lastHungerDropAt', 'lastPoopAt',
   'lastEnergyRegenAt', 'lastHpRegenAt', 'careCallStartedAt', 'sleepCallStartedAt',
   'isFrozen', 'frozenAt', 'adventureClearedWave', 'battleExp', 'unlockedSpeciesIds',
   'battleStats', 'currentHp', 'recoverySmallStock', 'recoveryMediumStock',
   'recoveryLargeStock', 'recoveryMaxStock', 'learnedAttackIds', 'equippedAttackIds',
-  'battleHistory', 'currentWinStreak',
+  'battleHistory', 'currentWinStreak', 'rivalRecords', 'dailyBounties',
+  'unlockedCharms', 'equippedCharm', 'capsuleSpins',
 ]);
 
 const ALLOWED_ROOM_KEYS = new Set([
@@ -469,6 +470,37 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
       pin: '1234',
     },
     expectedAllowed: false,
+  },
+  {
+    name: '18. Cloud Save With Charms, Rival Bestiary, Daily Bounties & Weather Schedule Allowed',
+    auth: { uid: 'u1', emailVerified: true },
+    path: '/users/u1/saves/main',
+    operation: 'create',
+    parentUserExists: true,
+    payload: {
+      ownerId: 'u1',
+      schemaVersion: 1,
+      clientUpdatedAt: 1700000000000,
+      unlockedSpeciesIds: ['agumon'],
+      preferences: {
+        dayNightPref: 'auto',
+        savedDaytimeTheme: 'file-island',
+        alertsEnabled: true,
+        battleSfxEnabled: true,
+      },
+      pet: {
+        ...VALID_PET,
+        nextWeatherChangeAt: 1700010800000,
+        rivalRecords: { agumon: { wins: 2, losses: 0, lastFoughtAt: 1700000000000 } },
+        dailyBounties: { dateKey: '2026-12-11', streak: 1, bounties: [] },
+        unlockedCharms: ['crest', 'meat'],
+        equippedCharm: 'crest',
+        capsuleSpins: 3,
+      },
+      createdAt: 'REQUEST_TIME',
+      updatedAt: 'REQUEST_TIME',
+    },
+    expectedAllowed: true,
   },
 ];
 

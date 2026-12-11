@@ -81,14 +81,16 @@ service cloud.firestore {
           'trainingCount', 'stageBattlesWon', 'stageBattlesTotal', 'stageTrainingCount',
           'equippedSpecialItem', 'ownedSpecialItems', 'digiBits', 'bigMeatStock',
           'sirloinStock', 'mushroomStock', 'berryStock', 'vitaminStock', 'activeRoomTheme',
-          'roomWeather', 'lastWeatherHappinessAt', 'placedFurniture', 'lastCareCheck',
-          'stageEnteredAt', 'evoGoalMetAt', 'evolutionLocked', 'isDead', 'diedAt',
-          'deathReason', 'sickSince', 'neglectTicks', 'lastHungerDropAt', 'lastPoopAt',
-          'lastEnergyRegenAt', 'lastHpRegenAt', 'careCallStartedAt', 'sleepCallStartedAt',
-          'isFrozen', 'frozenAt', 'adventureClearedWave', 'battleExp', 'unlockedSpeciesIds',
-          'battleStats', 'currentHp', 'recoverySmallStock', 'recoveryMediumStock',
-          'recoveryLargeStock', 'recoveryMaxStock', 'learnedAttackIds', 'equippedAttackIds',
-          'battleHistory', 'currentWinStreak'
+          'roomWeather', 'lastWeatherHappinessAt', 'nextWeatherChangeAt', 'placedFurniture',
+          'lastCareCheck', 'stageEnteredAt', 'evoGoalMetAt', 'evolutionLocked', 'isDead',
+          'diedAt', 'deathReason', 'sickSince', 'neglectTicks', 'lastHungerDropAt',
+          'lastPoopAt', 'lastEnergyRegenAt', 'lastHpRegenAt', 'careCallStartedAt',
+          'sleepCallStartedAt', 'isFrozen', 'frozenAt', 'adventureClearedWave',
+          'battleExp', 'unlockedSpeciesIds', 'battleStats', 'currentHp',
+          'recoverySmallStock', 'recoveryMediumStock', 'recoveryLargeStock',
+          'recoveryMaxStock', 'learnedAttackIds', 'equippedAttackIds', 'battleHistory',
+          'currentWinStreak', 'rivalRecords', 'dailyBounties', 'unlockedCharms',
+          'equippedCharm', 'capsuleSpins'
         ])
         && pet.eggId is string && pet.eggId.size() >= 1 && pet.eggId.size() <= 64
         && pet.currentSpeciesId is string && pet.currentSpeciesId.size() >= 1 && pet.currentSpeciesId.size() <= 64
@@ -97,6 +99,7 @@ service cloud.firestore {
         && (!('playerName' in pet) || (pet.playerName is string && pet.playerName.size() <= 40))
         && pet.activeRoomTheme is string && pet.activeRoomTheme.size() >= 1 && pet.activeRoomTheme.size() <= 64
         && (!('roomWeather' in pet) || pet.roomWeather in ['sunny', 'rainy', 'snowy'])
+        && (!('nextWeatherChangeAt' in pet) || (pet.nextWeatherChangeAt is int && pet.nextWeatherChangeAt >= 0))
         && (!('deathReason' in pet) || (pet.deathReason is string && pet.deathReason.size() <= 200))
         && pet.birthTimestamp is int && pet.birthTimestamp >= 0
         && pet.lastCareCheck is int && pet.lastCareCheck >= 0
@@ -113,11 +116,30 @@ service cloud.firestore {
         && pet.isSleeping is bool
         && pet.lightsOff is bool
         && pet.placedFurniture is list && pet.placedFurniture.size() <= 60
-        && (!('ownedSpecialItems' in pet) || (pet.ownedSpecialItems is list && pet.ownedSpecialItems.size() <= 16))
-        && (!('unlockedSpeciesIds' in pet) || (pet.unlockedSpeciesIds is list && pet.unlockedSpeciesIds.size() <= 300))
-        && (!('learnedAttackIds' in pet) || (pet.learnedAttackIds is list && pet.learnedAttackIds.size() <= 150))
-        && (!('equippedAttackIds' in pet) || (pet.equippedAttackIds is list && pet.equippedAttackIds.size() <= 8))
-        && (!('battleHistory' in pet) || (pet.battleHistory is list && pet.battleHistory.size() <= 15));
+        && (pet.placedFurniture.size() == 0 || pet.placedFurniture[0] is map)
+        && (!('ownedSpecialItems' in pet) || (pet.ownedSpecialItems is list && pet.ownedSpecialItems.size() <= 16 && (pet.ownedSpecialItems.size() == 0 || pet.ownedSpecialItems[0] is string)))
+        && (!('unlockedSpeciesIds' in pet) || (pet.unlockedSpeciesIds is list && pet.unlockedSpeciesIds.size() <= 300 && (pet.unlockedSpeciesIds.size() == 0 || pet.unlockedSpeciesIds[0] is string)))
+        && (!('learnedAttackIds' in pet) || (pet.learnedAttackIds is list && pet.learnedAttackIds.size() <= 150 && (pet.learnedAttackIds.size() == 0 || pet.learnedAttackIds[0] is string)))
+        && (!('equippedAttackIds' in pet) || (pet.equippedAttackIds is list && pet.equippedAttackIds.size() <= 8 && (pet.equippedAttackIds.size() == 0 || pet.equippedAttackIds[0] is string)))
+        && (!('battleHistory' in pet) || (pet.battleHistory is list && pet.battleHistory.size() <= 15 && (pet.battleHistory.size() == 0 || pet.battleHistory[0] is map)))
+        && (!('rivalRecords' in pet) || (pet.rivalRecords is map && pet.rivalRecords.size() <= 300))
+        && (!('dailyBounties' in pet) || (
+          pet.dailyBounties is map
+          && pet.dailyBounties.keys().hasAll(['dateKey', 'streak', 'bounties'])
+          && pet.dailyBounties.keys().hasOnly(['dateKey', 'streak', 'lastStreakDateKey', 'bounties'])
+          && pet.dailyBounties.dateKey is string && pet.dailyBounties.dateKey.size() <= 16
+          && pet.dailyBounties.streak is int && pet.dailyBounties.streak >= 0
+          && (!('lastStreakDateKey' in pet.dailyBounties) || (pet.dailyBounties.lastStreakDateKey is string && pet.dailyBounties.lastStreakDateKey.size() <= 16))
+          && pet.dailyBounties.bounties is list && pet.dailyBounties.bounties.size() <= 5
+          && (pet.dailyBounties.bounties.size() == 0 || pet.dailyBounties.bounties[0] is map)
+        ))
+        && (!('unlockedCharms' in pet) || (
+          pet.unlockedCharms is list
+          && pet.unlockedCharms.size() <= 12
+          && (pet.unlockedCharms.size() == 0 || pet.unlockedCharms[0] is string)
+        ))
+        && (!('equippedCharm' in pet) || pet.equippedCharm == null || (pet.equippedCharm is string && pet.equippedCharm.size() >= 1 && pet.equippedCharm.size() <= 32))
+        && (!('capsuleSpins' in pet) || (pet.capsuleSpins is int && pet.capsuleSpins >= 0));
     }
 
     // Validation Blueprint: PetCloudSave

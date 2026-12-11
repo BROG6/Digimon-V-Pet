@@ -165,6 +165,16 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
   if (typeof sanitized.deathReason === 'string') {
     sanitized.deathReason = sanitized.deathReason.slice(0, 200);
   }
+  if (sanitized.lastFedFood !== undefined) {
+    if (
+      sanitized.lastFedFood !== 'meat' &&
+      sanitized.lastFedFood !== 'sirloin' &&
+      sanitized.lastFedFood !== 'mushroom' &&
+      sanitized.lastFedFood !== 'berry'
+    ) {
+      delete sanitized.lastFedFood;
+    }
+  }
   if (typeof sanitized.nextWeatherChangeAt === 'number' || sanitized.nextWeatherChangeAt !== undefined) {
     sanitized.nextWeatherChangeAt = Math.max(0, Math.round(Number(sanitized.nextWeatherChangeAt) || Date.now()));
   }

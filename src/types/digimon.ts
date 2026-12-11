@@ -309,6 +309,7 @@ export interface PetState {
   sirloinStock?: number;
   mushroomStock?: number;
   berryStock?: number;
+  lastFedFood?: 'meat' | 'sirloin' | 'mushroom' | 'berry';
   vitaminStock: number;
   activeRoomTheme: string;
   roomWeather?: RoomWeatherTheme;
@@ -453,6 +454,7 @@ export interface AdventureBattleResult {
   isFirstClearOfWave: boolean;
   opponentName?: string;
   opponentSpeciesId?: string;
+  statYield?: Partial<BattleStats>;
 }
 
 export interface BattleFighter {

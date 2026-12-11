@@ -31,7 +31,7 @@ const ALLOWED_PET_KEYS = new Set([
   'poopCount', 'careMistakes', 'battlesWon', 'battlesTotal', 'lifetimeBattlesWon',
   'trainingCount', 'stageBattlesWon', 'stageBattlesTotal', 'stageTrainingCount',
   'equippedSpecialItem', 'ownedSpecialItems', 'digiBits', 'bigMeatStock',
-  'sirloinStock', 'mushroomStock', 'berryStock', 'vitaminStock', 'activeRoomTheme',
+  'sirloinStock', 'mushroomStock', 'berryStock', 'lastFedFood', 'vitaminStock', 'activeRoomTheme',
   'roomWeather', 'lastWeatherHappinessAt', 'nextWeatherChangeAt', 'placedFurniture', 'lastCareCheck',
   'stageEnteredAt', 'evoGoalMetAt', 'evolutionLocked', 'isDead', 'diedAt',
   'deathReason', 'sickSince', 'neglectTicks', 'lastHungerDropAt', 'lastPoopAt',
@@ -490,6 +490,7 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
       },
       pet: {
         ...VALID_PET,
+        lastFedFood: 'sirloin',
         nextWeatherChangeAt: 1700010800000,
         rivalRecords: { agumon: { wins: 2, losses: 0, lastFoughtAt: 1700000000000 } },
         dailyBounties: { dateKey: '2026-12-11', streak: 1, bounties: [] },

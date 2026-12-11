@@ -2,9 +2,12 @@ import {
   AttackElement,
   AttackMove,
   BattleFighter,
+  BattleStats,
   BattleTacticalEffect,
   DigimonSpecies,
+  DigimonStage,
 } from '../types/digimon';
+import { STAGE_BASE_STAT_CURVE } from '../data/speciesStats';
 import {
   ATTACK_ELEMENT_META,
   LearnableBattleMove,
@@ -61,9 +64,35 @@ export function getEffectiveDef(fighter: Pick<BattleFighter, 'def'>, status: Com
   return Math.max(4, Math.round(fighter.def * getStageMultiplier(status.defStage)));
 }
 
+const BATTLE_STAGE_ORDER: DigimonStage[] = [
+  'egg',
+  'fresh',
+  'in-training',
+  'rookie',
+  'champion',
+  'ultimate',
+  'mega',
+];
+
+const STAGE_TRAINING_ESTIMATE_MULT: Record<DigimonStage, number> = {
+  egg: 0.5,
+  fresh: 0.75,
+  'in-training': 0.95,
+  rookie: 1.15,
+  champion: 1.4,
+  ultimate: 1.7,
+  mega: 2.0,
+};
+
+export function getStageOrderIndex(stage: DigimonStage): number {
+  const idx = BATTLE_STAGE_ORDER.indexOf(stage);
+  return idx >= 0 ? idx : 0;
+}
+
 /**
  * Computes Colosseum rival stats faithfully from the rival species' 6-stat profile,
- * preserving tank/speedster/mage strengths while scaling gently toward player training investment.
+ * preserving tank/speedster/mage strengths while scaling gently toward player training investment
+ * on same/lower stage rivals, and keeping higher-stage challengers authentic to their stage tier.
  */
 export function computeColosseumOpponentStats(params: {
   oppSpecies: DigimonSpecies;
@@ -79,6 +108,9 @@ export function computeColosseumOpponentStats(params: {
 }) {
   const oppBase = getBaseBattleStatsForSpecies(params.oppSpecies);
   const playerBase = getBaseBattleStatsForSpecies(params.playerSpecies);
+  const playerStageIdx = getStageOrderIndex(params.playerSpecies?.stage || 'rookie');
+  const oppStageIdx = getStageOrderIndex(params.oppSpecies.stage);
+  const isHigherStage = oppStageIdx > playerStageIdx;
 
   const ratios = [
     params.playerEffective.maxHp / Math.max(1, playerBase.maxHp),
@@ -87,8 +119,10 @@ export function computeColosseumOpponentStats(params: {
     params.playerEffective.speed / Math.max(1, playerBase.speed),
   ];
   const avgTrainingRatio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
-  // Scale rival proportionally without flattening its species identity (damped so training always pays off)
-  const uniformScale = (1 + Math.max(0, avgTrainingRatio - 1) * 0.62) * (0.93 + Math.random() * 0.1);
+  // Same/lower stages scale gently with training; higher-stage challengers use natural stage power
+  const uniformScale = isHigherStage
+    ? 0.94 + Math.random() * 0.08
+    : (1 + Math.max(0, avgTrainingRatio - 1) * 0.62) * (0.93 + Math.random() * 0.1);
 
   return {
     maxHp: Math.max(40, Math.round(oppBase.maxHp * uniformScale)),
@@ -97,9 +131,253 @@ export function computeColosseumOpponentStats(params: {
     defense: Math.max(10, Math.round(oppBase.defense * uniformScale)),
     speed: Math.max(10, Math.round(oppBase.speed * uniformScale)),
     brains: Math.max(10, Math.round(oppBase.brains * uniformScale)),
-    sigPower: Math.max(18, Math.round(params.oppSpecies.signatureMove.power * (0.86 + Math.min(0.25, (uniformScale - 1) * 0.25)))),
+    sigPower: Math.max(
+      18,
+      Math.round(
+        params.oppSpecies.signatureMove.power *
+          (0.86 + Math.min(0.25, Math.max(0, uniformScale - 1) * 0.25))
+      )
+    ),
     equippedMoves: getOpponentTechniquesForSpecies(params.oppSpecies),
   };
+}
+
+export interface ColosseumMatchPick {
+  species: DigimonSpecies;
+  stageGap: number; // >0 means higher stage than player, <0 means lower stage
+  isCrossStage: boolean;
+  tierLabel: string;
+}
+
+/**
+ * Picks a Colosseum CPU opponent, usually at the player's current stage,
+ * occasionally pairing against another stage — including rare/super-rare higher stages up to Mega.
+ */
+export function pickColosseumCpuOpponent(
+  playerStage: DigimonStage,
+  playerSpeciesId: string,
+  database: Record<string, DigimonSpecies>
+): ColosseumMatchPick {
+  const validStages: DigimonStage[] = [
+    'fresh',
+    'in-training',
+    'rookie',
+    'champion',
+    'ultimate',
+    'mega',
+  ];
+  const pIdx = Math.max(1, getStageOrderIndex(playerStage)); // fresh = 1 .. mega = 6
+
+  const pools: Array<{ stage: DigimonStage; list: DigimonSpecies[]; weight: number; gap: number }> = [];
+  for (const st of validStages) {
+    const list = Object.values(database).filter((sp) => sp.stage === st && sp.id !== playerSpeciesId);
+    if (list.length === 0) continue;
+    const tIdx = getStageOrderIndex(st);
+    const gap = tIdx - pIdx;
+    let weight = 82;
+    if (gap === -1) weight = 6.5;
+    else if (gap <= -2) weight = 1.5;
+    else if (gap === 1) weight = 8.5;
+    else if (gap === 2) weight = 2.4;
+    else if (gap === 3) weight = 0.75;
+    else if (gap === 4) weight = 0.32;
+    else if (gap >= 5) weight = 0.15;
+
+    pools.push({ stage: st, list, weight, gap });
+  }
+
+  if (pools.length === 0) {
+    const fallback = database['agumon'] || Object.values(database)[0];
+    return {
+      species: fallback,
+      stageGap: 0,
+      isCrossStage: false,
+      tierLabel: 'STAGE MATCH',
+    };
+  }
+
+  const totalWeight = pools.reduce((sum, p) => sum + p.weight, 0);
+  let roll = Math.random() * totalWeight;
+  let pickedPool = pools[0];
+  for (const pool of pools) {
+    roll -= pool.weight;
+    if (roll <= 0) {
+      pickedPool = pool;
+      break;
+    }
+  }
+
+  const chosen = pickedPool.list[Math.floor(Math.random() * pickedPool.list.length)];
+  const gap = pickedPool.gap;
+  let tierLabel = 'STAGE MATCH';
+  if (gap >= 3) tierLabel = `SUPER RARE UPSET (+${gap} STAGE${gap > 1 ? 'S' : ''})`;
+  else if (gap >= 1) tierLabel = `HIGHER STAGE CHALLENGER (+${gap})`;
+  else if (gap < 0) tierLabel = `LOWER STAGE BOUT (${gap})`;
+
+  return {
+    species: chosen,
+    stageGap: gap,
+    isCrossStage: gap !== 0,
+    tierLabel,
+  };
+}
+
+export function getColosseumRewardValues(params: {
+  won: boolean;
+  isOnline: boolean;
+  stageGap: number;
+}): { bits: number; dp: number } {
+  if (!params.won) {
+    return {
+      bits: params.isOnline ? 35 : 25,
+      dp: params.isOnline ? 10 : 8,
+    };
+  }
+  if (params.isOnline) {
+    return { bits: 150, dp: 40 };
+  }
+  if (params.stageGap >= 3) {
+    return { bits: 360 + (params.stageGap - 3) * 120, dp: 110 + (params.stageGap - 3) * 25 };
+  }
+  if (params.stageGap === 2) {
+    return { bits: 250, dp: 75 };
+  }
+  if (params.stageGap === 1) {
+    return { bits: 165, dp: 48 };
+  }
+  if (params.stageGap === -1) {
+    return { bits: 65, dp: 20 };
+  }
+  if (params.stageGap <= -2) {
+    return { bits: 45, dp: 14 };
+  }
+  return { bits: 100, dp: 30 };
+}
+
+type RpgStatKey = keyof BattleStats;
+
+/**
+ * Pokemon-style Effort Value (EV) yield on battle victory:
+ * Inspects the defeated Digimon's stage-normalized stats to determine its 1-2 signature
+ * stat specialties (HP, MP, Offense, Defense, Speed, or Brains).
+ * Grants LESS than a gym session against lower/same-stage opponents, and MORE than a gym
+ * session when defeating a higher-stage opponent.
+ */
+export function computeBattleStatYield(params: {
+  enemySpecies?: DigimonSpecies;
+  playerStage: DigimonStage;
+  won: boolean;
+}): Partial<BattleStats> {
+  if (!params.won || !params.enemySpecies || params.enemySpecies.stage === 'egg' || params.playerStage === 'egg') {
+    return {};
+  }
+
+  const oppBase = getBaseBattleStatsForSpecies(params.enemySpecies);
+  const curve = STAGE_BASE_STAT_CURVE[params.enemySpecies.stage] || STAGE_BASE_STAT_CURVE.rookie;
+
+  const specialtyScores: Array<{ key: RpgStatKey; ratio: number }> = [
+    { key: 'maxHp', ratio: oppBase.maxHp / Math.max(1, curve.hp) },
+    { key: 'maxMp', ratio: oppBase.maxMp / Math.max(1, curve.mp) },
+    { key: 'offense', ratio: oppBase.offense / Math.max(1, curve.atk) },
+    { key: 'defense', ratio: oppBase.defense / Math.max(1, curve.def) },
+    { key: 'speed', ratio: oppBase.speed / Math.max(1, curve.spd) },
+    { key: 'brains', ratio: oppBase.brains / Math.max(1, curve.brains) },
+  ];
+  specialtyScores.sort((a, b) => b.ratio - a.ratio);
+
+  const primary = specialtyScores[0]?.key || 'offense';
+  const secondary = specialtyScores[1]?.key;
+
+  const playerIdx = getStageOrderIndex(params.playerStage);
+  const enemyIdx = getStageOrderIndex(params.enemySpecies.stage);
+  const stageGap = enemyIdx - playerIdx;
+  const pStageMult = STAGE_TRAINING_ESTIMATE_MULT[params.playerStage] ?? 1.0;
+
+  // Approximate normal 2-hit gym station base gain for player's stage
+  const gymBaseForKey: Record<RpgStatKey, number> = {
+    maxHp: 36,
+    maxMp: 20,
+    offense: 8,
+    defense: 8,
+    speed: 8,
+    brains: 10,
+  };
+
+  const result: Partial<BattleStats> = {};
+
+  if (stageGap < 0) {
+    // Lower stage opponent: tiny EV gain (always < training)
+    const minorVal: Record<RpgStatKey, number> = {
+      maxHp: 4,
+      maxMp: 2,
+      offense: 1,
+      defense: 1,
+      speed: 1,
+      brains: 1,
+    };
+    result[primary] = minorVal[primary];
+    return result;
+  }
+
+  if (stageGap === 0) {
+    // Same stage opponent: clearly less than a normal gym session (~28% of primary, tiny secondary)
+    const priAmt =
+      primary === 'maxHp'
+        ? Math.max(5, Math.round(gymBaseForKey.maxHp * pStageMult * 0.24))
+        : primary === 'maxMp'
+        ? Math.max(3, Math.round(gymBaseForKey.maxMp * pStageMult * 0.25))
+        : Math.max(2, Math.round(gymBaseForKey[primary] * pStageMult * 0.25));
+    result[primary] = priAmt;
+
+    if (secondary && secondary !== primary) {
+      const secAmt =
+        secondary === 'maxHp'
+          ? Math.max(3, Math.round(gymBaseForKey.maxHp * pStageMult * 0.12))
+          : secondary === 'maxMp'
+          ? Math.max(2, Math.round(gymBaseForKey.maxMp * pStageMult * 0.12))
+          : 1;
+      result[secondary] = secAmt;
+    }
+    return result;
+  }
+
+  // Higher stage opponent (upset victory!): GREATER than normal gym training, scaling with gap
+  const upsetMult = 1.38 + (stageGap - 1) * 0.52; // +1 -> 1.38x, +2 -> 1.90x, +3 -> 2.42x
+  const priGain = Math.max(
+    primary === 'maxHp' ? 28 : primary === 'maxMp' ? 16 : 8,
+    Math.round(gymBaseForKey[primary] * pStageMult * upsetMult)
+  );
+  result[primary] = priGain;
+
+  if (secondary && secondary !== primary) {
+    const secGain = Math.max(
+      secondary === 'maxHp' ? 12 : secondary === 'maxMp' ? 7 : 3,
+      Math.round(gymBaseForKey[secondary] * pStageMult * upsetMult * 0.52)
+    );
+    result[secondary] = secGain;
+  }
+
+  return result;
+}
+
+export function formatStatYieldTags(yieldStats?: Partial<BattleStats>): string[] {
+  if (!yieldStats) return [];
+  const labels: Array<[keyof BattleStats, string]> = [
+    ['maxHp', 'HP'],
+    ['maxMp', 'MP'],
+    ['offense', 'OFF'],
+    ['defense', 'DEF'],
+    ['speed', 'SPD'],
+    ['brains', 'BRN'],
+  ];
+  const tags: string[] = [];
+  for (const [key, label] of labels) {
+    const val = yieldStats[key] ?? 0;
+    if (val > 0) {
+      tags.push(`+${val} ${label}`);
+    }
+  }
+  return tags;
 }
 
 export function determineOpeningTurn(

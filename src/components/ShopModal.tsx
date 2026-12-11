@@ -74,7 +74,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   if (!isOpen) return null;
 
-  const CAPSULE_COST = 120;
+  const CAPSULE_COST = 240;
   const handleSpinCapsule = () => {
     if (!onOpenMysteryCapsule || capsuleState === 'shaking') return;
     if (pet.digiBits < CAPSULE_COST) {
@@ -105,13 +105,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const currentHp = getEffectivePetCurrentHp(pet, maxHp);
   const hpPct = maxHp > 0 ? Math.round((currentHp / maxHp) * 100) : 100;
 
-  const standardItems: ShopCatalogItem[] = [
+  const foodItems: ShopCatalogItem[] = [
     {
       id: 'meat',
       name: 'Big Meat',
       category: 'Food',
       description: 'Classic Digital Monster meat. Satisfies +25 hunger and adds +2g healthy weight.',
-      price: 10,
+      price: 35,
       rewardText: '+1 Big Meat',
       icon: <PixelMeatIcon className="w-8 h-8" />,
       minTamerRank: 1,
@@ -120,8 +120,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       id: 'meat_bundle',
       name: 'Meat Pack (x5)',
       category: 'Food',
-      description: 'Bulk butcher box of 5 Big Meats for growing Digimon! Saves 5 bits.',
-      price: 45,
+      description: 'Bulk butcher box of 5 Big Meats for growing Digimon! Saves 20 Bits.',
+      price: 155,
       rewardText: '+5 Big Meats',
       icon: (
         <div className="relative flex items-center justify-center">
@@ -131,45 +131,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </span>
         </div>
       ),
-      discountBadge: 'SAVE 10%',
-      minTamerRank: 1,
-    },
-    {
-      id: 'vitamin',
-      name: 'Digi-Vitamin',
-      category: 'Medicine & Stats',
-      description: 'Potent protein supplement. Builds Strength, restores +20 Energy, and cures sickness.',
-      price: 15,
-      rewardText: '+1 Vitamin',
-      icon: <PixelVitaminIcon className="w-7 h-7" />,
-      minTamerRank: 1,
-    },
-    {
-      id: 'vitamin_bundle',
-      name: 'Vitamin Pack (x5)',
-      category: 'Medicine & Stats',
-      description: 'Heavy training box with 5 concentrated vitamin capsules for battle prep.',
-      price: 65,
-      rewardText: '+5 Vitamins',
-      icon: (
-        <div className="relative flex items-center justify-center">
-          <PixelVitaminIcon className="w-7 h-7" />
-          <span className="absolute -bottom-1 -right-1.5 text-[8px] font-pixel bg-purple-400 text-slate-950 px-1 rounded font-bold">
-            x5
-          </span>
-        </div>
-      ),
-      discountBadge: 'VALUE PACK',
-      minTamerRank: 1,
-    },
-    {
-      id: 'medicine',
-      name: 'Digital Antivirus',
-      category: 'Care',
-      description: 'Emergency antidote formula to cure virus infections and sickness instantly.',
-      price: 20,
-      rewardText: 'Cures sickness + cleans viruses',
-      icon: '🩹',
+      discountBadge: 'SAVE 20',
       minTamerRank: 1,
     },
   ];
@@ -182,7 +144,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return {
       id: spec.id,
       name: `${spec.name} (${spec.tierLabel})`,
-      category: 'Battle Recovery',
+      category: 'Healing Items',
       description: spec.description,
       price: spec.price,
       rewardText: `+1 ${spec.shortName} · Restores ${spec.hpPercent >= 1 ? '100%' : `${healAmt}`} HP${mpNote}${cureNote}`,
@@ -192,13 +154,55 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     };
   });
 
+  const healingCareItems: ShopCatalogItem[] = [
+    {
+      id: 'medicine',
+      name: 'Digital Antivirus',
+      category: 'Healing Items',
+      description: 'Emergency antidote formula to cure virus infections and sickness instantly.',
+      price: 75,
+      rewardText: 'Cures sickness + cleans viruses',
+      icon: '🩹',
+      minTamerRank: 1,
+    },
+    {
+      id: 'vitamin',
+      name: 'Digi-Vitamin',
+      category: 'Healing Items',
+      description: 'Potent protein supplement. Builds Strength, restores +20 Energy, and cures sickness.',
+      price: 60,
+      rewardText: '+1 Vitamin',
+      icon: <PixelVitaminIcon className="w-7 h-7" />,
+      minTamerRank: 1,
+    },
+    {
+      id: 'vitamin_bundle',
+      name: 'Vitamin Pack (x5)',
+      category: 'Healing Items',
+      description: 'Heavy training box with 5 concentrated vitamin capsules for battle prep.',
+      price: 265,
+      rewardText: '+5 Vitamins',
+      icon: (
+        <div className="relative flex items-center justify-center">
+          <PixelVitaminIcon className="w-7 h-7" />
+          <span className="absolute -bottom-1 -right-1.5 text-[8px] font-pixel bg-purple-400 text-slate-950 px-1 rounded font-bold">
+            x5
+          </span>
+        </div>
+      ),
+      discountBadge: 'VALUE PACK',
+      minTamerRank: 1,
+    },
+    ...recoveryItems,
+  ];
+
   const rankExclusiveItems: ShopCatalogItem[] = [
     {
       id: 'sirloin',
       name: 'Prime Sirloin',
       category: 'Rank 2 Exclusive',
       description: 'Double Meat deluxe steak (+50 Hunger, +4g Weight, +20 Happiness). Also drops from Ultimates & Megas!',
-      price: 90,
+      price: 240,
       rewardText: '+1 Prime Sirloin (2x Meat)',
       icon: <PixelSirloinIcon className="w-8 h-8" />,
       minTamerRank: 2,
@@ -208,7 +212,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Trail Ration Crate',
       category: 'Rank 2 Exclusive',
       description: 'Explorer bundle containing 2 Digi-Mushrooms & 2 sweet Digi-Berries for quick Energy & Mood.',
-      price: 180,
+      price: 380,
       rewardText: '+2 Mushrooms & +2 Berries',
       icon: (
         <div className="flex items-center -space-x-1">
@@ -223,7 +227,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Gym Mastery Chip',
       category: 'Rank 3 Exclusive',
       description: 'Instant combat data upload for your active partner. Permanently sharpens RPG battle stats.',
-      price: 550,
+      price: 1250,
       rewardText: 'Instant: +6 OFF/DEF, +4 SPD/BRN, +2 Effort, +25 EXP',
       icon: '💾',
       minTamerRank: 3,
@@ -234,7 +238,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Royal Miracle Elixir',
       category: 'Rank 4 Exclusive',
       description: 'Golden recovery tonic that fully restores Battle HP, Hunger & Energy, cures sickness, and boosts DP.',
-      price: 750,
+      price: 1750,
       rewardText: 'Instant: 100% Battle HP, Hunger & Energy, Cure, +30 Happy, +15 DP',
       icon: '⚗️',
       minTamerRank: 4,
@@ -245,7 +249,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Sovereign Data Core',
       category: 'Rank 5 Exclusive',
       description: 'Mythic battle kernel crafted for Master Tamers. Dramatically empowers all RPG combat attributes.',
-      price: 1450,
+      price: 3400,
       rewardText: 'Instant: +12 All RPG Stats, +15 STR, +30 DP, +100 EXP',
       icon: '💠',
       minTamerRank: 5,
@@ -552,26 +556,27 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           )}
 
           <div className="space-y-2.5">
-            <div className="font-pixel text-[9px] text-emerald-300 px-1 flex items-center justify-between gap-2">
+            <div className="font-pixel text-[9px] text-amber-300 px-1 pt-1 border-t border-slate-800/80 flex items-center gap-1.5">
+              <span>🍖</span>
+              <span>FOOD</span>
+            </div>
+            {foodItems.map(renderCatalogCard)}
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="font-pixel text-[9px] text-emerald-300 px-1 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5">
                 <HeartPulse className="w-3.5 h-3.5" />
-                <span>BATTLE RECOVERY DISKS (HP PERSISTS AFTER BATTLES)</span>
+                <span>HEALING ITEMS</span>
               </span>
             </div>
-            {recoveryItems.map(renderCatalogCard)}
+            {healingCareItems.map(renderCatalogCard)}
           </div>
 
           <div className="space-y-2.5">
-            <div className="font-pixel text-[9px] text-slate-400 px-1">
-              STANDARD BAZAAR SUPPLIES
-            </div>
-            {standardItems.map(renderCatalogCard)}
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="font-pixel text-[9px] text-amber-300 px-1 flex items-center gap-1.5">
+            <div className="font-pixel text-[9px] text-amber-300 px-1 pt-2 border-t border-slate-800/80 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>TAMER RANK EXCLUSIVE ITEMS</span>
+              <span>TAMER RANK EXCLUSIVES</span>
             </div>
             {rankExclusiveItems.map(renderCatalogCard)}
           </div>

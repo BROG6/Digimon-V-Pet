@@ -533,7 +533,7 @@ export interface FoodAffinityResult {
   microMood: SpriteMicroMood | null;
 }
 
-const FOOD_LABELS: Record<FoodKind, string> = {
+export const FOOD_LABELS: Record<FoodKind, string> = {
   meat: 'Big Meat',
   sirloin: 'Prime Sirloin',
   mushroom: 'Digi-Mushroom',
@@ -663,6 +663,15 @@ export function getSpeciesFoodAffinity(
         reactionLine: `Ooh, fresh ${FOOD_LABELS[food]}! Hits the spot!! ⭐`,
       };
     }
+    if (food === 'sirloin') {
+      return {
+        level: 'dislike',
+        bonusHappiness: 0,
+        bonusBond: 1,
+        microMood: 'curious',
+        reactionLine: 'Too greasy for me! Fresh mushrooms or berries please~ 😅',
+      };
+    }
   } else if (archetype === 'cyber') {
     if (food === 'mushroom' || food === 'sirloin') {
       return {
@@ -682,14 +691,25 @@ export function getSpeciesFoodAffinity(
         reactionLine: 'Way too sweet for my taste buds! 😅',
       };
     }
-  } else if (food === 'sirloin') {
-    return {
-      level: 'favorite',
-      bonusHappiness: 6,
-      bonusBond: 2,
-      microMood: 'purr',
-      reactionLine: 'Delicious Prime Sirloin! Feeling spoiled! ⭐',
-    };
+  } else {
+    if (food === 'sirloin') {
+      return {
+        level: 'favorite',
+        bonusHappiness: 6,
+        bonusBond: 2,
+        microMood: 'purr',
+        reactionLine: 'Delicious Prime Sirloin! Feeling spoiled! ⭐',
+      };
+    }
+    if (food === 'mushroom') {
+      return {
+        level: 'dislike',
+        bonusHappiness: 0,
+        bonusBond: 1,
+        microMood: 'curious',
+        reactionLine: 'Ugh, spongy mushrooms?! Next time bring meat or berries! 😅',
+      };
+    }
   }
 
   return {
@@ -722,7 +742,7 @@ export function getSpeciesFavoriteFoodSummary(
     case 'aquatic':
       return {
         favoriteLabel: 'Digi-Mushrooms & Berries',
-        dislikeLabel: null,
+        dislikeLabel: 'Prime Sirloin',
         quirkBadge: 'Curious Forager · Loves trail snacks',
       };
     case 'cyber':
@@ -734,8 +754,8 @@ export function getSpeciesFavoriteFoodSummary(
     default:
       return {
         favoriteLabel: 'Prime Sirloin',
-        dislikeLabel: null,
-        quirkBadge: 'Easygoing Taster · Enjoys every meal',
+        dislikeLabel: 'Digi-Mushrooms',
+        quirkBadge: 'Versatile Taster · Dislikes mushrooms',
       };
   }
 }

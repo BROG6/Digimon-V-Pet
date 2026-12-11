@@ -2,12 +2,22 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward, KeychainCharmId } from '../types/digimon';
 import { DigimonSprite, DigimonPose } from './DigimonSprite';
-import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './PixelItemIcons';
+import {
+  PixelMeatIcon,
+  PixelSirloinIcon,
+  PixelMushroomIcon,
+  PixelBerryIcon,
+  PixelVitaminIcon,
+  PixelPoopIcon,
+} from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { checkEvolutionEligibility, formatDurationMs } from '../utils/evolutionEngine';
 import { getEffectivePetCurrentHp, isWithinSleepWindow } from '../utils/carePacing';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
 import {
+  FoodKind,
+  FOOD_LABELS,
+  getSpeciesFoodAffinity,
   pickDropInVisitor,
   pickSpeciesHabit,
   pickSpontaneousCheckInQuote,
@@ -25,7 +35,8 @@ import {
   Home,
   ShoppingBag,
   ExternalLink,
-  Snowflake
+  Snowflake,
+  RotateCw
 } from 'lucide-react';
 
 interface DigiviceHUDProps {
@@ -35,11 +46,14 @@ interface DigiviceHUDProps {
   isHatchingEgg?: boolean;
   evoRemainingMs?: number;
   onFeedMeat: () => void;
+  onFeedFood?: (food: FoodKind) => { ok: boolean; refused?: boolean } | boolean | void;
   onGiveVitamin: () => void;
   onCleanPoop: () => void;
   onToggleLights: () => void;
   onToggleFridge?: () => void;
   onCureSick: () => void;
+  onScoldDigimon?: () => void;
+  refusedFood?: { food: FoodKind; refusedAt: number } | null;
   onOpenTraining: () => void;
   onOpenColosseum: () => void;
   onOpenRoom: () => void;
@@ -60,7 +74,13 @@ interface DigiviceHUDProps {
     exitToRight?: boolean;
   } | null;
   onExitActionComplete?: (type: 'float' | 'training', nonce: number, exitedRight: boolean) => void;
-  externalAction?: { pose: DigimonPose | 'flushing'; nonce: number; eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' } | null;
+  externalAction?: {
+    pose: DigimonPose | 'flushing';
+    nonce: number;
+    eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry';
+    microMood?: SpriteMicroMood;
+    speech?: string;
+  } | null;
   onPetDigimon?: () => void;
   roomWeather?: RoomWeatherTheme;
   onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
@@ -253,11 +273,14 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   isHatchingEgg = false,
   evoRemainingMs,
   onFeedMeat,
+  onFeedFood,
   onGiveVitamin,
   onCleanPoop,
   onToggleLights,
   onToggleFridge,
   onCureSick,
+  onScoldDigimon,
+  refusedFood,
   onOpenTraining,
   onOpenColosseum,
   onOpenRoom,
@@ -282,10 +305,17 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 }) => {
   const [shellIndex, setShellIndex] = useState<number>(0);
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
-  const [activeSubMenu, setActiveSubMenu] = useState<'screen' | 'stats' | 'food' | 'lights'>('screen');
+  const [activeSubMenu, setActiveSubMenu] = useState<'screen' | 'stats' | 'food' | 'lights' | 'heal'>('screen');
+  const [selectedFood, setSelectedFood] = useState<FoodKind>(() => pet.lastFedFood || 'meat');
   const [statsPage, setStatsPage] = useState<number>(0);
   const [isCharmMenuOpen, setIsCharmMenuOpen] = useState<boolean>(false);
   const [charmJingleNonce, setCharmJingleNonce] = useState<number>(0);
+
+  useEffect(() => {
+    if (pet.lastFedFood) {
+      setSelectedFood(pet.lastFedFood);
+    }
+  }, [pet.lastFedFood]);
 
   // Stats Calculations
   const ageMs = Date.now() - (pet.birthTimestamp || Date.now());
@@ -419,6 +449,23 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   // Active shell theme
   const currentShell = SHELL_STYLES[shellIndex];
 
+  const FOOD_ORDER: FoodKind[] = ['meat', 'sirloin', 'mushroom', 'berry'];
+  const getFoodStock = (food: FoodKind): number => {
+    if (food === 'meat') return pet.bigMeatStock ?? 0;
+    if (food === 'sirloin') return pet.sirloinStock ?? 0;
+    if (food === 'mushroom') return pet.mushroomStock ?? 0;
+    return pet.berryStock ?? 0;
+  };
+  const stockedFoods = FOOD_ORDER.filter((f) => getFoodStock(f) > 0);
+  const handleCycleFood = () => {
+    sound.playButton();
+    triggerHaptic('light');
+    const pool = stockedFoods.length > 0 ? stockedFoods : FOOD_ORDER;
+    const idx = pool.indexOf(selectedFood);
+    const nextFood = idx >= 0 ? pool[(idx + 1) % pool.length] : pool[0];
+    setSelectedFood(nextFood);
+  };
+
   // 1997 Top & Bottom LCD Icon Matrix (4 Top, 4 Bottom)
   const menuItems = [
     { id: 'stats', label: 'STATS', icon: <Scale className="w-3.5 h-3.5" /> },
@@ -427,7 +474,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     { id: 'battle', label: 'VS', icon: <Swords className="w-3.5 h-3.5" /> },
     { id: 'clean', label: 'FLUSH', icon: <Sparkles className="w-3.5 h-3.5" /> },
     { id: 'lights', label: 'LIGHT / FRIDGE', icon: pet.isFrozen ? <Snowflake className="w-3.5 h-3.5 text-sky-700" /> : pet.lightsOff ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" /> },
-    { id: 'heal', label: 'HEAL', icon: <Activity className="w-3.5 h-3.5" /> },
+    { id: 'heal', label: 'CARE / PRAISE / SCOLD', icon: <Activity className="w-3.5 h-3.5" /> },
     { id: 'room', label: 'ROOM', icon: <Home className="w-3.5 h-3.5" /> },
   ];
 
@@ -443,7 +490,12 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         setActiveSubMenu('stats');
       }
     } else if (id === 'food') {
-      setActiveSubMenu(activeSubMenu === 'food' ? 'screen' : 'food');
+      if (activeSubMenu === 'food') {
+        setActiveSubMenu('screen');
+      } else {
+        setSelectedFood(pet.lastFedFood || 'meat');
+        setActiveSubMenu('food');
+      }
     } else if (id === 'train') {
       onOpenTraining();
     } else if (id === 'battle') {
@@ -453,7 +505,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     } else if (id === 'lights') {
       setActiveSubMenu(activeSubMenu === 'lights' ? 'screen' : 'lights');
     } else if (id === 'heal') {
-      onCureSick();
+      setActiveSubMenu(activeSubMenu === 'heal' ? 'screen' : 'heal');
     } else if (id === 'room') {
       onOpenRoom();
     }
@@ -767,6 +819,12 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   useEffect(() => {
     if (externalAction?.nonce) {
       playPoseSequence(externalAction.pose, externalAction.eatItem || 'meat');
+      if (externalAction.microMood) {
+        triggerLcdMicroMood(externalAction.microMood, 2300);
+      }
+      if (externalAction.speech) {
+        showLcdSpeech(externalAction.speech, 3200);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalAction?.nonce]);
@@ -1414,13 +1472,20 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     </div>
                   )}
 
-                  {/* Attention / Hunger / Toilet / Sickness / Bedtime alert blinking icon */}
+                  {/* Attention / Hunger / Toilet / Sickness / Bedtime / Refusal alert blinking icon */}
                   {!pet.isDead &&
                     !pet.isFrozen &&
                     pet.stage !== 'egg' &&
-                    (pet.isSick || pet.hunger <= 25 || pet.poopCount > 0 || pet.careMistakes >= 6 || isBedtime) && (
+                    (Boolean(refusedFood) ||
+                      pet.isSick ||
+                      pet.hunger <= 25 ||
+                      pet.poopCount > 0 ||
+                      pet.careMistakes >= 6 ||
+                      isBedtime) && (
                       <div className="absolute top-4 right-1 text-[8px] font-pixel px-1.5 py-0.5 rounded animate-pulse font-bold bg-[#dc2626] text-white border border-rose-300 shadow z-30">
-                        {pet.careMistakes >= 6
+                        {refusedFood
+                          ? '[REFUSED!]'
+                          : pet.careMistakes >= 6
                           ? '[DANGER!]'
                           : pet.hunger <= 25 && pet.poopCount > 0
                           ? '[FEED+WC!]'
@@ -1770,42 +1835,92 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 </div>
               )}
 
-              {/* LCD VIEW: FOOD MENU */}
-              {activeSubMenu === 'food' && (
-                <div className="relative z-20 flex-1 flex flex-col items-center justify-center gap-1.5 bg-slate-950/90 rounded border border-slate-700 p-2">
-                  <span className="text-[8px] font-pixel text-amber-300 font-bold">SELECT NOURISHMENT</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        triggerFeedMeatAnimation();
-                        setActiveSubMenu('screen');
-                      }}
-                      className="flex flex-col items-center p-1 bg-slate-900 border border-amber-500/50 hover:bg-slate-800 rounded cursor-pointer"
-                    >
-                      <PixelMeatIcon className="w-5 h-5" />
-                      <span className="text-[7px] font-pixel text-white mt-0.5">MEAT ({pet.bigMeatStock})</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        triggerFeedVitaminAnimation();
-                        setActiveSubMenu('screen');
-                      }}
-                      className="flex flex-col items-center p-1 bg-slate-900 border border-purple-500/50 hover:bg-slate-800 rounded cursor-pointer"
-                    >
-                      <PixelVitaminIcon className="w-5 h-5" />
-                      <span className="text-[7px] font-pixel text-white mt-0.5">VIT ({pet.vitaminStock})</span>
-                    </button>
+              {/* LCD VIEW: FOOD MENU WITH FOOD SCROLLER */}
+              {activeSubMenu === 'food' && (() => {
+                const foodAffinity = getSpeciesFoodAffinity(pet.currentSpeciesId, species, selectedFood);
+                const foodStock = getFoodStock(selectedFood);
+                const shortFoodName =
+                  selectedFood === 'meat'
+                    ? 'MEAT'
+                    : selectedFood === 'sirloin'
+                    ? 'SIRLOIN'
+                    : selectedFood === 'mushroom'
+                    ? 'SHROOM'
+                    : 'BERRY';
+                return (
+                  <div className="relative z-20 flex-1 flex flex-col items-center justify-center gap-1 bg-slate-950/90 rounded border border-slate-700 px-2 py-1.5">
+                    <div className="w-full flex items-center justify-between gap-1">
+                      <span className="text-[7.5px] font-pixel text-amber-300 font-bold">NOURISHMENT</span>
+                      {foodAffinity.level === 'favorite' && (
+                        <span className="text-[6.5px] font-pixel px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/60">
+                          ★ FAV
+                        </span>
+                      )}
+                      {foodAffinity.level === 'dislike' && (
+                        <span className="text-[6.5px] font-pixel px-1 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-500/60">
+                          💢 DISLIKE
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-center gap-1.5 w-full">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onFeedFood) {
+                            onFeedFood(selectedFood);
+                          } else if (selectedFood === 'meat') {
+                            triggerFeedMeatAnimation();
+                          }
+                          setActiveSubMenu('screen');
+                        }}
+                        className="flex flex-col items-center p-1 min-w-[68px] bg-slate-900 border border-amber-500/60 hover:bg-slate-800 rounded cursor-pointer"
+                        title={`Feed ${FOOD_LABELS[selectedFood]}`}
+                      >
+                        {selectedFood === 'meat' && <PixelMeatIcon className="w-5 h-5" />}
+                        {selectedFood === 'sirloin' && <PixelSirloinIcon className="w-5 h-5" />}
+                        {selectedFood === 'mushroom' && <PixelMushroomIcon className="w-5 h-5" />}
+                        {selectedFood === 'berry' && <PixelBerryIcon className="w-5 h-5" />}
+                        <span className="text-[6.5px] font-pixel text-white mt-0.5">
+                          {shortFoodName} ({foodStock})
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCycleFood}
+                        className="flex flex-col items-center justify-center px-1.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-cyan-500/50 rounded text-cyan-300 cursor-pointer"
+                        title="Scroll through available foods"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                        <span className="text-[6px] font-pixel mt-0.5">NEXT</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerFeedVitaminAnimation();
+                          setActiveSubMenu('screen');
+                        }}
+                        className="flex flex-col items-center p-1 min-w-[54px] bg-slate-900 border border-purple-500/50 hover:bg-slate-800 rounded cursor-pointer"
+                      >
+                        <PixelVitaminIcon className="w-5 h-5" />
+                        <span className="text-[6.5px] font-pixel text-white mt-0.5">VIT ({pet.vitaminStock})</span>
+                      </button>
+                    </div>
+
+                    {onOpenShop && (
+                      <button
+                        type="button"
+                        onClick={onOpenShop}
+                        className="text-[6.5px] font-pixel text-amber-400 hover:underline cursor-pointer"
+                      >
+                        Need food? Buy at Shop »
+                      </button>
+                    )}
                   </div>
-                  {onOpenShop && (
-                    <button
-                      onClick={onOpenShop}
-                      className="text-[7px] font-pixel text-amber-400 hover:underline cursor-pointer"
-                    >
-                      Need food? Buy at Shop »
-                    </button>
-                  )}
-                </div>
-              )}
+                );
+              })()}
 
               {/* LCD VIEW: LIGHT & FRIDGE SUB-MENU */}
               {activeSubMenu === 'lights' && (
@@ -1843,6 +1958,59 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   </div>
                   <span className="text-[6.5px] font-pixel text-slate-400 text-center">
                     Fridge pauses game state to prevent care mistakes
+                  </span>
+                </div>
+              )}
+
+              {/* LCD VIEW: CARE / PRAISE / SCOLD / MEDICINE SUB-MENU */}
+              {activeSubMenu === 'heal' && (
+                <div className="relative z-20 flex-1 flex flex-col items-center justify-center gap-1.5 bg-slate-950/90 rounded border border-slate-700 p-2">
+                  <span className="text-[8px] font-pixel text-rose-300 font-bold">
+                    {refusedFood ? 'FOOD REFUSED! DISCIPLINE?' : 'PRAISE / SCOLD / CARE'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPetDigimon?.();
+                        setActiveSubMenu('screen');
+                      }}
+                      className="flex flex-col items-center p-1.5 min-w-[54px] bg-slate-900 border border-rose-500/50 hover:bg-slate-800 rounded cursor-pointer"
+                    >
+                      <span className="text-xs">💖</span>
+                      <span className="text-[6.5px] font-pixel text-rose-200 mt-0.5">PRAISE</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onScoldDigimon?.();
+                        setActiveSubMenu('screen');
+                      }}
+                      className={`flex flex-col items-center p-1.5 min-w-[54px] border hover:bg-slate-800 rounded cursor-pointer ${
+                        refusedFood
+                          ? 'bg-amber-950/90 border-amber-400 text-amber-200 animate-pulse'
+                          : 'bg-slate-900 border-amber-500/50 text-amber-200'
+                      }`}
+                    >
+                      <span className="text-xs">💢</span>
+                      <span className="text-[6.5px] font-pixel mt-0.5">SCOLD</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCureSick();
+                        setActiveSubMenu('screen');
+                      }}
+                      className="flex flex-col items-center p-1.5 min-w-[54px] bg-slate-900 border border-teal-500/50 hover:bg-slate-800 rounded cursor-pointer"
+                    >
+                      <span className="text-xs">💉</span>
+                      <span className="text-[6.5px] font-pixel text-teal-200 mt-0.5">MED</span>
+                    </button>
+                  </div>
+                  <span className="text-[6.5px] font-pixel text-slate-400 text-center">
+                    {refusedFood
+                      ? `Scold to eat ${FOOD_LABELS[refusedFood.food]} (-Happy, +Disc)`
+                      : `Disc: ${pet.discipline}% · Happy: ${pet.happiness}%`}
                   </span>
                 </div>
               )}

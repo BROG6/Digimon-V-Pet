@@ -40,8 +40,10 @@ import {
 import {
   CombatStatusState,
   chooseSmartAiAction,
+  computeBattleStatYield,
   createInitialCombatStatus,
   determineOpeningTurn,
+  formatStatYieldTags,
   getEffectiveSpeed,
   getStatusHudPills,
   inferSignatureTacticalEffect,
@@ -1271,6 +1273,12 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
       // Random food drops: Mushroom & Berry any tier; Prime Sirloin STRICTLY Ultimate/Mega only
       const battleFood = rollBattleFoodDrops(activeWave.stageLabel);
+      const enemySpecies = DIGIMON_DATABASE[opponentFighter.speciesId] || DIGIMON_DATABASE[activeWave.speciesId];
+      const statYield = computeBattleStatYield({
+        enemySpecies,
+        playerStage: pet.stage,
+        won: true,
+      });
 
       const result: AdventureBattleResult = {
         zoneId: selectedZone.id,
@@ -1293,6 +1301,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         isFirstClearOfWave,
         opponentName: opponentFighter.name,
         opponentSpeciesId: opponentFighter.speciesId,
+        statYield,
       };
 
       setLastResult(result);
@@ -2958,6 +2967,22 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     <div className="font-chakra font-bold text-lg text-rose-200 flex items-center gap-1.5">
                       <PixelSirloinIcon className="w-5 h-5" /> +{lastResult.sirloinGained}
                     </div>
+                  </div>
+                )}
+
+                {formatStatYieldTags(lastResult.statYield).length > 0 && (
+                  <div className="col-span-2 sm:col-span-3 pt-2 mt-1 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-chakra text-slate-400 mr-1">
+                      Battle Stat Yield:
+                    </span>
+                    {formatStatYieldTags(lastResult.statYield).map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-2 py-0.5 rounded-lg bg-emerald-950/80 border border-emerald-500/45 text-emerald-200 font-chakra font-bold text-xs"
+                      >
+                        {tag}
+                      </span>
+                    ))}
                   </div>
                 )}
               </div>

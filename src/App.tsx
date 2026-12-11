@@ -9,20 +9,25 @@ import {
   SpecialItemId,
   AdventureBattleResult,
   BattleHistoryEntry,
+  BattleStats,
   TrainingStatKey,
   ShopItemId,
   TamerBondProfile,
   RoomWeatherTheme,
   VisitorGiftReward,
   KeychainCharmId,
-  CapsuleRewardResult
+  CapsuleRewardResult,
+  SpriteMicroMood
 } from './types/digimon';
 import {
   appendBondMemory,
   bumpBondScore,
+  FoodKind,
+  FOOD_LABELS,
   FurnitureTapReward,
   getSpeciesFoodAffinity,
 } from './utils/livingCompanion';
+import { formatStatYieldTags } from './utils/battleMechanics';
 import {
   DIGI_EGGS,
   DIGIMON_DATABASE,
@@ -43,7 +48,14 @@ import {
   PendulumTrainingOutcome,
 } from './data/battleTechniques';
 import { DigiviceHUD } from './components/DigiviceHUD';
-import { PixelMeatIcon, PixelVitaminIcon, PixelPoopIcon } from './components/PixelItemIcons';
+import {
+  PixelMeatIcon,
+  PixelSirloinIcon,
+  PixelMushroomIcon,
+  PixelBerryIcon,
+  PixelVitaminIcon,
+  PixelPoopIcon,
+} from './components/PixelItemIcons';
 import { EggSelectionModal } from './components/EggSelectionModal';
 import { TrainingArena } from './components/TrainingArena';
 import { FoodCatchGame } from './components/FoodCatchGame';
@@ -647,10 +659,13 @@ export default function App() {
   }, []);
   const [statusNotification, setStatusNotification] = useState<string | null>(null);
   const [hudAction, setHudAction] = useState<{
-    pose: 'eating' | 'happy' | 'flushing';
+    pose: 'standing' | 'eating' | 'happy' | 'flushing';
     nonce: number;
     eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry';
+    microMood?: SpriteMicroMood;
+    speech?: string;
   } | null>(null);
+  const [refusedFood, setRefusedFood] = useState<{ food: FoodKind; refusedAt: number } | null>(null);
 
   // Android Safe Area & Status Bar Clearance Custom Offset
   const [extraTopPad, setExtraTopPad] = useState<number>(() => {
@@ -777,6 +792,7 @@ export default function App() {
       sirloinStock: p.sirloinStock,
       mushroomStock: p.mushroomStock,
       berryStock: p.berryStock,
+      lastFedFood: p.lastFedFood,
       vitaminStock: p.vitaminStock,
       recoverySmallStock: p.recoverySmallStock,
       recoveryMediumStock: p.recoveryMediumStock,
@@ -1943,161 +1959,173 @@ export default function App() {
     return base.includes(charm) ? base : [...base, charm];
   };
 
-  const handleFeedMeat = () => {
-    if (!requireAliveAndHatched()) return;
-    if (pet.bigMeatStock <= 0) {
+  const handleFeedFood = (
+    food: FoodKind,
+    opts?: { forcedByScold?: boolean }
+  ): { ok: boolean; refused?: boolean } => {
+    if (!requireAliveAndHatched()) return { ok: false };
+
+    const stockCount =
+      food === 'meat'
+        ? pet.bigMeatStock
+        : food === 'sirloin'
+        ? pet.sirloinStock ?? 0
+        : food === 'mushroom'
+        ? pet.mushroomStock ?? 0
+        : pet.berryStock ?? 0;
+
+    if (stockCount <= 0) {
       sound.playAlert();
-      showNotification('Out of Big Meat! Play "I\'m Hungry!" mini-game to earn more 🍖');
-      return;
+      if (food === 'meat') {
+        showNotification('Out of Big Meat! Play "I\'m Hungry!" mini-game or visit the Shop 🍖');
+      } else if (food === 'sirloin') {
+        showNotification('Out of Prime Sirloin! Defeat Ultimates/Megas in Adventure Mode or visit the Shop.');
+      } else if (food === 'mushroom') {
+        showNotification('Out of Digi-Mushrooms! Forage in Adventure Mode or visit the Shop.');
+      } else {
+        showNotification('Out of Digi-Berries! Forage in Adventure Mode or visit the Shop.');
+      }
+      return { ok: false };
     }
-    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'meat');
-    sound.playEat();
-    setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'meat' });
+
+    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, food);
+    const forcedByScold = Boolean(opts?.forcedByScold);
+    const monName = pet.nickname?.trim() || currentSpecies?.name || 'Digimon';
+    const now = Date.now();
+
+    if (!forcedByScold && affinity.level === 'dislike') {
+      const disciplinePct = Math.max(0, Math.min(100, pet.discipline ?? 50));
+      const refuseChance = Math.max(0.35, 0.72 - disciplinePct * 0.003);
+      if (Math.random() < refuseChance) {
+        sound.playNudgeAnnoyed();
+        triggerHaptic('alert');
+        setRefusedFood({ food, refusedAt: now });
+        setHudAction({
+          pose: 'standing',
+          nonce: now + Math.random(),
+          microMood: 'annoyed',
+          speech: `Blech! No ${FOOD_LABELS[food]}! 💢`,
+        });
+        showNotification(
+          `💢 ${monName} refused ${FOOD_LABELS[food]} (least favorite)! Use SCOLD to make them eat it.`
+        );
+        return { ok: false, refused: true };
+      }
+    }
+
+    setRefusedFood(null);
+    if (forcedByScold) {
+      sound.playEat();
+      setHudAction({
+        pose: 'eating',
+        nonce: now + Math.random(),
+        eatItem: food,
+        microMood: 'shiver',
+        speech: `Fine... eating ${FOOD_LABELS[food]}...`,
+      });
+    } else {
+      sound.playEat();
+      setHudAction({
+        pose: 'eating',
+        nonce: now + Math.random(),
+        eatItem: food,
+        ...(affinity.microMood ? { microMood: affinity.microMood } : {}),
+        ...(affinity.level === 'favorite' ? { speech: affinity.reactionLine } : {}),
+      });
+    }
+
+    const hungerGain = food === 'meat' ? 25 : food === 'sirloin' ? 50 : food === 'mushroom' ? 18 : 12;
+    const weightGain = food === 'meat' ? 2 : food === 'sirloin' ? 4 : food === 'mushroom' ? 1 : 0;
+    const energyGain = food === 'mushroom' ? 15 : 0;
+    const baseHappyGain = food === 'meat' ? 10 : food === 'sirloin' ? 20 : food === 'berry' ? 20 : 0;
+
     setPet((prev) => {
-      const now = Date.now();
-      const nextHunger = Math.min(100, prev.hunger + 25);
-      const overfed = prev.hunger >= 95;
-      const shouldUnlockMeat = affinity.level === 'favorite' || prev.hunger >= 80;
+      const nextHunger = Math.min(100, prev.hunger + hungerGain);
+      const overfed = (food === 'meat' || food === 'sirloin') && prev.hunger >= 95;
+      const nextHappiness = forcedByScold
+        ? Math.max(0, prev.happiness - 12)
+        : Math.min(100, prev.happiness + baseHappyGain + affinity.bonusHappiness);
+      const nextDiscipline = forcedByScold
+        ? Math.min(100, (prev.discipline ?? 50) + 10)
+        : overfed
+        ? Math.max(0, (prev.discipline ?? 50) - 4)
+        : (prev.discipline ?? 50);
+      const shouldUnlockMeat =
+        food === 'sirloin' ||
+        (food === 'meat' && (affinity.level === 'favorite' || prev.hunger >= 80)) ||
+        affinity.level === 'favorite';
+
       return {
         ...prev,
-        bigMeatStock: prev.bigMeatStock - 1,
+        bigMeatStock: food === 'meat' ? Math.max(0, prev.bigMeatStock - 1) : prev.bigMeatStock,
+        sirloinStock:
+          food === 'sirloin' ? Math.max(0, (prev.sirloinStock ?? 0) - 1) : (prev.sirloinStock ?? 0),
+        mushroomStock:
+          food === 'mushroom' ? Math.max(0, (prev.mushroomStock ?? 0) - 1) : (prev.mushroomStock ?? 0),
+        berryStock: food === 'berry' ? Math.max(0, (prev.berryStock ?? 0) - 1) : (prev.berryStock ?? 0),
+        lastFedFood: food,
         hunger: nextHunger,
-        weight: prev.weight + 2,
-        happiness: Math.min(100, prev.happiness + 10 + affinity.bonusHappiness),
-        discipline: overfed ? Math.max(0, (prev.discipline ?? 50) - 4) : (prev.discipline ?? 50),
+        weight: prev.weight + weightGain,
+        energy: energyGain > 0 ? Math.min(100, prev.energy + energyGain) : prev.energy,
+        happiness: nextHappiness,
+        discipline: nextDiscipline,
         neglectTicks: 0,
         lastHungerDropAt: now,
         careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
-        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
+        tamerProfile: forcedByScold
+          ? prev.tamerProfile
+          : bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'feed_favorite', 1, now),
-        unlockedCharms: shouldUnlockMeat
-          ? unlockCharmInList(prev.unlockedCharms, 'meat')
-          : prev.unlockedCharms,
+        unlockedCharms: shouldUnlockMeat ? unlockCharmInList(prev.unlockedCharms, 'meat') : prev.unlockedCharms,
       };
     });
-    if (affinity.level === 'favorite') {
-      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+25 Hunger, +${10 + affinity.bonusHappiness} Happy)`);
+
+    if (forcedByScold) {
+      showNotification(
+        `💢 Scolded ${monName}! Ate ${FOOD_LABELS[food]} reluctantly (+10 Discipline, -12 Happiness).`
+      );
+    } else if (affinity.level === 'favorite') {
+      const totalHappy = baseHappyGain + affinity.bonusHappiness;
+      const extraBits = [
+        `+${hungerGain} Hunger`,
+        energyGain ? `+${energyGain} Energy` : '',
+        totalHappy ? `+${totalHappy} Happy` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      showNotification(`⭐ Favorite! ${affinity.reactionLine} (${extraBits})`);
     } else if (affinity.level === 'dislike') {
-      showNotification(`${affinity.reactionLine} (+25 Hunger)`);
-    } else {
+      const extraBits = [`+${hungerGain} Hunger`, energyGain ? `+${energyGain} Energy` : '']
+        .filter(Boolean)
+        .join(', ');
+      showNotification(`${affinity.reactionLine} (${extraBits})`);
+    } else if (food === 'meat') {
       showNotification('Fed delicious Big Meat! (+25 Hunger, +2g Weight)');
-    }
-  };
-
-  const handleFeedSirloin = () => {
-    if (!requireAliveAndHatched()) return;
-    if ((pet.sirloinStock ?? 0) <= 0) {
-      sound.playAlert();
-      showNotification('Out of Prime Sirloin! Defeat Ultimates/Megas in Adventure Mode or visit the Shop.');
-      return;
-    }
-    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'sirloin');
-    sound.playEat();
-    setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'sirloin' });
-    setPet((prev) => {
-      const now = Date.now();
-      const nextHunger = Math.min(100, prev.hunger + 50);
-      const overfed = prev.hunger >= 95;
-      return {
-        ...prev,
-        sirloinStock: Math.max(0, (prev.sirloinStock ?? 0) - 1),
-        hunger: nextHunger,
-        weight: prev.weight + 4,
-        happiness: Math.min(100, prev.happiness + 20 + affinity.bonusHappiness),
-        discipline: overfed ? Math.max(0, (prev.discipline ?? 50) - 4) : (prev.discipline ?? 50),
-        neglectTicks: 0,
-        lastHungerDropAt: now,
-        careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
-        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
-        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'feed_favorite', 1, now),
-        unlockedCharms: unlockCharmInList(prev.unlockedCharms, 'meat'),
-      };
-    });
-    if (affinity.level === 'favorite') {
-      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+50 Hunger, +${20 + affinity.bonusHappiness} Happy)`);
-    } else if (affinity.level === 'dislike') {
-      showNotification(`${affinity.reactionLine} (+50 Hunger)`);
-    } else {
+    } else if (food === 'sirloin') {
       showNotification('Fed Prime Sirloin (2x Meat)! (+50 Hunger, +4g Weight, +20 Happy)');
-    }
-  };
-
-  const handleFeedMushroom = () => {
-    if (!requireAliveAndHatched()) return;
-    if ((pet.mushroomStock ?? 0) <= 0) {
-      sound.playAlert();
-      showNotification('Out of Digi-Mushrooms! Forage them in Adventure Mode.');
-      return;
-    }
-    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'mushroom');
-    sound.playEat();
-    setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'mushroom' });
-    setPet((prev) => {
-      const now = Date.now();
-      const nextHunger = Math.min(100, prev.hunger + 18);
-      return {
-        ...prev,
-        mushroomStock: Math.max(0, (prev.mushroomStock ?? 0) - 1),
-        hunger: nextHunger,
-        energy: Math.min(100, prev.energy + 15),
-        happiness: Math.min(100, prev.happiness + affinity.bonusHappiness),
-        weight: prev.weight + 1,
-        neglectTicks: 0,
-        lastHungerDropAt: now,
-        careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
-        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
-        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'feed_favorite', 1, now),
-        unlockedCharms:
-          affinity.level === 'favorite'
-            ? unlockCharmInList(prev.unlockedCharms, 'meat')
-            : prev.unlockedCharms,
-      };
-    });
-    if (affinity.level === 'favorite') {
-      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+18 Hunger, +15 Energy, +${affinity.bonusHappiness} Happy)`);
-    } else if (affinity.level === 'dislike') {
-      showNotification(`${affinity.reactionLine} (+18 Hunger, +15 Energy)`);
-    } else {
+    } else if (food === 'mushroom') {
       showNotification('Fed Digi-Mushroom! (+18 Hunger, +15 Energy, +1g Weight)');
-    }
-  };
-
-  const handleFeedBerry = () => {
-    if (!requireAliveAndHatched()) return;
-    if ((pet.berryStock ?? 0) <= 0) {
-      sound.playAlert();
-      showNotification('Out of Digi-Berries! Forage them in Adventure Mode.');
-      return;
-    }
-    const affinity = getSpeciesFoodAffinity(pet.currentSpeciesId, currentSpecies, 'berry');
-    sound.playEat();
-    setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'berry' });
-    setPet((prev) => {
-      const now = Date.now();
-      const nextHunger = Math.min(100, prev.hunger + 12);
-      return {
-        ...prev,
-        berryStock: Math.max(0, (prev.berryStock ?? 0) - 1),
-        hunger: nextHunger,
-        happiness: Math.min(100, prev.happiness + 20 + affinity.bonusHappiness),
-        neglectTicks: 0,
-        lastHungerDropAt: now,
-        careCallStartedAt: nextHunger > 0 ? undefined : prev.careCallStartedAt,
-        tamerProfile: bumpBondScore(prev.tamerProfile, affinity.bonusBond, now),
-        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'feed_favorite', 1, now),
-        unlockedCharms:
-          affinity.level === 'favorite'
-            ? unlockCharmInList(prev.unlockedCharms, 'meat')
-            : prev.unlockedCharms,
-      };
-    });
-    if (affinity.level === 'favorite') {
-      showNotification(`⭐ Favorite! ${affinity.reactionLine} (+12 Hunger, +${20 + affinity.bonusHappiness} Happy)`);
-    } else if (affinity.level === 'dislike') {
-      showNotification(`${affinity.reactionLine} (+12 Hunger)`);
     } else {
       showNotification('Fed sweet Digi-Berry! (+12 Hunger, +20 Happiness)');
     }
+
+    return { ok: true };
+  };
+
+  const handleFeedMeat = () => {
+    handleFeedFood('meat');
+  };
+
+  const handleFeedSirloin = () => {
+    handleFeedFood('sirloin');
+  };
+
+  const handleFeedMushroom = () => {
+    handleFeedFood('mushroom');
+  };
+
+  const handleFeedBerry = () => {
+    handleFeedFood('berry');
   };
 
   const handleGiveVitamin = () => {
@@ -2257,7 +2285,45 @@ export default function App() {
       tamerProfile: bumpBondScore(prev.tamerProfile, 4, now, { countAsPraise: true }),
       dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
     }));
-    showNotification(`Pet ${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'}! ❤️ Filled with affection!`);
+    showNotification(`Praised ${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'}! ❤️ (+15 Happiness, +2 Discipline)`);
+  };
+
+  const handleScoldDigimon = () => {
+    if (!requireAliveAndHatched()) return;
+    if (refusedFood) {
+      const pendingFood = refusedFood.food;
+      const stockCount =
+        pendingFood === 'meat'
+          ? pet.bigMeatStock
+          : pendingFood === 'sirloin'
+          ? pet.sirloinStock ?? 0
+          : pendingFood === 'mushroom'
+          ? pet.mushroomStock ?? 0
+          : pet.berryStock ?? 0;
+      if (stockCount > 0) {
+        handleFeedFood(pendingFood, { forcedByScold: true });
+        return;
+      }
+      setRefusedFood(null);
+    }
+
+    const now = Date.now();
+    sound.playNudgeAnnoyed();
+    triggerHaptic('medium');
+    setHudAction({
+      pose: 'standing',
+      nonce: now + Math.random(),
+      microMood: 'shiver',
+      speech: 'Whoa—okay, okay! I’ll behave!',
+    });
+    setPet((prev) => ({
+      ...prev,
+      discipline: Math.min(100, (prev.discipline ?? 50) + 6),
+      happiness: Math.max(0, prev.happiness - 10),
+    }));
+    showNotification(
+      `💢 Scolded ${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'}! (+6 Discipline, -10 Happiness)`
+    );
   };
 
   const handleTouchBond = (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => {
@@ -2646,7 +2712,8 @@ export default function App() {
     coinsReward: number,
     dpReward: number,
     opponentInfo?: { name: string; speciesId?: string },
-    remainingHp?: number
+    remainingHp?: number,
+    statYield?: Partial<BattleStats>
   ) => {
     const prevRank = computeTamerRankProgress(pet).rank;
     const nextLifetimeWins = won ? getLifetimeBattlesWon(pet) + 1 : getLifetimeBattlesWon(pet);
@@ -2667,15 +2734,41 @@ export default function App() {
 
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
-      const maxHp = getEffectiveBattleStats(prev, speciesObj).maxHp;
+      const baseBattle = getEffectiveBattleStats(prev, speciesObj);
+      const maxHp = baseBattle.maxHp;
       const nextHp =
         typeof remainingHp === 'number'
           ? Math.max(0, Math.min(maxHp, Math.round(remainingHp)))
           : prev.currentHp;
 
+      const hasStatYield = Boolean(
+        won &&
+          statYield &&
+          ((statYield.maxHp ?? 0) > 0 ||
+            (statYield.maxMp ?? 0) > 0 ||
+            (statYield.offense ?? 0) > 0 ||
+            (statYield.defense ?? 0) > 0 ||
+            (statYield.speed ?? 0) > 0 ||
+            (statYield.brains ?? 0) > 0)
+      );
+      const nextBattleStats: BattleStats | undefined = hasStatYield
+        ? {
+            maxHp: baseBattle.maxHp + (statYield?.maxHp ?? 0),
+            maxMp: baseBattle.maxMp + (statYield?.maxMp ?? 0),
+            offense: baseBattle.offense + (statYield?.offense ?? 0),
+            defense: baseBattle.defense + (statYield?.defense ?? 0),
+            speed: baseBattle.speed + (statYield?.speed ?? 0),
+            brains: baseBattle.brains + (statYield?.brains ?? 0),
+          }
+        : prev.battleStats;
+      const hpYieldBonus = hasStatYield && nextHp > 0 ? (statYield?.maxHp ?? 0) : 0;
+      const finalHp = hasStatYield
+        ? Math.max(0, Math.min(nextBattleStats!.maxHp, nextHp + hpYieldBonus))
+        : nextHp;
+
       const nextStreak = won ? (prev.currentWinStreak ?? 0) + 1 : 0;
       let nextProfile = bumpBondScore(prev.tamerProfile, won ? 4 : 1, now);
-      if (won && nextHp <= maxHp * 0.35) {
+      if (won && finalHp <= maxHp * 0.35) {
         nextProfile = appendBondMemory(nextProfile, {
           kind: 'comeback',
           summary: `Pulled off a clutch win against ${opponentInfo?.name || 'a Colosseum rival'}`,
@@ -2721,7 +2814,8 @@ export default function App() {
         digiBits: prev.digiBits + coinsReward,
         dpPoints: prev.dpPoints + dpReward,
         energy: Math.max(10, prev.energy - 15),
-        currentHp: nextHp,
+        battleStats: nextBattleStats,
+        currentHp: finalHp,
         lastHpRegenAt: now,
         battleHistory: [newEntry, ...(prev.battleHistory || [])].slice(0, 10),
         currentWinStreak: nextStreak,
@@ -2739,9 +2833,10 @@ export default function App() {
       return;
     }
 
+    const yieldTags = won && statYield ? formatStatYieldTags(statYield).join(', ') : '';
     showNotification(
       won
-        ? `Colosseum Victory! +${coinsReward} Bits 🪙 & +${dpReward} DP Power ⚡!`
+        ? `Colosseum Victory! +${coinsReward} Bits 🪙, +${dpReward} DP ⚡${yieldTags ? ` · ${yieldTags}` : '!'}`
         : `Battle ended. Earned +${coinsReward} Bits 🪙.`
     );
   };
@@ -2773,11 +2868,37 @@ export default function App() {
       const unlockedRelicInfo = result.unlockedRelicId ? SPECIAL_ITEMS[result.unlockedRelicId] : undefined;
       const shouldAutoEquip = unlockedRelicInfo && prev.eggId === unlockedRelicInfo.eggId;
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
-      const maxHp = getEffectiveBattleStats(prev, speciesObj).maxHp;
+      const baseBattle = getEffectiveBattleStats(prev, speciesObj);
+      const maxHp = baseBattle.maxHp;
       const nextHp =
         typeof result.remainingHp === 'number'
           ? Math.max(0, Math.min(maxHp, Math.round(result.remainingHp)))
           : prev.currentHp;
+
+      const statYield = result.won ? result.statYield : undefined;
+      const hasStatYield = Boolean(
+        statYield &&
+          ((statYield.maxHp ?? 0) > 0 ||
+            (statYield.maxMp ?? 0) > 0 ||
+            (statYield.offense ?? 0) > 0 ||
+            (statYield.defense ?? 0) > 0 ||
+            (statYield.speed ?? 0) > 0 ||
+            (statYield.brains ?? 0) > 0)
+      );
+      const nextBattleStats: BattleStats | undefined = hasStatYield
+        ? {
+            maxHp: baseBattle.maxHp + (statYield?.maxHp ?? 0),
+            maxMp: baseBattle.maxMp + (statYield?.maxMp ?? 0),
+            offense: baseBattle.offense + (statYield?.offense ?? 0),
+            defense: baseBattle.defense + (statYield?.defense ?? 0),
+            speed: baseBattle.speed + (statYield?.speed ?? 0),
+            brains: baseBattle.brains + (statYield?.brains ?? 0),
+          }
+        : prev.battleStats;
+      const hpYieldBonus = hasStatYield && nextHp > 0 ? (statYield?.maxHp ?? 0) : 0;
+      const finalHp = hasStatYield
+        ? Math.max(0, Math.min(nextBattleStats!.maxHp, nextHp + hpYieldBonus))
+        : nextHp;
 
       const newEntry: BattleHistoryEntry = {
         id: `adv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2790,7 +2911,7 @@ export default function App() {
 
       const nextStreak = result.won ? (prev.currentWinStreak ?? 0) + 1 : 0;
       let nextProfile = bumpBondScore(prev.tamerProfile, result.won ? 4 : 1, now);
-      if (result.won && nextHp <= maxHp * 0.35) {
+      if (result.won && finalHp <= maxHp * 0.35) {
         nextProfile = appendBondMemory(nextProfile, {
           kind: 'comeback',
           summary: `Survived Wave ${result.waveNumber} on low HP in Adventure`,
@@ -2844,7 +2965,8 @@ export default function App() {
         berryStock: (prev.berryStock ?? 0) + (result.berryGained ?? 0),
         vitaminStock: Math.max(0, prev.vitaminStock - result.vitaminsUsed) + result.vitaminsGained,
         energy: Math.max(10, prev.energy - 12),
-        currentHp: nextHp,
+        battleStats: nextBattleStats,
+        currentHp: finalHp,
         lastHpRegenAt: now,
         ownedSpecialItems: nextRelics,
         equippedSpecialItem: shouldAutoEquip ? result.unlockedRelicId : prev.equippedSpecialItem,
@@ -2879,8 +3001,9 @@ export default function App() {
       ]
         .filter(Boolean)
         .join(', ');
+      const yieldTags = result.statYield ? formatStatYieldTags(result.statYield).join(', ') : '';
       showNotification(
-        `Adventure Wave ${result.waveNumber} Cleared! +${result.strengthGained} STR, +${result.bitsGained} Bits${bonusFoods ? ` · ${bonusFoods}` : ''}${relicNote}`
+        `Adventure Wave ${result.waveNumber} Cleared! +${result.strengthGained} STR, +${result.bitsGained} Bits${yieldTags ? ` · ${yieldTags}` : ''}${bonusFoods ? ` · ${bonusFoods}` : ''}${relicNote}`
       );
     } else {
       showNotification(
@@ -2958,11 +3081,11 @@ export default function App() {
       recovery_medium: HEAL_ITEM_SPECS.recovery_medium.price,
       recovery_large: HEAL_ITEM_SPECS.recovery_large.price,
       recovery_max: HEAL_ITEM_SPECS.recovery_max.price,
-      sirloin: 90,
-      forage_basket: 180,
-      training_chip: 550,
-      miracle_elixir: 750,
-      sovereign_core: 1450,
+      sirloin: 240,
+      forage_basket: 380,
+      training_chip: 1250,
+      miracle_elixir: 1750,
+      sovereign_core: 3400,
     };
     const effectiveCost = Math.max(cost, itemMinPrices[itemId] ?? 0);
 
@@ -3121,11 +3244,11 @@ export default function App() {
   };
 
   const handleOpenMysteryCapsule = (): CapsuleRewardResult | null => {
-    const CAPSULE_COST = 120;
+    const CAPSULE_COST = 240;
     const currentPet = petRef.current;
     if (currentPet.digiBits < CAPSULE_COST) {
       sound.playAlert();
-      showNotification('Need 120 Bits to spin the Mystery Capsule Machine!');
+      showNotification('Need 240 Bits to spin the Mystery Capsule Machine!');
       return null;
     }
 
@@ -3152,18 +3275,18 @@ export default function App() {
         reward = {
           id: spinId,
           title: `Rare Keychain: ${charmNames[missingCapsuleCharm]}!`,
-          subtitle: 'Attached to your Digivice keychain tray +40 Bits',
+          subtitle: 'Attached to your Digivice keychain tray +80 Bits',
           rarity: 'Jackpot',
           charmUnlocked: missingCapsuleCharm,
-          bitsGain: 40,
+          bitsGain: 80,
         };
       } else {
         reward = {
           id: spinId,
           title: 'Golden Core Jackpot!',
-          subtitle: '+220 Bits · +1 Prime Sirloin',
+          subtitle: '+320 Bits · +1 Prime Sirloin',
           rarity: 'Jackpot',
-          bitsGain: 220,
+          bitsGain: 320,
           sirloinGain: 1,
         };
       }
@@ -3192,28 +3315,28 @@ export default function App() {
         reward = {
           id: spinId,
           title: 'Vitality Pack',
-          subtitle: '+2 Vitamins · +50 Bits',
+          subtitle: '+2 Vitamins · +95 Bits',
           rarity: 'Rare',
           vitaminGain: 2,
-          bitsGain: 50,
+          bitsGain: 95,
         };
       } else {
         reward = {
           id: spinId,
           title: 'Sparkling Bit Cache',
-          subtitle: '+165 Bits refunded!',
+          subtitle: '+280 Bits refunded!',
           rarity: 'Rare',
-          bitsGain: 165,
+          bitsGain: 280,
         };
       }
     } else if (Math.random() < 0.5) {
       reward = {
         id: spinId,
         title: 'Berry Forage Ball',
-        subtitle: '+3 Digi-Berries · +25 Bits',
+        subtitle: '+3 Digi-Berries · +50 Bits',
         rarity: 'Common',
         berryGain: 3,
-        bitsGain: 25,
+        bitsGain: 50,
       };
     } else {
       reward = {
@@ -3396,6 +3519,7 @@ export default function App() {
     const now = Date.now();
     eggHatchInProgressRef.current = false;
     setIsHatchingEgg(false);
+    setRefusedFood(null);
 
     setPet((prev) => ({
       eggId: egg.id,
@@ -4327,11 +4451,14 @@ export default function App() {
           isHatchingEgg={isHatchingEgg}
           evoRemainingMs={evoTiming.remainingMs}
           onFeedMeat={handleFeedMeat}
+          onFeedFood={handleFeedFood}
           onGiveVitamin={handleGiveVitamin}
           onCleanPoop={handleCleanPoop}
           onToggleLights={handleToggleLights}
           onToggleFridge={handleToggleFridge}
           onCureSick={handleCureSick}
+          onScoldDigimon={handleScoldDigimon}
+          refusedFood={refusedFood}
           onOpenTraining={handleOpenTraining}
           onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
           onOpenRoom={() => setIsRoomOpen(true)}
@@ -4356,43 +4483,108 @@ export default function App() {
         />
 
         {/* Quick Care Actions Ribbon */}
-        <div className="w-full px-2.5 sm:px-4 grid grid-cols-3 gap-2 mt-3">
-          <button
-            onClick={() => {
-              handleFeedMeat();
-              triggerHaptic('heavy');
-            }}
-            className="py-2.5 px-2 bg-slate-900/90 hover:bg-slate-800 border border-amber-500/40 rounded-2xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-amber-300 shadow-md active:scale-95 transition-all cursor-pointer"
-          >
-            <PixelMeatIcon className="w-5 h-5" />
-            <span className="truncate">MEAT ({pet.bigMeatStock})</span>
-          </button>
+        {(() => {
+          const activeFood: FoodKind = pet.lastFedFood || 'meat';
+          const activeFoodStock =
+            activeFood === 'meat'
+              ? pet.bigMeatStock
+              : activeFood === 'sirloin'
+              ? pet.sirloinStock ?? 0
+              : activeFood === 'mushroom'
+              ? pet.mushroomStock ?? 0
+              : pet.berryStock ?? 0;
+          const activeFoodShort =
+            activeFood === 'meat'
+              ? 'MEAT'
+              : activeFood === 'sirloin'
+              ? 'SIRLOIN'
+              : activeFood === 'mushroom'
+              ? 'SHROOM'
+              : 'BERRY';
+          return (
+            <div className="w-full px-2.5 sm:px-4 grid grid-cols-4 gap-1.5 mt-3">
+              <button
+                onClick={() => {
+                  handleFeedFood(activeFood);
+                  triggerHaptic('heavy');
+                }}
+                className="py-2.5 px-1.5 bg-slate-900/90 hover:bg-slate-800 border border-amber-500/40 rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] text-amber-300 shadow-md active:scale-95 transition-all cursor-pointer"
+                title={`Feed ${FOOD_LABELS[activeFood]}`}
+              >
+                {activeFood === 'meat' && <PixelMeatIcon className="w-4 h-4 shrink-0" />}
+                {activeFood === 'sirloin' && <PixelSirloinIcon className="w-4 h-4 shrink-0" />}
+                {activeFood === 'mushroom' && <PixelMushroomIcon className="w-4 h-4 shrink-0" />}
+                {activeFood === 'berry' && <PixelBerryIcon className="w-4 h-4 shrink-0" />}
+                <span className="truncate">
+                  {activeFoodShort} ({activeFoodStock})
+                </span>
+              </button>
 
-          <button
-            onClick={() => {
-              handleGiveVitamin();
-              triggerHaptic('heavy');
-            }}
-            className="py-2.5 px-2 bg-slate-900/90 hover:bg-slate-800 border border-purple-500/40 rounded-2xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-purple-300 shadow-md active:scale-95 transition-all cursor-pointer"
-          >
-            <PixelVitaminIcon className="w-5 h-5" />
-            <span className="truncate">VIT ({pet.vitaminStock})</span>
-          </button>
+              <button
+                onClick={() => {
+                  handleGiveVitamin();
+                  triggerHaptic('heavy');
+                }}
+                className="py-2.5 px-1.5 bg-slate-900/90 hover:bg-slate-800 border border-purple-500/40 rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] text-purple-300 shadow-md active:scale-95 transition-all cursor-pointer"
+              >
+                <PixelVitaminIcon className="w-4 h-4 shrink-0" />
+                <span className="truncate">VIT ({pet.vitaminStock})</span>
+              </button>
 
-          <button
-            onClick={() => {
-              if (!requireAliveAndHatched()) return;
-              sound.playButton();
-              unlockVoiceAudio();
-              triggerHaptic('light');
-              setIsTalkModalOpen(true);
-            }}
-            className="py-2.5 px-2 bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 rounded-2xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-cyan-300 shadow-md active:scale-95 transition-all cursor-pointer"
-          >
-            <MessageSquare className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span className="truncate">TALK</span>
-          </button>
-        </div>
+              <button
+                onClick={() => {
+                  if (refusedFood) {
+                    handleScoldDigimon();
+                    triggerHaptic('heavy');
+                  } else {
+                    handlePetDigimon();
+                    triggerHaptic('medium');
+                  }
+                }}
+                className={`py-2.5 px-1.5 border rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] shadow-md active:scale-95 transition-all cursor-pointer ${
+                  refusedFood
+                    ? 'bg-amber-950/90 hover:bg-amber-900 border-amber-400 text-amber-200 animate-pulse'
+                    : 'bg-slate-900/90 hover:bg-slate-800 border-rose-500/40 text-rose-300'
+                }`}
+                title={refusedFood ? 'Scold Digimon to eat refused food' : 'Praise Digimon (+Happy, +Discipline)'}
+              >
+                <span className="text-xs leading-none">{refusedFood ? '💢' : '💖'}</span>
+                <span className="truncate">{refusedFood ? 'SCOLD' : 'PRAISE'}</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  if (!requireAliveAndHatched()) return;
+                  sound.playButton();
+                  unlockVoiceAudio();
+                  triggerHaptic('light');
+                  setIsTalkModalOpen(true);
+                }}
+                className="py-2.5 px-1.5 bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 rounded-2xl flex items-center justify-center gap-1 font-pixel text-[9px] text-cyan-300 shadow-md active:scale-95 transition-all cursor-pointer"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="truncate">TALK</span>
+              </button>
+            </div>
+          );
+        })()}
+
+        {/* Food refusal urgent alert */}
+        {refusedFood && (
+          <div className="w-full px-2.5 sm:px-4 flex gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                handleScoldDigimon();
+                triggerHaptic('heavy');
+              }}
+              className="flex-1 py-2 px-3 bg-amber-950/85 border border-amber-400 rounded-xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-amber-200 animate-pulse active:scale-95 cursor-pointer"
+            >
+              <span>💢</span>
+              <span>REFUSED {FOOD_LABELS[refusedFood.food].toUpperCase()} — SCOLD TO FEED</span>
+            </button>
+          </div>
+        )}
 
         {/* Sickness urgent alert */}
         {pet.isSick && (
@@ -4443,107 +4635,145 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs font-pixel">
-                <button
-                  onClick={() => {
-                    handleFeedMeat();
-                    triggerHaptic('heavy');
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex flex-col items-center gap-1 text-amber-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <PixelMeatIcon className="w-7 h-7" />
-                  <span>FEED MEAT</span>
-                  <span className="text-[9px] text-slate-400">Stock: {pet.bigMeatStock}</span>
-                </button>
+              {(() => {
+                const activeFood: FoodKind = pet.lastFedFood || 'meat';
+                const activeFoodStock =
+                  activeFood === 'meat'
+                    ? pet.bigMeatStock
+                    : activeFood === 'sirloin'
+                    ? pet.sirloinStock ?? 0
+                    : activeFood === 'mushroom'
+                    ? pet.mushroomStock ?? 0
+                    : pet.berryStock ?? 0;
+                return (
+                  <div className="grid grid-cols-2 gap-2 text-xs font-pixel">
+                    <button
+                      onClick={() => {
+                        handleFeedFood(activeFood);
+                        triggerHaptic('heavy');
+                      }}
+                      className="p-3 bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex flex-col items-center gap-1 text-amber-300 active:scale-95 transition-all cursor-pointer"
+                    >
+                      {activeFood === 'meat' && <PixelMeatIcon className="w-7 h-7" />}
+                      {activeFood === 'sirloin' && <PixelSirloinIcon className="w-7 h-7" />}
+                      {activeFood === 'mushroom' && <PixelMushroomIcon className="w-7 h-7" />}
+                      {activeFood === 'berry' && <PixelBerryIcon className="w-7 h-7" />}
+                      <span>FEED {FOOD_LABELS[activeFood].toUpperCase()}</span>
+                      <span className="text-[9px] text-slate-400">Stock: {activeFoodStock}</span>
+                    </button>
 
-                <button
-                  onClick={() => {
-                    handleGiveVitamin();
-                    triggerHaptic('heavy');
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-purple-950/60 border border-purple-500/40 rounded-2xl flex flex-col items-center gap-1 text-purple-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <PixelVitaminIcon className="w-7 h-7" />
-                  <span>GIVE VITAMIN</span>
-                  <span className="text-[9px] text-slate-400">Stock: {pet.vitaminStock}</span>
-                </button>
+                    <button
+                      onClick={() => {
+                        handleGiveVitamin();
+                        triggerHaptic('heavy');
+                      }}
+                      className="p-3 bg-slate-800 hover:bg-purple-950/60 border border-purple-500/40 rounded-2xl flex flex-col items-center gap-1 text-purple-300 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <PixelVitaminIcon className="w-7 h-7" />
+                      <span>GIVE VITAMIN</span>
+                      <span className="text-[9px] text-slate-400">Stock: {pet.vitaminStock}</span>
+                    </button>
 
-                <button
-                  onClick={() => {
-                    handleCleanPoop();
-                    triggerHaptic('medium');
-                    setIsCareSheetOpen(false);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-slate-700 border border-amber-500/40 rounded-2xl flex flex-col items-center gap-1 text-amber-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <PixelPoopIcon className="w-7 h-7" />
-                  <span>FLUSH POOP</span>
-                  <span className="text-[9px] text-slate-400">{pet.poopCount > 0 ? `${pet.poopCount} on screen` : 'Clean!'}</span>
-                </button>
+                    <button
+                      onClick={() => {
+                        handleCleanPoop();
+                        triggerHaptic('medium');
+                        setIsCareSheetOpen(false);
+                      }}
+                      className="p-3 bg-slate-800 hover:bg-slate-700 border border-amber-500/40 rounded-2xl flex flex-col items-center gap-1 text-amber-300 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <PixelPoopIcon className="w-7 h-7" />
+                      <span>FLUSH POOP</span>
+                      <span className="text-[9px] text-slate-400">{pet.poopCount > 0 ? `${pet.poopCount} on screen` : 'Clean!'}</span>
+                    </button>
 
-                <button
-                  onClick={() => {
-                    handlePetDigimon();
-                    triggerHaptic('medium');
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-rose-950/60 border border-rose-500/40 rounded-2xl flex flex-col items-center gap-1 text-rose-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <span className="text-2xl">💖</span>
-                  <span>PET & PRAISE</span>
-                  <span className="text-[9px] text-slate-400">Happiness: {pet.happiness}%</span>
-                </button>
+                    <button
+                      onClick={() => {
+                        handleCureSick();
+                        triggerHaptic('heavy');
+                      }}
+                      className="p-3 bg-slate-800 hover:bg-teal-950/60 border border-teal-500/40 rounded-2xl flex flex-col items-center gap-1 text-teal-300 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <span className="text-2xl">💉</span>
+                      <span>MEDICINE</span>
+                      <span className="text-[9px] text-slate-400">{pet.isSick ? 'SICK!' : 'Healthy'}</span>
+                    </button>
 
-                <button
-                  onClick={() => {
-                    handleCureSick();
-                    triggerHaptic('heavy');
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-teal-950/60 border border-teal-500/40 rounded-2xl flex flex-col items-center gap-1 text-teal-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <span className="text-2xl">💉</span>
-                  <span>MEDICINE</span>
-                  <span className="text-[9px] text-slate-400">{pet.isSick ? 'SICK!' : 'Healthy'}</span>
-                </button>
+                    <button
+                      onClick={() => {
+                        handlePetDigimon();
+                        triggerHaptic('medium');
+                      }}
+                      className="p-3 bg-slate-800 hover:bg-rose-950/60 border border-rose-500/40 rounded-2xl flex flex-col items-center gap-1 text-rose-300 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <span className="text-2xl">💖</span>
+                      <span>PRAISE</span>
+                      <span className="text-[9px] text-slate-400">Happy: {pet.happiness}%</span>
+                    </button>
 
-                <button
-                  onClick={() => {
-                    handleToggleLights();
-                    triggerHaptic('light');
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-indigo-950/60 border border-indigo-500/40 rounded-2xl flex flex-col items-center gap-1 text-indigo-300 active:scale-95 transition-all cursor-pointer"
-                >
-                  <span className="text-2xl">{pet.lightsOff ? '☀️' : '🌙'}</span>
-                  <span>{pet.lightsOff ? 'LIGHTS ON' : 'SLEEP / OFF'}</span>
-                  <span className="text-[9px] text-slate-400">{pet.isSleeping ? 'Sleeping zzz' : 'Awake'}</span>
-                </button>
+                    <button
+                      onClick={() => {
+                        handleScoldDigimon();
+                        triggerHaptic('heavy');
+                      }}
+                      className={`p-3 border rounded-2xl flex flex-col items-center gap-1 active:scale-95 transition-all cursor-pointer ${
+                        refusedFood
+                          ? 'bg-amber-950/85 hover:bg-amber-900 border-amber-400 text-amber-200 animate-pulse'
+                          : 'bg-slate-800 hover:bg-amber-950/60 border-amber-500/40 text-amber-300'
+                      }`}
+                    >
+                      <span className="text-2xl">💢</span>
+                      <span>{refusedFood ? 'SCOLD (EAT!)' : 'SCOLD'}</span>
+                      <span className="text-[9px] text-slate-400">
+                        {refusedFood
+                          ? `Force ${FOOD_LABELS[refusedFood.food]}`
+                          : `Discipline: ${pet.discipline}%`}
+                      </span>
+                    </button>
 
-                <button
-                  onClick={() => {
-                    handleToggleFridge();
-                    triggerHaptic('light');
-                  }}
-                  className={`col-span-2 p-3 border rounded-2xl flex items-center justify-between gap-2 active:scale-95 transition-all cursor-pointer ${
-                    pet.isFrozen
-                      ? 'bg-sky-950/75 hover:bg-sky-900/80 border-cyan-400 text-cyan-200'
-                      : 'bg-slate-800 hover:bg-sky-950/50 border-cyan-500/40 text-cyan-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 text-left">
-                    <span className="text-2xl">❄️</span>
-                    <div>
-                      <div>{pet.isFrozen ? 'TAKE OUT OF FRIDGE' : 'FRIDGE (COLD MODE)'}</div>
-                      <div className="text-[9px] text-slate-400 font-chakra">
-                        {pet.isFrozen
-                          ? 'Game state is currently paused'
-                          : 'Pauses hunger, poop & evolution while away'}
+                    <button
+                      onClick={() => {
+                        handleToggleLights();
+                        triggerHaptic('light');
+                      }}
+                      className="col-span-2 p-2.5 bg-slate-800 hover:bg-indigo-950/60 border border-indigo-500/40 rounded-2xl flex items-center justify-between gap-2 text-indigo-300 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-xl">{pet.lightsOff ? '☀️' : '🌙'}</span>
+                        <span>{pet.lightsOff ? 'LIGHTS ON' : 'SLEEP / LIGHTS OFF'}</span>
                       </div>
-                    </div>
+                      <span className="text-[9px] text-slate-400">{pet.isSleeping ? 'Sleeping zzz' : 'Awake'}</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        handleToggleFridge();
+                        triggerHaptic('light');
+                      }}
+                      className={`col-span-2 p-3 border rounded-2xl flex items-center justify-between gap-2 active:scale-95 transition-all cursor-pointer ${
+                        pet.isFrozen
+                          ? 'bg-sky-950/75 hover:bg-sky-900/80 border-cyan-400 text-cyan-200'
+                          : 'bg-slate-800 hover:bg-sky-950/50 border-cyan-500/40 text-cyan-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 text-left">
+                        <span className="text-2xl">❄️</span>
+                        <div>
+                          <div>{pet.isFrozen ? 'TAKE OUT OF FRIDGE' : 'FRIDGE (COLD MODE)'}</div>
+                          <div className="text-[9px] text-slate-400 font-chakra">
+                            {pet.isFrozen
+                              ? 'Game state is currently paused'
+                              : 'Pauses hunger, poop & evolution while away'}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[9px] px-2 py-1 rounded-lg bg-slate-950/80 border border-cyan-500/40">
+                        {pet.isFrozen ? 'RESUME' : 'PAUSE'}
+                      </span>
+                    </button>
                   </div>
-                  <span className="text-[9px] px-2 py-1 rounded-lg bg-slate-950/80 border border-cyan-500/40">
-                    {pet.isFrozen ? 'RESUME' : 'PAUSE'}
-                  </span>
-                </button>
-              </div>
+                );
+              })()}
             </motion.div>
           </>
         )}

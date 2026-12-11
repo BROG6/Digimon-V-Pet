@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { PetState, DigimonSpecies, BattleFighter, BattleLogEntry, BattleMove } from '../types/digimon';
+import { PetState, DigimonSpecies, BattleFighter, BattleLogEntry, BattleMove, BattleStats } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import {
   ATTACK_ELEMENT_META,
@@ -18,12 +18,17 @@ import {
 import {
   CombatStatusState,
   chooseSmartAiAction,
+  computeBattleStatYield,
   computeColosseumOpponentStats,
   createInitialCombatStatus,
   determineOpeningTurn,
+  formatStatYieldTags,
+  getColosseumRewardValues,
   getEffectiveSpeed,
+  getStageOrderIndex,
   getStatusHudPills,
   inferSignatureTacticalEffect,
+  pickColosseumCpuOpponent,
   resolveTacticalAttack,
   tickEndOfTurnStatuses,
 } from '../utils/battleMechanics';
@@ -104,7 +109,8 @@ interface ColosseumBattleProps {
     coinsReward: number,
     dpReward: number,
     opponentInfo?: { name: string; speciesId?: string },
-    remainingHp?: number
+    remainingHp?: number,
+    statYield?: Partial<BattleStats>
   ) => void;
   onSyncHp?: (remainingHp: number) => void;
   onUseRecoveryItem?: (tier: HealItemTier) => boolean;
@@ -243,6 +249,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const [arenaTheme, setArenaTheme] = useState<ColosseumArenaTheme>(COLOSSEUM_ARENAS[0]);
   const [playerFighter, setPlayerFighter] = useState<BattleFighter | null>(null);
   const [opponentFighter, setOpponentFighter] = useState<BattleFighter | null>(null);
+  const [cpuMatchMeta, setCpuMatchMeta] = useState<{
+    stageGap: number;
+    isCrossStage: boolean;
+    tierLabel: string;
+  } | null>(null);
   const [battleLogs, setBattleLogs] = useState<BattleLogEntry[]>([]);
   const [isPlayerTurn, setIsPlayerTurn] = useState<boolean>(true);
   const [playerActionAnim, setPlayerActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick'>('idle');
@@ -482,14 +493,32 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isPlayer: true,
     };
 
-    // Match against stage rival preserving its species-specific 6-stat profile
-    const opponentKeys = Object.keys(DIGIMON_DATABASE).filter(
-      (k) => DIGIMON_DATABASE[k].stage === pet.stage && k !== species.id
-    );
-    const oppId =
-      oppSpeciesId ||
-      (opponentKeys.length > 0 ? opponentKeys[Math.floor(Math.random() * opponentKeys.length)] : 'agumon');
-    const oppSpecies = DIGIMON_DATABASE[oppId] || DIGIMON_DATABASE['agumon'];
+    // Match against stage rival (with rare cross-stage challengers up to Mega!)
+    let oppSpecies: DigimonSpecies;
+    if (oppSpeciesId && DIGIMON_DATABASE[oppSpeciesId]) {
+      oppSpecies = DIGIMON_DATABASE[oppSpeciesId];
+      const gap = getStageOrderIndex(oppSpecies.stage) - getStageOrderIndex(pet.stage);
+      setCpuMatchMeta({
+        stageGap: gap,
+        isCrossStage: gap !== 0,
+        tierLabel:
+          gap >= 3
+            ? `SUPER RARE UPSET (+${gap})`
+            : gap >= 1
+            ? `HIGHER STAGE CHALLENGER (+${gap})`
+            : gap < 0
+            ? `LOWER STAGE BOUT (${gap})`
+            : 'STAGE MATCH',
+      });
+    } else {
+      const pick = pickColosseumCpuOpponent(pet.stage, species.id, DIGIMON_DATABASE);
+      oppSpecies = pick.species;
+      setCpuMatchMeta({
+        stageGap: pick.stageGap,
+        isCrossStage: pick.isCrossStage,
+        tierLabel: pick.tierLabel,
+      });
+    }
     const oppEl = getSpeciesElementType(oppSpecies);
     const oppStats = computeColosseumOpponentStats({
       oppSpecies,
@@ -2568,18 +2597,36 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setTimeout(() => setPlayerActionAnim('idle'), 900);
   };
 
+  const activeStageGap = battleMode === 'online_pvp' ? 0 : (cpuMatchMeta?.stageGap ?? 0);
+  const victoryRewards = getColosseumRewardValues({
+    won: true,
+    isOnline: battleMode === 'online_pvp',
+    stageGap: activeStageGap,
+  });
+  const defeatRewards = getColosseumRewardValues({
+    won: false,
+    isOnline: battleMode === 'online_pvp',
+    stageGap: activeStageGap,
+  });
+  const victoryStatYield = computeBattleStatYield({
+    enemySpecies: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId] : undefined,
+    playerStage: pet.stage,
+    won: true,
+  });
+  const victoryStatTags = formatStatYieldTags(victoryStatYield);
+
   const handleClaimVictory = () => {
     sound.playEvolution();
-    const isOnline = battleMode === 'online_pvp';
     onBattleEnd(
       true,
-      isOnline ? 150 : 100,
-      isOnline ? 40 : 30,
+      victoryRewards.bits,
+      victoryRewards.dp,
       {
         name: opponentFighter?.name || 'Colosseum Rival',
         speciesId: opponentFighter?.speciesId,
       },
-      playerFighter ? Math.max(0, playerFighter.currentHp) : undefined
+      playerFighter ? Math.max(0, playerFighter.currentHp) : undefined,
+      victoryStatYield
     );
     clearOnlineTimers();
     setMatchState('lobby');
@@ -2587,6 +2634,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineRoom(null);
     setOnlineRole(null);
     setRoomCode('');
+    setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
     onClose();
@@ -2594,11 +2642,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handleClaimDefeat = () => {
     sound.playButton();
-    const isOnline = battleMode === 'online_pvp';
     onBattleEnd(
       false,
-      isOnline ? 35 : 25,
-      isOnline ? 10 : 8,
+      defeatRewards.bits,
+      defeatRewards.dp,
       {
         name: opponentFighter?.name || 'Colosseum Rival',
         speciesId: opponentFighter?.speciesId,
@@ -2611,6 +2658,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineRoom(null);
     setOnlineRole(null);
     setRoomCode('');
+    setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
     onClose();
@@ -2618,16 +2666,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const handleRematch = () => {
     sound.playButton();
-    const isOnline = battleMode === 'online_pvp';
+    const won = matchState === 'victory';
     onBattleEnd(
-      matchState === 'victory',
-      matchState === 'victory' ? (isOnline ? 150 : 100) : isOnline ? 35 : 25,
-      matchState === 'victory' ? (isOnline ? 40 : 30) : isOnline ? 10 : 8,
+      won,
+      won ? victoryRewards.bits : defeatRewards.bits,
+      won ? victoryRewards.dp : defeatRewards.dp,
       {
         name: opponentFighter?.name || 'Colosseum Rival',
         speciesId: opponentFighter?.speciesId,
       },
-      matchState === 'victory' && playerFighter ? Math.max(0, playerFighter.currentHp) : 0
+      won && playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
+      won ? victoryStatYield : undefined
     );
     clearOnlineTimers();
     setMatchState('lobby');
@@ -2636,6 +2685,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineRole(null);
     setRoomCode('');
     setBattleMode('offline_cpu');
+    setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
     setBattleLogs([]);
@@ -3077,8 +3127,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             <p className="text-slate-400 text-xs mt-1">
               {battleMode === 'online_pvp'
                 ? 'Scanning live Colosseum lobbies for open Tamers...'
-                : 'Pairing against stage-matched CPU rival...'}
+                : cpuMatchMeta?.isCrossStage && opponentFighter
+                ? `${cpuMatchMeta.tierLabel} · Facing ${opponentFighter.name} (${opponentFighter.stage.toUpperCase()})!`
+                : 'Pairing against Colosseum challenger...'}
             </p>
+            {battleMode === 'offline_cpu' && cpuMatchMeta && cpuMatchMeta.stageGap >= 1 && opponentFighter && (
+              <div className="mt-3 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-300 font-pixel text-[9px] animate-pulse">
+                ⚠️ {opponentFighter.stage.toUpperCase()} STAGE ENCOUNTER!
+              </div>
+            )}
           </div>
         )}
 
@@ -3393,8 +3450,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       />
                     </div>
                   </div>
-                  {(opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
+                  {(opponentFighter.stage !== playerFighter.stage || opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
                     <div className="flex flex-wrap gap-1 mt-1">
+                      {opponentFighter.stage !== playerFighter.stage && (
+                        <span
+                          className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none uppercase ${
+                            getStageOrderIndex(opponentFighter.stage) > getStageOrderIndex(playerFighter.stage)
+                              ? 'border-amber-400/70 bg-amber-950/90 text-amber-200'
+                              : 'border-slate-600 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          {opponentFighter.stage}
+                        </span>
+                      )}
                       {opponentFighter.sp >= 50 && (
                         <span className="px-1 py-0.5 rounded border border-amber-400/70 bg-amber-950/90 text-amber-300 text-[9px] font-bold leading-none">
                           SIG READY
@@ -3655,14 +3723,35 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             <p className="text-slate-300 text-sm mt-1 max-w-sm">
               Your Digimon fought strategically and earned triumphant glory in the Digital Colosseum.
             </p>
-            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 flex flex-wrap items-center justify-center gap-5 font-chakra font-bold text-sm tabular-nums">
-              <span className="text-amber-400">+{battleMode === 'online_pvp' ? 150 : 100} Bits</span>
-              <span className="text-cyan-400">+{battleMode === 'online_pvp' ? 40 : 30} DP</span>
-              <span className="text-emerald-400">+1 Battle Win</span>
-              {playerFighter && (
-                <span className="text-slate-200">
-                  HP Carried Over: {playerFighter.currentHp}/{playerFighter.maxHp}
-                </span>
+            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 flex flex-col items-center gap-3 font-chakra font-bold text-sm tabular-nums">
+              <div className="flex flex-wrap items-center justify-center gap-5">
+                <span className="text-amber-400">+{victoryRewards.bits} Bits</span>
+                <span className="text-cyan-400">+{victoryRewards.dp} DP</span>
+                <span className="text-emerald-400">+1 Battle Win</span>
+                {playerFighter && (
+                  <span className="text-slate-200">
+                    HP Carried Over: {playerFighter.currentHp}/{playerFighter.maxHp}
+                  </span>
+                )}
+              </div>
+              {victoryStatTags.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t border-slate-800 w-full">
+                  <span className="text-[11px] font-chakra font-semibold text-slate-400 mr-1">
+                    {activeStageGap >= 1 ? '🔥 Upset Stat Yield:' : 'Battle Stat Yield:'}
+                  </span>
+                  {victoryStatTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className={`px-2 py-0.5 rounded-lg border text-xs font-bold ${
+                        activeStageGap >= 1
+                          ? 'bg-amber-950/75 border-amber-400/60 text-amber-200'
+                          : 'bg-emerald-950/75 border-emerald-500/50 text-emerald-200'
+                      }`}
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -3693,7 +3782,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 : 'Your partner fell in battle! Use Recovery Disks or rest outside battle to regenerate HP.'}
             </p>
             <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 font-chakra text-sm text-slate-300 tabular-nums">
-              +{battleMode === 'online_pvp' ? 35 : 25} Consolation Bits · +{battleMode === 'online_pvp' ? 10 : 8} DP · Remaining HP: {playerFighter?.currentHp ?? 0}/{playerFighter?.maxHp ?? persistentMaxHp}
+              +{defeatRewards.bits} Consolation Bits · +{defeatRewards.dp} DP · Remaining HP: {playerFighter?.currentHp ?? 0}/{playerFighter?.maxHp ?? persistentMaxHp}
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
               <button

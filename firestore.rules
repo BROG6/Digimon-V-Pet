@@ -80,7 +80,7 @@ service cloud.firestore {
           'poopCount', 'careMistakes', 'battlesWon', 'battlesTotal', 'lifetimeBattlesWon',
           'trainingCount', 'stageBattlesWon', 'stageBattlesTotal', 'stageTrainingCount',
           'equippedSpecialItem', 'ownedSpecialItems', 'digiBits', 'bigMeatStock',
-          'sirloinStock', 'mushroomStock', 'berryStock', 'vitaminStock', 'activeRoomTheme',
+          'sirloinStock', 'mushroomStock', 'berryStock', 'lastFedFood', 'vitaminStock', 'activeRoomTheme',
           'roomWeather', 'lastWeatherHappinessAt', 'nextWeatherChangeAt', 'placedFurniture',
           'lastCareCheck', 'stageEnteredAt', 'evoGoalMetAt', 'evolutionLocked', 'isDead',
           'diedAt', 'deathReason', 'sickSince', 'neglectTicks', 'lastHungerDropAt',
@@ -99,6 +99,7 @@ service cloud.firestore {
         && (!('playerName' in pet) || (pet.playerName is string && pet.playerName.size() <= 40))
         && pet.activeRoomTheme is string && pet.activeRoomTheme.size() >= 1 && pet.activeRoomTheme.size() <= 64
         && (!('roomWeather' in pet) || pet.roomWeather in ['sunny', 'rainy', 'snowy'])
+        && (!('lastFedFood' in pet) || pet.lastFedFood in ['meat', 'sirloin', 'mushroom', 'berry'])
         && (!('nextWeatherChangeAt' in pet) || (pet.nextWeatherChangeAt is int && pet.nextWeatherChangeAt >= 0))
         && (!('deathReason' in pet) || (pet.deathReason is string && pet.deathReason.size() <= 200))
         && pet.birthTimestamp is int && pet.birthTimestamp >= 0

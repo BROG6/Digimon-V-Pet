@@ -398,6 +398,7 @@ export type DigimonPose =
   | 'eating' 
   | 'sleeping' 
   | 'sick' 
+  | 'faint'
   | 'happy'
   | 'hatching'
   | 'dead';
@@ -411,6 +412,7 @@ interface DigimonSpriteProps {
     | 'eat'
     | 'sleep'
     | 'sick'
+    | 'faint'
     | 'attack'
     | 'attack_melee'
     | 'attack_ranged'
@@ -745,6 +747,8 @@ function resolvePoseFrames(
   const poseKey =
     activePose === 'pooping'
       ? 'sitting'
+      : activePose === 'faint'
+      ? 'sick'
       : activePose === 'hatching' || activePose === 'dead'
       ? 'standing'
       : activePose;
@@ -788,6 +792,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
     action === 'eat' ? 'eating' :
     action === 'sleep' ? 'sleeping' :
     action === 'sick' ? 'sick' :
+    action === 'faint' ? 'faint' :
     action === 'attack_melee' ? 'attack_melee' :
     action === 'attack_ranged' || action === 'attack' ? 'attack_ranged' :
     action === 'train' ? 'training' :
@@ -918,10 +923,11 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
 
     if (count <= 1) return;
 
-    // Faint (sleeping/sick) and battle attacks play through cleanly once per trigger and settle on last frame.
+    // Faint (sleeping/sick/faint) and battle attacks play through cleanly once per trigger and settle on last frame.
     const isPlayOncePose =
       activePose === 'sleeping' ||
       activePose === 'sick' ||
+      activePose === 'faint' ||
       activePose === 'attack_melee' ||
       activePose === 'attack_ranged';
 
@@ -1580,6 +1586,8 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                 }
               : activePose === 'sleeping'
               ? { x: 0, y: 0, scaleX: [1, 1.035, 1], scaleY: [1, 1.045, 1], rotate: 0 }
+              : activePose === 'faint' && poseFrames.length <= 2
+              ? { x: 0, y: [0, 3, 7], scaleX: 1, scaleY: 1, rotate: [0, -10, -20], opacity: [1, 0.9, 0.75] }
               : { x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0 };
 
             const spriteFilter = lcdMode
@@ -1600,6 +1608,8 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                 transition={
                   activePose === 'sleeping'
                     ? { repeat: Infinity, duration: 2.6, ease: 'easeInOut' }
+                    : activePose === 'faint' && poseFrames.length <= 2
+                    ? { duration: 0.55, ease: 'easeOut' }
                     : activePose === 'attack_melee'
                     ? { duration: 0.56, ease: 'easeOut' }
                     : activePose === 'attack_ranged'
@@ -1724,11 +1734,15 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                   ? { x: [0, -2, 4, 0], y: effectiveGroundOffsetY, scaleX: 1, scaleY: 1, rotate: 0 }
                   : activePose === 'sleeping'
                   ? { x: 0, y: 0, scaleX: [1, 1.035, 1], scaleY: [1, 1.045, 1], rotate: 0 }
+                  : activePose === 'faint' && poseFrames.length <= 2
+                  ? { x: 0, y: [effectiveGroundOffsetY, effectiveGroundOffsetY + 3, effectiveGroundOffsetY + 7], scaleX: 1, scaleY: 1, rotate: [0, -10, -20], opacity: [1, 0.9, 0.75] }
                   : { x: 0, y: effectiveGroundOffsetY, scaleX: 1, scaleY: 1, rotate: 0 }
               }
               transition={
                 activePose === 'walking'
                   ? { repeat: Infinity, duration: 0.56, ease: 'easeInOut' }
+                  : activePose === 'faint' && poseFrames.length <= 2
+                  ? { duration: 0.55, ease: 'easeOut' }
                   : activePose === 'attack_melee'
                   ? { duration: 0.56, ease: 'easeOut' }
                   : activePose === 'attack_ranged'
@@ -1814,11 +1828,15 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             ? { x: [0, -3, 6, 0], y: 0, scaleX: 1, scaleY: 1, rotate: 0 }
             : activePose === 'sleeping'
             ? { x: 0, y: 0, scaleX: [1, 1.035, 1], scaleY: [1, 1.045, 1], rotate: 0 }
+            : activePose === 'faint'
+            ? { x: 0, y: [0, 3, 7], scaleX: 1, scaleY: 1, rotate: [0, -10, -20], opacity: [1, 0.9, 0.72] }
             : { y: [0, -2, 0], x: 0, scaleX: 1, scaleY: 1, rotate: 0 }
         }
         transition={
           activePose === 'sleeping'
             ? { repeat: Infinity, duration: 2.6, ease: 'easeInOut' }
+            : activePose === 'faint'
+            ? { duration: 0.55, ease: 'easeOut' }
             : activePose === 'attack_melee' || activePose === 'attack_ranged'
             ? { duration: 0.56, ease: 'easeOut' }
             : { duration: 0.3 }

@@ -256,8 +256,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   } | null>(null);
   const [battleLogs, setBattleLogs] = useState<BattleLogEntry[]>([]);
   const [isPlayerTurn, setIsPlayerTurn] = useState<boolean>(true);
-  const [playerActionAnim, setPlayerActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick'>('idle');
-  const [opponentActionAnim, setOpponentActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick'>('idle');
+  const [playerActionAnim, setPlayerActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick' | 'faint'>('idle');
+  const [opponentActionAnim, setOpponentActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick' | 'faint'>('idle');
+  const [koPhase, setKoPhase] = useState<'victory' | 'defeat' | null>(null);
+  const koPhaseRef = useRef<'victory' | 'defeat' | null>(null);
+  const koTimersRef = useRef<number[]>([]);
   const [playerStatus, setPlayerStatus] = useState<CombatStatusState>(() => createInitialCombatStatus());
   const [opponentStatus, setOpponentStatus] = useState<CombatStatusState>(() => createInitialCombatStatus());
   const [turnTick, setTurnTick] = useState<number>(0);
@@ -396,10 +399,64 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     onlineRoomTimersRef.current = [];
   };
 
+  const clearKoTimers = () => {
+    koTimersRef.current.forEach((id) => window.clearTimeout(id));
+    koTimersRef.current = [];
+  };
+
+  const triggerBattleKoSequence = (won: boolean, startDelayMs = 420) => {
+    const outcome: 'victory' | 'defeat' = won ? 'victory' : 'defeat';
+    if (koPhaseRef.current === outcome) return;
+    clearKoTimers();
+    koPhaseRef.current = outcome;
+    setKoPhase(outcome);
+    setIsPlayerTurn(false);
+    setActiveTimingEvent(null);
+    clearPendingCriticalCry();
+    digimonVoice.stopSpeaking();
+
+    const t1 = window.setTimeout(() => {
+      setPlayerEffect('none');
+      setOpponentEffect('none');
+      setActiveVfx(null);
+      sound.playFaint();
+      triggerHaptic('medium');
+      if (won) {
+        setOpponentActionAnim('faint');
+        setPlayerActionAnim('idle');
+        showDamagePopup('opponent', 'K.O.!', 'text-rose-300 font-black text-sm');
+      } else {
+        setPlayerActionAnim('faint');
+        setOpponentActionAnim('idle');
+        showDamagePopup('player', 'FAINTED!', 'text-rose-400 font-black text-sm');
+      }
+    }, startDelayMs);
+
+    const t2 = window.setTimeout(() => {
+      if (won) {
+        setPlayerActionAnim('happy');
+      } else {
+        setOpponentActionAnim('happy');
+      }
+    }, startDelayMs + 720);
+
+    const t3 = window.setTimeout(() => {
+      if (won) sound.playVictory();
+      koPhaseRef.current = null;
+      setKoPhase(null);
+      setMatchState(outcome);
+    }, startDelayMs + 1480);
+
+    koTimersRef.current.push(t1, t2, t3);
+  };
+
   useEffect(() => {
     if (isOpen) {
       clearPendingCriticalCry();
       clearOnlineTimers();
+      clearKoTimers();
+      koPhaseRef.current = null;
+      setKoPhase(null);
       digimonVoice.stopSpeaking();
       opponentTurnLockRef.current = false;
       playerActionReadyAtRef.current = 0;
@@ -449,6 +506,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     } else {
       clearPendingCriticalCry();
       clearOnlineTimers();
+      clearKoTimers();
+      koPhaseRef.current = null;
+      setKoPhase(null);
       opponentTurnLockRef.current = false;
       digimonVoice.stopSpeaking();
       if (
@@ -661,6 +721,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }
     unlockVoiceAudio();
     sound.playButton();
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
+    setPlayerActionAnim('idle');
+    setOpponentActionAnim('idle');
     setBattleMode('offline_cpu');
     setOnlineRoomId(null);
     setOnlineRole(null);
@@ -1101,8 +1166,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           trackOnlineTimer(() => {
             if (room.status === 'finished') {
               const won = room.winnerUid === authUser.uid;
-              if (won) sound.playVictory();
-              setMatchState(won ? 'victory' : 'defeat');
+              triggerBattleKoSequence(won, 0);
             } else {
               setIsPlayerTurn(room.activeTurn === myRole);
             }
@@ -1141,13 +1205,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           trackOnlineTimer(() => {
             setPlayerEffect('none');
             setOpponentEffect('none');
-            setPlayerActionAnim('idle');
-            setOpponentActionAnim('idle');
             if (room.status === 'finished') {
               const won = room.winnerUid === authUser.uid;
-              if (won) sound.playVictory();
-              setMatchState(won ? 'victory' : 'defeat');
+              triggerBattleKoSequence(won, 0);
             } else {
+              setPlayerActionAnim('idle');
+              setOpponentActionAnim('idle');
               setIsPlayerTurn(room.activeTurn === myRole);
             }
           }, 950);
@@ -1262,16 +1325,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         }, hitDelayMs);
 
         trackOnlineTimer(() => {
-          setPlayerActionAnim('idle');
-          setOpponentActionAnim('idle');
           setPlayerEffect('none');
           setOpponentEffect('none');
           setActiveVfx(null);
           if (room.status === 'finished') {
             const won = room.winnerUid === authUser.uid;
-            if (won) sound.playVictory();
-            setMatchState(won ? 'victory' : 'defeat');
+            triggerBattleKoSequence(won, 0);
           } else {
+            setPlayerActionAnim('idle');
+            setOpponentActionAnim('idle');
             setIsPlayerTurn(room.activeTurn === myRole);
           }
         }, animDurationMs);
@@ -1647,13 +1709,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       }, hitDelayMs);
 
       trackTimer(() => {
-        setOpponentActionAnim('idle');
+        if (!koPhaseRef.current) {
+          setOpponentActionAnim('idle');
+        }
         setOpponentEffect('none');
         setPlayerEffect('none');
         setActiveVfx(null);
 
         const waitFinishAt = Date.now();
         const returnControlWhenQuiet = () => {
+          if (koPhaseRef.current) {
+            opponentTurnLockRef.current = false;
+            return;
+          }
           if (digimonVoice.isSpeaking() && Date.now() - waitFinishAt < 900) {
             trackTimer(returnControlWhenQuiet, 100);
             return;
@@ -1692,18 +1760,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
     // In Online PvP, KO transition is handled cleanly right after the synced hit popup & VFX
     if (battleMode === 'offline_cpu') {
+      if (koPhaseRef.current !== null) return;
       if (opponentFighter.currentHp <= 0) {
-        setActiveTimingEvent(null);
-        clearPendingCriticalCry();
-        digimonVoice.stopSpeaking();
-        sound.playVictory();
-        setMatchState('victory');
+        triggerBattleKoSequence(true, 420);
         return;
       } else if (playerFighter.currentHp <= 0) {
-        setActiveTimingEvent(null);
-        clearPendingCriticalCry();
-        digimonVoice.stopSpeaking();
-        setMatchState('defeat');
+        triggerBattleKoSequence(false, 420);
         return;
       }
     }
@@ -2183,7 +2245,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }, hitDelayMs);
 
     setTimeout(() => {
-      setPlayerActionAnim('idle');
+      if (!koPhaseRef.current) {
+        setPlayerActionAnim('idle');
+      }
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
@@ -2314,7 +2378,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }, hitDelayMs);
 
     setTimeout(() => {
-      setPlayerActionAnim('idle');
+      if (!koPhaseRef.current) {
+        setPlayerActionAnim('idle');
+      }
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
@@ -2462,7 +2528,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }, hitDelayMs);
 
     setTimeout(() => {
-      setPlayerActionAnim('idle');
+      if (!koPhaseRef.current) {
+        setPlayerActionAnim('idle');
+      }
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
@@ -2616,6 +2684,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const victoryStatTags = formatStatYieldTags(victoryStatYield);
 
   const handleClaimVictory = () => {
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
     sound.playEvolution();
     onBattleEnd(
       true,
@@ -2641,6 +2712,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   };
 
   const handleClaimDefeat = () => {
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
     sound.playButton();
     onBattleEnd(
       false,
@@ -2665,6 +2739,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   };
 
   const handleRematch = () => {
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
     sound.playButton();
     const won = matchState === 'victory';
     onBattleEnd(
@@ -2694,12 +2771,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const handleCloseModal = () => {
     clearPendingCriticalCry();
     clearOnlineTimers();
+    clearKoTimers();
     digimonVoice.stopSpeaking();
-    if (matchState === 'victory') {
+    const activeOutcome = koPhaseRef.current;
+    koPhaseRef.current = null;
+    setKoPhase(null);
+    if (matchState === 'victory' || activeOutcome === 'victory') {
       handleClaimVictory();
       return;
     }
-    if (matchState === 'defeat') {
+    if (matchState === 'defeat' || activeOutcome === 'defeat') {
       handleClaimDefeat();
       return;
     }
@@ -3308,7 +3389,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <BattleAttackVfx activeVfx={activeVfx} />
 
               <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 bg-slate-950/90 border border-slate-700 rounded-lg font-chakra text-xs font-semibold text-amber-300 z-20 whitespace-nowrap">
-                {isPlayerTurn ? 'Your Turn — Select Command' : `${opponentFighter.name} Acting...`}
+                {koPhase === 'victory'
+                  ? `💥 ${opponentFighter.name} fainted!`
+                  : koPhase === 'defeat'
+                  ? `💥 ${playerFighter.name} fainted!`
+                  : isPlayerTurn
+                  ? 'Your Turn — Select Command'
+                  : `${opponentFighter.name} Acting...`}
               </div>
 
               {/* Player Fighter Side */}
@@ -3376,6 +3463,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     action={playerActionAnim}
                     facing="right"
                     scale={1.0}
+                    showMoodIndicator={false}
                   />
 
                   {activeVfx?.isSignature && activeVfx.attacker === 'player' && (
@@ -3519,6 +3607,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     action={opponentActionAnim}
                     facing="left"
                     scale={1.0}
+                    showMoodIndicator={false}
                   />
 
                   {activeVfx?.isSignature && activeVfx.attacker === 'opponent' && (
@@ -3579,7 +3668,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     return (
                       <button
                         key={move.id}
-                        disabled={!isPlayerTurn || !hasMp}
+                        disabled={!isPlayerTurn || Boolean(koPhase) || !hasMp}
                         onClick={() => handleUseLearnedTechnique(move)}
                         className={`min-h-[54px] px-2.5 py-2 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
                           mult > 1
@@ -3624,7 +3713,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             {/* Core Combat Actions */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
-                disabled={!isPlayerTurn}
+                disabled={!isPlayerTurn || Boolean(koPhase)}
                 onClick={handlePlayerAttack}
                 className="min-h-[50px] px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-600 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold text-white cursor-pointer active:scale-95 transition-all"
               >
@@ -3635,7 +3724,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               </button>
 
               <button
-                disabled={!isPlayerTurn || playerFighter.sp < 50}
+                disabled={!isPlayerTurn || Boolean(koPhase) || playerFighter.sp < 50}
                 onClick={handlePlayerSpecial}
                 className="min-h-[50px] px-3 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-slate-950 border border-amber-300 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold cursor-pointer active:scale-95 transition-all"
               >
@@ -3647,7 +3736,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               </button>
 
               <button
-                disabled={!isPlayerTurn}
+                disabled={!isPlayerTurn || Boolean(koPhase)}
                 onClick={handlePlayerDefend}
                 className="min-h-[50px] px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-600 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold text-white cursor-pointer active:scale-95 transition-all"
               >
@@ -3658,7 +3747,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               </button>
 
               <button
-                disabled={!isPlayerTurn}
+                disabled={!isPlayerTurn || Boolean(koPhase)}
                 onClick={handlePlayerCharge}
                 className="min-h-[50px] px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-600 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold text-white cursor-pointer active:scale-95 transition-all"
               >
@@ -3680,7 +3769,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   return (
                     <button
                       key={tier}
-                      disabled={!isPlayerTurn || !canHeal}
+                      disabled={!isPlayerTurn || Boolean(koPhase) || !canHeal}
                       onClick={() => handleUseBattleRecovery(tier)}
                       className="min-h-[38px] px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/35 rounded-xl flex items-center gap-1.5 font-chakra text-xs font-semibold text-emerald-200 cursor-pointer tabular-nums"
                     >

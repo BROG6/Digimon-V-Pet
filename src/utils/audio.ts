@@ -731,6 +731,40 @@ class SoundEngine {
     }, intervalMs);
   }
 
+  // Battle KO / Faint collapse sound
+  public playFaint() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(95, now + 0.42);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    this.trackSource(osc, gain);
+    osc.start(now);
+    osc.stop(now + 0.48);
+
+    // Subtle floor thud at end of collapse
+    const thudOsc = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thudOsc.type = 'sine';
+    thudOsc.frequency.setValueAtTime(125, now + 0.34);
+    thudOsc.frequency.exponentialRampToValueAtTime(52, now + 0.46);
+    thudGain.gain.setValueAtTime(0.0001, now);
+    thudGain.gain.setValueAtTime(0.13, now + 0.34);
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    thudOsc.connect(thudGain);
+    thudGain.connect(ctx.destination);
+    this.trackSource(thudOsc, thudGain);
+    thudOsc.start(now + 0.34);
+    thudOsc.stop(now + 0.5);
+  }
+
   // Aliases for component convenience
   public playEvolution() {
     this.playDigivolve();

@@ -326,8 +326,12 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const [opponentFighter, setOpponentFighter] = useState<BattleFighter | null>(null);
   const [battleLogs, setBattleLogs] = useState<BattleLogEntry[]>([]);
   const [isPlayerTurn, setIsPlayerTurn] = useState<boolean>(true);
-  const [playerActionAnim, setPlayerActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick'>('idle');
-  const [opponentActionAnim, setOpponentActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick'>('idle');
+  const [playerActionAnim, setPlayerActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick' | 'faint'>('idle');
+  const [opponentActionAnim, setOpponentActionAnim] = useState<'idle' | 'attack' | 'attack_melee' | 'attack_ranged' | 'happy' | 'sick' | 'faint'>('idle');
+  const [koPhase, setKoPhase] = useState<'victory' | 'defeat' | null>(null);
+  const koPhaseRef = useRef<'victory' | 'defeat' | null>(null);
+  const koTimersRef = useRef<number[]>([]);
+  const pendingResultRef = useRef<AdventureBattleResult | null>(null);
   const [playerStatus, setPlayerStatus] = useState<CombatStatusState>(() => createInitialCombatStatus());
   const [opponentStatus, setOpponentStatus] = useState<CombatStatusState>(() => createInitialCombatStatus());
   const [turnTick, setTurnTick] = useState<number>(0);
@@ -372,6 +376,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     activeWave: null,
   });
   latestBattleRef.current = { playerFighter, opponentFighter, playerStatus, opponentStatus, activeWave };
+
+  const clearKoTimers = () => {
+    koTimersRef.current.forEach((id) => window.clearTimeout(id));
+    koTimersRef.current = [];
+  };
 
   const clearPendingCriticalCry = () => {
     if (criticalCryTimerRef.current !== null) {
@@ -462,6 +471,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       clearPendingCriticalCry();
+      clearKoTimers();
+      koPhaseRef.current = null;
+      setKoPhase(null);
+      pendingResultRef.current = null;
       digimonVoice.stopSpeaking();
       opponentTurnLockRef.current = false;
       playerActionReadyAtRef.current = 0;
@@ -505,6 +518,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       }
     } else {
       clearPendingCriticalCry();
+      clearKoTimers();
+      koPhaseRef.current = null;
+      setKoPhase(null);
+      pendingResultRef.current = null;
       opponentTurnLockRef.current = false;
       digimonVoice.stopSpeaking();
     }
@@ -621,6 +638,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       isPlayer: false,
     };
 
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
+    pendingResultRef.current = null;
     completionReportedRef.current = false;
     clearPendingCriticalCry();
     prevPlayerHpRef.current = player.currentHp;
@@ -1196,13 +1217,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       }, hitDelayMs);
 
       trackTimer(() => {
-        setOpponentActionAnim('idle');
+        if (!koPhaseRef.current) {
+          setOpponentActionAnim('idle');
+        }
         setOpponentEffect('none');
         setPlayerEffect('none');
         setActiveVfx(null);
 
         const waitFinishAt = Date.now();
         const returnControlWhenQuiet = () => {
+          if (koPhaseRef.current) {
+            opponentTurnLockRef.current = false;
+            return;
+          }
           if (digimonVoice.isSpeaking() && Date.now() - waitFinishAt < 900) {
             trackTimer(returnControlWhenQuiet, 100);
             return;
@@ -1248,12 +1275,65 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     const walkBerries = walkLootRef.current.filter((f) => f === 'berry').length + forkEffectRef.current.extraBerry;
     const forkBonusBits = forkEffectRef.current.bonusBits;
 
-    if (opponentFighter.currentHp <= 0) {
-      completionReportedRef.current = true;
+    const triggerAdventureKoSequence = (
+      won: boolean,
+      result: AdventureBattleResult,
+      zoneIdForReroll?: string
+    ) => {
+      const outcome: 'victory' | 'defeat' = won ? 'victory' : 'defeat';
+      clearKoTimers();
+      koPhaseRef.current = outcome;
+      setKoPhase(outcome);
+      pendingResultRef.current = result;
+      setIsPlayerTurn(false);
       setActiveTimingEvent(null);
       clearPendingCriticalCry();
       digimonVoice.stopSpeaking();
-      sound.playVictory();
+
+      const startDelayMs = 420;
+      const t1 = window.setTimeout(() => {
+        setPlayerEffect('none');
+        setOpponentEffect('none');
+        setActiveVfx(null);
+        sound.playFaint();
+        triggerHaptic('medium');
+        if (won) {
+          setOpponentActionAnim('faint');
+          setPlayerActionAnim('idle');
+          showDamagePopup('opponent', 'K.O.!', 'text-rose-300 font-black text-sm');
+        } else {
+          setPlayerActionAnim('faint');
+          setOpponentActionAnim('idle');
+          showDamagePopup('player', 'FAINTED!', 'text-rose-400 font-black text-sm');
+        }
+      }, startDelayMs);
+
+      const t2 = window.setTimeout(() => {
+        if (won) {
+          setPlayerActionAnim('happy');
+        } else {
+          setOpponentActionAnim('happy');
+        }
+      }, startDelayMs + 720);
+
+      const t3 = window.setTimeout(() => {
+        if (won) sound.playVictory();
+        if (!won && zoneIdForReroll) {
+          rerollZoneWaves(zoneIdForReroll);
+        }
+        pendingResultRef.current = null;
+        koPhaseRef.current = null;
+        setKoPhase(null);
+        setLastResult(result);
+        onAdventureComplete(result);
+        setView(outcome);
+      }, startDelayMs + 1480);
+
+      koTimersRef.current.push(t1, t2, t3);
+    };
+
+    if (opponentFighter.currentHp <= 0) {
+      completionReportedRef.current = true;
 
       const prevCleared = clearedMap[selectedZone.id] ?? 0;
       const isFirstClearOfWave = activeWave.waveNumber > prevCleared;
@@ -1304,15 +1384,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         statYield,
       };
 
-      setLastResult(result);
-      onAdventureComplete(result);
-      setView('victory');
+      triggerAdventureKoSequence(true, result);
       return;
     } else if (playerFighter.currentHp <= 0) {
       completionReportedRef.current = true;
-      setActiveTimingEvent(null);
-      clearPendingCriticalCry();
-      digimonVoice.stopSpeaking();
       const result: AdventureBattleResult = {
         zoneId: selectedZone.id,
         waveNumber: activeWave.waveNumber,
@@ -1335,10 +1410,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         opponentSpeciesId: opponentFighter.speciesId,
       };
 
-      rerollZoneWaves(selectedZone.id);
-      setLastResult(result);
-      onAdventureComplete(result);
-      setView('defeat');
+      triggerAdventureKoSequence(false, result, selectedZone.id);
       return;
     }
 
@@ -1516,7 +1588,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     }, hitDelayMs);
 
     setTimeout(() => {
-      setPlayerActionAnim('idle');
+      if (!koPhaseRef.current) {
+        setPlayerActionAnim('idle');
+      }
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
@@ -1645,7 +1719,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     }, hitDelayMs);
 
     setTimeout(() => {
-      setPlayerActionAnim('idle');
+      if (!koPhaseRef.current) {
+        setPlayerActionAnim('idle');
+      }
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
@@ -1790,7 +1866,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     }, hitDelayMs);
 
     setTimeout(() => {
-      setPlayerActionAnim('idle');
+      if (!koPhaseRef.current) {
+        setPlayerActionAnim('idle');
+      }
       setPlayerEffect('none');
       setOpponentEffect('none');
       setActiveVfx(null);
@@ -1985,11 +2063,21 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
   const handleCloseModal = () => {
     clearPendingCriticalCry();
+    clearKoTimers();
     digimonVoice.stopSpeaking();
     sound.playButton();
-    if (view === 'battling' && playerFighter) {
+    if (pendingResultRef.current) {
+      const pending = pendingResultRef.current;
+      pendingResultRef.current = null;
+      if (!pending.won) {
+        rerollZoneWaves(pending.zoneId);
+      }
+      onAdventureComplete(pending);
+    } else if (view === 'battling' && playerFighter) {
       onSyncHp?.(Math.max(0, playerFighter.currentHp));
     }
+    koPhaseRef.current = null;
+    setKoPhase(null);
     onClose();
   };
 
@@ -2477,7 +2565,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
                 {/* Turn Status Banner */}
                 <div className="absolute top-2.5 left-1/2 -translate-x-1/2 px-3 py-1 bg-slate-950/90 border border-slate-700 rounded-lg font-chakra font-semibold text-xs text-amber-300 z-20 whitespace-nowrap">
-                  {isPlayerTurn
+                  {koPhase === 'victory'
+                    ? `💥 ${opponentFighter.name} fainted!`
+                    : koPhase === 'defeat'
+                    ? `💥 ${playerFighter.name} fainted!`
+                    : isPlayerTurn
                     ? 'Your Turn — Choose Command'
                     : `${opponentFighter.name} (${activeWave.stageLabel}) Acting...`}
                 </div>
@@ -2547,6 +2639,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       action={playerActionAnim}
                       facing="right"
                       scale={1.0}
+                      showMoodIndicator={false}
                     />
 
                     {activeVfx?.isSignature && activeVfx.attacker === 'player' && (
@@ -2678,6 +2771,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       action={opponentActionAnim}
                       facing="left"
                       scale={1.0}
+                      showMoodIndicator={false}
                     />
 
                     {activeVfx?.isSignature && activeVfx.attacker === 'opponent' && (
@@ -2729,7 +2823,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     return (
                       <button
                         key={move.id}
-                        disabled={!isPlayerTurn || !hasMp}
+                        disabled={!isPlayerTurn || Boolean(koPhase) || !hasMp}
                         onClick={() => handleUseLearnedTechnique(move)}
                         className={`min-h-[54px] px-2.5 py-2 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
                           mult > 1
@@ -2773,7 +2867,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
               {/* Combat Action Buttons */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button
-                  disabled={!isPlayerTurn}
+                  disabled={!isPlayerTurn || Boolean(koPhase)}
                   onClick={handlePlayerAttack}
                   className="min-h-[54px] px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-600 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold text-white cursor-pointer active:scale-95 transition-all"
                 >
@@ -2784,7 +2878,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </button>
 
                 <button
-                  disabled={!isPlayerTurn || playerFighter.sp < 50}
+                  disabled={!isPlayerTurn || Boolean(koPhase) || playerFighter.sp < 50}
                   onClick={handlePlayerSpecial}
                   className="min-h-[54px] px-3 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-slate-950 border border-amber-300 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold cursor-pointer active:scale-95 transition-all"
                 >
@@ -2796,7 +2890,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </button>
 
                 <button
-                  disabled={!isPlayerTurn}
+                  disabled={!isPlayerTurn || Boolean(koPhase)}
                   onClick={handlePlayerDefend}
                   className="min-h-[54px] px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-600 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold text-white cursor-pointer active:scale-95 transition-all"
                 >
@@ -2807,7 +2901,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </button>
 
                 <button
-                  disabled={!isPlayerTurn}
+                  disabled={!isPlayerTurn || Boolean(koPhase)}
                   onClick={handlePlayerCharge}
                   className="min-h-[54px] px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-600 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold text-white cursor-pointer active:scale-95 transition-all"
                 >
@@ -2829,7 +2923,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     return (
                       <button
                         key={tier}
-                        disabled={!isPlayerTurn || !canHeal}
+                        disabled={!isPlayerTurn || Boolean(koPhase) || !canHeal}
                         onClick={() => handleUseBattleRecovery(tier)}
                         className="min-h-[38px] px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/35 rounded-xl flex items-center gap-1.5 font-chakra text-xs font-semibold text-emerald-200 cursor-pointer tabular-nums"
                       >
@@ -2846,7 +2940,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
               {/* Field Supply Pouch + Retreat */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
-                  disabled={!isPlayerTurn || remainingMeat <= 0 || playerFighter.currentHp >= playerFighter.maxHp}
+                  disabled={!isPlayerTurn || Boolean(koPhase) || remainingMeat <= 0 || playerFighter.currentHp >= playerFighter.maxHp}
                   onClick={handleUseMeatInBattle}
                   className="min-h-[44px] px-3 py-2 bg-slate-950 hover:bg-slate-800 disabled:opacity-45 border border-amber-500/35 rounded-xl flex items-center justify-center gap-2 font-chakra text-xs font-semibold text-amber-200 cursor-pointer tabular-nums"
                 >
@@ -2855,7 +2949,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </button>
 
                 <button
-                  disabled={!isPlayerTurn || remainingVitamins <= 0}
+                  disabled={!isPlayerTurn || Boolean(koPhase) || remainingVitamins <= 0}
                   onClick={handleUseVitaminInBattle}
                   className="min-h-[44px] px-3 py-2 bg-slate-950 hover:bg-slate-800 disabled:opacity-45 border border-purple-500/35 rounded-xl flex items-center justify-center gap-2 font-chakra text-xs font-semibold text-purple-200 cursor-pointer tabular-nums"
                 >
@@ -2864,6 +2958,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </button>
 
                 <button
+                  disabled={Boolean(koPhase)}
                   onClick={() => {
                     sound.playButton();
                     if (playerFighter) {
@@ -2871,7 +2966,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     }
                     setView('zones');
                   }}
-                  className="min-h-[44px] px-3 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-700 rounded-xl font-chakra text-xs font-semibold text-slate-300 cursor-pointer"
+                  className="min-h-[44px] px-3 py-2 bg-slate-950 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 rounded-xl font-chakra text-xs font-semibold text-slate-300 cursor-pointer"
                 >
                   Retreat
                 </button>

@@ -557,9 +557,11 @@ export function formatCloudErrorMessage(err: unknown): string {
   }
   if (raw.includes('Missing or insufficient permissions') || raw.includes('permission-denied')) {
     let opTag = '';
+    let diagTag = '';
     if (raw.startsWith('{')) {
       try {
         const parsed = JSON.parse(raw) as {
+          error?: string;
           operationType?: string;
           path?: string | null;
           authInfo?: { emailVerified?: boolean | null; userId?: string | null };
@@ -570,12 +572,16 @@ export function formatCloudErrorMessage(err: unknown): string {
         if (parsed.operationType || parsed.path) {
           opTag = ` (${parsed.operationType || 'write'}: ${parsed.path || 'cloud'})`;
         }
+        if (parsed.error && parsed.error.includes('[')) {
+          const idx = parsed.error.indexOf('[');
+          diagTag = ` ${parsed.error.slice(idx)}`;
+        }
       } catch {}
     }
     if (auth.currentUser && auth.currentUser.emailVerified === false) {
       return 'Cloud permissions error: your Google account email is not verified.';
     }
-    return `Cloud permissions error while saving${opTag}. Tap Save Now to retry, or sign out and back in if the issue persists.`;
+    return `Cloud permissions error while saving${opTag}${diagTag}. Tap Save Now to retry, or sign out and back in if the issue persists.`;
   }
   if (raw.includes('not-found') || raw.includes('No document to update')) {
     return 'Cloud save entry was missing. Tap Save Now to recreate your cloud backup.';
@@ -1105,6 +1111,93 @@ export async function savePetToCloud(
       throw firstErr;
     }
   } catch (error) {
+    if (
+      isFirestoreErrorMatching(error, 'permission-denied') ||
+      isFirestoreErrorMatching(error, 'insufficient permissions')
+    ) {
+      const reasons: string[] = [];
+      try {
+        const curUser = auth.currentUser;
+        if (!curUser) {
+          reasons.push('no-auth-user');
+        } else {
+          if (curUser.uid !== uid) reasons.push(`uid-mismatch(${curUser.uid}!=${uid})`);
+          const tok = await curUser.getIdTokenResult().catch(() => null);
+          reasons.push(`tokenVerified=${String(tok?.claims?.email_verified)}`);
+        }
+        const userSnap = await getDoc(doc(db, 'users', uid)).catch((e) => {
+          reasons.push(`userGetErr=${e instanceof Error ? e.message : String(e)}`);
+          return null;
+        });
+        if (userSnap) {
+          reasons.push(`userExists=${userSnap.exists()}`);
+          if (userSnap.exists()) {
+            const uData = userSnap.data() as Record<string, unknown>;
+            reasons.push(`userUidMatch=${uData.uid === uid}`);
+            reasons.push(`userCreatedTs=${uData.createdAt instanceof Timestamp}`);
+          }
+        }
+        const saveSnap = await getDoc(saveRef).catch((e) => {
+          reasons.push(`saveGetErr=${e instanceof Error ? e.message : String(e)}`);
+          return null;
+        });
+        if (saveSnap) {
+          reasons.push(`saveExists=${saveSnap.exists()}`);
+          if (saveSnap.exists()) {
+            const sData = saveSnap.data() as Record<string, unknown>;
+            reasons.push(`saveOwner=${String(sData.ownerId)}`);
+            reasons.push(`saveCreatedTs=${sData.createdAt instanceof Timestamp}`);
+            reasons.push(`saveKeys=${Object.keys(sData).join(',')}`);
+          }
+        }
+        const p = sanitizedPet as unknown as Record<string, unknown>;
+        const badChecks: string[] = [];
+        if (typeof p.eggId !== 'string' || p.eggId.length < 1 || p.eggId.length > 64) badChecks.push('eggId');
+        if (typeof p.currentSpeciesId !== 'string' || p.currentSpeciesId.length < 1 || p.currentSpeciesId.length > 64) badChecks.push('speciesId');
+        if (!VALID_STAGES.includes(p.stage as DigimonStage)) badChecks.push(`stage:${String(p.stage)}`);
+        if (typeof p.nickname !== 'string' || p.nickname.length > 40) badChecks.push('nickname');
+        if (typeof p.activeRoomTheme !== 'string' || p.activeRoomTheme.length < 1 || p.activeRoomTheme.length > 64) badChecks.push('theme');
+        if ('roomWeather' in p && !VALID_WEATHERS.includes(p.roomWeather as RoomWeatherTheme)) badChecks.push('weather');
+        if ('lastFedFood' in p && !['meat', 'sirloin', 'mushroom', 'berry'].includes(String(p.lastFedFood))) badChecks.push('lastFedFood');
+        if (typeof p.birthTimestamp !== 'number' || p.birthTimestamp < 0) badChecks.push('birthTs');
+        if (typeof p.lastCareCheck !== 'number' || p.lastCareCheck < 0) badChecks.push('lastCareCheck');
+        if (!Number.isInteger(p.poopCount) || (p.poopCount as number) < 0 || (p.poopCount as number) > 10) badChecks.push('poopCount');
+        if (typeof p.hunger !== 'number' || p.hunger < 0 || p.hunger > 100) badChecks.push(`hunger:${String(p.hunger)}`);
+        if (typeof p.energy !== 'number' || p.energy < 0 || p.energy > 100) badChecks.push(`energy:${String(p.energy)}`);
+        if (typeof p.happiness !== 'number' || p.happiness < 0 || p.happiness > 100) badChecks.push(`happiness:${String(p.happiness)}`);
+        if (typeof p.discipline !== 'number' || p.discipline < 0 || p.discipline > 100) badChecks.push(`discipline:${String(p.discipline)}`);
+        if (typeof p.weight !== 'number' || p.weight < 0 || p.weight > 9999) badChecks.push(`weight:${String(p.weight)}`);
+        if (!Array.isArray(p.placedFurniture) || p.placedFurniture.length > 60) badChecks.push('placedFurniture');
+        if ('ownedSpecialItems' in p && (!Array.isArray(p.ownedSpecialItems) || p.ownedSpecialItems.length > 16)) badChecks.push('ownedSpecialItems');
+        if ('unlockedSpeciesIds' in p && (!Array.isArray(p.unlockedSpeciesIds) || p.unlockedSpeciesIds.length > 300)) badChecks.push('petUnlocked');
+        if ('learnedAttackIds' in p && (!Array.isArray(p.learnedAttackIds) || p.learnedAttackIds.length > 150)) badChecks.push('learnedAttackIds');
+        if ('equippedAttackIds' in p && (!Array.isArray(p.equippedAttackIds) || p.equippedAttackIds.length > 8)) badChecks.push('equippedAttackIds');
+        if ('battleHistory' in p && (!Array.isArray(p.battleHistory) || p.battleHistory.length > 15)) badChecks.push('battleHistory');
+        if ('rivalRecords' in p && (!isPlainObject(p.rivalRecords) || Object.keys(p.rivalRecords).length > 300)) badChecks.push('rivalRecords');
+        if ('unlockedCharms' in p && (!Array.isArray(p.unlockedCharms) || p.unlockedCharms.length > 12)) badChecks.push('unlockedCharms');
+        if ('equippedCharm' in p && p.equippedCharm !== null && (typeof p.equippedCharm !== 'string' || p.equippedCharm.length < 1 || p.equippedCharm.length > 32)) badChecks.push(`equippedCharm:${String(p.equippedCharm)}`);
+        if ('capsuleSpins' in p && (typeof p.capsuleSpins !== 'number' || p.capsuleSpins < 0)) badChecks.push(`capsuleSpins:${String(p.capsuleSpins)}`);
+        if ('dailyBounties' in p) {
+          const dbObj = p.dailyBounties as Record<string, unknown>;
+          if (
+            !dbObj ||
+            typeof dbObj !== 'object' ||
+            typeof dbObj.dateKey !== 'string' ||
+            dbObj.dateKey.length > 16 ||
+            typeof dbObj.streak !== 'number' ||
+            dbObj.streak < 0 ||
+            !Array.isArray(dbObj.bounties) ||
+            dbObj.bounties.length > 5
+          ) {
+            badChecks.push('dailyBounties');
+          }
+        }
+        if (badChecks.length > 0) reasons.push(`badPet=[${badChecks.join(',')}]`);
+      } catch {}
+      const baseMsg = error instanceof Error ? error.message : String(error);
+      const enriched = new Error(`${baseMsg} [${reasons.join('; ')}]`);
+      handleFirestoreError(enriched, OperationType.WRITE, path);
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

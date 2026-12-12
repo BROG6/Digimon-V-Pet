@@ -495,6 +495,7 @@ export default function App() {
 
   const cloudSyncEnabledRef = useRef<boolean>(false);
   const cloudDocExistsRef = useRef<boolean>(false);
+  const cloudSaveInFlightRef = useRef<Promise<boolean> | null>(null);
   const lastWrittenClientAtRef = useRef<number>(0);
   const lastLocalMutationAtRef = useRef<number>(Date.now());
   const lastCloudFingerprintRef = useRef<string>('');
@@ -864,37 +865,61 @@ export default function App() {
     if (isFreePlayActiveRef.current && !overridePet) {
       return false;
     }
-    const targetPet = overridePet || petRef.current;
-    const nextClientAt = Math.max(Date.now(), lastWrittenClientAtRef.current + 1);
-    setCloudSyncStatus('syncing');
-    setCloudSyncError(null);
-    try {
-      const res = await savePetToCloud(
-        uid,
-        {
-          clientUpdatedAt: nextClientAt,
-          unlockedSpeciesIds: targetPet.unlockedSpeciesIds || loadUnlockedSpeciesIds(),
-          preferences: {
-            dayNightPref,
-            savedDaytimeTheme: targetPet.activeRoomTheme || 'file-island',
-            alertsEnabled,
-            battleSfxEnabled,
+    if (cloudSaveInFlightRef.current) {
+      try {
+        await cloudSaveInFlightRef.current;
+      } catch {}
+      if (!overridePet && !dirtyCloudSaveRef.current) {
+        return true;
+      }
+    }
+
+    const runSave = async (): Promise<boolean> => {
+      const targetPet = overridePet || petRef.current;
+      const targetFingerprint = buildCloudSaveFingerprint(targetPet);
+      const nextClientAt = Math.round(Math.max(Date.now(), lastWrittenClientAtRef.current + 1));
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        const res = await savePetToCloud(
+          uid,
+          {
+            clientUpdatedAt: nextClientAt,
+            unlockedSpeciesIds: targetPet.unlockedSpeciesIds || loadUnlockedSpeciesIds(),
+            preferences: {
+              dayNightPref,
+              savedDaytimeTheme: targetPet.activeRoomTheme || 'file-island',
+              alertsEnabled,
+              battleSfxEnabled,
+            },
+            pet: targetPet,
           },
-          pet: targetPet,
-        },
-        cloudDocExistsRef.current
-      );
-      cloudDocExistsRef.current = true;
-      lastWrittenClientAtRef.current = res.clientUpdatedAt;
-      lastCloudFingerprintRef.current = buildCloudSaveFingerprint(targetPet);
-      dirtyCloudSaveRef.current = false;
-      setLastCloudSyncAt(res.clientUpdatedAt);
-      setCloudSyncStatus('synced');
-      return true;
-    } catch (err) {
-      setCloudSyncStatus('error');
-      setCloudSyncError(formatCloudErrorMessage(err));
-      return false;
+          cloudDocExistsRef.current
+        );
+        cloudDocExistsRef.current = true;
+        lastWrittenClientAtRef.current = res.clientUpdatedAt;
+        lastCloudFingerprintRef.current = targetFingerprint;
+        if (!overridePet) {
+          dirtyCloudSaveRef.current = buildCloudSaveFingerprint(petRef.current) !== targetFingerprint;
+        }
+        setLastCloudSyncAt(res.clientUpdatedAt);
+        setCloudSyncStatus('synced');
+        return true;
+      } catch (err) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(formatCloudErrorMessage(err));
+        return false;
+      }
+    };
+
+    const promise = runSave();
+    cloudSaveInFlightRef.current = promise;
+    try {
+      return await promise;
+    } finally {
+      if (cloudSaveInFlightRef.current === promise) {
+        cloudSaveInFlightRef.current = null;
+      }
     }
   };
 
@@ -1114,6 +1139,10 @@ export default function App() {
     }
     const ok = await performCloudSave(authUser.uid);
     if (ok) {
+      if (!cloudHasConflict) {
+        cloudSyncEnabledRef.current = true;
+        setCloudSyncListenerReady(true);
+      }
       showNotification('☁️ Saved Digimon progress to Google Cloud!');
     }
   };

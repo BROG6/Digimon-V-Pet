@@ -116,11 +116,103 @@ function clampStr(val: unknown, maxLen: number, fallback: string = ''): string {
   return s.slice(0, maxLen);
 }
 
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return val !== null && typeof val === 'object' && !Array.isArray(val);
+}
+
+function safeNonNegNum(val: unknown, fallback: number = 0): number {
+  return typeof val === 'number' && Number.isFinite(val) ? Math.max(0, val) : fallback;
+}
+
+function safeNonNegInt(val: unknown, fallback: number = 0): number {
+  return Math.round(safeNonNegNum(val, fallback));
+}
+
+const ALLOWED_CLOUD_PET_KEYS = new Set<string>([
+  'eggId',
+  'currentSpeciesId',
+  'stage',
+  'nickname',
+  'playerName',
+  'tamerProfile',
+  'birthTimestamp',
+  'hunger',
+  'energy',
+  'happiness',
+  'discipline',
+  'weight',
+  'strength',
+  'dpPoints',
+  'effort',
+  'isSick',
+  'isSleeping',
+  'lightsOff',
+  'poopCount',
+  'careMistakes',
+  'battlesWon',
+  'battlesTotal',
+  'lifetimeBattlesWon',
+  'trainingCount',
+  'stageBattlesWon',
+  'stageBattlesTotal',
+  'stageTrainingCount',
+  'equippedSpecialItem',
+  'ownedSpecialItems',
+  'digiBits',
+  'bigMeatStock',
+  'sirloinStock',
+  'mushroomStock',
+  'berryStock',
+  'lastFedFood',
+  'vitaminStock',
+  'activeRoomTheme',
+  'roomWeather',
+  'lastWeatherHappinessAt',
+  'nextWeatherChangeAt',
+  'placedFurniture',
+  'lastCareCheck',
+  'stageEnteredAt',
+  'evoGoalMetAt',
+  'evolutionLocked',
+  'isDead',
+  'diedAt',
+  'deathReason',
+  'sickSince',
+  'neglectTicks',
+  'lastHungerDropAt',
+  'lastPoopAt',
+  'lastEnergyRegenAt',
+  'lastHpRegenAt',
+  'careCallStartedAt',
+  'sleepCallStartedAt',
+  'isFrozen',
+  'frozenAt',
+  'adventureClearedWave',
+  'battleExp',
+  'unlockedSpeciesIds',
+  'battleStats',
+  'currentHp',
+  'recoverySmallStock',
+  'recoveryMediumStock',
+  'recoveryLargeStock',
+  'recoveryMaxStock',
+  'learnedAttackIds',
+  'equippedAttackIds',
+  'battleHistory',
+  'currentWinStreak',
+  'rivalRecords',
+  'dailyBounties',
+  'unlockedCharms',
+  'equippedCharm',
+  'capsuleSpins',
+]);
+
 export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[]): PetState {
   const cleanedUnlocked = resolveUnlockedSpeciesIds([
-    ...(unlockedSpeciesIds || []),
-    ...(pet.unlockedSpeciesIds || []),
+    ...(Array.isArray(unlockedSpeciesIds) ? unlockedSpeciesIds : []),
+    ...(Array.isArray(pet.unlockedSpeciesIds) ? pet.unlockedSpeciesIds : []),
   ])
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
     .map((id) => id.slice(0, 64))
     .slice(0, 300);
 
@@ -129,58 +221,76 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
     ? (pet.roomWeather as RoomWeatherTheme)
     : 'sunny';
 
-  const sanitized: PetState = {
-    ...stripUndefinedDeep(pet),
+  const strippedRaw = stripUndefinedDeep(pet) as unknown as Record<string, unknown>;
+  const filteredBase: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(strippedRaw)) {
+    if (ALLOWED_CLOUD_PET_KEYS.has(k) && v !== undefined) {
+      filteredBase[k] = v;
+    }
+  }
+
+  const now = Date.now();
+  const sanitized = {
+    ...filteredBase,
     eggId: clampStr(pet.eggId, 64, 'egg-courage') || 'egg-courage',
     currentSpeciesId: resolveValidSpeciesId(clampStr(pet.currentSpeciesId, 64, 'botamon')),
     stage,
     nickname: clampStr(pet.nickname, 40, ''),
     playerName: typeof pet.playerName === 'string' ? clampStr(pet.playerName, 40, '') : '',
-    birthTimestamp: Math.max(0, Math.round(Number(pet.birthTimestamp) || Date.now())),
-    lastCareCheck: Math.max(0, Math.round(Number(pet.lastCareCheck) || Date.now())),
+    birthTimestamp: safeNonNegInt(pet.birthTimestamp, now),
+    lastCareCheck: safeNonNegInt(pet.lastCareCheck, now),
     hunger: clampNum(pet.hunger, 0, 100, 90),
     energy: clampNum(pet.energy, 0, 100, 100),
     happiness: clampNum(pet.happiness, 0, 100, 100),
     discipline: clampNum(pet.discipline, 0, 100, 60),
     weight: clampNum(pet.weight, 0, 9999, 12),
-    strength: Math.max(0, Number(pet.strength) || 0),
-    dpPoints: Math.max(0, Number(pet.dpPoints) || 0),
-    digiBits: Math.max(0, Number(pet.digiBits) || 0),
-    bigMeatStock: Math.max(0, Number(pet.bigMeatStock) || 0),
-    vitaminStock: Math.max(0, Number(pet.vitaminStock) || 0),
+    strength: safeNonNegNum(pet.strength, 0),
+    dpPoints: safeNonNegNum(pet.dpPoints, 0),
+    digiBits: safeNonNegNum(pet.digiBits, 0),
+    bigMeatStock: safeNonNegNum(pet.bigMeatStock, 0),
+    sirloinStock: safeNonNegNum(pet.sirloinStock, 0),
+    mushroomStock: safeNonNegNum(pet.mushroomStock, 0),
+    berryStock: safeNonNegNum(pet.berryStock, 0),
+    vitaminStock: safeNonNegNum(pet.vitaminStock, 0),
     poopCount: clampInt(pet.poopCount, 0, 10, 0),
-    careMistakes: Math.max(0, Math.round(Number(pet.careMistakes) || 0)),
-    battlesWon: Math.max(0, Math.round(Number(pet.battlesWon) || 0)),
-    battlesTotal: Math.max(0, Math.round(Number(pet.battlesTotal) || 0)),
-    trainingCount: Math.max(0, Math.round(Number(pet.trainingCount) || 0)),
+    careMistakes: safeNonNegInt(pet.careMistakes, 0),
+    battlesWon: safeNonNegInt(pet.battlesWon, 0),
+    battlesTotal: safeNonNegInt(pet.battlesTotal, 0),
+    trainingCount: safeNonNegInt(pet.trainingCount, 0),
     isSick: Boolean(pet.isSick),
     isSleeping: Boolean(pet.isSleeping),
     lightsOff: Boolean(pet.lightsOff),
     activeRoomTheme: clampStr(pet.activeRoomTheme, 64, 'file-island') || 'file-island',
     roomWeather: weather,
-    placedFurniture: Array.isArray(pet.placedFurniture) ? stripUndefinedDeep(pet.placedFurniture).slice(0, 60) : [],
+    placedFurniture: Array.isArray(pet.placedFurniture)
+      ? stripUndefinedDeep(pet.placedFurniture).filter(isPlainObject).slice(0, 60)
+      : [],
     unlockedSpeciesIds: cleanedUnlocked,
-  };
+  } as unknown as PetState;
 
   if (typeof sanitized.deathReason === 'string') {
     sanitized.deathReason = sanitized.deathReason.slice(0, 200);
+  } else {
+    delete sanitized.deathReason;
   }
-  if (sanitized.lastFedFood !== undefined) {
-    if (
-      sanitized.lastFedFood !== 'meat' &&
-      sanitized.lastFedFood !== 'sirloin' &&
-      sanitized.lastFedFood !== 'mushroom' &&
-      sanitized.lastFedFood !== 'berry'
-    ) {
-      delete sanitized.lastFedFood;
-    }
+
+  if (
+    sanitized.lastFedFood !== 'meat' &&
+    sanitized.lastFedFood !== 'sirloin' &&
+    sanitized.lastFedFood !== 'mushroom' &&
+    sanitized.lastFedFood !== 'berry'
+  ) {
+    delete sanitized.lastFedFood;
   }
-  if (typeof sanitized.nextWeatherChangeAt === 'number' || sanitized.nextWeatherChangeAt !== undefined) {
-    sanitized.nextWeatherChangeAt = Math.max(0, Math.round(Number(sanitized.nextWeatherChangeAt) || Date.now()));
+
+  if (sanitized.nextWeatherChangeAt !== undefined) {
+    sanitized.nextWeatherChangeAt = safeNonNegInt(sanitized.nextWeatherChangeAt, now);
   }
+
   if (sanitized.capsuleSpins !== undefined) {
-    sanitized.capsuleSpins = Math.max(0, Math.round(Number(sanitized.capsuleSpins) || 0));
+    sanitized.capsuleSpins = safeNonNegInt(sanitized.capsuleSpins, 0);
   }
+
   if (sanitized.equippedCharm !== undefined) {
     const rawCharm: unknown = sanitized.equippedCharm;
     if (typeof rawCharm === 'string' && rawCharm.length > 0) {
@@ -189,46 +299,91 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
       sanitized.equippedCharm = null;
     }
   }
-  if (Array.isArray(sanitized.ownedSpecialItems)) {
-    sanitized.ownedSpecialItems = sanitized.ownedSpecialItems.slice(0, 16);
-  }
-  if (Array.isArray(sanitized.learnedAttackIds)) {
-    sanitized.learnedAttackIds = sanitized.learnedAttackIds.slice(0, 150);
-  }
-  if (Array.isArray(sanitized.equippedAttackIds)) {
-    sanitized.equippedAttackIds = sanitized.equippedAttackIds.slice(0, 8);
-  }
-  if (Array.isArray(sanitized.battleHistory)) {
-    sanitized.battleHistory = sanitized.battleHistory.slice(0, 15);
-  }
-  if (Array.isArray(sanitized.unlockedCharms)) {
-    sanitized.unlockedCharms = sanitized.unlockedCharms
-      .filter((c): c is NonNullable<PetState['equippedCharm']> => typeof c === 'string' && c.length > 0)
-      .slice(0, 12);
-  }
-  if (sanitized.rivalRecords && typeof sanitized.rivalRecords === 'object' && !Array.isArray(sanitized.rivalRecords)) {
-    const trimmedRivals: PetState['rivalRecords'] = {};
-    for (const [rid, rec] of Object.entries(sanitized.rivalRecords).slice(0, 300)) {
-      if (rid && rec && typeof rec === 'object') {
-        trimmedRivals[rid.slice(0, 64)] = {
-          wins: Math.max(0, Math.round(Number(rec.wins) || 0)),
-          losses: Math.max(0, Math.round(Number(rec.losses) || 0)),
-          lastFoughtAt: Math.max(0, Math.round(Number(rec.lastFoughtAt) || 0)),
-        };
-      }
+
+  if (sanitized.ownedSpecialItems !== undefined) {
+    if (Array.isArray(sanitized.ownedSpecialItems)) {
+      sanitized.ownedSpecialItems = sanitized.ownedSpecialItems
+        .filter((id): id is NonNullable<PetState['equippedSpecialItem']> => typeof id === 'string' && id.length > 0)
+        .slice(0, 16);
+    } else {
+      delete sanitized.ownedSpecialItems;
     }
-    sanitized.rivalRecords = trimmedRivals;
   }
-  if (sanitized.dailyBounties && typeof sanitized.dailyBounties === 'object') {
-    const dbState = sanitized.dailyBounties;
-    sanitized.dailyBounties = {
-      dateKey: clampStr(dbState.dateKey, 16, ''),
-      streak: Math.max(0, Math.round(Number(dbState.streak) || 0)),
-      ...(typeof dbState.lastStreakDateKey === 'string'
-        ? { lastStreakDateKey: clampStr(dbState.lastStreakDateKey, 16, '') }
-        : {}),
-      bounties: Array.isArray(dbState.bounties) ? stripUndefinedDeep(dbState.bounties).slice(0, 5) : [],
-    };
+
+  if (sanitized.learnedAttackIds !== undefined) {
+    if (Array.isArray(sanitized.learnedAttackIds)) {
+      sanitized.learnedAttackIds = sanitized.learnedAttackIds
+        .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        .slice(0, 150);
+    } else {
+      delete sanitized.learnedAttackIds;
+    }
+  }
+
+  if (sanitized.equippedAttackIds !== undefined) {
+    if (Array.isArray(sanitized.equippedAttackIds)) {
+      sanitized.equippedAttackIds = sanitized.equippedAttackIds
+        .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        .slice(0, 8);
+    } else {
+      delete sanitized.equippedAttackIds;
+    }
+  }
+
+  if (sanitized.battleHistory !== undefined) {
+    if (Array.isArray(sanitized.battleHistory)) {
+      sanitized.battleHistory = sanitized.battleHistory
+        .filter((entry) => isPlainObject(entry))
+        .slice(0, 15);
+    } else {
+      delete sanitized.battleHistory;
+    }
+  }
+
+  if (sanitized.unlockedCharms !== undefined) {
+    if (Array.isArray(sanitized.unlockedCharms)) {
+      sanitized.unlockedCharms = sanitized.unlockedCharms
+        .filter((c): c is NonNullable<PetState['equippedCharm']> => typeof c === 'string' && c.length > 0)
+        .slice(0, 12);
+    } else {
+      delete sanitized.unlockedCharms;
+    }
+  }
+
+  if (sanitized.rivalRecords !== undefined) {
+    if (isPlainObject(sanitized.rivalRecords)) {
+      const trimmedRivals: PetState['rivalRecords'] = {};
+      for (const [rid, rec] of Object.entries(sanitized.rivalRecords).slice(0, 300)) {
+        if (rid && isPlainObject(rec)) {
+          trimmedRivals[rid.slice(0, 64)] = {
+            wins: safeNonNegInt(rec.wins, 0),
+            losses: safeNonNegInt(rec.losses, 0),
+            lastFoughtAt: safeNonNegInt(rec.lastFoughtAt, 0),
+          };
+        }
+      }
+      sanitized.rivalRecords = trimmedRivals;
+    } else {
+      delete sanitized.rivalRecords;
+    }
+  }
+
+  if (sanitized.dailyBounties !== undefined) {
+    if (isPlainObject(sanitized.dailyBounties)) {
+      const dbState = sanitized.dailyBounties;
+      sanitized.dailyBounties = {
+        dateKey: clampStr(dbState.dateKey, 16, ''),
+        streak: safeNonNegInt(dbState.streak, 0),
+        ...(typeof dbState.lastStreakDateKey === 'string'
+          ? { lastStreakDateKey: clampStr(dbState.lastStreakDateKey, 16, '') }
+          : {}),
+        bounties: Array.isArray(dbState.bounties)
+          ? stripUndefinedDeep(dbState.bounties).filter(isPlainObject).slice(0, 5)
+          : [],
+      };
+    } else {
+      delete sanitized.dailyBounties;
+    }
   }
 
   return stripUndefinedDeep(sanitized);
@@ -400,8 +555,17 @@ export function formatCloudErrorMessage(err: unknown): string {
   if (raw.includes('auth/network-request-failed')) {
     return 'Network unavailable. Check your internet connection and try again.';
   }
-  if (raw.includes('Missing or insufficient permissions')) {
-    return 'Cloud permissions error. Make sure you are signed in with a verified Google account.';
+  if (raw.includes('Missing or insufficient permissions') || raw.includes('permission-denied')) {
+    if (auth.currentUser && auth.currentUser.emailVerified === false) {
+      return 'Cloud permissions error: your Google account email is not verified.';
+    }
+    return 'Cloud permissions error while saving. Tap Save Now to retry, or sign out and back in if the issue persists.';
+  }
+  if (raw.includes('not-found') || raw.includes('No document to update')) {
+    return 'Cloud save entry was missing. Tap Save Now to recreate your cloud backup.';
+  }
+  if (raw.includes('unavailable') || raw.includes('offline') || raw.includes('Failed to get document')) {
+    return 'Cloud Save is currently unreachable or offline. Your progress is saved locally and will sync when connected.';
   }
   return 'Unable to reach Google Cloud Save right now. Your progress is still saved on this device.';
 }
@@ -792,6 +956,13 @@ export async function loadCloudSaveDoc(
   }
 }
 
+function isFirestoreErrorMatching(error: unknown, pattern: string): boolean {
+  const code =
+    error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
+  const msg = error instanceof Error ? error.message : String(error);
+  return code.toLowerCase().includes(pattern) || msg.toLowerCase().includes(pattern);
+}
+
 export async function savePetToCloud(
   uid: string,
   payload: CloudSaveWritePayload,
@@ -799,9 +970,40 @@ export async function savePetToCloud(
 ): Promise<{ clientUpdatedAt: number; created: boolean }> {
   const path = `users/${uid}/saves/main`;
   const saveRef = doc(db, 'users', uid, 'saves', 'main');
+  const safeClientUpdatedAt = safeNonNegInt(payload.clientUpdatedAt, Date.now());
   const sanitizedPet = sanitizePetForCloud(payload.pet, payload.unlockedSpeciesIds);
   const sanitizedPrefs = sanitizePreferencesForCloud(payload.preferences);
-  const unlockedSpeciesIds = sanitizedPet.unlockedSpeciesIds || [];
+  const unlockedSpeciesIds = (sanitizedPet.unlockedSpeciesIds || []).filter(
+    (id): id is string => typeof id === 'string' && id.length > 0
+  );
+
+  const writeCreate = async () => {
+    await setDoc(saveRef, {
+      ownerId: uid,
+      schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
+      clientUpdatedAt: safeClientUpdatedAt,
+      unlockedSpeciesIds,
+      preferences: sanitizedPrefs,
+      pet: sanitizedPet,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    setLastSyncedMeta(uid, safeClientUpdatedAt);
+    return { clientUpdatedAt: safeClientUpdatedAt, created: true };
+  };
+
+  const writeUpdate = async () => {
+    await updateDoc(saveRef, {
+      schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
+      clientUpdatedAt: safeClientUpdatedAt,
+      unlockedSpeciesIds,
+      preferences: sanitizedPrefs,
+      pet: sanitizedPet,
+      updatedAt: serverTimestamp(),
+    });
+    setLastSyncedMeta(uid, safeClientUpdatedAt);
+    return { clientUpdatedAt: safeClientUpdatedAt, created: false };
+  };
 
   try {
     let docExists = knownExists;
@@ -810,31 +1012,28 @@ export async function savePetToCloud(
       docExists = existingSnap.exists();
     }
 
-    if (!docExists) {
-      await setDoc(saveRef, {
-        ownerId: uid,
-        schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
-        clientUpdatedAt: payload.clientUpdatedAt,
-        unlockedSpeciesIds,
-        preferences: sanitizedPrefs,
-        pet: sanitizedPet,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      setLastSyncedMeta(uid, payload.clientUpdatedAt);
-      return { clientUpdatedAt: payload.clientUpdatedAt, created: true };
-    }
+    try {
+      return docExists ? await writeUpdate() : await writeCreate();
+    } catch (firstErr) {
+      if (docExists && (isFirestoreErrorMatching(firstErr, 'not-found') || isFirestoreErrorMatching(firstErr, 'no document to update'))) {
+        return await writeCreate();
+      }
 
-    await updateDoc(saveRef, {
-      schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
-      clientUpdatedAt: payload.clientUpdatedAt,
-      unlockedSpeciesIds,
-      preferences: sanitizedPrefs,
-      pet: sanitizedPet,
-      updatedAt: serverTimestamp(),
-    });
-    setLastSyncedMeta(uid, payload.clientUpdatedAt);
-    return { clientUpdatedAt: payload.clientUpdatedAt, created: false };
+      if (
+        isFirestoreErrorMatching(firstErr, 'permission-denied') ||
+        isFirestoreErrorMatching(firstErr, 'insufficient permissions')
+      ) {
+        if (auth.currentUser?.uid === uid) {
+          await ensureUserProfileDoc(auth.currentUser).catch(() => {});
+        }
+        const liveSnap = await getDoc(saveRef).catch(() => null);
+        if (liveSnap) {
+          return liveSnap.exists() ? await writeUpdate() : await writeCreate();
+        }
+      }
+
+      throw firstErr;
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

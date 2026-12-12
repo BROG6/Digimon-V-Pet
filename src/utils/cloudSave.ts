@@ -1096,15 +1096,7 @@ export async function savePetToCloud(
           const liveConformant =
             liveSnap.exists() &&
             isConformantSaveDoc(liveSnap.data() as Record<string, unknown>);
-          try {
-            return liveConformant ? await writeUpdate() : await writeCreate();
-          } catch (retryErr) {
-            // If updateDoc still fails against an existing doc, attempt full schema rewrite via setDoc
-            if (liveConformant) {
-              return await writeCreate();
-            }
-            throw retryErr;
-          }
+          return liveConformant ? await writeUpdate() : await writeCreate();
         }
       }
 
@@ -1137,6 +1129,7 @@ export async function savePetToCloud(
             reasons.push(`userCreatedTs=${uData.createdAt instanceof Timestamp}`);
           }
         }
+        let existingPetObj: Record<string, unknown> | null = null;
         const saveSnap = await getDoc(saveRef).catch((e) => {
           reasons.push(`saveGetErr=${e instanceof Error ? e.message : String(e)}`);
           return null;
@@ -1155,6 +1148,11 @@ export async function savePetToCloud(
             if (extraTop.length > 0) reasons.push(`extraSaveKeys=${extraTop.join(',')}`);
             if (sData.ownerId !== uid) reasons.push(`saveOwner=${String(sData.ownerId)}`);
             if (!(sData.createdAt instanceof Timestamp)) reasons.push('saveCreatedNotTs');
+            reasons.push(`sSchema=${typeof sData.schemaVersion}:${String(sData.schemaVersion)}`);
+            reasons.push(`sClientAt=${typeof sData.clientUpdatedAt}`);
+            if (isPlainObject(sData.pet)) {
+              existingPetObj = sData.pet;
+            }
           }
         }
         const p = sanitizedPet as unknown as Record<string, unknown>;
@@ -1216,13 +1214,16 @@ export async function savePetToCloud(
             dbObj.dateKey.length > 16 ||
             typeof dbObj.streak !== 'number' ||
             dbObj.streak < 0 ||
-            ('lastStreakDateKey' in dbObj && (typeof dbObj.lastStreakDateKey !== 'string' || dbObj.lastStreakDateKey.length > 16)) ||
             !Array.isArray(dbObj.bounties) ||
+            ('lastStreakDateKey' in dbObj && (typeof dbObj.lastStreakDateKey !== 'string' || dbObj.lastStreakDateKey.length > 16)) ||
             dbObj.bounties.length > 5 ||
             (dbObj.bounties.length > 0 && !isPlainObject(dbObj.bounties[0]))
           ) {
             badChecks.push('dailyBounties');
           }
+        }
+        if (typeof safeClientUpdatedAt !== 'number' || !Number.isFinite(safeClientUpdatedAt) || safeClientUpdatedAt < 0) {
+          badChecks.push(`clientAt:${String(safeClientUpdatedAt)}`);
         }
         if (unlockedSpeciesIds.length > 300 || (unlockedSpeciesIds.length > 0 && typeof unlockedSpeciesIds[0] !== 'string')) {
           badChecks.push('topUnlocked');
@@ -1231,6 +1232,19 @@ export async function savePetToCloud(
           badChecks.push('prefs');
         }
         reasons.push(badChecks.length > 0 ? `badPet=[${badChecks.join(',')}]` : 'allChecksPass');
+
+        if (existingPetObj) {
+          const newKeys = Object.keys(p).filter((k) => !(k in existingPetObj!));
+          reasons.push(`newPetKeys=${newKeys.join(',') || 'none'}`);
+        }
+        reasons.push(`petBytes=${JSON.stringify(p).length}`);
+        try {
+          await updateDoc(saveRef, { updatedAt: serverTimestamp() });
+          reasons.push('probeTs=ok');
+        } catch (tsErr) {
+          const tMsg = tsErr instanceof Error ? tsErr.message : String(tsErr);
+          reasons.push(`probeTs=err(${tMsg.slice(0, 60)})`);
+        }
       } catch {}
       const baseMsg = error instanceof Error ? error.message : String(error);
       const enriched = new Error(`${baseMsg} [${reasons.join('; ')}]`);

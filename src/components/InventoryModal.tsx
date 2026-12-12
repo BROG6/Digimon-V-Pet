@@ -124,7 +124,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       id: 'vitamin',
       name: 'Digi-Vitamin',
       tag: 'Tonic & Cure',
-      effect: '+20 Energy · Cures Sickness · +2 STR · +5 DP',
+      effect: '+5 Energy · Cures Sickness (Overuse Causes Sickness!) · +2 STR · +5 DP',
       sourceHint: 'Digi-Shop, Meat Catch & Adventure Mode',
       stock: pet.vitaminStock,
       icon: <PixelVitaminIcon className="w-8 h-8" />,

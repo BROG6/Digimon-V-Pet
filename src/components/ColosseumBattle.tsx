@@ -33,6 +33,7 @@ import {
   tickEndOfTurnStatuses,
 } from '../utils/battleMechanics';
 import {
+  BATTLE_ENERGY_COST,
   HEAL_ITEM_ORDER,
   HEAL_ITEM_SPECS,
   HealItemTier,
@@ -317,6 +318,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const effectiveStats = getEffectiveBattleStats(pet, species);
   const persistentMaxHp = effectiveStats.maxHp;
   const persistentCurrentHp = getEffectivePetCurrentHp(pet, persistentMaxHp);
+  const hasEnoughEnergy = pet.energy >= BATTLE_ENERGY_COST;
 
   const clearPendingCriticalCry = () => {
     if (criticalCryTimerRef.current !== null) {
@@ -715,7 +717,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   };
 
   const handleStartQuickMatch = (rivalSpeciesId?: string) => {
-    if (persistentCurrentHp <= 0) {
+    if (persistentCurrentHp <= 0 || !hasEnoughEnergy) {
       sound.playAlert();
       return;
     }
@@ -764,7 +766,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       sound.playAlert();
       return;
     }
-    if (persistentCurrentHp <= 0) {
+    if (persistentCurrentHp <= 0 || !hasEnoughEnergy) {
       sound.playAlert();
       return;
     }
@@ -815,7 +817,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       sound.playAlert();
       return;
     }
-    if (persistentCurrentHp <= 0) {
+    if (persistentCurrentHp <= 0 || !hasEnoughEnergy) {
       sound.playAlert();
       return;
     }
@@ -870,7 +872,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       sound.playAlert();
       return;
     }
-    if (persistentCurrentHp <= 0) {
+    if (persistentCurrentHp <= 0 || !hasEnoughEnergy) {
       sound.playAlert();
       return;
     }
@@ -2857,27 +2859,37 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         {/* LOBBY STATE */}
         {matchState === 'lobby' && (
           <div className="py-5 space-y-4">
-            {/* Persistent HP & Quick Recovery Status */}
+            {/* Persistent HP, Energy & Quick Recovery Status */}
             <div className={`p-3 rounded-2xl border flex flex-col gap-2.5 ${
-              persistentCurrentHp <= 0
+              persistentCurrentHp <= 0 || !hasEnoughEnergy
                 ? 'bg-rose-950/55 border-rose-500/50'
                 : persistentCurrentHp < persistentMaxHp * 0.45
                 ? 'bg-amber-950/45 border-amber-500/40'
                 : 'bg-slate-950/80 border-slate-800'
             }`}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-chakra font-bold text-xs sm:text-sm text-white">
-                  <HeartPulse className={`w-4 h-4 ${persistentCurrentHp <= 0 ? 'text-rose-400' : 'text-emerald-400'}`} />
-                  <span>
-                    Partner HP: {persistentCurrentHp} / {persistentMaxHp}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 font-chakra font-bold text-xs sm:text-sm text-white">
+                    <HeartPulse className={`w-4 h-4 ${persistentCurrentHp <= 0 ? 'text-rose-400' : 'text-emerald-400'}`} />
+                    <span>
+                      HP: {persistentCurrentHp} / {persistentMaxHp}
+                    </span>
                   </span>
-                </span>
+                  <span className="inline-flex items-center gap-1 font-chakra font-bold text-xs sm:text-sm text-white tabular-nums">
+                    <Zap className={`w-4 h-4 ${!hasEnoughEnergy ? 'text-amber-400' : 'text-cyan-400'}`} />
+                    <span>
+                      Energy: {pet.energy} / 100 ({BATTLE_ENERGY_COST}/fight)
+                    </span>
+                  </span>
+                </div>
                 <span className="text-[11px] font-chakra text-slate-300">
                   {persistentCurrentHp <= 0
                     ? '0 HP — Heal before battling!'
+                    : !hasEnoughEnergy
+                    ? `Need ${BATTLE_ENERGY_COST} Energy — feed Mushrooms, take Vitamins, or rest!`
                     : persistentCurrentHp < persistentMaxHp
                     ? 'Damaged from previous fight (slowly regens out of battle)'
-                    : 'Full Battle Health'}
+                    : 'Ready for Battle'}
                 </span>
               </div>
               {persistentCurrentHp < persistentMaxHp && (
@@ -2982,7 +2994,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <div
                 onClick={() => handleStartQuickMatch()}
                 className={`p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-2xl transition-all flex items-center justify-between gap-3 ${
-                  persistentCurrentHp <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400/70 cursor-pointer'
+                  persistentCurrentHp <= 0 || !hasEnoughEnergy ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400/70 cursor-pointer'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -2991,15 +3003,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   </div>
                   <div className="min-w-0">
                     <h5 className="font-chakra font-bold text-white text-sm">Arena Battle</h5>
-                    <p className="text-slate-400 text-[11px] truncate">Colosseum stage rival battle</p>
+                    <p className="text-slate-400 text-[11px] truncate">
+                      Colosseum stage rival ({BATTLE_ENERGY_COST} EN)
+                    </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  disabled={persistentCurrentHp <= 0}
+                  disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
                   className="min-h-[40px] px-3.5 py-1.5 bg-slate-800 hover:bg-indigo-500 hover:text-slate-950 disabled:opacity-45 text-indigo-200 border border-indigo-500/40 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
                 >
-                  Fight
+                  {persistentCurrentHp <= 0 ? '0 HP' : !hasEnoughEnergy ? 'Low EN' : 'Fight'}
                 </button>
               </div>
 
@@ -3054,7 +3068,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                         <button
                           key={oppId}
                           type="button"
-                          disabled={persistentCurrentHp <= 0}
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
                           onClick={() => handleStartQuickMatch(oppId)}
                           className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-indigo-950/70 border border-slate-700 hover:border-indigo-400/70 disabled:opacity-45 text-xs font-chakra flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
@@ -3124,16 +3138,22 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       <div className="space-y-1.5">
                         <button
                           type="button"
-                          disabled={persistentCurrentHp <= 0 || isBusyAction}
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
                           onClick={handleSearchOnlineBattle}
                           className="w-full min-h-[42px] bg-indigo-500 hover:bg-indigo-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer flex items-center justify-center gap-1.5"
                         >
                           <Search className="w-4 h-4" />
-                          <span>{persistentCurrentHp <= 0 ? 'Need HP to Battle' : 'Search for Battle'}</span>
+                          <span>
+                            {persistentCurrentHp <= 0
+                              ? 'Need HP to Battle'
+                              : !hasEnoughEnergy
+                              ? `Need ${BATTLE_ENERGY_COST} Energy`
+                              : 'Search for Battle'}
+                          </span>
                         </button>
                         <button
                           type="button"
-                          disabled={persistentCurrentHp <= 0 || isBusyAction}
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
                           onClick={() => handleHostOnlineRoom('public')}
                           className="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-indigo-200 font-chakra text-[11px] font-semibold cursor-pointer"
                         >
@@ -3156,11 +3176,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       <div className="space-y-2">
                         <button
                           type="button"
-                          disabled={persistentCurrentHp <= 0 || isBusyAction}
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
                           onClick={() => handleHostOnlineRoom('private')}
                           className="w-full min-h-[40px] bg-cyan-500 hover:bg-cyan-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer"
                         >
-                          {persistentCurrentHp <= 0 ? 'Need HP to Battle' : 'Create PIN Room'}
+                          {persistentCurrentHp <= 0
+                            ? 'Need HP to Battle'
+                            : !hasEnoughEnergy
+                            ? `Need ${BATTLE_ENERGY_COST} Energy`
+                            : 'Create PIN Room'}
                         </button>
                         <div className="flex items-center gap-1.5">
                           <input
@@ -3178,7 +3202,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                           />
                           <button
                             type="button"
-                            disabled={persistentCurrentHp <= 0 || isBusyAction || pinInput.length !== 4}
+                            disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction || pinInput.length !== 4}
                             onClick={handleJoinByPin}
                             className="h-10 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs cursor-pointer shrink-0"
                           >
@@ -3235,17 +3259,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             <div className="flex flex-col sm:flex-row gap-2.5 w-full max-w-md pt-1">
               <button
                 type="button"
-                disabled={persistentCurrentHp <= 0 || isBusyAction}
+                disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
                 onClick={() => handleHostOnlineRoom('public')}
-                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-sm cursor-pointer"
+                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-sm cursor-pointer"
               >
                 Host Public Battle
               </button>
               <button
                 type="button"
-                disabled={persistentCurrentHp <= 0 || isBusyAction}
+                disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
                 onClick={handleSearchOnlineBattle}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-chakra font-bold text-sm cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-chakra font-bold text-sm cursor-pointer"
               >
                 Search Again
               </button>

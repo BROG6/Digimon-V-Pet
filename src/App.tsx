@@ -124,10 +124,15 @@ import {
   saveUnlockedSpeciesIds,
 } from './utils/evolutionEngine';
 import {
+  BATTLE_ENERGY_COST,
   HEAL_ITEM_SPECS,
   HealItemTier,
   TRAINING_ENERGY_COST,
+  VITAMIN_ENERGY_GAIN,
+  VITAMIN_OVERUSE_HAPPINESS_PENALTY,
   advanceCareState,
+  applyVitaminDoseToPet,
+  clearVitaminHistoryProfile,
   computeFutureCareAlertSchedule,
   evaluateCareNeeds,
   formatEarlyBedtimeLabel,
@@ -1600,58 +1605,83 @@ export default function App() {
 
         const care = await consumeNativeOverlayCareActions();
         const hasPoopCleaned = Boolean(care.poopCleaned);
-        const hasCareDelta = care.meatUsed > 0 || care.vitUsed > 0 || care.praiseCount > 0 || hasPoopCleaned;
+        const hasCareDelta =
+          care.meatUsed > 0 ||
+          care.sirloinUsed > 0 ||
+          care.mushroomUsed > 0 ||
+          care.berryUsed > 0 ||
+          care.vitUsed > 0 ||
+          care.praiseCount > 0 ||
+          hasPoopCleaned;
         const hasChatMsgs = care.pendingUserMessages && care.pendingUserMessages.length > 0;
         if (hasCareDelta || hasChatMsgs) {
           const now = Date.now();
           setPet((prev) => {
             if (prev.stage === 'egg' || prev.isDead) return prev;
             const usedMeat = Math.min(prev.bigMeatStock, Math.max(0, care.meatUsed));
+            const usedSirloin = Math.min(prev.sirloinStock ?? 0, Math.max(0, care.sirloinUsed));
+            const usedMushroom = Math.min(prev.mushroomStock ?? 0, Math.max(0, care.mushroomUsed));
+            const usedBerry = Math.min(prev.berryStock ?? 0, Math.max(0, care.berryUsed));
+            const totalFoodUsed = usedMeat + usedSirloin + usedMushroom + usedBerry;
             const usedVit = Math.min(prev.vitaminStock, Math.max(0, care.vitUsed));
             const praises = Math.max(0, care.praiseCount);
-            const curedSick = usedVit > 0;
-            const nextHunger = Math.min(100, prev.hunger + usedMeat * 25);
-            const nextEnergy = Math.min(100, prev.energy + usedVit * 20);
-            const nextPoopCount = hasPoopCleaned ? 0 : prev.poopCount;
-            let nextTamerProfile = prev.tamerProfile;
-            if (hasChatMsgs) {
-              for (const msg of care.pendingUserMessages) {
-                const updatedProfile = extractTamerProfileFacts(msg, nextTamerProfile);
-                if (updatedProfile) {
-                  nextTamerProfile = updatedProfile;
-                }
-              }
-            }
-            return {
+
+            const hungerGain =
+              usedMeat * 25 + usedSirloin * 50 + usedMushroom * 18 + usedBerry * 12;
+            const weightGain = usedMeat * 2 + usedSirloin * 4 + usedMushroom * 1;
+            const foodEnergyGain = usedMushroom * 15;
+            const foodHappyGain = usedMeat * 10 + usedSirloin * 20 + usedBerry * 20;
+
+            let working: PetState = {
               ...prev,
               bigMeatStock: prev.bigMeatStock - usedMeat,
-              vitaminStock: prev.vitaminStock - usedVit,
-              hunger: nextHunger,
-              weight: prev.weight + usedMeat * 2,
-              energy: nextEnergy,
-              poopCount: nextPoopCount,
+              sirloinStock: (prev.sirloinStock ?? 0) - usedSirloin,
+              mushroomStock: (prev.mushroomStock ?? 0) - usedMushroom,
+              berryStock: (prev.berryStock ?? 0) - usedBerry,
+              hunger: Math.min(100, prev.hunger + hungerGain),
+              weight: prev.weight + weightGain,
+              energy: Math.min(100, prev.energy + foodEnergyGain),
+              poopCount: hasPoopCleaned ? 0 : prev.poopCount,
               lastPoopAt: hasPoopCleaned
                 ? Math.max(prev.lastPoopAt ?? 0, care.lastPoopCleanedAtMs || now)
                 : prev.lastPoopAt,
-              isSick: curedSick ? false : prev.isSick,
-              sickSince: curedSick ? undefined : prev.sickSince,
-              neglectTicks: curedSick || usedMeat > 0 || hasPoopCleaned ? 0 : prev.neglectTicks,
+              neglectTicks: totalFoodUsed > 0 || hasPoopCleaned ? 0 : prev.neglectTicks,
               lastHungerDropAt:
-                usedMeat > 0
+                totalFoodUsed > 0
                   ? Math.max(prev.lastHungerDropAt ?? 0, care.lastMeatAtMs || now)
                   : prev.lastHungerDropAt,
-              careCallStartedAt:
-                nextHunger > 0 && nextPoopCount < 4 && nextEnergy > 0
-                  ? undefined
-                  : prev.careCallStartedAt,
               happiness: Math.min(
                 100,
-                prev.happiness + usedMeat * 10 + usedVit * 20 + praises * 15 + (hasPoopCleaned ? 5 : 0)
+                prev.happiness + foodHappyGain + praises * 15 + (hasPoopCleaned ? 5 : 0)
               ),
               discipline: hasPoopCleaned
                 ? Math.min(100, (prev.discipline ?? 50) + 1)
                 : prev.discipline,
-              tamerProfile: nextTamerProfile,
+            };
+
+            for (let i = 0; i < usedVit; i++) {
+              const doseTs = care.vitTimestampsMs[i] ?? now + i;
+              const { nextPet } = applyVitaminDoseToPet(working, doseTs);
+              working = nextPet;
+            }
+
+            if (hasChatMsgs) {
+              let chatProfile = working.tamerProfile;
+              for (const msg of care.pendingUserMessages) {
+                const updatedProfile = extractTamerProfileFacts(msg, chatProfile);
+                if (updatedProfile) {
+                  chatProfile = updatedProfile;
+                }
+              }
+              working = { ...working, tamerProfile: chatProfile };
+            }
+
+            return {
+              ...working,
+              careCallStartedAt:
+                working.hunger > 0 && working.poopCount < 4 && working.energy > 0
+                  ? undefined
+                  : prev.careCallStartedAt,
             };
           });
         }
@@ -1792,6 +1822,10 @@ export default function App() {
     pet.tamerProfile,
     evolutionCheck.can,
     pet.bigMeatStock,
+    pet.sirloinStock,
+    pet.mushroomStock,
+    pet.berryStock,
+    pet.lastFedFood,
     pet.vitaminStock,
     pet.lastHungerDropAt,
     pet.lastPoopAt,
@@ -2157,41 +2191,55 @@ export default function App() {
     handleFeedFood('berry');
   };
 
-  const handleGiveVitamin = () => {
-    if (!requireAliveAndHatched()) return;
-    if (pet.vitaminStock <= 0) {
+  const handleGiveVitamin = (): { ok: boolean; overused?: boolean } => {
+    if (!requireAliveAndHatched()) return { ok: false };
+    const currentPet = petRef.current;
+    if (currentPet.vitaminStock <= 0) {
       sound.playAlert();
       showNotification('Out of Vitamins! Buy some from the Digi-Shop or catch in mini-game');
-      return;
+      return { ok: false };
     }
-    sound.playMedicine();
-    setHudAction({ pose: 'eating', nonce: Date.now() + Math.random(), eatItem: 'vitamin' });
+    const now = Date.now();
+    const monName = currentPet.nickname?.trim() || currentSpecies?.name || 'Digimon';
+    const preview = applyVitaminDoseToPet(currentPet, now);
+
+    if (preview.overused) {
+      sound.playAlert();
+      triggerHaptic('heavy');
+    } else {
+      sound.playMedicine();
+    }
+    setHudAction({ pose: 'eating', nonce: now + Math.random(), eatItem: 'vitamin' });
+
     setPet((prev) => {
-      const now = Date.now();
-      const nextEnergy = Math.min(100, prev.energy + 20);
+      const { nextPet, overused } = applyVitaminDoseToPet(prev, now);
+      if (overused) {
+        return nextPet;
+      }
       const nextProfile = prev.isSick
-        ? appendBondMemory(bumpBondScore(prev.tamerProfile, 4, now), {
+        ? appendBondMemory(bumpBondScore(nextPet.tamerProfile, 4, now), {
             kind: 'recovery',
             summary: 'Cured sickness together with vitamin medicine',
             timestamp: now,
           })
-        : bumpBondScore(prev.tamerProfile, 1, now);
+        : bumpBondScore(nextPet.tamerProfile, 1, now);
       return {
-        ...prev,
-        vitaminStock: prev.vitaminStock - 1,
-        isSick: false,
-        sickSince: undefined,
-        neglectTicks: 0,
-        energy: nextEnergy,
-        strength: prev.strength + 2,
-        dpPoints: prev.dpPoints + 5,
+        ...nextPet,
         tamerProfile: nextProfile,
         dailyBounties: prev.isSick
           ? advanceDailyBountyState(prev.dailyBounties, 'clean_care', 1, now)
           : prev.dailyBounties,
       };
     });
-    showNotification('Gave Vitamin Protein! 💊 (Cured sickness & restored energy!)');
+
+    if (preview.overused) {
+      showNotification(
+        `🤢 Too many Vitamins! ${monName} got sick & unhappy (-${VITAMIN_OVERUSE_HAPPINESS_PENALTY} Happy). Use Digital Antivirus or wait!`
+      );
+    } else {
+      showNotification(`Gave Vitamin Protein! 💊 (+${VITAMIN_ENERGY_GAIN} Energy, +2 STR, +5 DP)`);
+    }
+    return { ok: true, overused: preview.overused };
   };
 
   const handleCleanPoop = () => {
@@ -2705,14 +2753,17 @@ export default function App() {
       const nextStock = Math.max(0, getRecoveryStockCount(prev, tier) - 1);
       const nextHp = Math.min(prevMaxHp, prevCurHp + getHealAmountForTier(tier, prevMaxHp));
 
+      const baseProfile = spec.curesSickness
+        ? clearVitaminHistoryProfile(prev.tamerProfile)
+        : prev.tamerProfile;
       const nextProfile =
         spec.curesSickness && prev.isSick
-          ? appendBondMemory(bumpBondScore(prev.tamerProfile, 4, now), {
+          ? appendBondMemory(bumpBondScore(baseProfile, 4, now), {
               kind: 'recovery',
               summary: `Recovered from illness with ${spec.name}`,
               timestamp: now,
             })
-          : bumpBondScore(prev.tamerProfile, 1, now);
+          : bumpBondScore(baseProfile, 1, now);
 
       return {
         ...prev,
@@ -2842,7 +2893,8 @@ export default function App() {
         stageBattlesWon: won ? (prev.stageBattlesWon ?? 0) + 1 : (prev.stageBattlesWon ?? 0),
         digiBits: prev.digiBits + coinsReward,
         dpPoints: prev.dpPoints + dpReward,
-        energy: Math.max(10, prev.energy - 15),
+        energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
+        lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         battleStats: nextBattleStats,
         currentHp: finalHp,
         lastHpRegenAt: now,
@@ -2993,7 +3045,8 @@ export default function App() {
         mushroomStock: (prev.mushroomStock ?? 0) + (result.mushroomGained ?? 0),
         berryStock: (prev.berryStock ?? 0) + (result.berryGained ?? 0),
         vitaminStock: Math.max(0, prev.vitaminStock - result.vitaminsUsed) + result.vitaminsGained,
-        energy: Math.max(10, prev.energy - 12),
+        energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
+        lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         battleStats: nextBattleStats,
         currentHp: finalHp,
         lastHpRegenAt: now,
@@ -3266,6 +3319,10 @@ export default function App() {
         lastHpRegenAt,
         careCallStartedAt,
         lastHungerDropAt,
+        tamerProfile:
+          itemId === 'medicine' || itemId === 'miracle_elixir'
+            ? clearVitaminHistoryProfile(prev.tamerProfile)
+            : prev.tamerProfile,
       };
     });
 

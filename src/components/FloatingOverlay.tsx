@@ -64,7 +64,7 @@ interface FloatingOverlayProps {
   egg?: DigiEggInfo;
   onFeedMeat: () => void;
   onFeedFood?: (food: FoodKind) => { ok: boolean; refused?: boolean } | boolean | void;
-  onGiveVitamin: () => void;
+  onGiveVitamin: () => { ok: boolean; overused?: boolean } | void;
   onCleanPoop: () => void;
   onPet: () => void;
   onForageReward?: (reward: 'meat' | 'friends') => void;
@@ -1734,16 +1734,26 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       onGiveVitamin();
       return;
     }
+    const result = onGiveVitamin();
+    if (result && typeof result === 'object' && !result.ok) {
+      return;
+    }
+    const wasOverused = Boolean(result && typeof result === 'object' && result.overused);
     eatLockUntilRef.current = Date.now() + 2650;
     setActiveEatItem('vitamin');
     setCurrentAction('eat');
-    onGiveVitamin();
     setTimeout(() => {
-      setCurrentAction('happy');
+      if (wasOverused) {
+        setCurrentAction('sick');
+        triggerFloatMicroMood('annoyed', 2600);
+        showShortSpeech('Ugh... too many vitamins! My tummy hurts... 🤢', 3400);
+      } else {
+        setCurrentAction('happy');
+      }
       setTimeout(() => {
-        setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : pet.isSick ? 'sick' : 'idle');
-      }, 900);
-    }, 1700);
+        setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : (wasOverused || petVitalsRef.current.isSick) ? 'sick' : 'idle');
+      }, 1000);
+    }, 1500);
   };
 
   const toggleSound = () => {

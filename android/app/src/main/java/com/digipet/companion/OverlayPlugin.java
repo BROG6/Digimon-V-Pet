@@ -25,6 +25,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 @CapacitorPlugin(name = "OverlayPlugin")
 public class OverlayPlugin extends Plugin {
@@ -225,6 +229,10 @@ public class OverlayPlugin extends Plugin {
         int battlesTotal = readIntOption(call, "battlesTotal", 0);
         int careMistakes = readIntOption(call, "careMistakes", 0);
         int bigMeatStock = readIntOption(call, "bigMeatStock", -1);
+        int sirloinStock = readIntOption(call, "sirloinStock", -1);
+        int mushroomStock = readIntOption(call, "mushroomStock", -1);
+        int berryStock = readIntOption(call, "berryStock", -1);
+        String lastFedFood = normalizeFoodKind(call.getString("lastFedFood", "meat"));
         int vitaminStock = readIntOption(call, "vitaminStock", -1);
         String stage = call.getString("stage", "rookie");
         Boolean isFrozen = call.getBoolean("isFrozen", false);
@@ -267,31 +275,60 @@ public class OverlayPlugin extends Plugin {
 
         android.content.SharedPreferences syncPrefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
+        int pendingSirloin = Math.max(0, syncPrefs.getInt("pendingSirloinUsed", 0));
+        int pendingMushroom = Math.max(0, syncPrefs.getInt("pendingMushroomUsed", 0));
+        int pendingBerry = Math.max(0, syncPrefs.getInt("pendingBerryUsed", 0));
         int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
+        int pendingVitOveruse = Math.max(0, syncPrefs.getInt("pendingVitOveruseCount", 0));
         int pendingPraise = Math.max(0, syncPrefs.getInt("pendingPraiseCount", 0));
         long lastOverlayMeatAtMs = syncPrefs.getLong("lastOverlayMeatAtMs", 0L);
         boolean pendingPoopCleaned = syncPrefs.getBoolean("pendingPoopCleaned", false);
         long lastOverlayPoopCleanAtMs = syncPrefs.getLong("lastOverlayPoopCleanAtMs", 0L);
+        String pendingVitTimestampsJson = syncPrefs.getString("pendingVitTimestampsJson", "[]");
 
         if (bigMeatStock < 0) {
             bigMeatStock = Math.max(0, syncPrefs.getInt("lastKnownMeatStock", 0) - pendingMeat);
         } else {
             bigMeatStock = Math.max(0, bigMeatStock - pendingMeat);
         }
+        if (sirloinStock < 0) {
+            sirloinStock = Math.max(0, syncPrefs.getInt("lastKnownSirloinStock", 0) - pendingSirloin);
+        } else {
+            sirloinStock = Math.max(0, sirloinStock - pendingSirloin);
+        }
+        if (mushroomStock < 0) {
+            mushroomStock = Math.max(0, syncPrefs.getInt("lastKnownMushroomStock", 0) - pendingMushroom);
+        } else {
+            mushroomStock = Math.max(0, mushroomStock - pendingMushroom);
+        }
+        if (berryStock < 0) {
+            berryStock = Math.max(0, syncPrefs.getInt("lastKnownBerryStock", 0) - pendingBerry);
+        } else {
+            berryStock = Math.max(0, berryStock - pendingBerry);
+        }
         if (vitaminStock < 0) {
             vitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", 0) - pendingVit);
         } else {
             vitaminStock = Math.max(0, vitaminStock - pendingVit);
         }
-        if (pendingMeat > 0) {
-            hunger = Math.min(100, hunger + pendingMeat * 25);
+
+        int totalPendingFood = pendingMeat + pendingSirloin + pendingMushroom + pendingBerry;
+        if (totalPendingFood > 0) {
+            hunger = Math.min(100, hunger + pendingMeat * 25 + pendingSirloin * 50 + pendingMushroom * 18 + pendingBerry * 12);
+            if (pendingMushroom > 0) {
+                energy = Math.min(100, energy + pendingMushroom * 15);
+            }
             if (lastOverlayMeatAtMs > lastHungerDropAtMs) {
                 lastHungerDropAtMs = lastOverlayMeatAtMs;
             }
         }
         if (pendingVit > 0) {
-            isSick = false;
-            energy = Math.min(100, energy + pendingVit * 20);
+            energy = Math.min(100, energy + pendingVit * 5);
+            if (pendingVitOveruse > 0) {
+                isSick = true;
+            } else {
+                isSick = false;
+            }
         }
         if (pendingPoopCleaned) {
             poopCount = 0;
@@ -299,12 +336,17 @@ public class OverlayPlugin extends Plugin {
                 lastPoopAtMs = lastOverlayPoopCleanAtMs;
             }
         }
-        if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0 || pendingPoopCleaned) {
-            happiness = Math.min(
-                100,
-                happiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0)
-            );
+        if (totalPendingFood > 0 || pendingVitOveruse > 0 || pendingPraise > 0 || pendingPoopCleaned) {
+            int happyGain = pendingMeat * 10 + pendingSirloin * 20 + pendingBerry * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0);
+            int happyLoss = pendingVitOveruse * 25;
+            happiness = Math.max(0, Math.min(100, happiness + happyGain - happyLoss));
         }
+
+        String mergedVitHistoryJson = mergeVitaminHistoryJson(
+            tamerProfileJson,
+            pendingVitTimestampsJson,
+            System.currentTimeMillis()
+        );
 
         android.content.SharedPreferences.Editor prefEd = syncPrefs.edit()
             .putInt("lastKnownHunger", hunger)
@@ -316,7 +358,12 @@ public class OverlayPlugin extends Plugin {
             .putBoolean("lastKnownIsInjured", isInjured)
             .putBoolean("lastKnownCanEvolve", canEvolve)
             .putInt("lastKnownMeatStock", bigMeatStock)
+            .putInt("lastKnownSirloinStock", sirloinStock)
+            .putInt("lastKnownMushroomStock", mushroomStock)
+            .putInt("lastKnownBerryStock", berryStock)
+            .putString("activeFoodKind", lastFedFood)
             .putInt("lastKnownVitStock", vitaminStock)
+            .putString("lastKnownVitHistoryJson", mergedVitHistoryJson)
             .putString("petStage", stage != null ? stage : "rookie")
             .putBoolean("isPetFrozen", isFrozen != null ? isFrozen : false)
             .putLong("hungerHeartMs", hungerHeartMs)
@@ -383,6 +430,10 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("battlesTotal", battlesTotal);
         serviceIntent.putExtra("careMistakes", careMistakes);
         serviceIntent.putExtra("bigMeatStock", bigMeatStock);
+        serviceIntent.putExtra("sirloinStock", sirloinStock);
+        serviceIntent.putExtra("mushroomStock", mushroomStock);
+        serviceIntent.putExtra("berryStock", berryStock);
+        serviceIntent.putExtra("lastFedFood", lastFedFood);
         serviceIntent.putExtra("vitaminStock", vitaminStock);
         serviceIntent.putExtra("stage", stage != null ? stage : "rookie");
         serviceIntent.putExtra("isFrozen", isFrozen != null ? isFrozen : false);
@@ -490,17 +541,39 @@ public class OverlayPlugin extends Plugin {
         Context ctx = getActivity() != null ? getActivity() : getContext();
         android.content.SharedPreferences prefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
         int meatUsed = prefs.getInt("pendingMeatUsed", 0);
+        int sirloinUsed = prefs.getInt("pendingSirloinUsed", 0);
+        int mushroomUsed = prefs.getInt("pendingMushroomUsed", 0);
+        int berryUsed = prefs.getInt("pendingBerryUsed", 0);
         int vitUsed = prefs.getInt("pendingVitUsed", 0);
+        String vitTimestampsJson = prefs.getString("pendingVitTimestampsJson", "[]");
+        boolean hasVitTimestamps = vitTimestampsJson != null && !vitTimestampsJson.isEmpty() && !"[]".equals(vitTimestampsJson);
         int praiseCount = prefs.getInt("pendingPraiseCount", 0);
         long lastMeatAtMs = prefs.getLong("lastOverlayMeatAtMs", 0L);
         boolean poopCleaned = prefs.getBoolean("pendingPoopCleaned", false);
         long lastPoopCleanedAtMs = prefs.getLong("lastOverlayPoopCleanAtMs", 0L);
         String pendingUserChatJson = prefs.getString("pendingUserChatJson", "");
         boolean hasChat = pendingUserChatJson != null && !pendingUserChatJson.isEmpty();
-        if (meatUsed != 0 || vitUsed != 0 || praiseCount != 0 || lastMeatAtMs != 0L || poopCleaned || lastPoopCleanedAtMs != 0L || hasChat) {
+        if (
+            meatUsed != 0 ||
+            sirloinUsed != 0 ||
+            mushroomUsed != 0 ||
+            berryUsed != 0 ||
+            vitUsed != 0 ||
+            hasVitTimestamps ||
+            praiseCount != 0 ||
+            lastMeatAtMs != 0L ||
+            poopCleaned ||
+            lastPoopCleanedAtMs != 0L ||
+            hasChat
+        ) {
             prefs.edit()
                 .remove("pendingMeatUsed")
+                .remove("pendingSirloinUsed")
+                .remove("pendingMushroomUsed")
+                .remove("pendingBerryUsed")
                 .remove("pendingVitUsed")
+                .remove("pendingVitOveruseCount")
+                .remove("pendingVitTimestampsJson")
                 .remove("pendingPraiseCount")
                 .remove("lastOverlayMeatAtMs")
                 .remove("pendingPoopCleaned")
@@ -510,13 +583,60 @@ public class OverlayPlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("meatUsed", meatUsed);
+        ret.put("sirloinUsed", sirloinUsed);
+        ret.put("mushroomUsed", mushroomUsed);
+        ret.put("berryUsed", berryUsed);
         ret.put("vitUsed", vitUsed);
+        ret.put("vitTimestampsJson", hasVitTimestamps ? vitTimestampsJson : "[]");
         ret.put("praiseCount", praiseCount);
         ret.put("lastMeatAtMs", lastMeatAtMs);
         ret.put("poopCleaned", poopCleaned);
         ret.put("lastPoopCleanedAtMs", lastPoopCleanedAtMs);
         ret.put("pendingUserMessagesJson", hasChat ? pendingUserChatJson : "[]");
         call.resolve(ret);
+    }
+
+    private static String normalizeFoodKind(String raw) {
+        if ("sirloin".equals(raw) || "mushroom".equals(raw) || "berry".equals(raw)) {
+            return raw;
+        }
+        return "meat";
+    }
+
+    private static String mergeVitaminHistoryJson(String tamerProfileJson, String pendingTimestampsJson, long nowMs) {
+        long cutoff = nowMs - 15L * 60_000L;
+        List<Long> combined = new ArrayList<>();
+        try {
+            if (tamerProfileJson != null && !tamerProfileJson.isEmpty()) {
+                JSONObject prof = new JSONObject(tamerProfileJson);
+                JSONArray arr = prof.optJSONArray("recentVitaminAt");
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        long ts = arr.optLong(i, 0L);
+                        if (ts >= cutoff && ts <= nowMs + 60_000L) {
+                            combined.add(ts);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (pendingTimestampsJson != null && !pendingTimestampsJson.isEmpty()) {
+                JSONArray arr = new JSONArray(pendingTimestampsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    long ts = arr.optLong(i, 0L);
+                    if (ts >= cutoff && ts <= nowMs + 60_000L) {
+                        combined.add(ts);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        JSONArray out = new JSONArray();
+        int start = Math.max(0, combined.size() - 8);
+        for (int i = start; i < combined.size(); i++) {
+            out.put(combined.get(i));
+        }
+        return out.toString();
     }
 
     @PluginMethod

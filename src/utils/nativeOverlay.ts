@@ -36,6 +36,10 @@ export interface OverlayLaunchParams {
   battlesTotal?: number;
   careMistakes?: number;
   bigMeatStock?: number;
+  sirloinStock?: number;
+  mushroomStock?: number;
+  berryStock?: number;
+  lastFedFood?: 'meat' | 'sirloin' | 'mushroom' | 'berry';
   vitaminStock?: number;
   stage?: string;
   isFrozen?: boolean;
@@ -84,7 +88,11 @@ export interface OverlayPluginInterface {
   consumePendingEvolution(): Promise<{ speciesId: string | null; evolvedAt: number }>;
   consumePendingCareActions(): Promise<{
     meatUsed: number;
+    sirloinUsed?: number;
+    mushroomUsed?: number;
+    berryUsed?: number;
     vitUsed: number;
+    vitTimestampsJson?: string;
     praiseCount: number;
     lastMeatAtMs?: number;
     poopCleaned?: boolean;
@@ -245,7 +253,11 @@ export async function consumeNativeOverlayEvolution(): Promise<{ speciesId: stri
 
 export async function consumeNativeOverlayCareActions(): Promise<{
   meatUsed: number;
+  sirloinUsed: number;
+  mushroomUsed: number;
+  berryUsed: number;
   vitUsed: number;
+  vitTimestampsMs: number[];
   praiseCount: number;
   lastMeatAtMs: number;
   poopCleaned: boolean;
@@ -255,7 +267,11 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   if (!Capacitor.isNativePlatform()) {
     return {
       meatUsed: 0,
+      sirloinUsed: 0,
+      mushroomUsed: 0,
+      berryUsed: 0,
       vitUsed: 0,
+      vitTimestampsMs: [],
       praiseCount: 0,
       lastMeatAtMs: 0,
       poopCleaned: false,
@@ -274,9 +290,22 @@ export async function consumeNativeOverlayCareActions(): Promise<{
         }
       } catch {}
     }
+    let vitTimestampsMs: number[] = [];
+    if (res?.vitTimestampsJson) {
+      try {
+        const parsedTs = JSON.parse(res.vitTimestampsJson);
+        if (Array.isArray(parsedTs)) {
+          vitTimestampsMs = parsedTs.filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
+        }
+      } catch {}
+    }
     return {
       meatUsed: typeof res?.meatUsed === 'number' ? res.meatUsed : 0,
+      sirloinUsed: typeof res?.sirloinUsed === 'number' ? res.sirloinUsed : 0,
+      mushroomUsed: typeof res?.mushroomUsed === 'number' ? res.mushroomUsed : 0,
+      berryUsed: typeof res?.berryUsed === 'number' ? res.berryUsed : 0,
       vitUsed: typeof res?.vitUsed === 'number' ? res.vitUsed : 0,
+      vitTimestampsMs,
       praiseCount: typeof res?.praiseCount === 'number' ? res.praiseCount : 0,
       lastMeatAtMs: typeof res?.lastMeatAtMs === 'number' ? res.lastMeatAtMs : 0,
       poopCleaned: Boolean(res?.poopCleaned),
@@ -286,7 +315,11 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   } catch {
     return {
       meatUsed: 0,
+      sirloinUsed: 0,
+      mushroomUsed: 0,
+      berryUsed: 0,
       vitUsed: 0,
+      vitTimestampsMs: [],
       praiseCount: 0,
       lastMeatAtMs: 0,
       poopCleaned: false,

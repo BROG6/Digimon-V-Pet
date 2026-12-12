@@ -152,6 +152,7 @@ public class FloatingPetService extends Service {
     private WindowManager.LayoutParams hudStatsParams;
     private LinearLayout hudButtonsContainer;
     private WindowManager.LayoutParams hudButtonsParams;
+    private TextView hudFoodIconLabel;
     private TextView hudMeatLabel;
     private TextView hudVitLabel;
     private boolean hudVisible = false;
@@ -274,6 +275,10 @@ public class FloatingPetService extends Service {
     private int petBattlesTotal = 0;
     private int petCareMistakes = 0;
     private int petBigMeatStock = 0;
+    private int petSirloinStock = 0;
+    private int petMushroomStock = 0;
+    private int petBerryStock = 0;
+    private String activeFoodKind = "meat";
     private int petVitaminStock = 0;
     private String petStage = "rookie";
     private boolean isPetFrozen = false;
@@ -1191,6 +1196,7 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("battlesWon")) ed.putInt("savedBattlesWon", intent.getIntExtra("battlesWon", 0));
         if (intent.hasExtra("battlesTotal")) ed.putInt("savedBattlesTotal", intent.getIntExtra("battlesTotal", 0));
         if (intent.hasExtra("careMistakes")) ed.putInt("savedCareMistakes", intent.getIntExtra("careMistakes", 0));
+        if (intent.hasExtra("lastFedFood")) ed.putString("activeFoodKind", normalizeFoodKind(intent.getStringExtra("lastFedFood")));
         if (intent.hasExtra("spriteUrl")) ed.putString("savedSpriteUrl", intent.getStringExtra("spriteUrl"));
         if (intent.hasExtra("sheetWidth")) ed.putInt("savedSheetWidth", intent.getIntExtra("sheetWidth", 200));
         if (intent.hasExtra("sheetHeight")) ed.putInt("savedSheetHeight", intent.getIntExtra("sheetHeight", 200));
@@ -1404,6 +1410,9 @@ public class FloatingPetService extends Service {
                 } catch (Exception ignored) {}
             }
             int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
+            int pendingSirloin = Math.max(0, syncPrefs.getInt("pendingSirloinUsed", 0));
+            int pendingMushroom = Math.max(0, syncPrefs.getInt("pendingMushroomUsed", 0));
+            int pendingBerry = Math.max(0, syncPrefs.getInt("pendingBerryUsed", 0));
             int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
             boolean pendingPoopCleaned = syncPrefs.getBoolean("pendingPoopCleaned", false);
             long lastOverlayPoopCleanAtMs = syncPrefs.getLong("lastOverlayPoopCleanAtMs", 0L);
@@ -1416,6 +1425,10 @@ public class FloatingPetService extends Service {
             isPetInjured = syncPrefs.getBoolean("lastKnownIsInjured", isPetInjured);
             isCanEvolve = syncPrefs.getBoolean("lastKnownCanEvolve", isCanEvolve);
             petBigMeatStock = Math.max(0, syncPrefs.getInt("lastKnownMeatStock", petBigMeatStock) - pendingMeat);
+            petSirloinStock = Math.max(0, syncPrefs.getInt("lastKnownSirloinStock", petSirloinStock) - pendingSirloin);
+            petMushroomStock = Math.max(0, syncPrefs.getInt("lastKnownMushroomStock", petMushroomStock) - pendingMushroom);
+            petBerryStock = Math.max(0, syncPrefs.getInt("lastKnownBerryStock", petBerryStock) - pendingBerry);
+            activeFoodKind = normalizeFoodKind(syncPrefs.getString("activeFoodKind", activeFoodKind));
             petVitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", petVitaminStock) - pendingVit);
             petStage = syncPrefs.getString("petStage", petStage);
             isPetFrozen = syncPrefs.getBoolean("isPetFrozen", isPetFrozen);
@@ -1453,7 +1466,11 @@ public class FloatingPetService extends Service {
         if (incPoopAnchor <= 0L) incPoopAnchor = nowMs;
 
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
+        int pendingSirloin = Math.max(0, syncPrefs.getInt("pendingSirloinUsed", 0));
+        int pendingMushroom = Math.max(0, syncPrefs.getInt("pendingMushroomUsed", 0));
+        int pendingBerry = Math.max(0, syncPrefs.getInt("pendingBerryUsed", 0));
         int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
+        int pendingVitOveruse = Math.max(0, syncPrefs.getInt("pendingVitOveruseCount", 0));
         int pendingPraise = Math.max(0, syncPrefs.getInt("pendingPraiseCount", 0));
         long lastOverlayMeatAtMs = syncPrefs.getLong("lastOverlayMeatAtMs", 0L);
         boolean pendingPoopCleaned = syncPrefs.getBoolean("pendingPoopCleaned", false);
@@ -1479,20 +1496,48 @@ public class FloatingPetService extends Service {
         } else {
             petBigMeatStock = Math.max(0, syncPrefs.getInt("lastKnownMeatStock", petBigMeatStock) - pendingMeat);
         }
+        if (intent.hasExtra("sirloinStock")) {
+            petSirloinStock = Math.max(0, intent.getIntExtra("sirloinStock", petSirloinStock) - pendingSirloin);
+        } else {
+            petSirloinStock = Math.max(0, syncPrefs.getInt("lastKnownSirloinStock", petSirloinStock) - pendingSirloin);
+        }
+        if (intent.hasExtra("mushroomStock")) {
+            petMushroomStock = Math.max(0, intent.getIntExtra("mushroomStock", petMushroomStock) - pendingMushroom);
+        } else {
+            petMushroomStock = Math.max(0, syncPrefs.getInt("lastKnownMushroomStock", petMushroomStock) - pendingMushroom);
+        }
+        if (intent.hasExtra("berryStock")) {
+            petBerryStock = Math.max(0, intent.getIntExtra("berryStock", petBerryStock) - pendingBerry);
+        } else {
+            petBerryStock = Math.max(0, syncPrefs.getInt("lastKnownBerryStock", petBerryStock) - pendingBerry);
+        }
+        if (intent.hasExtra("lastFedFood")) {
+            activeFoodKind = normalizeFoodKind(intent.getStringExtra("lastFedFood"));
+        } else {
+            activeFoodKind = normalizeFoodKind(syncPrefs.getString("activeFoodKind", activeFoodKind));
+        }
         if (intent.hasExtra("vitaminStock")) {
             petVitaminStock = Math.max(0, intent.getIntExtra("vitaminStock", petVitaminStock) - pendingVit);
         } else {
             petVitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", petVitaminStock) - pendingVit);
         }
-        if (pendingMeat > 0) {
-            petHunger = Math.min(100, petHunger + pendingMeat * 25);
+        int totalPendingFood = pendingMeat + pendingSirloin + pendingMushroom + pendingBerry;
+        if (totalPendingFood > 0) {
+            petHunger = Math.min(100, petHunger + pendingMeat * 25 + pendingSirloin * 50 + pendingMushroom * 18 + pendingBerry * 12);
+            if (pendingMushroom > 0) {
+                petEnergy = Math.min(100, petEnergy + pendingMushroom * 15);
+            }
             if (lastOverlayMeatAtMs > incAnchor) {
                 incAnchor = lastOverlayMeatAtMs;
             }
         }
         if (pendingVit > 0) {
-            isPetSick = false;
-            petEnergy = Math.min(100, petEnergy + pendingVit * 20);
+            petEnergy = Math.min(100, petEnergy + pendingVit * 5);
+            if (pendingVitOveruse > 0) {
+                isPetSick = true;
+            } else {
+                isPetSick = false;
+            }
         }
         if (pendingPoopCleaned) {
             petPoopCount = 0;
@@ -1500,11 +1545,10 @@ public class FloatingPetService extends Service {
                 incPoopAnchor = lastOverlayPoopCleanAtMs;
             }
         }
-        if (pendingMeat > 0 || pendingVit > 0 || pendingPraise > 0 || pendingPoopCleaned) {
-            petHappiness = Math.min(
-                100,
-                petHappiness + pendingMeat * 10 + pendingVit * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0)
-            );
+        if (totalPendingFood > 0 || pendingVitOveruse > 0 || pendingPraise > 0 || pendingPoopCleaned) {
+            int happyGain = pendingMeat * 10 + pendingSirloin * 20 + pendingBerry * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0);
+            int happyLoss = pendingVitOveruse * 25;
+            petHappiness = Math.max(0, Math.min(100, petHappiness + happyGain - happyLoss));
         }
         lastHungerDropAtMs = incAnchor;
         lastPoopAtMs = incPoopAnchor;
@@ -2895,6 +2939,7 @@ public class FloatingPetService extends Service {
         });
 
         LinearLayout meatBtn = createHudActionButton("🍖", "MEAT", 0xFFFDBA74, 0xFFEA580C, true);
+        hudFoodIconLabel = (TextView) meatBtn.getChildAt(0);
         hudMeatLabel = (TextView) meatBtn.getChildAt(1);
         meatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -3034,9 +3079,16 @@ public class FloatingPetService extends Service {
             hudStatsTextView.setText(sb);
         }
 
+        int activeStock = getStockForFoodKind(activeFoodKind);
+        String foodIconEmoji = getEmojiForFoodKind(activeFoodKind);
+        String foodShortLabel = getShortLabelForFoodKind(activeFoodKind);
+        int foodActiveColor = getLabelColorForFoodKind(activeFoodKind);
+        if (hudFoodIconLabel != null) {
+            hudFoodIconLabel.setText(foodIconEmoji);
+        }
         if (hudMeatLabel != null) {
-            hudMeatLabel.setText(petBigMeatStock > 0 ? ("MEAT " + petBigMeatStock) : "MEAT 0");
-            hudMeatLabel.setTextColor(petBigMeatStock > 0 ? 0xFFFDBA74 : 0xFF94A3B8);
+            hudMeatLabel.setText(foodShortLabel + " " + activeStock);
+            hudMeatLabel.setTextColor(activeStock > 0 ? foodActiveColor : 0xFF94A3B8);
         }
         if (hudVitLabel != null) {
             hudVitLabel.setText(petVitaminStock > 0 ? ("VIT " + petVitaminStock) : "VIT 0");
@@ -3158,17 +3210,89 @@ public class FloatingPetService extends Service {
         }
     }
 
-    private void recordCareSyncDelta(int meatDelta, int vitDelta, int praiseDelta, long meatAtMs) {
+    private static String normalizeFoodKind(String raw) {
+        if ("sirloin".equals(raw) || "mushroom".equals(raw) || "berry".equals(raw)) {
+            return raw;
+        }
+        return "meat";
+    }
+
+    private int getStockForFoodKind(String kind) {
+        if ("sirloin".equals(kind)) return petSirloinStock;
+        if ("mushroom".equals(kind)) return petMushroomStock;
+        if ("berry".equals(kind)) return petBerryStock;
+        return petBigMeatStock;
+    }
+
+    private static String getEmojiForFoodKind(String kind) {
+        if ("sirloin".equals(kind)) return "🥩";
+        if ("mushroom".equals(kind)) return "🍄";
+        if ("berry".equals(kind)) return "🍓";
+        return "🍖";
+    }
+
+    private static String getShortLabelForFoodKind(String kind) {
+        if ("sirloin".equals(kind)) return "SIRLOIN";
+        if ("mushroom".equals(kind)) return "SHROOM";
+        if ("berry".equals(kind)) return "BERRY";
+        return "MEAT";
+    }
+
+    private static String getDisplayNameForFoodKind(String kind) {
+        if ("sirloin".equals(kind)) return "Prime Sirloin";
+        if ("mushroom".equals(kind)) return "Digi-Mushroom";
+        if ("berry".equals(kind)) return "Digi-Berry";
+        return "Big Meat";
+    }
+
+    private static int getLabelColorForFoodKind(String kind) {
+        if ("sirloin".equals(kind)) return 0xFFFCA5A5;
+        if ("mushroom".equals(kind)) return 0xFFFDE047;
+        if ("berry".equals(kind)) return 0xFFF9A8D4;
+        return 0xFFFDBA74;
+    }
+
+    private void recordCareSyncDelta(
+        String foodKindUsed,
+        int foodDelta,
+        int vitDelta,
+        boolean vitOverused,
+        long vitTsMs,
+        int praiseDelta,
+        long foodAtMs
+    ) {
         SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
         SharedPreferences.Editor editor = prefs.edit();
-        if (meatDelta != 0) {
-            editor.putInt("pendingMeatUsed", prefs.getInt("pendingMeatUsed", 0) + meatDelta);
-            if (meatAtMs > 0L) {
-                editor.putLong("lastOverlayMeatAtMs", meatAtMs);
+        if (foodDelta != 0) {
+            if ("sirloin".equals(foodKindUsed)) {
+                editor.putInt("pendingSirloinUsed", prefs.getInt("pendingSirloinUsed", 0) + foodDelta);
+            } else if ("mushroom".equals(foodKindUsed)) {
+                editor.putInt("pendingMushroomUsed", prefs.getInt("pendingMushroomUsed", 0) + foodDelta);
+            } else if ("berry".equals(foodKindUsed)) {
+                editor.putInt("pendingBerryUsed", prefs.getInt("pendingBerryUsed", 0) + foodDelta);
+            } else {
+                editor.putInt("pendingMeatUsed", prefs.getInt("pendingMeatUsed", 0) + foodDelta);
+            }
+            if (foodAtMs > 0L) {
+                editor.putLong("lastOverlayMeatAtMs", foodAtMs);
             }
         }
         if (vitDelta != 0) {
             editor.putInt("pendingVitUsed", prefs.getInt("pendingVitUsed", 0) + vitDelta);
+            if (vitOverused) {
+                editor.putInt("pendingVitOveruseCount", prefs.getInt("pendingVitOveruseCount", 0) + 1);
+            }
+            if (vitTsMs > 0L) {
+                try {
+                    JSONArray pendingArr = new JSONArray(prefs.getString("pendingVitTimestampsJson", "[]"));
+                    pendingArr.put(vitTsMs);
+                    editor.putString("pendingVitTimestampsJson", pendingArr.toString());
+                } catch (Exception ignored) {
+                    JSONArray fallback = new JSONArray();
+                    fallback.put(vitTsMs);
+                    editor.putString("pendingVitTimestampsJson", fallback.toString());
+                }
+            }
         }
         if (praiseDelta != 0) {
             editor.putInt("pendingPraiseCount", prefs.getInt("pendingPraiseCount", 0) + praiseDelta);
@@ -3178,6 +3302,10 @@ public class FloatingPetService extends Service {
         editor.putInt("lastKnownEnergy", petEnergy);
         editor.putBoolean("lastKnownIsSick", isPetSick);
         editor.putInt("lastKnownMeatStock", petBigMeatStock);
+        editor.putInt("lastKnownSirloinStock", petSirloinStock);
+        editor.putInt("lastKnownMushroomStock", petMushroomStock);
+        editor.putInt("lastKnownBerryStock", petBerryStock);
+        editor.putString("activeFoodKind", activeFoodKind);
         editor.putInt("lastKnownVitStock", petVitaminStock);
         editor.putLong("lastHungerDropAtMs", lastHungerDropAtMs);
         editor.apply();
@@ -3197,7 +3325,11 @@ public class FloatingPetService extends Service {
     }
 
     private void triggerHudEatFeedback(String itemKind, String msg) {
-        activeEatItem = "vitamin".equals(itemKind) ? "vitamin" : "meat";
+        if ("vitamin".equals(itemKind) || "sirloin".equals(itemKind) || "mushroom".equals(itemKind) || "berry".equals(itemKind)) {
+            activeEatItem = itemKind;
+        } else {
+            activeEatItem = "meat";
+        }
         eatAnimUntilMs = System.currentTimeMillis() + 1950L;
         int dur = msg != null
             ? Math.max(3200, Math.min(13000, 2600 + msg.length() * 48))
@@ -3218,19 +3350,42 @@ public class FloatingPetService extends Service {
         }
         long nowMs = System.currentTimeMillis();
         advanceOverlayHungerClock(nowMs);
-        if (petBigMeatStock <= 0) {
-            triggerHudHopFeedback("Out of Big Meat! Buy more in Shop.");
+        String foodKind = normalizeFoodKind(activeFoodKind);
+        int stock = getStockForFoodKind(foodKind);
+        if (stock <= 0) {
+            triggerHudHopFeedback("Out of " + getDisplayNameForFoodKind(foodKind) + "! Buy more in Shop.");
             return;
         }
-        petBigMeatStock--;
-        petHunger = Math.min(100, petHunger + 25);
-        petHappiness = Math.min(100, petHappiness + 10);
+
+        String bubbleMsg;
+        if ("sirloin".equals(foodKind)) {
+            petSirloinStock--;
+            petHunger = Math.min(100, petHunger + 50);
+            petHappiness = Math.min(100, petHappiness + 20);
+            bubbleMsg = "Mmm!! Prime Sirloin!! (+50 Hunger)";
+        } else if ("mushroom".equals(foodKind)) {
+            petMushroomStock--;
+            petHunger = Math.min(100, petHunger + 18);
+            petEnergy = Math.min(100, petEnergy + 15);
+            bubbleMsg = "Yum! Digi-Mushroom! (+18 Hunger, +15 EN)";
+        } else if ("berry".equals(foodKind)) {
+            petBerryStock--;
+            petHunger = Math.min(100, petHunger + 12);
+            petHappiness = Math.min(100, petHappiness + 20);
+            bubbleMsg = "Sweet Digi-Berry! (+12 Hunger, +20 Happy)";
+        } else {
+            petBigMeatStock--;
+            petHunger = Math.min(100, petHunger + 25);
+            petHappiness = Math.min(100, petHappiness + 10);
+            bubbleMsg = "Yum!! Big Meat hits the spot! (+25 Hunger)";
+        }
+
         lastHungerDropAtMs = nowMs;
-        recordCareSyncDelta(1, 0, 0, nowMs);
+        recordCareSyncDelta(foodKind, 1, 0, false, 0L, 0, nowMs);
         OverlayPlugin.rescheduleHungerAlarmsFromOverlay(this, petHunger, hungerHeartMs, lastHungerDropAtMs);
         updateHudStatsText();
         refreshNeedsBubbleState();
-        triggerHudEatFeedback("meat", "Yum!! Big Meat hits the spot! (+25 Hunger)");
+        triggerHudEatFeedback(foodKind, bubbleMsg);
     }
 
     private void onHudVitClicked() {
@@ -3247,14 +3402,44 @@ public class FloatingPetService extends Service {
             triggerHudHopFeedback("Out of Vitamins! Grab some in Shop.");
             return;
         }
+        long nowMs = System.currentTimeMillis();
+        long cutoff = nowMs - 15L * 60_000L;
+        SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+        List<Long> recentDoses = new ArrayList<>();
+        try {
+            JSONArray hist = new JSONArray(prefs.getString("lastKnownVitHistoryJson", "[]"));
+            for (int i = 0; i < hist.length(); i++) {
+                long ts = hist.optLong(i, 0L);
+                if (ts >= cutoff && ts <= nowMs + 60_000L) {
+                    recentDoses.add(ts);
+                }
+            }
+        } catch (Exception ignored) {}
+        recentDoses.add(nowMs);
+        JSONArray nextHist = new JSONArray();
+        int histStart = Math.max(0, recentDoses.size() - 8);
+        for (int i = histStart; i < recentDoses.size(); i++) {
+            nextHist.put(recentDoses.get(i));
+        }
+        prefs.edit().putString("lastKnownVitHistoryJson", nextHist.toString()).apply();
+
+        boolean overused = recentDoses.size() > 3;
         petVitaminStock--;
-        isPetSick = false;
-        petEnergy = Math.min(100, petEnergy + 20);
-        petHappiness = Math.min(100, petHappiness + 20);
-        recordCareSyncDelta(0, 1, 0, 0L);
+        petEnergy = Math.min(100, petEnergy + 5);
+        if (overused) {
+            isPetSick = true;
+            petHappiness = Math.max(0, petHappiness - 25);
+        } else {
+            isPetSick = false;
+        }
+        recordCareSyncDelta("meat", 0, 1, overused, nowMs, 0, 0L);
         updateHudStatsText();
         refreshNeedsBubbleState();
-        triggerHudEatFeedback("vitamin", "Vitamin boost! Feeling energized! (+Energy & Happy)");
+        if (overused) {
+            triggerHudEatFeedback("vitamin", "Ugh... too many vitamins! My tummy hurts... 🤢");
+        } else {
+            triggerHudEatFeedback("vitamin", "Vitamin boost! (+5 Energy)");
+        }
     }
 
     private void onHudPraiseClicked() {
@@ -3268,7 +3453,7 @@ public class FloatingPetService extends Service {
             return;
         }
         petHappiness = Math.min(100, petHappiness + 15);
-        recordCareSyncDelta(0, 0, 1, 0L);
+        recordCareSyncDelta("meat", 0, 0, false, 0L, 1, 0L);
         updateHudStatsText();
         refreshNeedsBubbleState();
         String caller = (currentPlayerName != null && !currentPlayerName.trim().isEmpty())
@@ -5016,6 +5201,28 @@ public class FloatingPetService extends Service {
             "          <rect x='6' y='5' width='3' height='3' fill='#fdba74'/>" +
             "          <rect x='12' y='6' width='3' height='4' fill='#fef3c7'/>" +
             "        </svg>" +
+            "        <svg id='eatSirloinSvg' style='display:none' viewBox='0 0 16 16' width='22' height='22' shape-rendering='crispEdges'>" +
+            "          <rect x='2' y='5' width='12' height='7' fill='#7f1d1d'/>" +
+            "          <rect x='3' y='4' width='10' height='7' fill='#dc2626'/>" +
+            "          <rect x='4' y='5' width='4' height='2' fill='#fecaca'/>" +
+            "          <rect x='9' y='6' width='3' height='3' fill='#f87171'/>" +
+            "          <rect x='5' y='8' width='5' height='2' fill='#fef3c7'/>" +
+            "        </svg>" +
+            "        <svg id='eatMushroomSvg' style='display:none' viewBox='0 0 16 16' width='21' height='21' shape-rendering='crispEdges'>" +
+            "          <rect x='3' y='3' width='10' height='6' fill='#334155'/>" +
+            "          <rect x='2' y='5' width='12' height='4' fill='#475569'/>" +
+            "          <rect x='4' y='4' width='2' height='2' fill='#cbd5e1'/>" +
+            "          <rect x='9' y='5' width='2' height='2' fill='#94a3b8'/>" +
+            "          <rect x='6' y='9' width='4' height='5' fill='#e2e8f0'/>" +
+            "          <rect x='7' y='9' width='2' height='5' fill='#cbd5e1'/>" +
+            "        </svg>" +
+            "        <svg id='eatBerrySvg' style='display:none' viewBox='0 0 16 16' width='20' height='20' shape-rendering='crispEdges'>" +
+            "          <rect x='6' y='2' width='4' height='2' fill='#16a34a'/>" +
+            "          <rect x='4' y='4' width='8' height='8' fill='#be123c'/>" +
+            "          <rect x='3' y='5' width='10' height='6' fill='#f43f5e'/>" +
+            "          <rect x='5' y='6' width='2' height='2' fill='#fecdd3'/>" +
+            "          <rect x='9' y='8' width='2' height='2' fill='#fda4af'/>" +
+            "        </svg>" +
             "        <svg id='eatVitSvg' style='display:none' viewBox='0 0 16 16' width='20' height='20' shape-rendering='crispEdges'>" +
             "          <rect x='3' y='5' width='5' height='6' fill='#ef4444'/>" +
             "          <rect x='4' y='6' width='2' height='2' fill='#fca5a5'/>" +
@@ -5071,6 +5278,9 @@ public class FloatingPetService extends Service {
             "var moodInner = document.getElementById('moodInner');" +
             "var eatPropWrap = document.getElementById('eatPropWrap');" +
             "var eatMeatSvg = document.getElementById('eatMeatSvg');" +
+            "var eatSirloinSvg = document.getElementById('eatSirloinSvg');" +
+            "var eatMushroomSvg = document.getElementById('eatMushroomSvg');" +
+            "var eatBerrySvg = document.getElementById('eatBerrySvg');" +
             "var eatVitSvg = document.getElementById('eatVitSvg');" +
             "var eatNomInner = document.getElementById('eatNomInner');" +
             "var moodHunger = " + petHunger + ";" +
@@ -5196,7 +5406,10 @@ public class FloatingPetService extends Service {
 
             "function updateEatPropVisuals(beat) {" +
             "  if (!eatPropWrap) return;" +
-            "  if (eatMeatSvg) eatMeatSvg.style.display = (activeEatItem === 'vitamin') ? 'none' : 'block';" +
+            "  if (eatMeatSvg) eatMeatSvg.style.display = (activeEatItem === 'meat') ? 'block' : 'none';" +
+            "  if (eatSirloinSvg) eatSirloinSvg.style.display = (activeEatItem === 'sirloin') ? 'block' : 'none';" +
+            "  if (eatMushroomSvg) eatMushroomSvg.style.display = (activeEatItem === 'mushroom') ? 'block' : 'none';" +
+            "  if (eatBerrySvg) eatBerrySvg.style.display = (activeEatItem === 'berry') ? 'block' : 'none';" +
             "  if (eatVitSvg) eatVitSvg.style.display = (activeEatItem === 'vitamin') ? 'block' : 'none';" +
             "  if (eatNomInner) eatNomInner.style.transform = facingRight ? 'scaleX(1)' : 'scaleX(-1)';" +
             "  if (eatNomInner) eatNomInner.style.display = 'inline-block';" +
@@ -5223,7 +5436,11 @@ public class FloatingPetService extends Service {
             "    petWrap.classList.remove('sleeping');" +
             "  }" +
             "  if (isEating) {" +
-            "    activeEatItem = (carried === 'eat:vitamin') ? 'vitamin' : 'meat';" +
+            "    if (carried === 'eat:vitamin') activeEatItem = 'vitamin';" +
+            "    else if (carried === 'eat:sirloin') activeEatItem = 'sirloin';" +
+            "    else if (carried === 'eat:mushroom') activeEatItem = 'mushroom';" +
+            "    else if (carried === 'eat:berry') activeEatItem = 'berry';" +
+            "    else activeEatItem = 'meat';" +
             "    petWrap.classList.add('eating');" +
             "    if (!wasEating) {" +
             "      eatFrameIdx = 0;" +

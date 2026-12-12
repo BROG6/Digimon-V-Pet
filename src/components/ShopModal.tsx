@@ -169,7 +169,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       id: 'vitamin',
       name: 'Digi-Vitamin',
       category: 'Healing Items',
-      description: 'Potent protein supplement. Builds Strength, restores +20 Energy, and cures sickness.',
+      description: 'Light supplement. Builds Strength, restores +5 Energy, and cures sickness (overusing makes your partner sick!).',
       price: 60,
       rewardText: '+1 Vitamin',
       icon: <PixelVitaminIcon className="w-7 h-7" />,
@@ -179,7 +179,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       id: 'vitamin_bundle',
       name: 'Vitamin Pack (x5)',
       category: 'Healing Items',
-      description: 'Heavy training box with 5 concentrated vitamin capsules for battle prep.',
+      description: 'Training pack with 5 capsules (+5 Energy each). Pace doses — too many at once causes tummy sickness!',
       price: 265,
       rewardText: '+5 Vitamins',
       icon: (

@@ -64,6 +64,11 @@ export const STAGE_BEDTIME_HOUR: Record<DigimonStage, number | null> = {
 export const WAKE_UP_HOUR = 7; // 7:00 AM
 export const EARLY_SLEEP_WINDOW_HOURS = 3; // Allow lights off within 3 hours before bedtime
 export const TRAINING_ENERGY_COST = 12;
+export const BATTLE_ENERGY_COST = 16; // 6 waves per Adventure zone * 16 = 96/100 full energy
+export const VITAMIN_ENERGY_GAIN = 5;
+export const VITAMIN_OVERUSE_WINDOW_MS = 15 * 60_000;
+export const VITAMIN_SAFE_LIMIT = 3; // 4th+ vitamin within 15 minutes causes overuse sickness
+export const VITAMIN_OVERUSE_HAPPINESS_PENALTY = 25;
 export const ENERGY_AWAKE_REGEN_MS = 120_000; // +1 Energy every 2 minutes awake (+30/hr)
 export const HP_REGEN_AWAKE_INTERVAL_MS = 45_000; // +1% Max HP (min 1) every 45s awake (~75m for 0->100%)
 export const HP_REGEN_SLEEP_INTERVAL_MS = 22_500; // 2x faster while sleeping (~37.5m for 0->100%)
@@ -750,4 +755,58 @@ export function computeFutureCareAlertSchedule(
     bedtimeAtMs,
   };
 }
+
+export function pruneRecentVitaminTimestamps(
+  timestamps: number[] | undefined,
+  nowMs: number = Date.now()
+): number[] {
+  if (!Array.isArray(timestamps) || timestamps.length === 0) return [];
+  const cutoff = nowMs - VITAMIN_OVERUSE_WINDOW_MS;
+  return timestamps
+    .filter((ts) => typeof ts === 'number' && Number.isFinite(ts) && ts >= cutoff && ts <= nowMs + 60_000)
+    .sort((a, b) => a - b)
+    .slice(-8);
+}
+
+export function clearVitaminHistoryProfile(
+  profile: PetState['tamerProfile']
+): PetState['tamerProfile'] {
+  if (!profile || !profile.recentVitaminAt?.length) return profile;
+  const nextProfile = { ...profile };
+  delete nextProfile.recentVitaminAt;
+  return nextProfile;
+}
+
+export function applyVitaminDoseToPet(
+  prev: PetState,
+  now: number = Date.now()
+): { nextPet: PetState; overused: boolean; recentCount: number } {
+  const recentDoses = [...pruneRecentVitaminTimestamps(prev.tamerProfile?.recentVitaminAt, now), now].slice(-8);
+  const overused = recentDoses.length > VITAMIN_SAFE_LIMIT;
+  const nextEnergy = Math.min(100, prev.energy + VITAMIN_ENERGY_GAIN);
+
+  const nextPet: PetState = {
+    ...prev,
+    vitaminStock: Math.max(0, prev.vitaminStock - 1),
+    isSick: overused ? true : false,
+    sickSince: overused ? (prev.sickSince ?? now) : undefined,
+    neglectTicks: overused ? prev.neglectTicks : 0,
+    energy: nextEnergy,
+    lastEnergyRegenAt: nextEnergy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
+    happiness: overused ? Math.max(0, prev.happiness - VITAMIN_OVERUSE_HAPPINESS_PENALTY) : prev.happiness,
+    strength: prev.strength + 2,
+    dpPoints: prev.dpPoints + 5,
+    tamerProfile: {
+      ...(prev.tamerProfile || {}),
+      recentVitaminAt: recentDoses,
+    },
+  };
+
+  return {
+    nextPet,
+    overused,
+    recentCount: recentDoses.length,
+  };
+}
+
 

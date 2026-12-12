@@ -1024,6 +1024,7 @@ export async function savePetToCloud(
         isFirestoreErrorMatching(firstErr, 'insufficient permissions')
       ) {
         if (auth.currentUser?.uid === uid) {
+          await auth.currentUser.getIdToken(true).catch(() => {});
           await ensureUserProfileDoc(auth.currentUser).catch(() => {});
         }
         const liveSnap = await getDoc(saveRef).catch(() => null);

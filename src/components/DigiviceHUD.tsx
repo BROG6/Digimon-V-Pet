@@ -46,7 +46,7 @@ interface DigiviceHUDProps {
   evoRemainingMs?: number;
   onFeedMeat: () => void;
   onFeedFood?: (food: FoodKind) => { ok: boolean; refused?: boolean } | boolean | void;
-  onGiveVitamin: () => void;
+  onGiveVitamin: () => { ok: boolean; overused?: boolean } | void;
   onCleanPoop: () => void;
   onToggleLights: () => void;
   onToggleFridge?: () => void;

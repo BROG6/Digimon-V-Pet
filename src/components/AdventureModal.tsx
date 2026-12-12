@@ -51,6 +51,7 @@ import {
   tickEndOfTurnStatuses,
 } from '../utils/battleMechanics';
 import {
+  BATTLE_ENERGY_COST,
   HEAL_ITEM_ORDER,
   HEAL_ITEM_SPECS,
   HealItemTier,
@@ -704,7 +705,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   // Start Walking Expedition along the styled Biome Trail before Combat
   const startWaveBattle = (zone: AdventureZone, wave: AdventureWave) => {
     if (!species || pet.stage === 'egg') return;
-    if (getEffectivePetCurrentHp(pet, persistentMaxHp) <= 0) {
+    if (getEffectivePetCurrentHp(pet, persistentMaxHp) <= 0 || pet.energy < BATTLE_ENERGY_COST) {
       sound.playAlert();
       return;
     }
@@ -2081,9 +2082,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     onClose();
   };
 
+  const hasEnoughEnergy = pet.energy >= BATTLE_ENERGY_COST;
+
   const handleEnterAdventureZone = (zone: AdventureZone) => {
-    if (!species || pet.stage === 'egg' || persistentCurrentHp <= 0) {
-      if (persistentCurrentHp <= 0) sound.playAlert();
+    if (!species || pet.stage === 'egg' || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
+      if (persistentCurrentHp <= 0 || !hasEnoughEnergy) sound.playAlert();
       return;
     }
     const zoneCleared = Math.min(zone.waves.length, clearedMap[zone.id] ?? 0);
@@ -2127,8 +2130,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   : `${selectedZone.name} · Wave ${activeWave?.waveNumber || 1}`}
               </h2>
               <p className="text-xs text-slate-400 truncate tabular-nums">
-                {pet.nickname || species?.name || 'Partner'} · HP {persistentCurrentHp}/{persistentMaxHp} · Cleared{' '}
-                {totalClearedWaves}/{totalPossibleWaves} Waves
+                {pet.nickname || species?.name || 'Partner'} · HP {persistentCurrentHp}/{persistentMaxHp} · ⚡{' '}
+                {pet.energy}/100 ({BATTLE_ENERGY_COST}/fight) · Cleared {totalClearedWaves}/{totalPossibleWaves} Waves
               </p>
             </div>
           </div>
@@ -2175,7 +2178,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             <div className="space-y-4">
               {/* Partner Readiness Strip */}
               <div className={`border rounded-2xl p-3.5 flex flex-col gap-2.5 ${
-                persistentCurrentHp <= 0
+                persistentCurrentHp <= 0 || !hasEnoughEnergy
                   ? 'bg-rose-950/55 border-rose-500/50'
                   : 'bg-slate-950/80 border-slate-800'
               }`}>
@@ -2187,7 +2190,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="font-chakra font-bold text-white text-sm truncate flex items-center gap-2">
+                      <div className="font-chakra font-bold text-white text-sm truncate flex flex-wrap items-center gap-2">
                         <span>{pet.nickname || species?.name} ({species?.stage || pet.stage})</span>
                         <span className={`inline-flex items-center gap-1 text-xs tabular-nums ${
                           persistentCurrentHp <= 0 ? 'text-rose-300' : 'text-emerald-300'
@@ -2195,17 +2198,24 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                           <HeartPulse className="w-3.5 h-3.5" />
                           {persistentCurrentHp}/{persistentMaxHp} HP
                         </span>
+                        <span className={`inline-flex items-center gap-1 text-xs tabular-nums ${
+                          !hasEnoughEnergy ? 'text-amber-300' : 'text-cyan-300'
+                        }`}>
+                          <Zap className="w-3.5 h-3.5" />
+                          {pet.energy}/100 EN
+                        </span>
                       </div>
                       <div className="text-xs text-slate-400 tabular-nums">
-                        Strength {pet.strength} · Effort {pet.effort ?? 0}/10 · Big Meat {pet.bigMeatStock} · Vitamins{' '}
-                        {pet.vitaminStock}
+                        Strength {pet.strength} · Effort {pet.effort ?? 0}/10 · {BATTLE_ENERGY_COST} EN/fight (6 waves = 96 EN)
                       </div>
                     </div>
                   </div>
-                  <div className="text-xs text-emerald-300 font-chakra">
+                  <div className={`text-xs font-chakra ${persistentCurrentHp <= 0 || !hasEnoughEnergy ? 'text-amber-200' : 'text-emerald-300'}`}>
                     {persistentCurrentHp <= 0
                       ? '0 HP — Use a Recovery Disk or wait for passive HP regen!'
-                      : 'Damage carries over across battles · Use Disks or rest to heal!'}
+                      : !hasEnoughEnergy
+                      ? `Need ${BATTLE_ENERGY_COST} Energy to fight — feed Mushrooms, take Vitamins, or rest!`
+                      : 'Damage carries over across battles · Full 100 EN clears all 6 waves!'}
                   </div>
                 </div>
                 {persistentCurrentHp < persistentMaxHp && HEAL_ITEM_ORDER.some((t) => getRecoveryStockCount(pet, t) > 0) && (
@@ -2355,19 +2365,23 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            disabled={pet.stage === 'egg' || persistentCurrentHp <= 0}
+                            disabled={pet.stage === 'egg' || persistentCurrentHp <= 0 || !hasEnoughEnergy}
                             onClick={() => handleEnterAdventureZone(zone)}
                             className="flex-1 min-w-[140px] min-h-[42px] px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 border border-white/25 hover:border-amber-300/70 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed"
                           >
                             <Footprints className="w-4 h-4 text-emerald-300 shrink-0" />
                             <span className="truncate">
-                              {persistentCurrentHp <= 0 ? 'Heal HP Before Entering' : `Enter ${zone.name}`}
+                              {persistentCurrentHp <= 0
+                                ? 'Heal HP Before Entering'
+                                : !hasEnoughEnergy
+                                ? `Need ${BATTLE_ENERGY_COST} Energy (${pet.energy}/100)`
+                                : `Enter ${zone.name}`}
                             </span>
                           </button>
                           {isBossDefeated && (
                             <button
                               type="button"
-                              disabled={pet.stage === 'egg' || persistentCurrentHp <= 0}
+                              disabled={pet.stage === 'egg' || persistentCurrentHp <= 0 || !hasEnoughEnergy}
                               onClick={() => startWaveBattle(zone, buildBossRematchWave(zone))}
                               className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
                               title="Challenge powered-up Zone Boss immediately for 1.5x spoils"
@@ -3092,10 +3106,12 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 {nextWaveAfterVictory ? (
                   <button
                     onClick={() => startWaveBattle(selectedZone, nextWaveAfterVictory)}
-                    disabled={persistentCurrentHp <= 0}
+                    disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
                     className="min-h-[44px] px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-slate-950 font-chakra font-bold text-sm cursor-pointer whitespace-nowrap"
                   >
-                    Continue to Wave {nextWaveAfterVictory.waveNumber} ({nextWaveAfterVictory.stageLabel})
+                    {!hasEnoughEnergy
+                      ? `Low Energy (${pet.energy}/${BATTLE_ENERGY_COST} needed)`
+                      : `Continue to Wave ${nextWaveAfterVictory.waveNumber} (${nextWaveAfterVictory.stageLabel})`}
                   </button>
                 ) : (
                   <button
@@ -3123,7 +3139,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
               </div>
               {playerFighter && (
                 <div className="mt-3 text-xs font-chakra text-slate-300 tabular-nums">
-                  HP Carried Over: <strong className="text-emerald-300">{playerFighter.currentHp}/{playerFighter.maxHp}</strong>
+                  HP Carried Over: <strong className="text-emerald-300">{playerFighter.currentHp}/{playerFighter.maxHp}</strong> · Energy:{' '}
+                  <strong className={hasEnoughEnergy ? 'text-cyan-300' : 'text-amber-300'}>{pet.energy}/100</strong>
                 </div>
               )}
             </div>

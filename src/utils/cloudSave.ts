@@ -1127,8 +1127,90 @@ export async function savePetToCloud(
             const uData = userSnap.data() as Record<string, unknown>;
             reasons.push(`userUidMatch=${uData.uid === uid}`);
             reasons.push(`userCreatedTs=${uData.createdAt instanceof Timestamp}`);
+            const uBad: string[] = [];
+            const uAllowed = ['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'];
+            for (const k of uAllowed) {
+              if (!(k in uData)) uBad.push(`missing:${k}`);
+            }
+            for (const k of Object.keys(uData)) {
+              if (!uAllowed.includes(k)) uBad.push(`extra:${k}`);
+            }
+            if (typeof uData.email !== 'string' || uData.email.length > 254) uBad.push('email');
+            if (typeof uData.displayName !== 'string' || uData.displayName.length > 100) uBad.push('displayName');
+            if (typeof uData.photoURL !== 'string' || uData.photoURL.length > 512) uBad.push('photoURL');
+            if (uBad.length > 0) reasons.push(`uBad=[${uBad.join(',')}]`);
           }
         }
+        const validatePetMap = (p: Record<string, unknown>): string[] => {
+          const errs: string[] = [];
+          const reqPetKeys = [
+            'eggId', 'currentSpeciesId', 'stage', 'nickname', 'birthTimestamp',
+            'hunger', 'energy', 'happiness', 'discipline', 'weight', 'strength',
+            'dpPoints', 'isSick', 'isSleeping', 'lightsOff', 'poopCount',
+            'careMistakes', 'battlesWon', 'battlesTotal', 'trainingCount',
+            'digiBits', 'bigMeatStock', 'vitaminStock', 'activeRoomTheme',
+            'placedFurniture', 'lastCareCheck',
+          ];
+          for (const rk of reqPetKeys) {
+            if (!(rk in p)) errs.push(`missing:${rk}`);
+          }
+          for (const pk of Object.keys(p)) {
+            if (!ALLOWED_CLOUD_PET_KEYS.has(pk)) errs.push(`extraPetKey:${pk}`);
+          }
+          if (typeof p.eggId !== 'string' || p.eggId.length < 1 || p.eggId.length > 64) errs.push('eggId');
+          if (typeof p.currentSpeciesId !== 'string' || p.currentSpeciesId.length < 1 || p.currentSpeciesId.length > 64) errs.push('speciesId');
+          if (!VALID_STAGES.includes(p.stage as DigimonStage)) errs.push(`stage:${String(p.stage)}`);
+          if (typeof p.nickname !== 'string' || p.nickname.length > 40) errs.push('nickname');
+          if ('playerName' in p && (typeof p.playerName !== 'string' || p.playerName.length > 40)) errs.push('playerName');
+          if (typeof p.activeRoomTheme !== 'string' || p.activeRoomTheme.length < 1 || p.activeRoomTheme.length > 64) errs.push('theme');
+          if ('roomWeather' in p && !VALID_WEATHERS.includes(p.roomWeather as RoomWeatherTheme)) errs.push('weather');
+          if ('lastFedFood' in p && !['meat', 'sirloin', 'mushroom', 'berry'].includes(String(p.lastFedFood))) errs.push('lastFedFood');
+          if ('nextWeatherChangeAt' in p && (typeof p.nextWeatherChangeAt !== 'number' || p.nextWeatherChangeAt < 0)) errs.push('nextWeatherChangeAt');
+          if ('deathReason' in p && (typeof p.deathReason !== 'string' || p.deathReason.length > 200)) errs.push('deathReason');
+          if (typeof p.birthTimestamp !== 'number' || p.birthTimestamp < 0) errs.push('birthTs');
+          if (typeof p.lastCareCheck !== 'number' || p.lastCareCheck < 0) errs.push('lastCareCheck');
+          if (!Number.isInteger(p.poopCount) || (p.poopCount as number) < 0 || (p.poopCount as number) > 10) errs.push('poopCount');
+          if (typeof p.hunger !== 'number' || p.hunger < 0 || p.hunger > 100) errs.push(`hunger:${String(p.hunger)}`);
+          if (typeof p.energy !== 'number' || p.energy < 0 || p.energy > 100) errs.push(`energy:${String(p.energy)}`);
+          if (typeof p.happiness !== 'number' || p.happiness < 0 || p.happiness > 100) errs.push(`happiness:${String(p.happiness)}`);
+          if (typeof p.discipline !== 'number' || p.discipline < 0 || p.discipline > 100) errs.push(`discipline:${String(p.discipline)}`);
+          if (typeof p.weight !== 'number' || p.weight < 0 || p.weight > 9999) errs.push(`weight:${String(p.weight)}`);
+          if (typeof p.strength !== 'number' || p.strength < 0) errs.push(`strength:${String(p.strength)}`);
+          if (typeof p.dpPoints !== 'number' || p.dpPoints < 0) errs.push(`dpPoints:${String(p.dpPoints)}`);
+          if (typeof p.digiBits !== 'number' || p.digiBits < 0) errs.push(`digiBits:${String(p.digiBits)}`);
+          if (typeof p.isSick !== 'boolean' || typeof p.isSleeping !== 'boolean' || typeof p.lightsOff !== 'boolean') errs.push('bools');
+          if (!Array.isArray(p.placedFurniture) || p.placedFurniture.length > 60 || (p.placedFurniture.length > 0 && !isPlainObject(p.placedFurniture[0]))) errs.push('placedFurniture');
+          if ('ownedSpecialItems' in p && (!Array.isArray(p.ownedSpecialItems) || p.ownedSpecialItems.length > 16 || (p.ownedSpecialItems.length > 0 && typeof p.ownedSpecialItems[0] !== 'string'))) errs.push('ownedSpecialItems');
+          if ('unlockedSpeciesIds' in p && (!Array.isArray(p.unlockedSpeciesIds) || p.unlockedSpeciesIds.length > 300 || (p.unlockedSpeciesIds.length > 0 && typeof p.unlockedSpeciesIds[0] !== 'string'))) errs.push('petUnlocked');
+          if ('learnedAttackIds' in p && (!Array.isArray(p.learnedAttackIds) || p.learnedAttackIds.length > 150 || (p.learnedAttackIds.length > 0 && typeof p.learnedAttackIds[0] !== 'string'))) errs.push('learnedAttackIds');
+          if ('equippedAttackIds' in p && (!Array.isArray(p.equippedAttackIds) || p.equippedAttackIds.length > 8 || (p.equippedAttackIds.length > 0 && typeof p.equippedAttackIds[0] !== 'string'))) errs.push('equippedAttackIds');
+          if ('battleHistory' in p && (!Array.isArray(p.battleHistory) || p.battleHistory.length > 15 || (p.battleHistory.length > 0 && !isPlainObject(p.battleHistory[0])))) errs.push('battleHistory');
+          if ('rivalRecords' in p && (!isPlainObject(p.rivalRecords) || Object.keys(p.rivalRecords).length > 300)) errs.push('rivalRecords');
+          if ('unlockedCharms' in p && (!Array.isArray(p.unlockedCharms) || p.unlockedCharms.length > 12 || (p.unlockedCharms.length > 0 && typeof p.unlockedCharms[0] !== 'string'))) errs.push('unlockedCharms');
+          if ('equippedCharm' in p && p.equippedCharm !== null && (typeof p.equippedCharm !== 'string' || p.equippedCharm.length < 1 || p.equippedCharm.length > 32)) errs.push(`equippedCharm:${String(p.equippedCharm)}`);
+          if ('capsuleSpins' in p && (typeof p.capsuleSpins !== 'number' || p.capsuleSpins < 0)) errs.push(`capsuleSpins:${String(p.capsuleSpins)}`);
+          if ('dailyBounties' in p) {
+            const dbObj = p.dailyBounties as Record<string, unknown>;
+            const dbAllowed = new Set(['dateKey', 'streak', 'lastStreakDateKey', 'bounties']);
+            if (
+              !dbObj ||
+              typeof dbObj !== 'object' ||
+              Object.keys(dbObj).some((k) => !dbAllowed.has(k)) ||
+              typeof dbObj.dateKey !== 'string' ||
+              dbObj.dateKey.length > 16 ||
+              typeof dbObj.streak !== 'number' ||
+              dbObj.streak < 0 ||
+              !Array.isArray(dbObj.bounties) ||
+              ('lastStreakDateKey' in dbObj && (typeof dbObj.lastStreakDateKey !== 'string' || dbObj.lastStreakDateKey.length > 16)) ||
+              dbObj.bounties.length > 5 ||
+              (dbObj.bounties.length > 0 && !isPlainObject(dbObj.bounties[0]))
+            ) {
+              errs.push('dailyBounties');
+            }
+          }
+          return errs;
+        };
+
         let existingPetObj: Record<string, unknown> | null = null;
         const saveSnap = await getDoc(saveRef).catch((e) => {
           reasons.push(`saveGetErr=${e instanceof Error ? e.message : String(e)}`);
@@ -1150,78 +1232,28 @@ export async function savePetToCloud(
             if (!(sData.createdAt instanceof Timestamp)) reasons.push('saveCreatedNotTs');
             reasons.push(`sSchema=${typeof sData.schemaVersion}:${String(sData.schemaVersion)}`);
             reasons.push(`sClientAt=${typeof sData.clientUpdatedAt}`);
+            if (!isPlainObject(sData.preferences)) {
+              reasons.push('sPrefsBad=notMap');
+            } else {
+              const sp = sData.preferences;
+              const spAllowed = ['dayNightPref', 'savedDaytimeTheme', 'alertsEnabled', 'battleSfxEnabled'];
+              const spErrs: string[] = [];
+              for (const k of spAllowed) if (!(k in sp)) spErrs.push(`missing:${k}`);
+              for (const k of Object.keys(sp)) if (!spAllowed.includes(k)) spErrs.push(`extra:${k}`);
+              if (!['auto', 'day', 'night'].includes(String(sp.dayNightPref))) spErrs.push('dayNightPref');
+              if (typeof sp.savedDaytimeTheme !== 'string' || sp.savedDaytimeTheme.length > 64) spErrs.push('theme');
+              if (typeof sp.alertsEnabled !== 'boolean' || typeof sp.battleSfxEnabled !== 'boolean') spErrs.push('bools');
+              if (spErrs.length > 0) reasons.push(`sPrefsBad=[${spErrs.join(',')}]`);
+            }
             if (isPlainObject(sData.pet)) {
               existingPetObj = sData.pet;
+              const exBad = validatePetMap(sData.pet);
+              reasons.push(exBad.length > 0 ? `exPetBad=[${exBad.join(',')}]` : 'exPetOk');
             }
           }
         }
         const p = sanitizedPet as unknown as Record<string, unknown>;
-        const badChecks: string[] = [];
-        const reqPetKeys = [
-          'eggId', 'currentSpeciesId', 'stage', 'nickname', 'birthTimestamp',
-          'hunger', 'energy', 'happiness', 'discipline', 'weight', 'strength',
-          'dpPoints', 'isSick', 'isSleeping', 'lightsOff', 'poopCount',
-          'careMistakes', 'battlesWon', 'battlesTotal', 'trainingCount',
-          'digiBits', 'bigMeatStock', 'vitaminStock', 'activeRoomTheme',
-          'placedFurniture', 'lastCareCheck',
-        ];
-        for (const rk of reqPetKeys) {
-          if (!(rk in p)) badChecks.push(`missing:${rk}`);
-        }
-        for (const pk of Object.keys(p)) {
-          if (!ALLOWED_CLOUD_PET_KEYS.has(pk)) badChecks.push(`extraPetKey:${pk}`);
-        }
-        if (typeof p.eggId !== 'string' || p.eggId.length < 1 || p.eggId.length > 64) badChecks.push('eggId');
-        if (typeof p.currentSpeciesId !== 'string' || p.currentSpeciesId.length < 1 || p.currentSpeciesId.length > 64) badChecks.push('speciesId');
-        if (!VALID_STAGES.includes(p.stage as DigimonStage)) badChecks.push(`stage:${String(p.stage)}`);
-        if (typeof p.nickname !== 'string' || p.nickname.length > 40) badChecks.push('nickname');
-        if ('playerName' in p && (typeof p.playerName !== 'string' || p.playerName.length > 40)) badChecks.push('playerName');
-        if (typeof p.activeRoomTheme !== 'string' || p.activeRoomTheme.length < 1 || p.activeRoomTheme.length > 64) badChecks.push('theme');
-        if ('roomWeather' in p && !VALID_WEATHERS.includes(p.roomWeather as RoomWeatherTheme)) badChecks.push('weather');
-        if ('lastFedFood' in p && !['meat', 'sirloin', 'mushroom', 'berry'].includes(String(p.lastFedFood))) badChecks.push('lastFedFood');
-        if ('nextWeatherChangeAt' in p && (typeof p.nextWeatherChangeAt !== 'number' || p.nextWeatherChangeAt < 0)) badChecks.push('nextWeatherChangeAt');
-        if ('deathReason' in p && (typeof p.deathReason !== 'string' || p.deathReason.length > 200)) badChecks.push('deathReason');
-        if (typeof p.birthTimestamp !== 'number' || p.birthTimestamp < 0) badChecks.push('birthTs');
-        if (typeof p.lastCareCheck !== 'number' || p.lastCareCheck < 0) badChecks.push('lastCareCheck');
-        if (!Number.isInteger(p.poopCount) || (p.poopCount as number) < 0 || (p.poopCount as number) > 10) badChecks.push('poopCount');
-        if (typeof p.hunger !== 'number' || p.hunger < 0 || p.hunger > 100) badChecks.push(`hunger:${String(p.hunger)}`);
-        if (typeof p.energy !== 'number' || p.energy < 0 || p.energy > 100) badChecks.push(`energy:${String(p.energy)}`);
-        if (typeof p.happiness !== 'number' || p.happiness < 0 || p.happiness > 100) badChecks.push(`happiness:${String(p.happiness)}`);
-        if (typeof p.discipline !== 'number' || p.discipline < 0 || p.discipline > 100) badChecks.push(`discipline:${String(p.discipline)}`);
-        if (typeof p.weight !== 'number' || p.weight < 0 || p.weight > 9999) badChecks.push(`weight:${String(p.weight)}`);
-        if (typeof p.strength !== 'number' || p.strength < 0) badChecks.push(`strength:${String(p.strength)}`);
-        if (typeof p.dpPoints !== 'number' || p.dpPoints < 0) badChecks.push(`dpPoints:${String(p.dpPoints)}`);
-        if (typeof p.digiBits !== 'number' || p.digiBits < 0) badChecks.push(`digiBits:${String(p.digiBits)}`);
-        if (typeof p.isSick !== 'boolean' || typeof p.isSleeping !== 'boolean' || typeof p.lightsOff !== 'boolean') badChecks.push('bools');
-        if (!Array.isArray(p.placedFurniture) || p.placedFurniture.length > 60 || (p.placedFurniture.length > 0 && !isPlainObject(p.placedFurniture[0]))) badChecks.push('placedFurniture');
-        if ('ownedSpecialItems' in p && (!Array.isArray(p.ownedSpecialItems) || p.ownedSpecialItems.length > 16 || (p.ownedSpecialItems.length > 0 && typeof p.ownedSpecialItems[0] !== 'string'))) badChecks.push('ownedSpecialItems');
-        if ('unlockedSpeciesIds' in p && (!Array.isArray(p.unlockedSpeciesIds) || p.unlockedSpeciesIds.length > 300 || (p.unlockedSpeciesIds.length > 0 && typeof p.unlockedSpeciesIds[0] !== 'string'))) badChecks.push('petUnlocked');
-        if ('learnedAttackIds' in p && (!Array.isArray(p.learnedAttackIds) || p.learnedAttackIds.length > 150 || (p.learnedAttackIds.length > 0 && typeof p.learnedAttackIds[0] !== 'string'))) badChecks.push('learnedAttackIds');
-        if ('equippedAttackIds' in p && (!Array.isArray(p.equippedAttackIds) || p.equippedAttackIds.length > 8 || (p.equippedAttackIds.length > 0 && typeof p.equippedAttackIds[0] !== 'string'))) badChecks.push('equippedAttackIds');
-        if ('battleHistory' in p && (!Array.isArray(p.battleHistory) || p.battleHistory.length > 15 || (p.battleHistory.length > 0 && !isPlainObject(p.battleHistory[0])))) badChecks.push('battleHistory');
-        if ('rivalRecords' in p && (!isPlainObject(p.rivalRecords) || Object.keys(p.rivalRecords).length > 300)) badChecks.push('rivalRecords');
-        if ('unlockedCharms' in p && (!Array.isArray(p.unlockedCharms) || p.unlockedCharms.length > 12 || (p.unlockedCharms.length > 0 && typeof p.unlockedCharms[0] !== 'string'))) badChecks.push('unlockedCharms');
-        if ('equippedCharm' in p && p.equippedCharm !== null && (typeof p.equippedCharm !== 'string' || p.equippedCharm.length < 1 || p.equippedCharm.length > 32)) badChecks.push(`equippedCharm:${String(p.equippedCharm)}`);
-        if ('capsuleSpins' in p && (typeof p.capsuleSpins !== 'number' || p.capsuleSpins < 0)) badChecks.push(`capsuleSpins:${String(p.capsuleSpins)}`);
-        if ('dailyBounties' in p) {
-          const dbObj = p.dailyBounties as Record<string, unknown>;
-          const dbAllowed = new Set(['dateKey', 'streak', 'lastStreakDateKey', 'bounties']);
-          if (
-            !dbObj ||
-            typeof dbObj !== 'object' ||
-            Object.keys(dbObj).some((k) => !dbAllowed.has(k)) ||
-            typeof dbObj.dateKey !== 'string' ||
-            dbObj.dateKey.length > 16 ||
-            typeof dbObj.streak !== 'number' ||
-            dbObj.streak < 0 ||
-            !Array.isArray(dbObj.bounties) ||
-            ('lastStreakDateKey' in dbObj && (typeof dbObj.lastStreakDateKey !== 'string' || dbObj.lastStreakDateKey.length > 16)) ||
-            dbObj.bounties.length > 5 ||
-            (dbObj.bounties.length > 0 && !isPlainObject(dbObj.bounties[0]))
-          ) {
-            badChecks.push('dailyBounties');
-          }
-        }
+        const badChecks = validatePetMap(p);
         if (typeof safeClientUpdatedAt !== 'number' || !Number.isFinite(safeClientUpdatedAt) || safeClientUpdatedAt < 0) {
           badChecks.push(`clientAt:${String(safeClientUpdatedAt)}`);
         }
@@ -1238,6 +1270,13 @@ export async function savePetToCloud(
           reasons.push(`newPetKeys=${newKeys.join(',') || 'none'}`);
         }
         reasons.push(`petBytes=${JSON.stringify(p).length}`);
+        try {
+          await updateDoc(doc(db, 'users', uid), { updatedAt: serverTimestamp() });
+          reasons.push('probeUser=ok');
+        } catch (uErr) {
+          const uMsg = uErr instanceof Error ? uErr.message : String(uErr);
+          reasons.push(`probeUser=err(${uMsg.slice(0, 60)})`);
+        }
         try {
           await updateDoc(saveRef, { updatedAt: serverTimestamp() });
           reasons.push('probeTs=ok');

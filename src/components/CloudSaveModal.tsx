@@ -155,7 +155,7 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
           {syncError && (
             <div className="rounded-2xl bg-rose-950/60 border border-rose-500/50 p-3 flex items-start gap-2.5 text-rose-200 text-xs font-chakra">
               <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <span>{syncError}</span>
+              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{syncError}</span>
             </div>
           )}
 

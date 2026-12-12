@@ -556,10 +556,26 @@ export function formatCloudErrorMessage(err: unknown): string {
     return 'Network unavailable. Check your internet connection and try again.';
   }
   if (raw.includes('Missing or insufficient permissions') || raw.includes('permission-denied')) {
+    let opTag = '';
+    if (raw.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw) as {
+          operationType?: string;
+          path?: string | null;
+          authInfo?: { emailVerified?: boolean | null; userId?: string | null };
+        };
+        if (parsed.authInfo?.emailVerified === false) {
+          return 'Cloud permissions error: your Google account email is not verified.';
+        }
+        if (parsed.operationType || parsed.path) {
+          opTag = ` (${parsed.operationType || 'write'}: ${parsed.path || 'cloud'})`;
+        }
+      } catch {}
+    }
     if (auth.currentUser && auth.currentUser.emailVerified === false) {
       return 'Cloud permissions error: your Google account email is not verified.';
     }
-    return 'Cloud permissions error while saving. Tap Save Now to retry, or sign out and back in if the issue persists.';
+    return `Cloud permissions error while saving${opTag}. Tap Save Now to retry, or sign out and back in if the issue persists.`;
   }
   if (raw.includes('not-found') || raw.includes('No document to update')) {
     return 'Cloud save entry was missing. Tap Save Now to recreate your cloud backup.';
@@ -913,7 +929,22 @@ export async function ensureUserProfileDoc(user: User): Promise<void> {
       });
     } else {
       const cur = snap.data() as Record<string, unknown>;
-      if (
+      const isConformantProfile =
+        cur.uid === user.uid &&
+        cur.createdAt instanceof Timestamp &&
+        Object.keys(cur).every((k) =>
+          ['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'].includes(k)
+        );
+      if (!isConformantProfile) {
+        await setDoc(userRef, {
+          uid: user.uid,
+          email,
+          displayName,
+          photoURL,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (
         cur.email !== email ||
         cur.displayName !== displayName ||
         cur.photoURL !== photoURL
@@ -1005,17 +1036,44 @@ export async function savePetToCloud(
     return { clientUpdatedAt: safeClientUpdatedAt, created: false };
   };
 
+  const isConformantSaveDoc = (rawData: Record<string, unknown> | undefined): boolean => {
+    if (!rawData) return false;
+    const allowedTop = new Set([
+      'ownerId',
+      'schemaVersion',
+      'clientUpdatedAt',
+      'unlockedSpeciesIds',
+      'preferences',
+      'pet',
+      'createdAt',
+      'updatedAt',
+    ]);
+    return (
+      rawData.ownerId === uid &&
+      rawData.createdAt instanceof Timestamp &&
+      Object.keys(rawData).every((k) => allowedTop.has(k))
+    );
+  };
+
   try {
     let docExists = knownExists;
+    let shouldMigrateDoc = false;
     if (typeof docExists !== 'boolean') {
       const existingSnap = await getDoc(saveRef);
       docExists = existingSnap.exists();
+      if (docExists) {
+        shouldMigrateDoc = !isConformantSaveDoc(existingSnap.data() as Record<string, unknown>);
+      }
     }
 
     try {
-      return docExists ? await writeUpdate() : await writeCreate();
+      return docExists && !shouldMigrateDoc ? await writeUpdate() : await writeCreate();
     } catch (firstErr) {
-      if (docExists && (isFirestoreErrorMatching(firstErr, 'not-found') || isFirestoreErrorMatching(firstErr, 'no document to update'))) {
+      if (
+        docExists &&
+        (isFirestoreErrorMatching(firstErr, 'not-found') ||
+          isFirestoreErrorMatching(firstErr, 'no document to update'))
+      ) {
         return await writeCreate();
       }
 
@@ -1029,7 +1087,18 @@ export async function savePetToCloud(
         }
         const liveSnap = await getDoc(saveRef).catch(() => null);
         if (liveSnap) {
-          return liveSnap.exists() ? await writeUpdate() : await writeCreate();
+          const liveConformant =
+            liveSnap.exists() &&
+            isConformantSaveDoc(liveSnap.data() as Record<string, unknown>);
+          try {
+            return liveConformant ? await writeUpdate() : await writeCreate();
+          } catch (retryErr) {
+            // If updateDoc still fails against an existing doc, attempt full schema rewrite via setDoc
+            if (liveConformant) {
+              return await writeCreate();
+            }
+            throw retryErr;
+          }
         }
       }
 

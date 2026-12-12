@@ -100,10 +100,10 @@ service cloud.firestore {
         && pet.activeRoomTheme is string && pet.activeRoomTheme.size() >= 1 && pet.activeRoomTheme.size() <= 64
         && (!('roomWeather' in pet) || pet.roomWeather in ['sunny', 'rainy', 'snowy'])
         && (!('lastFedFood' in pet) || pet.lastFedFood in ['meat', 'sirloin', 'mushroom', 'berry'])
-        && (!('nextWeatherChangeAt' in pet) || (pet.nextWeatherChangeAt is int && pet.nextWeatherChangeAt >= 0))
+        && (!('nextWeatherChangeAt' in pet) || (pet.nextWeatherChangeAt is number && pet.nextWeatherChangeAt >= 0))
         && (!('deathReason' in pet) || (pet.deathReason is string && pet.deathReason.size() <= 200))
-        && pet.birthTimestamp is int && pet.birthTimestamp >= 0
-        && pet.lastCareCheck is int && pet.lastCareCheck >= 0
+        && pet.birthTimestamp is number && pet.birthTimestamp >= 0
+        && pet.lastCareCheck is number && pet.lastCareCheck >= 0
         && pet.hunger is number && pet.hunger >= 0 && pet.hunger <= 100
         && pet.energy is number && pet.energy >= 0 && pet.energy <= 100
         && pet.happiness is number && pet.happiness >= 0 && pet.happiness <= 100
@@ -129,7 +129,7 @@ service cloud.firestore {
           && pet.dailyBounties.keys().hasAll(['dateKey', 'streak', 'bounties'])
           && pet.dailyBounties.keys().hasOnly(['dateKey', 'streak', 'lastStreakDateKey', 'bounties'])
           && pet.dailyBounties.dateKey is string && pet.dailyBounties.dateKey.size() <= 16
-          && pet.dailyBounties.streak is int && pet.dailyBounties.streak >= 0
+          && pet.dailyBounties.streak is number && pet.dailyBounties.streak >= 0
           && (!('lastStreakDateKey' in pet.dailyBounties) || (pet.dailyBounties.lastStreakDateKey is string && pet.dailyBounties.lastStreakDateKey.size() <= 16))
           && pet.dailyBounties.bounties is list && pet.dailyBounties.bounties.size() <= 5
           && (pet.dailyBounties.bounties.size() == 0 || pet.dailyBounties.bounties[0] is map)
@@ -140,7 +140,7 @@ service cloud.firestore {
           && (pet.unlockedCharms.size() == 0 || pet.unlockedCharms[0] is string)
         ))
         && (!('equippedCharm' in pet) || pet.equippedCharm == null || (pet.equippedCharm is string && pet.equippedCharm.size() >= 1 && pet.equippedCharm.size() <= 32))
-        && (!('capsuleSpins' in pet) || (pet.capsuleSpins is int && pet.capsuleSpins >= 0));
+        && (!('capsuleSpins' in pet) || (pet.capsuleSpins is number && pet.capsuleSpins >= 0));
     }
 
     // Validation Blueprint: PetCloudSave
@@ -156,7 +156,7 @@ service cloud.firestore {
         && isValidId(data.ownerId)
         && data.ownerId == userId
         && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 10
-        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
         && data.unlockedSpeciesIds is list
         && data.unlockedSpeciesIds.size() <= 300
         && (data.unlockedSpeciesIds.size() == 0 || data.unlockedSpeciesIds[0] is string)
@@ -363,6 +363,23 @@ service cloud.firestore {
       return isValidWaitingBattleRoom(data, roomId) || isValidActiveBattleRoom(data, roomId);
     }
 
+    function isConformantExistingProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.createdAt is timestamp;
+    }
+
+    function isConformantExistingSave(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'schemaVersion', 'clientUpdatedAt',
+          'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.createdAt is timestamp;
+    }
+
     // Private User Profile (PII strictly restricted to verified owner)
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -375,10 +392,18 @@ service cloud.firestore {
       allow update: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+        && (
+          (
+            isConformantExistingProfile(existing(), userId)
+            && incoming().uid == existing().uid
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt'])
+          ) || (
+            !isConformantExistingProfile(existing(), userId)
+            && incoming().createdAt == request.time
+          )
+        );
       allow delete: if false;
 
       // Player Cloud Save Snapshot (Master Gate verifies parent UserProfile exists and matches UID)
@@ -402,13 +427,21 @@ service cloud.firestore {
           && saveId == 'main'
           && isOwner(userId)
           && isValidUserSave(incoming(), userId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'schemaVersion', 'clientUpdatedAt', 'unlockedSpeciesIds', 'preferences', 'pet', 'updatedAt'
-          ])
-          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid
+          && (
+            (
+              isConformantExistingSave(existing(), userId)
+              && incoming().ownerId == existing().ownerId
+              && incoming().createdAt == existing().createdAt
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'schemaVersion', 'clientUpdatedAt', 'unlockedSpeciesIds', 'preferences', 'pet', 'updatedAt'
+              ])
+            ) || (
+              !isConformantExistingSave(existing(), userId)
+              && incoming().createdAt == request.time
+            )
+          );
         allow delete: if false;
       }
     }

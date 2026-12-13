@@ -1436,26 +1436,26 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 <div className="relative flex-1 w-full overflow-hidden flex flex-col justify-between py-0.5 z-10">
                   
                   {/* Top LCD Telemetry Row (matching Bandai 25th photo) */}
-                  <div className={`relative z-20 flex justify-between items-center px-1 text-[8px] font-pixel font-bold select-none ${
+                  <div className={`relative z-20 flex justify-between items-center gap-1 px-1 text-[7.5px] sm:text-[8px] font-pixel font-bold select-none ${
                     isLightsOff || isNightTime
                       ? 'text-sky-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]'
                       : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]'
                   }`}>
-                    <span className="uppercase tracking-tight">
+                    <span className="min-w-0 truncate uppercase tracking-tight">
                       {pet.isDead
                         ? 'MEMORIAL'
                         : pet.stage === 'egg'
                         ? 'DIGITAMA'
                         : pet.nickname?.trim() || species?.name || 'DIGIMON'}
                     </span>
-                    <span className="tracking-tight">
+                    <span className="shrink-0 whitespace-nowrap tracking-tight">
                       {pet.isDead ? (
                         'R.I.P. ☠'
                       ) : pet.stage === 'egg' ? (
                         isHatchingEgg ? 'HATCHING!' : `HATCH: ${formatDurationMs(evoRemainingMs ?? 60_000)}`
                       ) : (
                         <>
-                          H: {'♥'.repeat(Math.min(4, Math.max(1, Math.ceil((pet.hunger / 100) * 4))))} S: {'★'.repeat(Math.min(4, Math.max(1, Math.ceil((pet.strength / 100) * 4))))}
+                          H:{'♥'.repeat(Math.min(4, Math.max(1, Math.ceil((pet.hunger / 100) * 4))))} S:{'★'.repeat(Math.min(4, Math.max(1, Math.ceil((pet.strength / 100) * 4))))}
                         </>
                       )}
                     </span>

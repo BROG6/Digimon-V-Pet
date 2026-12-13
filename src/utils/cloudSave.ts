@@ -1109,64 +1109,100 @@ export async function savePetToCloud(
     ) {
       const reasons: string[] = [];
       try {
-        const createPayload = {
-          ownerId: uid,
-          schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
-          clientUpdatedAt: safeClientUpdatedAt,
-          unlockedSpeciesIds,
-          preferences: sanitizedPrefs,
-          pet: sanitizedPet,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        const updatePayload = {
-          schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
-          clientUpdatedAt: safeClientUpdatedAt,
-          unlockedSpeciesIds,
-          preferences: sanitizedPrefs,
-          pet: sanitizedPet,
-          updatedAt: serverTimestamp(),
-        };
-        const runProbe = async (label: string, fn: () => Promise<void>) => {
+        const runProbe = async (label: string, fn: () => Promise<void>): Promise<boolean> => {
           try {
             await fn();
             reasons.push(`${label}=ok`);
+            return true;
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
-            reasons.push(`${label}=err(${msg.slice(0, 40)})`);
+            reasons.push(`${label}=err(${msg.slice(0, 35)})`);
+            return false;
           }
         };
 
-        await runProbe('p1', () =>
-          setDoc(doc(db, 'users', uid, 'saves', 'diag_p1'), { updatedAt: serverTimestamp() })
+        const b1 = await runProbe('b1', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_b1'), { pet: sanitizedPet })
         );
-        await runProbe('p2', () =>
-          setDoc(doc(db, 'users', uid, 'saves', 'diag_p2'), { updatedAt: serverTimestamp() })
+        const b2 = await runProbe('b2', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_b2'), { pet: sanitizedPet })
         );
-        await runProbe('p3a', () =>
-          setDoc(doc(db, 'users', uid, 'saves', 'diag_p3a'), createPayload)
+        const b3 = await runProbe('b3', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_b3'), { pet: sanitizedPet })
         );
-        await runProbe('p3b', () =>
-          setDoc(doc(db, 'users', uid, 'saves', 'diag_p3b'), { pet: sanitizedPet })
+        const b4 = await runProbe('b4', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_b4'), { pet: sanitizedPet })
+        );
+        const b5 = await runProbe('b5', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_b5'), { pet: sanitizedPet })
         );
 
-        const p4Ref = doc(db, 'users', uid, 'saves', 'diag_p4');
-        const p4Snap = await getDoc(p4Ref).catch(() => null);
-        if (!p4Snap || !p4Snap.exists()) {
-          await runProbe('p4c', () => setDoc(p4Ref, createPayload));
-        } else {
-          reasons.push('p4c=exists');
+        const pObj = sanitizedPet as unknown as Record<string, unknown>;
+        if (!b1) {
+          reasons.push(`keys=${Object.keys(pObj).length}`);
         }
-        await runProbe('p4u', () => updateDoc(p4Ref, updatePayload));
-
-        const sSnap = await getDoc(saveRef).catch(() => null);
-        if (sSnap && sSnap.exists()) {
-          const sData = sSnap.data() as Record<string, unknown>;
-          const exPet = isPlainObject(sData.pet) ? sData.pet : null;
-          reasons.push(`mainConf=${isConformantSaveDoc(sData)}`);
-          reasons.push(`exClientAt=${String(sData.clientUpdatedAt)}`);
-          reasons.push(`exPetKeys=${exPet ? Object.keys(exPet).length : -1}`);
-          reasons.push(`newPetKeys=${Object.keys(sanitizedPet).length}`);
+        if (!b2) {
+          reasons.push(
+            `meta=${JSON.stringify({
+              egg: pObj.eggId,
+              sp: pObj.currentSpeciesId,
+              st: pObj.stage,
+              nick: pObj.nickname,
+              pn: pObj.playerName,
+              th: pObj.activeRoomTheme,
+              w: pObj.roomWeather,
+              food: pObj.lastFedFood,
+              nw: pObj.nextWeatherChangeAt,
+              dr: pObj.deathReason,
+              bt: pObj.birthTimestamp,
+              lc: pObj.lastCareCheck,
+            })}`
+          );
+        }
+        if (!b3) {
+          reasons.push(
+            `vitals=${JSON.stringify({
+              h: pObj.hunger,
+              e: pObj.energy,
+              ha: pObj.happiness,
+              d: pObj.discipline,
+              wt: pObj.weight,
+              str: pObj.strength,
+              dp: pObj.dpPoints,
+              bits: pObj.digiBits,
+              poop: pObj.poopCount,
+              sick: pObj.isSick,
+              slp: pObj.isSleeping,
+              off: pObj.lightsOff,
+            })}`
+          );
+        }
+        if (!b4) {
+          const arrInfo = (k: string) => {
+            const v = pObj[k];
+            return Array.isArray(v) ? `${v.length}:${typeof v[0]}` : typeof v;
+          };
+          reasons.push(
+            `lists=${JSON.stringify({
+              furn: arrInfo('placedFurniture'),
+              spec: arrInfo('ownedSpecialItems'),
+              dex: arrInfo('unlockedSpeciesIds'),
+              lrn: arrInfo('learnedAttackIds'),
+              eqp: arrInfo('equippedAttackIds'),
+              bh: arrInfo('battleHistory'),
+              riv: isPlainObject(pObj.rivalRecords) ? Object.keys(pObj.rivalRecords).length : typeof pObj.rivalRecords,
+            })}`
+          );
+        }
+        if (!b5) {
+          reasons.push(
+            `extras=${JSON.stringify({
+              db: pObj.dailyBounties,
+              uc: pObj.unlockedCharms,
+              ec: pObj.equippedCharm,
+              cs: pObj.capsuleSpins,
+            })}`
+          );
         }
       } catch {}
       const baseMsg = error instanceof Error ? error.message : String(error);

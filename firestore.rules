@@ -62,8 +62,8 @@ service cloud.firestore {
         && prefs.battleSfxEnabled is bool;
     }
 
-    // Validation Blueprint: PetState map (O(1) bounded map size + required keys + core types & bounds)
-    function isValidPetPayload(pet) {
+    // Validation Blueprint: PetState map split into concise helper predicates
+    function isPetShapeOk(pet) {
       return pet is map
         && pet.size() >= 20
         && pet.size() <= 80
@@ -86,8 +86,11 @@ service cloud.firestore {
         && 'digiBits' in pet
         && 'activeRoomTheme' in pet
         && 'placedFurniture' in pet
-        && 'lastCareCheck' in pet
-        && pet.eggId is string && pet.eggId.size() >= 1 && pet.eggId.size() <= 64
+        && 'lastCareCheck' in pet;
+    }
+
+    function isPetMetaOk(pet) {
+      return pet.eggId is string && pet.eggId.size() >= 1 && pet.eggId.size() <= 64
         && pet.currentSpeciesId is string && pet.currentSpeciesId.size() >= 1 && pet.currentSpeciesId.size() <= 64
         && pet.stage in ['egg', 'fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
         && pet.nickname is string && pet.nickname.size() <= 40
@@ -98,8 +101,11 @@ service cloud.firestore {
         && (!('nextWeatherChangeAt' in pet) || (pet.nextWeatherChangeAt is number && pet.nextWeatherChangeAt >= 0))
         && (!('deathReason' in pet) || (pet.deathReason is string && pet.deathReason.size() <= 200))
         && pet.birthTimestamp is number && pet.birthTimestamp >= 0
-        && pet.lastCareCheck is number && pet.lastCareCheck >= 0
-        && pet.hunger is number && pet.hunger >= 0 && pet.hunger <= 100
+        && pet.lastCareCheck is number && pet.lastCareCheck >= 0;
+    }
+
+    function isPetVitalsOk(pet) {
+      return pet.hunger is number && pet.hunger >= 0 && pet.hunger <= 100
         && pet.energy is number && pet.energy >= 0 && pet.energy <= 100
         && pet.happiness is number && pet.happiness >= 0 && pet.happiness <= 100
         && pet.discipline is number && pet.discipline >= 0 && pet.discipline <= 100
@@ -110,16 +116,22 @@ service cloud.firestore {
         && pet.poopCount is number && pet.poopCount >= 0 && pet.poopCount <= 10
         && pet.isSick is bool
         && pet.isSleeping is bool
-        && pet.lightsOff is bool
-        && pet.placedFurniture is list && pet.placedFurniture.size() <= 60
+        && pet.lightsOff is bool;
+    }
+
+    function isPetListsOk(pet) {
+      return pet.placedFurniture is list && pet.placedFurniture.size() <= 60
         && (pet.placedFurniture.size() == 0 || pet.placedFurniture[0] is map)
         && (!('ownedSpecialItems' in pet) || (pet.ownedSpecialItems is list && pet.ownedSpecialItems.size() <= 16 && (pet.ownedSpecialItems.size() == 0 || pet.ownedSpecialItems[0] is string)))
         && (!('unlockedSpeciesIds' in pet) || (pet.unlockedSpeciesIds is list && pet.unlockedSpeciesIds.size() <= 300 && (pet.unlockedSpeciesIds.size() == 0 || pet.unlockedSpeciesIds[0] is string)))
         && (!('learnedAttackIds' in pet) || (pet.learnedAttackIds is list && pet.learnedAttackIds.size() <= 150 && (pet.learnedAttackIds.size() == 0 || pet.learnedAttackIds[0] is string)))
         && (!('equippedAttackIds' in pet) || (pet.equippedAttackIds is list && pet.equippedAttackIds.size() <= 8 && (pet.equippedAttackIds.size() == 0 || pet.equippedAttackIds[0] is string)))
         && (!('battleHistory' in pet) || (pet.battleHistory is list && pet.battleHistory.size() <= 15 && (pet.battleHistory.size() == 0 || pet.battleHistory[0] is map)))
-        && (!('rivalRecords' in pet) || (pet.rivalRecords is map && pet.rivalRecords.size() <= 300))
-        && (!('dailyBounties' in pet) || (
+        && (!('rivalRecords' in pet) || (pet.rivalRecords is map && pet.rivalRecords.size() <= 300));
+    }
+
+    function isPetExtrasOk(pet) {
+      return (!('dailyBounties' in pet) || (
           pet.dailyBounties is map
           && pet.dailyBounties.keys().hasAll(['dateKey', 'streak', 'bounties'])
           && pet.dailyBounties.keys().hasOnly(['dateKey', 'streak', 'lastStreakDateKey', 'bounties'])
@@ -136,6 +148,14 @@ service cloud.firestore {
         ))
         && (!('equippedCharm' in pet) || pet.equippedCharm == null || (pet.equippedCharm is string && pet.equippedCharm.size() >= 1 && pet.equippedCharm.size() <= 32))
         && (!('capsuleSpins' in pet) || (pet.capsuleSpins is number && pet.capsuleSpins >= 0));
+    }
+
+    function isValidPetPayload(pet) {
+      return isPetShapeOk(pet)
+        && isPetMetaOk(pet)
+        && isPetVitalsOk(pet)
+        && isPetListsOk(pet)
+        && isPetExtrasOk(pet);
     }
 
     // Validation Blueprint: PetCloudSave
@@ -408,7 +428,7 @@ service cloud.firestore {
           && saveId == 'main'
           && isOwner(userId)
           && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
-          || (isValidId(userId) && isOwner(userId) && saveId in ['diag_p1', 'diag_p2', 'diag_p3a', 'diag_p3b', 'diag_p4']);
+          || (isValidId(userId) && isOwner(userId) && saveId in ['diag_b1', 'diag_b2', 'diag_b3', 'diag_b4', 'diag_b5']);
         allow list: if false;
         allow create: if (isValidId(userId)
           && isValidId(saveId)
@@ -418,34 +438,11 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == incoming().createdAt
           && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p1' && incoming().updatedAt == request.time)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p2' && incoming().updatedAt == request.time
-              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3a'
-              && incoming().keys().hasAll([
-                'ownerId', 'schemaVersion', 'clientUpdatedAt',
-                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
-              ])
-              && incoming().keys().hasOnly([
-                'ownerId', 'schemaVersion', 'clientUpdatedAt',
-                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
-              ])
-              && isValidId(incoming().ownerId)
-              && incoming().ownerId == userId
-              && incoming().schemaVersion is number && incoming().schemaVersion >= 1 && incoming().schemaVersion <= 10
-              && incoming().clientUpdatedAt is number && incoming().clientUpdatedAt >= 0
-              && incoming().unlockedSpeciesIds is list
-              && incoming().unlockedSpeciesIds.size() <= 300
-              && (incoming().unlockedSpeciesIds.size() == 0 || incoming().unlockedSpeciesIds[0] is string)
-              && isValidPreferences(incoming().preferences)
-              && incoming().createdAt is timestamp
-              && incoming().updatedAt == request.time)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3b' && isValidPetPayload(incoming().pet))
-          || (isValidId(userId) && saveId == 'diag_p4' && isOwner(userId)
-              && isValidUserSave(incoming(), userId)
-              && incoming().createdAt == request.time
-              && incoming().updatedAt == incoming().createdAt
-              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid);
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b1' && isPetShapeOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b2' && isPetMetaOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b3' && isPetVitalsOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b4' && isPetListsOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b5' && isPetExtrasOk(incoming().pet));
         allow update: if (isValidId(userId)
           && isValidId(saveId)
           && saveId == 'main'
@@ -466,39 +463,11 @@ service cloud.firestore {
               && incoming().createdAt == request.time
             )
           ))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p1' && incoming().updatedAt == request.time)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p2' && incoming().updatedAt == request.time
-              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3a'
-              && incoming().keys().hasAll([
-                'ownerId', 'schemaVersion', 'clientUpdatedAt',
-                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
-              ])
-              && incoming().keys().hasOnly([
-                'ownerId', 'schemaVersion', 'clientUpdatedAt',
-                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
-              ])
-              && isValidId(incoming().ownerId)
-              && incoming().ownerId == userId
-              && incoming().schemaVersion is number && incoming().schemaVersion >= 1 && incoming().schemaVersion <= 10
-              && incoming().clientUpdatedAt is number && incoming().clientUpdatedAt >= 0
-              && incoming().unlockedSpeciesIds is list
-              && incoming().unlockedSpeciesIds.size() <= 300
-              && (incoming().unlockedSpeciesIds.size() == 0 || incoming().unlockedSpeciesIds[0] is string)
-              && isValidPreferences(incoming().preferences)
-              && incoming().createdAt is timestamp
-              && incoming().updatedAt == request.time)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3b' && isValidPetPayload(incoming().pet))
-          || (isValidId(userId) && saveId == 'diag_p4' && isOwner(userId)
-              && isValidUserSave(incoming(), userId)
-              && incoming().updatedAt == request.time
-              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid
-              && isConformantExistingSave(existing(), userId)
-              && incoming().ownerId == existing().ownerId
-              && incoming().createdAt == existing().createdAt
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'schemaVersion', 'clientUpdatedAt', 'unlockedSpeciesIds', 'preferences', 'pet', 'updatedAt'
-              ]));
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b1' && isPetShapeOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b2' && isPetMetaOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b3' && isPetVitalsOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b4' && isPetListsOk(incoming().pet))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b5' && isPetExtrasOk(incoming().pet));
         allow delete: if false;
       }
     }

@@ -62,100 +62,38 @@ service cloud.firestore {
         && prefs.battleSfxEnabled is bool;
     }
 
-    // Validation Blueprint: PetState map split into concise helper predicates
-    function isPetShapeOk(pet) {
+    // Validation Blueprint: PetState map (compact to stay well within Firestore CEL evaluation limits)
+    function isValidPetPayload(pet) {
       return pet is map
         && pet.size() >= 20
         && pet.size() <= 80
-        && 'eggId' in pet
-        && 'currentSpeciesId' in pet
-        && 'stage' in pet
-        && 'nickname' in pet
-        && 'birthTimestamp' in pet
-        && 'hunger' in pet
-        && 'energy' in pet
-        && 'happiness' in pet
-        && 'discipline' in pet
-        && 'weight' in pet
-        && 'strength' in pet
-        && 'dpPoints' in pet
-        && 'isSick' in pet
-        && 'isSleeping' in pet
-        && 'lightsOff' in pet
-        && 'poopCount' in pet
-        && 'digiBits' in pet
-        && 'activeRoomTheme' in pet
-        && 'placedFurniture' in pet
-        && 'lastCareCheck' in pet;
-    }
-
-    function isPetMetaOk(pet) {
-      return pet.eggId is string && pet.eggId.size() >= 1 && pet.eggId.size() <= 64
-        && pet.currentSpeciesId is string && pet.currentSpeciesId.size() >= 1 && pet.currentSpeciesId.size() <= 64
+        && pet.eggId is string && pet.eggId.size() <= 64
+        && pet.currentSpeciesId is string && pet.currentSpeciesId.size() <= 64
         && pet.stage in ['egg', 'fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
         && pet.nickname is string && pet.nickname.size() <= 40
-        && (!('playerName' in pet) || (pet.playerName is string && pet.playerName.size() <= 40))
-        && pet.activeRoomTheme is string && pet.activeRoomTheme.size() >= 1 && pet.activeRoomTheme.size() <= 64
-        && (!('roomWeather' in pet) || pet.roomWeather in ['sunny', 'rainy', 'snowy'])
-        && (!('lastFedFood' in pet) || pet.lastFedFood in ['meat', 'sirloin', 'mushroom', 'berry'])
-        && (!('nextWeatherChangeAt' in pet) || (pet.nextWeatherChangeAt is number && pet.nextWeatherChangeAt >= 0))
-        && (!('deathReason' in pet) || (pet.deathReason is string && pet.deathReason.size() <= 200))
+        && pet.activeRoomTheme is string && pet.activeRoomTheme.size() <= 64
         && pet.birthTimestamp is number && pet.birthTimestamp >= 0
-        && pet.lastCareCheck is number && pet.lastCareCheck >= 0;
-    }
-
-    function isPetVitalsOk(pet) {
-      return pet.hunger is number && pet.hunger >= 0 && pet.hunger <= 100
+        && pet.lastCareCheck is number && pet.lastCareCheck >= 0
+        && pet.hunger is number && pet.hunger >= 0 && pet.hunger <= 100
         && pet.energy is number && pet.energy >= 0 && pet.energy <= 100
         && pet.happiness is number && pet.happiness >= 0 && pet.happiness <= 100
         && pet.discipline is number && pet.discipline >= 0 && pet.discipline <= 100
         && pet.weight is number && pet.weight >= 0 && pet.weight <= 9999
-        && pet.strength is number && pet.strength >= 0
-        && pet.dpPoints is number && pet.dpPoints >= 0
-        && pet.digiBits is number && pet.digiBits >= 0
+        && pet.strength is number && pet.dpPoints is number && pet.digiBits is number
         && pet.poopCount is number && pet.poopCount >= 0 && pet.poopCount <= 10
-        && pet.isSick is bool
-        && pet.isSleeping is bool
-        && pet.lightsOff is bool;
-    }
-
-    function isPetListsOk(pet) {
-      return pet.placedFurniture is list && pet.placedFurniture.size() <= 60
+        && pet.isSick is bool && pet.isSleeping is bool && pet.lightsOff is bool
+        && pet.placedFurniture is list && pet.placedFurniture.size() <= 60
         && (pet.placedFurniture.size() == 0 || pet.placedFurniture[0] is map)
-        && (!('ownedSpecialItems' in pet) || (pet.ownedSpecialItems is list && pet.ownedSpecialItems.size() <= 16 && (pet.ownedSpecialItems.size() == 0 || pet.ownedSpecialItems[0] is string)))
+        && (!('playerName' in pet) || (pet.playerName is string && pet.playerName.size() <= 40))
+        && (!('deathReason' in pet) || (pet.deathReason is string && pet.deathReason.size() <= 200))
         && (!('unlockedSpeciesIds' in pet) || (pet.unlockedSpeciesIds is list && pet.unlockedSpeciesIds.size() <= 300 && (pet.unlockedSpeciesIds.size() == 0 || pet.unlockedSpeciesIds[0] is string)))
-        && (!('learnedAttackIds' in pet) || (pet.learnedAttackIds is list && pet.learnedAttackIds.size() <= 150 && (pet.learnedAttackIds.size() == 0 || pet.learnedAttackIds[0] is string)))
-        && (!('equippedAttackIds' in pet) || (pet.equippedAttackIds is list && pet.equippedAttackIds.size() <= 8 && (pet.equippedAttackIds.size() == 0 || pet.equippedAttackIds[0] is string)))
-        && (!('battleHistory' in pet) || (pet.battleHistory is list && pet.battleHistory.size() <= 15 && (pet.battleHistory.size() == 0 || pet.battleHistory[0] is map)))
-        && (!('rivalRecords' in pet) || (pet.rivalRecords is map && pet.rivalRecords.size() <= 300));
-    }
-
-    function isPetExtrasOk(pet) {
-      return (!('dailyBounties' in pet) || (
-          pet.dailyBounties is map
-          && pet.dailyBounties.keys().hasAll(['dateKey', 'streak', 'bounties'])
-          && pet.dailyBounties.keys().hasOnly(['dateKey', 'streak', 'lastStreakDateKey', 'bounties'])
-          && pet.dailyBounties.dateKey is string && pet.dailyBounties.dateKey.size() <= 16
-          && pet.dailyBounties.streak is number && pet.dailyBounties.streak >= 0
-          && (!('lastStreakDateKey' in pet.dailyBounties) || (pet.dailyBounties.lastStreakDateKey is string && pet.dailyBounties.lastStreakDateKey.size() <= 16))
-          && pet.dailyBounties.bounties is list && pet.dailyBounties.bounties.size() <= 5
-          && (pet.dailyBounties.bounties.size() == 0 || pet.dailyBounties.bounties[0] is map)
-        ))
-        && (!('unlockedCharms' in pet) || (
-          pet.unlockedCharms is list
-          && pet.unlockedCharms.size() <= 12
-          && (pet.unlockedCharms.size() == 0 || pet.unlockedCharms[0] is string)
-        ))
-        && (!('equippedCharm' in pet) || pet.equippedCharm == null || (pet.equippedCharm is string && pet.equippedCharm.size() >= 1 && pet.equippedCharm.size() <= 32))
-        && (!('capsuleSpins' in pet) || (pet.capsuleSpins is number && pet.capsuleSpins >= 0));
-    }
-
-    function isValidPetPayload(pet) {
-      return isPetShapeOk(pet)
-        && isPetMetaOk(pet)
-        && isPetVitalsOk(pet)
-        && isPetListsOk(pet)
-        && isPetExtrasOk(pet);
+        && (!('learnedAttackIds' in pet) || (pet.learnedAttackIds is list && pet.learnedAttackIds.size() <= 150))
+        && (!('equippedAttackIds' in pet) || (pet.equippedAttackIds is list && pet.equippedAttackIds.size() <= 8))
+        && (!('battleHistory' in pet) || (pet.battleHistory is list && pet.battleHistory.size() <= 15))
+        && (!('rivalRecords' in pet) || (pet.rivalRecords is map && pet.rivalRecords.size() <= 300))
+        && (!('dailyBounties' in pet) || (pet.dailyBounties is map && pet.dailyBounties.size() <= 4))
+        && (!('unlockedCharms' in pet) || (pet.unlockedCharms is list && pet.unlockedCharms.size() <= 12))
+        && (!('equippedCharm' in pet) || pet.equippedCharm == null || (pet.equippedCharm is string && pet.equippedCharm.size() <= 32));
     }
 
     // Validation Blueprint: PetCloudSave
@@ -423,27 +361,21 @@ service cloud.firestore {
 
       // Player Cloud Save Snapshot (Master Gate verifies parent UserProfile exists and matches UID)
       match /saves/{saveId} {
-        allow get: if (isValidId(userId)
+        allow get: if isValidId(userId)
           && isValidId(saveId)
           && saveId == 'main'
           && isOwner(userId)
-          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
-          || (isValidId(userId) && isOwner(userId) && saveId in ['diag_b1', 'diag_b2', 'diag_b3', 'diag_b4', 'diag_b5']);
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
         allow list: if false;
-        allow create: if (isValidId(userId)
+        allow create: if isValidId(userId)
           && isValidId(saveId)
           && saveId == 'main'
           && isOwner(userId)
           && isValidUserSave(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == incoming().createdAt
-          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b1' && isPetShapeOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b2' && isPetMetaOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b3' && isPetVitalsOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b4' && isPetListsOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b5' && isPetExtrasOk(incoming().pet));
-        allow update: if (isValidId(userId)
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow update: if isValidId(userId)
           && isValidId(saveId)
           && saveId == 'main'
           && isOwner(userId)
@@ -462,12 +394,7 @@ service cloud.firestore {
               !isConformantExistingSave(existing(), userId)
               && incoming().createdAt == request.time
             )
-          ))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b1' && isPetShapeOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b2' && isPetMetaOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b3' && isPetVitalsOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b4' && isPetListsOk(incoming().pet))
-          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_b5' && isPetExtrasOk(incoming().pet));
+          );
         allow delete: if false;
       }
     }

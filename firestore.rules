@@ -112,7 +112,7 @@ service cloud.firestore {
         && pet.strength is number && pet.strength >= 0
         && pet.dpPoints is number && pet.dpPoints >= 0
         && pet.digiBits is number && pet.digiBits >= 0
-        && pet.poopCount is int && pet.poopCount >= 0 && pet.poopCount <= 10
+        && pet.poopCount is number && pet.poopCount >= 0 && pet.poopCount <= 10
         && pet.isSick is bool
         && pet.isSleeping is bool
         && pet.lightsOff is bool
@@ -155,7 +155,7 @@ service cloud.firestore {
         ])
         && isValidId(data.ownerId)
         && data.ownerId == userId
-        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 10
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 10
         && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
         && data.unlockedSpeciesIds is list
         && data.unlockedSpeciesIds.size() <= 300

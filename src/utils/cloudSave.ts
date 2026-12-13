@@ -1245,6 +1245,13 @@ export async function savePetToCloud(
               if (typeof sp.alertsEnabled !== 'boolean' || typeof sp.battleSfxEnabled !== 'boolean') spErrs.push('bools');
               if (spErrs.length > 0) reasons.push(`sPrefsBad=[${spErrs.join(',')}]`);
             }
+            if (
+              !Array.isArray(sData.unlockedSpeciesIds) ||
+              sData.unlockedSpeciesIds.length > 300 ||
+              (sData.unlockedSpeciesIds.length > 0 && typeof sData.unlockedSpeciesIds[0] !== 'string')
+            ) {
+              reasons.push('exUnlockedBad');
+            }
             if (isPlainObject(sData.pet)) {
               existingPetObj = sData.pet;
               const exBad = validatePetMap(sData.pet);
@@ -1254,6 +1261,20 @@ export async function savePetToCloud(
         }
         const p = sanitizedPet as unknown as Record<string, unknown>;
         const badChecks = validatePetMap(p);
+        const findNonFinite = (val: unknown, prefix: string): void => {
+          if (typeof val === 'number' && !Number.isFinite(val)) {
+            badChecks.push(`nonFinite:${prefix}`);
+            return;
+          }
+          if (Array.isArray(val)) {
+            val.forEach((v, idx) => findNonFinite(v, `${prefix}[${idx}]`));
+          } else if (isPlainObject(val)) {
+            for (const [k, v] of Object.entries(val)) {
+              findNonFinite(v, `${prefix}.${k}`);
+            }
+          }
+        };
+        findNonFinite(p, 'pet');
         if (typeof safeClientUpdatedAt !== 'number' || !Number.isFinite(safeClientUpdatedAt) || safeClientUpdatedAt < 0) {
           badChecks.push(`clientAt:${String(safeClientUpdatedAt)}`);
         }

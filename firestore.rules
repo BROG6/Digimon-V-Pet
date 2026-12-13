@@ -62,36 +62,31 @@ service cloud.firestore {
         && prefs.battleSfxEnabled is bool;
     }
 
-    // Validation Blueprint: PetState map (strict allowlist + core types & bounds)
+    // Validation Blueprint: PetState map (O(1) bounded map size + required keys + core types & bounds)
     function isValidPetPayload(pet) {
       return pet is map
-        && pet.keys().hasAll([
-          'eggId', 'currentSpeciesId', 'stage', 'nickname', 'birthTimestamp',
-          'hunger', 'energy', 'happiness', 'discipline', 'weight', 'strength',
-          'dpPoints', 'isSick', 'isSleeping', 'lightsOff', 'poopCount',
-          'careMistakes', 'battlesWon', 'battlesTotal', 'trainingCount',
-          'digiBits', 'bigMeatStock', 'vitaminStock', 'activeRoomTheme',
-          'placedFurniture', 'lastCareCheck'
-        ])
-        && pet.keys().hasOnly([
-          'eggId', 'currentSpeciesId', 'stage', 'nickname', 'playerName', 'tamerProfile',
-          'birthTimestamp', 'hunger', 'energy', 'happiness', 'discipline', 'weight',
-          'strength', 'dpPoints', 'effort', 'isSick', 'isSleeping', 'lightsOff',
-          'poopCount', 'careMistakes', 'battlesWon', 'battlesTotal', 'lifetimeBattlesWon',
-          'trainingCount', 'stageBattlesWon', 'stageBattlesTotal', 'stageTrainingCount',
-          'equippedSpecialItem', 'ownedSpecialItems', 'digiBits', 'bigMeatStock',
-          'sirloinStock', 'mushroomStock', 'berryStock', 'lastFedFood', 'vitaminStock', 'activeRoomTheme',
-          'roomWeather', 'lastWeatherHappinessAt', 'nextWeatherChangeAt', 'placedFurniture',
-          'lastCareCheck', 'stageEnteredAt', 'evoGoalMetAt', 'evolutionLocked', 'isDead',
-          'diedAt', 'deathReason', 'sickSince', 'neglectTicks', 'lastHungerDropAt',
-          'lastPoopAt', 'lastEnergyRegenAt', 'lastHpRegenAt', 'careCallStartedAt',
-          'sleepCallStartedAt', 'isFrozen', 'frozenAt', 'adventureClearedWave',
-          'battleExp', 'unlockedSpeciesIds', 'battleStats', 'currentHp',
-          'recoverySmallStock', 'recoveryMediumStock', 'recoveryLargeStock',
-          'recoveryMaxStock', 'learnedAttackIds', 'equippedAttackIds', 'battleHistory',
-          'currentWinStreak', 'rivalRecords', 'dailyBounties', 'unlockedCharms',
-          'equippedCharm', 'capsuleSpins'
-        ])
+        && pet.size() >= 20
+        && pet.size() <= 80
+        && 'eggId' in pet
+        && 'currentSpeciesId' in pet
+        && 'stage' in pet
+        && 'nickname' in pet
+        && 'birthTimestamp' in pet
+        && 'hunger' in pet
+        && 'energy' in pet
+        && 'happiness' in pet
+        && 'discipline' in pet
+        && 'weight' in pet
+        && 'strength' in pet
+        && 'dpPoints' in pet
+        && 'isSick' in pet
+        && 'isSleeping' in pet
+        && 'lightsOff' in pet
+        && 'poopCount' in pet
+        && 'digiBits' in pet
+        && 'activeRoomTheme' in pet
+        && 'placedFurniture' in pet
+        && 'lastCareCheck' in pet
         && pet.eggId is string && pet.eggId.size() >= 1 && pet.eggId.size() <= 64
         && pet.currentSpeciesId is string && pet.currentSpeciesId.size() >= 1 && pet.currentSpeciesId.size() <= 64
         && pet.stage in ['egg', 'fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
@@ -410,7 +405,7 @@ service cloud.firestore {
       match /saves/{saveId} {
         allow get: if isValidId(userId)
           && isValidId(saveId)
-          && saveId in ['main', 'diag_ping']
+          && saveId == 'main'
           && isOwner(userId)
           && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
         allow list: if false;

@@ -92,10 +92,14 @@ export interface OverlayPluginInterface {
     mushroomUsed?: number;
     berryUsed?: number;
     vitUsed: number;
+    vitHealCount?: number;
     vitTimestampsJson?: string;
     praiseCount: number;
+    ballPlayCount?: number;
+    rubCount?: number;
     lastMeatAtMs?: number;
     poopCleaned?: boolean;
+    poopCleanCount?: number;
     lastPoopCleanedAtMs?: number;
     pendingUserMessagesJson?: string;
   }>;
@@ -257,10 +261,14 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   mushroomUsed: number;
   berryUsed: number;
   vitUsed: number;
+  vitHealCount: number;
   vitTimestampsMs: number[];
   praiseCount: number;
+  ballPlayCount: number;
+  rubCount: number;
   lastMeatAtMs: number;
   poopCleaned: boolean;
+  poopCleanCount: number;
   lastPoopCleanedAtMs: number;
   pendingUserMessages: string[];
 }> {
@@ -271,10 +279,14 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       mushroomUsed: 0,
       berryUsed: 0,
       vitUsed: 0,
+      vitHealCount: 0,
       vitTimestampsMs: [],
       praiseCount: 0,
+      ballPlayCount: 0,
+      rubCount: 0,
       lastMeatAtMs: 0,
       poopCleaned: false,
+      poopCleanCount: 0,
       lastPoopCleanedAtMs: 0,
       pendingUserMessages: [],
     };
@@ -299,16 +311,21 @@ export async function consumeNativeOverlayCareActions(): Promise<{
         }
       } catch {}
     }
+    const poopCleaned = Boolean(res?.poopCleaned);
     return {
       meatUsed: typeof res?.meatUsed === 'number' ? res.meatUsed : 0,
       sirloinUsed: typeof res?.sirloinUsed === 'number' ? res.sirloinUsed : 0,
       mushroomUsed: typeof res?.mushroomUsed === 'number' ? res.mushroomUsed : 0,
       berryUsed: typeof res?.berryUsed === 'number' ? res.berryUsed : 0,
       vitUsed: typeof res?.vitUsed === 'number' ? res.vitUsed : 0,
+      vitHealCount: typeof res?.vitHealCount === 'number' ? res.vitHealCount : 0,
       vitTimestampsMs,
       praiseCount: typeof res?.praiseCount === 'number' ? res.praiseCount : 0,
+      ballPlayCount: typeof res?.ballPlayCount === 'number' ? res.ballPlayCount : 0,
+      rubCount: typeof res?.rubCount === 'number' ? res.rubCount : 0,
       lastMeatAtMs: typeof res?.lastMeatAtMs === 'number' ? res.lastMeatAtMs : 0,
-      poopCleaned: Boolean(res?.poopCleaned),
+      poopCleaned,
+      poopCleanCount: typeof res?.poopCleanCount === 'number' ? res.poopCleanCount : poopCleaned ? 1 : 0,
       lastPoopCleanedAtMs: typeof res?.lastPoopCleanedAtMs === 'number' ? res.lastPoopCleanedAtMs : 0,
       pendingUserMessages,
     };
@@ -319,10 +336,14 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       mushroomUsed: 0,
       berryUsed: 0,
       vitUsed: 0,
+      vitHealCount: 0,
       vitTimestampsMs: [],
       praiseCount: 0,
+      ballPlayCount: 0,
+      rubCount: 0,
       lastMeatAtMs: 0,
       poopCleaned: false,
+      poopCleanCount: 0,
       lastPoopCleanedAtMs: 0,
       pendingUserMessages: [],
     };

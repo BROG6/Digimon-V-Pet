@@ -545,11 +545,15 @@ public class OverlayPlugin extends Plugin {
         int mushroomUsed = prefs.getInt("pendingMushroomUsed", 0);
         int berryUsed = prefs.getInt("pendingBerryUsed", 0);
         int vitUsed = prefs.getInt("pendingVitUsed", 0);
+        int vitHealCount = prefs.getInt("pendingVitHealCount", 0);
         String vitTimestampsJson = prefs.getString("pendingVitTimestampsJson", "[]");
         boolean hasVitTimestamps = vitTimestampsJson != null && !vitTimestampsJson.isEmpty() && !"[]".equals(vitTimestampsJson);
         int praiseCount = prefs.getInt("pendingPraiseCount", 0);
+        int ballPlayCount = prefs.getInt("pendingBallPlayCount", 0);
+        int rubCount = prefs.getInt("pendingRubCount", 0);
         long lastMeatAtMs = prefs.getLong("lastOverlayMeatAtMs", 0L);
         boolean poopCleaned = prefs.getBoolean("pendingPoopCleaned", false);
+        int poopCleanCount = prefs.getInt("pendingPoopCleanCount", poopCleaned ? 1 : 0);
         long lastPoopCleanedAtMs = prefs.getLong("lastOverlayPoopCleanAtMs", 0L);
         String pendingUserChatJson = prefs.getString("pendingUserChatJson", "");
         boolean hasChat = pendingUserChatJson != null && !pendingUserChatJson.isEmpty();
@@ -559,10 +563,14 @@ public class OverlayPlugin extends Plugin {
             mushroomUsed != 0 ||
             berryUsed != 0 ||
             vitUsed != 0 ||
+            vitHealCount != 0 ||
             hasVitTimestamps ||
             praiseCount != 0 ||
+            ballPlayCount != 0 ||
+            rubCount != 0 ||
             lastMeatAtMs != 0L ||
             poopCleaned ||
+            poopCleanCount != 0 ||
             lastPoopCleanedAtMs != 0L ||
             hasChat
         ) {
@@ -572,11 +580,15 @@ public class OverlayPlugin extends Plugin {
                 .remove("pendingMushroomUsed")
                 .remove("pendingBerryUsed")
                 .remove("pendingVitUsed")
+                .remove("pendingVitHealCount")
                 .remove("pendingVitOveruseCount")
                 .remove("pendingVitTimestampsJson")
                 .remove("pendingPraiseCount")
+                .remove("pendingBallPlayCount")
+                .remove("pendingRubCount")
                 .remove("lastOverlayMeatAtMs")
                 .remove("pendingPoopCleaned")
+                .remove("pendingPoopCleanCount")
                 .remove("lastOverlayPoopCleanAtMs")
                 .remove("pendingUserChatJson")
                 .apply();
@@ -587,10 +599,14 @@ public class OverlayPlugin extends Plugin {
         ret.put("mushroomUsed", mushroomUsed);
         ret.put("berryUsed", berryUsed);
         ret.put("vitUsed", vitUsed);
+        ret.put("vitHealCount", vitHealCount);
         ret.put("vitTimestampsJson", hasVitTimestamps ? vitTimestampsJson : "[]");
         ret.put("praiseCount", praiseCount);
+        ret.put("ballPlayCount", ballPlayCount);
+        ret.put("rubCount", rubCount);
         ret.put("lastMeatAtMs", lastMeatAtMs);
         ret.put("poopCleaned", poopCleaned);
+        ret.put("poopCleanCount", poopCleanCount);
         ret.put("lastPoopCleanedAtMs", lastPoopCleanedAtMs);
         ret.put("pendingUserMessagesJson", hasChat ? pendingUserChatJson : "[]");
         call.resolve(ret);

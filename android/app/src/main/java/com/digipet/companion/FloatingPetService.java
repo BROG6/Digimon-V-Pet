@@ -146,7 +146,7 @@ public class FloatingPetService extends Service {
     private boolean dismissVisible = false;
     private boolean isOverDismissZone = false;
 
-    // Double-tap Care HUD (Hunger Hearts + Happiness Stars above pet, 4 care buttons below)
+    // Double-tap Care HUD (Hunger Hearts + Happiness Stars above pet, 5 care buttons below)
     private LinearLayout hudStatsContainer;
     private TextView hudStatsTextView;
     private WindowManager.LayoutParams hudStatsParams;
@@ -155,7 +155,26 @@ public class FloatingPetService extends Service {
     private TextView hudFoodIconLabel;
     private TextView hudMeatLabel;
     private TextView hudVitLabel;
+    private LinearLayout hudBallBtn;
+    private TextView hudBallIconLabel;
+    private TextView hudBallLabel;
     private boolean hudVisible = false;
+
+    // Interactive Floating Pixel Digi-Ball Toy
+    private FrameLayout ballContainer;
+    private PixelToyBallView ballView;
+    private WindowManager.LayoutParams ballParams;
+    private boolean ballActive = false;
+    private boolean ballDragging = false;
+    private float ballX = 0f;
+    private float ballY = 0f;
+    private float ballVx = 0f;
+    private float ballVy = 0f;
+    private float ballRotation = 0f;
+    private long ballLastKickAtMs = 0L;
+    private long ballLastActiveAtMs = 0L;
+    private long ballLastRewardAtMs = 0L;
+    private int ballBoxSizePx = 0;
 
     // Compact Native Floating Chat Bar
     private LinearLayout chatContainer;
@@ -1472,6 +1491,8 @@ public class FloatingPetService extends Service {
         int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
         int pendingVitOveruse = Math.max(0, syncPrefs.getInt("pendingVitOveruseCount", 0));
         int pendingPraise = Math.max(0, syncPrefs.getInt("pendingPraiseCount", 0));
+        int pendingBallPlays = Math.max(0, syncPrefs.getInt("pendingBallPlayCount", 0));
+        int pendingRubs = Math.max(0, syncPrefs.getInt("pendingRubCount", 0));
         long lastOverlayMeatAtMs = syncPrefs.getLong("lastOverlayMeatAtMs", 0L);
         boolean pendingPoopCleaned = syncPrefs.getBoolean("pendingPoopCleaned", false);
         long lastOverlayPoopCleanAtMs = syncPrefs.getLong("lastOverlayPoopCleanAtMs", 0L);
@@ -1545,8 +1566,8 @@ public class FloatingPetService extends Service {
                 incPoopAnchor = lastOverlayPoopCleanAtMs;
             }
         }
-        if (totalPendingFood > 0 || pendingVitOveruse > 0 || pendingPraise > 0 || pendingPoopCleaned) {
-            int happyGain = pendingMeat * 10 + pendingSirloin * 20 + pendingBerry * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0);
+        if (totalPendingFood > 0 || pendingVitOveruse > 0 || pendingPraise > 0 || pendingBallPlays > 0 || pendingRubs > 0 || pendingPoopCleaned) {
+            int happyGain = pendingMeat * 10 + pendingSirloin * 20 + pendingBerry * 20 + pendingPraise * 15 + pendingBallPlays * 5 + pendingRubs * 3 + (pendingPoopCleaned ? 5 : 0);
             int happyLoss = pendingVitOveruse * 25;
             petHappiness = Math.max(0, Math.min(100, petHappiness + happyGain - happyLoss));
         }
@@ -1847,6 +1868,10 @@ public class FloatingPetService extends Service {
             private int initialY;
             private float initialTouchX;
             private float initialTouchY;
+            private float lastRubX;
+            private int lastRubDir;
+            private int rubFlipCount;
+            private boolean rubTriggered;
             private long touchStartTime;
             private boolean isDragging = false;
 
@@ -1862,6 +1887,10 @@ public class FloatingPetService extends Service {
                         initialY = params.y;
                         initialTouchX = event.getRawX();
                         initialTouchY = event.getRawY();
+                        lastRubX = initialTouchX;
+                        lastRubDir = 0;
+                        rubFlipCount = 0;
+                        rubTriggered = false;
                         touchStartTime = System.currentTimeMillis();
                         isDragging = false;
                         isOverDismissZone = false;
@@ -1895,6 +1924,21 @@ public class FloatingPetService extends Service {
                                     floatingView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                                 }
                             }
+                            if (!rubTriggered && !inDismiss && !isPetSleeping && !isPetFrozen) {
+                                float stepDx = event.getRawX() - lastRubX;
+                                if (Math.abs(stepDx) >= dpToPx(5)) {
+                                    int nextDir = stepDx > 0f ? 1 : -1;
+                                    if (lastRubDir != 0 && nextDir != lastRubDir && Math.abs(dx) < dpToPx(80) && Math.abs(dy) < dpToPx(80)) {
+                                        rubFlipCount++;
+                                        if (rubFlipCount >= 4) {
+                                            rubTriggered = true;
+                                            onOverlayPetRubbed(v);
+                                        }
+                                    }
+                                    lastRubDir = nextDir;
+                                    lastRubX = event.getRawX();
+                                }
+                            }
                         }
                         return true;
 
@@ -1908,6 +1952,7 @@ public class FloatingPetService extends Service {
                         if (shouldCloseOverlay) {
                             setHudVisible(false);
                             setChatBarVisible(false);
+                            stopFloatBall(false);
                             hideNativeBubble();
                             hideNeedsBubbleWindow();
                             clearPoopWindows();
@@ -2681,6 +2726,90 @@ public class FloatingPetService extends Service {
         }
     }
 
+    private static class PixelToyBallView extends View {
+        private final Paint paint = new Paint();
+        private float ballRotation = 0f;
+
+        private static final String[] BALL_GRID = new String[] {
+            "....kkkkkk....",
+            "..kkwwwwyykk..",
+            ".kwwwwwyyyyyk.",
+            ".kccccwwyyyrrk",
+            "kccccccwyyrrrk",
+            "kcccbbccyrrrrk",
+            "kccbbbbccrrrdk",
+            "kcbbbbbbccsssk",
+            ".kbbbbbccsssk.",
+            ".kbbbccsssssk.",
+            "..kksssssskk..",
+            "....kkkkkk...."
+        };
+
+        public PixelToyBallView(Context context) {
+            super(context);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setAntiAlias(false);
+        }
+
+        public void setBallRotation(float deg) {
+            this.ballRotation = deg;
+            invalidate();
+        }
+
+        private int colorForChar(char ch) {
+            switch (ch) {
+                case 'k': return 0xFF0F172A;
+                case 'w': return 0xFFFFFFFF;
+                case 'c': return 0xFF22D3EE;
+                case 'b': return 0xFF0284C7;
+                case 'r': return 0xFFF43F5E;
+                case 'd': return 0xFFBE123C;
+                case 'y': return 0xFFFDE047;
+                case 's': return 0xFFCBD5E1;
+                default: return 0;
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0f || h <= 0f) return;
+
+            float density = getResources().getDisplayMetrics().density;
+            float drawArea = Math.min(w, h) - 8f * density;
+            if (drawArea <= 0f) return;
+
+            int cols = BALL_GRID[0].length();
+            int rows = BALL_GRID.length;
+            float ps = drawArea / Math.max(cols, rows);
+            float gridW = cols * ps;
+            float gridH = rows * ps;
+            float x0 = (w - gridW) * 0.5f;
+            float y0 = (h - gridH) * 0.5f;
+
+            canvas.save();
+            canvas.rotate(ballRotation, w * 0.5f, h * 0.5f);
+            for (int r = 0; r < rows; r++) {
+                String row = BALL_GRID[r];
+                for (int c = 0; c < row.length(); c++) {
+                    int color = colorForChar(row.charAt(c));
+                    if (color == 0) continue;
+                    paint.setColor(color);
+                    canvas.drawRect(
+                        x0 + c * ps,
+                        y0 + r * ps,
+                        x0 + (c + 1) * ps,
+                        y0 + (r + 1) * ps,
+                        paint
+                    );
+                }
+            }
+            canvas.restore();
+        }
+    }
+
     private void clearPoopWindows() {
         if (windowManager != null) {
             for (PoopWindowItem item : poopWindows) {
@@ -2852,9 +2981,10 @@ public class FloatingPetService extends Service {
         lastPoopAtMs = nowMs;
         petHappiness = Math.min(100, petHappiness + 5);
 
-        getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
-            .edit()
+        SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+        prefs.edit()
             .putBoolean("pendingPoopCleaned", true)
+            .putInt("pendingPoopCleanCount", prefs.getInt("pendingPoopCleanCount", 0) + 1)
             .putLong("lastOverlayPoopCleanAtMs", nowMs)
             .putInt("lastKnownPoopCount", 0)
             .putLong("lastPoopAtMs", nowMs)
@@ -2914,7 +3044,7 @@ public class FloatingPetService extends Service {
             hudStatsContainer = null;
         }
 
-        // 2. Bottom 4-Button Care Bar (MEAT, VIT, PRAISE, CHAT)
+        // 2. Bottom 5-Button Care Bar (MEAT, VIT, PRAISE, BALL, CHAT)
         hudButtonsContainer = new LinearLayout(this);
         hudButtonsContainer.setOrientation(LinearLayout.HORIZONTAL);
         hudButtonsContainer.setGravity(Gravity.CENTER);
@@ -2924,7 +3054,7 @@ public class FloatingPetService extends Service {
         barBg.setCornerRadius(dpToPx(14));
         barBg.setStroke(dpToPx(1), 0xFF334155);
         hudButtonsContainer.setBackground(barBg);
-        hudButtonsContainer.setPadding(dpToPx(5), dpToPx(5), dpToPx(5), dpToPx(5));
+        hudButtonsContainer.setPadding(dpToPx(4), dpToPx(5), dpToPx(4), dpToPx(5));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             hudButtonsContainer.setElevation(dpToPx(8));
         }
@@ -2968,7 +3098,18 @@ public class FloatingPetService extends Service {
             }
         });
 
-        LinearLayout chatBtn = createHudActionButton("💬", "CHAT", 0xFF67E8F9, 0xFF0891B2, false);
+        hudBallBtn = createHudActionButton("⚽", "BALL", 0xFF67E8F9, 0xFF06B6D4, false);
+        hudBallIconLabel = (TextView) hudBallBtn.getChildAt(0);
+        hudBallLabel = (TextView) hudBallBtn.getChildAt(1);
+        hudBallBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                onHudBallClicked();
+            }
+        });
+
+        LinearLayout chatBtn = createHudActionButton("💬", "CHAT", 0xFF93C5FD, 0xFF2563EB, false);
         chatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -2980,6 +3121,7 @@ public class FloatingPetService extends Service {
         hudButtonsContainer.addView(meatBtn);
         hudButtonsContainer.addView(vitBtn);
         hudButtonsContainer.addView(praiseBtn);
+        hudButtonsContainer.addView(hudBallBtn);
         hudButtonsContainer.addView(chatBtn);
 
         hudButtonsParams = new WindowManager.LayoutParams(
@@ -3015,14 +3157,14 @@ public class FloatingPetService extends Service {
         btnBg.setCornerRadius(dpToPx(10));
         btnBg.setStroke(dpToPx(1), borderColor);
         btn.setBackground(btnBg);
-        btn.setPadding(dpToPx(7), dpToPx(4), dpToPx(7), dpToPx(4));
+        btn.setPadding(dpToPx(5), dpToPx(4), dpToPx(5), dpToPx(4));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            dpToPx(54),
+            dpToPx(48),
             LinearLayout.LayoutParams.WRAP_CONTENT
         );
         if (!isFirst) {
-            lp.leftMargin = dpToPx(4);
+            lp.leftMargin = dpToPx(3);
         }
         btn.setLayoutParams(lp);
 
@@ -3036,7 +3178,7 @@ public class FloatingPetService extends Service {
         labelTv.setText(label);
         labelTv.setTextColor(textColor);
         labelTv.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f);
         labelTv.setGravity(Gravity.CENTER);
         labelTv.setSingleLine(true);
         btn.addView(labelTv);
@@ -3093,6 +3235,15 @@ public class FloatingPetService extends Service {
         if (hudVitLabel != null) {
             hudVitLabel.setText(petVitaminStock > 0 ? ("VIT " + petVitaminStock) : "VIT 0");
             hudVitLabel.setTextColor(petVitaminStock > 0 ? 0xFF7DD3FC : 0xFF94A3B8);
+        }
+        if (hudBallBtn != null && hudBallLabel != null) {
+            GradientDrawable ballBtnBg = new GradientDrawable();
+            ballBtnBg.setColor(ballActive ? 0xEE083344 : 0xD91E293B);
+            ballBtnBg.setCornerRadius(dpToPx(10));
+            ballBtnBg.setStroke(dpToPx(1), ballActive ? 0xFF22D3EE : 0xFF06B6D4);
+            hudBallBtn.setBackground(ballBtnBg);
+            hudBallLabel.setText(ballActive ? "STOP" : "BALL");
+            hudBallLabel.setTextColor(ballActive ? 0xFFA5F3FC : 0xFF67E8F9);
         }
         if (webView != null) {
             webView.evaluateJavascript(
@@ -3257,6 +3408,7 @@ public class FloatingPetService extends Service {
         int foodDelta,
         int vitDelta,
         boolean vitOverused,
+        boolean vitHealed,
         long vitTsMs,
         int praiseDelta,
         long foodAtMs
@@ -3279,6 +3431,9 @@ public class FloatingPetService extends Service {
         }
         if (vitDelta != 0) {
             editor.putInt("pendingVitUsed", prefs.getInt("pendingVitUsed", 0) + vitDelta);
+            if (vitHealed) {
+                editor.putInt("pendingVitHealCount", prefs.getInt("pendingVitHealCount", 0) + 1);
+            }
             if (vitOverused) {
                 editor.putInt("pendingVitOveruseCount", prefs.getInt("pendingVitOveruseCount", 0) + 1);
             }
@@ -3309,6 +3464,30 @@ public class FloatingPetService extends Service {
         editor.putInt("lastKnownVitStock", petVitaminStock);
         editor.putLong("lastHungerDropAtMs", lastHungerDropAtMs);
         editor.apply();
+    }
+
+    private void recordBallPlaySyncDelta(int ballDelta) {
+        if (ballDelta <= 0) return;
+        SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+        prefs.edit()
+            .putInt("pendingBallPlayCount", prefs.getInt("pendingBallPlayCount", 0) + ballDelta)
+            .putInt("lastKnownHappiness", petHappiness)
+            .apply();
+    }
+
+    private void onOverlayPetRubbed(View v) {
+        if (v != null) {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        }
+        petHappiness = Math.min(100, petHappiness + 3);
+        SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+        prefs.edit()
+            .putInt("pendingRubCount", prefs.getInt("pendingRubCount", 0) + 1)
+            .putInt("lastKnownHappiness", petHappiness)
+            .apply();
+        updateHudStatsText();
+        refreshNeedsBubbleState();
+        triggerHudHopFeedback("Purring~ that feels cozy! 💕");
     }
 
     private void triggerHudHopFeedback(String msg) {
@@ -3381,7 +3560,7 @@ public class FloatingPetService extends Service {
         }
 
         lastHungerDropAtMs = nowMs;
-        recordCareSyncDelta(foodKind, 1, 0, false, 0L, 0, nowMs);
+        recordCareSyncDelta(foodKind, 1, 0, false, false, 0L, 0, nowMs);
         OverlayPlugin.rescheduleHungerAlarmsFromOverlay(this, petHunger, hungerHeartMs, lastHungerDropAtMs);
         updateHudStatsText();
         refreshNeedsBubbleState();
@@ -3423,6 +3602,7 @@ public class FloatingPetService extends Service {
         }
         prefs.edit().putString("lastKnownVitHistoryJson", nextHist.toString()).apply();
 
+        boolean wasSick = isPetSick;
         boolean overused = recentDoses.size() > 3;
         petVitaminStock--;
         petEnergy = Math.min(100, petEnergy + 5);
@@ -3432,7 +3612,7 @@ public class FloatingPetService extends Service {
         } else {
             isPetSick = false;
         }
-        recordCareSyncDelta("meat", 0, 1, overused, nowMs, 0, 0L);
+        recordCareSyncDelta("meat", 0, 1, overused, !overused && wasSick, nowMs, 0, 0L);
         updateHudStatsText();
         refreshNeedsBubbleState();
         if (overused) {
@@ -3453,13 +3633,326 @@ public class FloatingPetService extends Service {
             return;
         }
         petHappiness = Math.min(100, petHappiness + 15);
-        recordCareSyncDelta("meat", 0, 0, false, 0L, 1, 0L);
+        recordCareSyncDelta("meat", 0, 0, false, false, 0L, 1, 0L);
         updateHudStatsText();
         refreshNeedsBubbleState();
         String caller = (currentPlayerName != null && !currentPlayerName.trim().isEmpty())
             ? currentPlayerName.trim()
             : "Tamer";
         triggerHudHopFeedback("Yay! Thanks for praising me, " + caller + "! ♥");
+    }
+
+    private void onHudBallClicked() {
+        if (ballActive) {
+            stopFloatBall(true);
+            setHudVisible(false);
+            triggerHudHopFeedback("Put away the Digi-Ball! ⚽");
+            return;
+        }
+        if (isPetFrozen) {
+            resetHudAutoHide();
+            triggerHudHopFeedback("❄️ Cold Mode (Paused) — unfreeze in app first!");
+            return;
+        }
+        if (isPetSleeping) {
+            resetHudAutoHide();
+            triggerHudHopFeedback("Zzz... Play ball after waking up!");
+            return;
+        }
+        setHudVisible(false);
+        tossFloatBall();
+    }
+
+    private void tossFloatBall() {
+        if (windowManager == null) return;
+        stopFloatBall(false);
+        refreshScreenMetrics();
+
+        if (offScreenPhase == OffScreenPhase.HIDDEN) {
+            setOverlayHidden(false);
+        }
+        offScreenPhase = OffScreenPhase.NONE;
+
+        ballBoxSizePx = dpToPx(44);
+        int minBallX = dpToPx(8);
+        int maxBallX = Math.max(minBallX + 20, screenW - ballBoxSizePx - dpToPx(8));
+        int minBallY = Math.max(dpToPx(24), dpToPx(58) - topSystemOffsetPx);
+        int maxBallY = Math.max(minBallY + 40, screenH - ballBoxSizePx - dpToPx(24) - topSystemOffsetPx);
+
+        boolean tossRight = posX < (screenW * 0.5f);
+        float rawStartX = posX + (tossRight ? viewW - dpToPx(8) : -ballBoxSizePx + dpToPx(8));
+        float rawStartY = posY + viewH * 0.35f;
+
+        ballX = Math.max(minBallX, Math.min(maxBallX, rawStartX));
+        ballY = Math.max(minBallY, Math.min(maxBallY, rawStartY));
+        ballVx = tossRight ? dpToPx(5) : -dpToPx(5);
+        ballVy = -dpToPx(7);
+        ballRotation = 0f;
+        ballDragging = false;
+        ballLastKickAtMs = 0L;
+        ballLastActiveAtMs = System.currentTimeMillis();
+
+        ballContainer = new FrameLayout(this);
+        ballContainer.setBackgroundColor(Color.TRANSPARENT);
+        ballView = new PixelToyBallView(this);
+        ballView.setContentDescription("Grab & flick Digi-Ball");
+        ballContainer.addView(ballView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        ballContainer.setOnTouchListener(new View.OnTouchListener() {
+            private float lastRawX;
+            private float lastRawY;
+            private long lastMoveMs;
+            private float totalDragDist;
+            private float vxSample;
+            private float vySample;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                long now = System.currentTimeMillis();
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        ballDragging = true;
+                        ballVx = 0f;
+                        ballVy = 0f;
+                        ballLastActiveAtMs = now;
+                        lastRawX = event.getRawX();
+                        lastRawY = event.getRawY();
+                        lastMoveMs = now;
+                        totalDragDist = 0f;
+                        vxSample = 0f;
+                        vySample = 0f;
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE: {
+                        if (!ballDragging) return false;
+                        float rx = event.getRawX();
+                        float ry = event.getRawY();
+                        float dx = rx - lastRawX;
+                        float dy = ry - lastRawY;
+                        long dt = Math.max(8L, now - lastMoveMs);
+
+                        float instVx = (dx / dt) * FRAME_MS;
+                        float instVy = (dy / dt) * FRAME_MS;
+                        vxSample = vxSample * 0.45f + instVx * 0.55f;
+                        vySample = vySample * 0.45f + instVy * 0.55f;
+
+                        totalDragDist += (float) Math.hypot(dx, dy);
+                        lastRawX = rx;
+                        lastRawY = ry;
+                        lastMoveMs = now;
+                        ballLastActiveAtMs = now;
+
+                        int bMinX = dpToPx(6);
+                        int bMaxX = Math.max(bMinX + 20, screenW - ballBoxSizePx - dpToPx(6));
+                        int bMinY = Math.max(dpToPx(24), dpToPx(58) - topSystemOffsetPx);
+                        int bMaxY = Math.max(bMinY + 40, screenH - ballBoxSizePx - dpToPx(24) - topSystemOffsetPx);
+                        ballX = Math.max(bMinX, Math.min(bMaxX, ballX + dx));
+                        ballY = Math.max(bMinY, Math.min(bMaxY, ballY + dy));
+                        ballRotation = (ballRotation + dx * 2.2f) % 360f;
+                        if (ballView != null) {
+                            ballView.setBallRotation(ballRotation);
+                        }
+                        if (ballParams != null && windowManager != null && ballContainer != null) {
+                            ballParams.x = Math.round(ballX);
+                            ballParams.y = Math.round(ballY);
+                            try {
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || ballContainer.isAttachedToWindow()) {
+                                    windowManager.updateViewLayout(ballContainer, ballParams);
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        return true;
+                    }
+
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        ballDragging = false;
+                        ballLastActiveAtMs = now;
+                        if (totalDragDist < dpToPx(8)) {
+                            ballVx = (random.nextBoolean() ? 1f : -1f) * dpToPx(5);
+                            ballVy = -dpToPx(9);
+                        } else {
+                            float maxVx = dpToPx(24);
+                            float maxVy = dpToPx(26);
+                            ballVx = Math.max(-maxVx, Math.min(maxVx, vxSample));
+                            ballVy = Math.max(-maxVy, Math.min(maxVy, vySample));
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        ballParams = new WindowManager.LayoutParams(
+            ballBoxSizePx,
+            ballBoxSizePx,
+            getOverlayWindowLayoutType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        );
+        ballParams.gravity = Gravity.TOP | Gravity.START;
+        ballParams.x = Math.round(ballX);
+        ballParams.y = Math.round(ballY);
+
+        try {
+            windowManager.addView(ballContainer, ballParams);
+            ballActive = true;
+            updateHudStatsText();
+            triggerHudHopFeedback("Grab & flick the ball! ⚽");
+        } catch (Exception ignored) {
+            ballContainer = null;
+            ballView = null;
+            ballParams = null;
+            ballActive = false;
+        }
+    }
+
+    private void stopFloatBall(boolean snapPetBack) {
+        boolean wasActive = ballActive || ballContainer != null;
+        ballActive = false;
+        ballDragging = false;
+        if (ballContainer != null && windowManager != null) {
+            try {
+                windowManager.removeView(ballContainer);
+            } catch (Exception ignored) {}
+        }
+        ballContainer = null;
+        ballView = null;
+        ballParams = null;
+        if (wasActive && snapPetBack && !isFlyingPet && !isDepartingForBattle && floatingView != null && params != null) {
+            snapGroundedToNearestRow();
+            petState = PetState.IDLE;
+            stateUntilMs = System.currentTimeMillis() + 1400L;
+            syncVisualState(isPetSleeping ? "sleep" : "idle", facingRight, carriedItem, null);
+        }
+        if (wasActive) {
+            updateHudStatsText();
+        }
+    }
+
+    private boolean stepFloatBall(long nowMs, boolean canChase) {
+        if (!ballActive || ballContainer == null || ballParams == null || windowManager == null) {
+            return false;
+        }
+        if (!ballDragging && nowMs - ballLastActiveAtMs > 26000L) {
+            stopFloatBall(true);
+            return false;
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        int minBallX = dpToPx(6);
+        int maxBallX = Math.max(minBallX + 20, screenW - ballBoxSizePx - dpToPx(6));
+        int minBallY = Math.max(dpToPx(24), dpToPx(58) - topSystemOffsetPx);
+        int maxBallY = Math.max(minBallY + 40, screenH - ballBoxSizePx - dpToPx(24) - topSystemOffsetPx);
+
+        if (!ballDragging) {
+            ballVy += 0.65f * density;
+            ballX += ballVx;
+            ballY += ballVy;
+
+            if (ballX < minBallX) {
+                ballX = minBallX;
+                ballVx = Math.abs(ballVx) * 0.84f;
+            } else if (ballX > maxBallX) {
+                ballX = maxBallX;
+                ballVx = -Math.abs(ballVx) * 0.84f;
+            }
+
+            if (ballY <= minBallY) {
+                ballY = minBallY;
+                ballVy = Math.abs(ballVy) * 0.72f;
+            } else if (ballY >= maxBallY) {
+                ballY = maxBallY;
+                if (Math.abs(ballVy) > 2.2f * density) {
+                    ballVy = -Math.abs(ballVy) * 0.72f;
+                } else {
+                    ballVy = 0f;
+                }
+                ballVx *= 0.95f;
+                if (Math.abs(ballVx) < 0.08f * density) {
+                    ballVx = 0f;
+                }
+            }
+            ballRotation = (ballRotation + ballVx * 4.5f) % 360f;
+        }
+
+        boolean chasedBall = false;
+        if (canChase) {
+            float petCx = posX + viewW * 0.5f;
+            float petCy = posY + viewH * 0.58f;
+            float ballCx = ballX + ballBoxSizePx * 0.5f;
+            float ballCy = ballY + ballBoxSizePx * 0.5f;
+            float dx = ballCx - petCx;
+            float dy = ballCy - petCy;
+            float dist = (float) Math.hypot(dx, dy);
+
+            if (!ballDragging && dist < dpToPx(44) && nowMs - ballLastKickAtMs >= 850L) {
+                float kickDir = petCx < dpToPx(64)
+                    ? 1f
+                    : (petCx > screenW - dpToPx(64) ? -1f : (dx >= 0f ? 1f : -1f));
+                ballVx = kickDir * (dpToPx(7) + random.nextFloat() * dpToPx(4));
+                ballVy = -(dpToPx(8) + random.nextFloat() * dpToPx(4));
+                ballLastKickAtMs = nowMs;
+                ballLastActiveAtMs = nowMs;
+                facingRight = kickDir > 0f;
+                chasedBall = true;
+                syncVisualState("idle", facingRight, carriedItem, null);
+                if (floatingView != null) {
+                    floatingView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                }
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "(function(){var p=document.getElementById('petWrap');if(p){p.classList.remove('hopping');void p.offsetWidth;p.classList.add('hopping');}})();",
+                        null
+                    );
+                }
+                if (nowMs - ballLastRewardAtMs >= 3800L) {
+                    ballLastRewardAtMs = nowMs;
+                    petHappiness = Math.min(100, petHappiness + 5);
+                    recordBallPlaySyncDelta(1);
+                    updateHudStatsText();
+                    refreshNeedsBubbleState();
+                    showNativeBubble("Kicked it! Flick it back! ⚽", 2400, bubbleSpriteHeightDp);
+                }
+            } else if (dist > dpToPx(28)) {
+                float chaseSpeed = dpToPx(ballDragging ? 3 : 4);
+                float stepX = dx > 0f ? Math.min(chaseSpeed, dx) : Math.max(-chaseSpeed, dx);
+                float stepY = dy > 0f ? Math.min(chaseSpeed * 0.85f, dy) : Math.max(-chaseSpeed * 0.85f, dy);
+                int minPetX = dpToPx(6);
+                int maxPetX = Math.max(minPetX + 20, screenW - viewW - dpToPx(6));
+                int minPetY = Math.max(dpToPx(12), dpToPx(48) - topSystemOffsetPx);
+                int maxPetY = Math.max(minPetY + 40, screenH - viewH - dpToPx(16) - topSystemOffsetPx);
+                posX = Math.max(minPetX, Math.min(maxPetX, posX + stepX));
+                posY = Math.max(minPetY, Math.min(maxPetY, posY + stepY));
+                facingRight = dx >= 0f;
+                applyWindowPosition();
+                syncVisualState("walk", facingRight, carriedItem, null);
+                chasedBall = true;
+            } else if (ballDragging) {
+                facingRight = dx >= 0f;
+                syncVisualState("idle", facingRight, carriedItem, null);
+                chasedBall = true;
+            }
+        }
+
+        if (ballView != null) {
+            ballView.setBallRotation(ballRotation);
+        }
+        ballParams.x = Math.round(ballX);
+        ballParams.y = Math.round(ballY);
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || ballContainer.isAttachedToWindow()) {
+                windowManager.updateViewLayout(ballContainer, ballParams);
+            }
+        } catch (Exception ignored) {}
+
+        return chasedBall;
     }
 
     private void onHudChatClicked() {
@@ -4370,12 +4863,18 @@ public class FloatingPetService extends Service {
 
         if (isUserDragging) {
             eatAnimUntilMs = 0L;
+            if (ballActive) {
+                stepFloatBall(nowMs, false);
+            }
             return;
         }
 
         // Cold Mode (Fridge): pause roaming/evolution timer just like the Digivice
         if (isPetFrozen && !isDepartingForBattle) {
             eatAnimUntilMs = 0L;
+            if (ballActive) {
+                stopFloatBall(false);
+            }
             if (offScreenPhase == OffScreenPhase.HIDDEN) {
                 setOverlayHidden(false);
                 posX = Math.max(dpToPx(20), (screenW - viewW) * 0.5f);
@@ -4396,6 +4895,9 @@ public class FloatingPetService extends Service {
         // Sleep state synced from Digivice: stay on-screen, stationary, and show sleeping animation + Zzz
         if (isPetSleeping && !isDepartingForBattle) {
             eatAnimUntilMs = 0L;
+            if (ballActive) {
+                stopFloatBall(false);
+            }
             if (offScreenPhase == OffScreenPhase.HIDDEN) {
                 refreshScreenMetrics();
                 setOverlayHidden(false);
@@ -4427,6 +4929,9 @@ public class FloatingPetService extends Service {
 
         // Active eating / vitamin chomp sequence from Care HUD
         if (eatAnimUntilMs > 0L && nowMs < eatAnimUntilMs && !isDepartingForBattle) {
+            if (ballActive) {
+                stepFloatBall(nowMs, false);
+            }
             syncVisualState("eat", facingRight, "eat:" + activeEatItem, null);
             return;
         }
@@ -4434,6 +4939,9 @@ public class FloatingPetService extends Service {
 
         // Hold position steady while Care HUD or Chat Bar is open so buttons don't walk away
         if ((hudVisible || chatVisible) && !isDepartingForBattle) {
+            if (ballActive) {
+                stepFloatBall(nowMs, false);
+            }
             syncVisualState("idle", facingRight, carriedItem, null);
             return;
         }
@@ -4447,6 +4955,8 @@ public class FloatingPetService extends Service {
         int minX = -dpToPx(10);
         int maxX = Math.max(minX + 40, screenW - viewW + dpToPx(10));
 
+        boolean chasedBall = ballActive && stepFloatBall(nowMs, !isDepartingForBattle && offScreenPhase == OffScreenPhase.NONE);
+        if (!chasedBall) {
         switch (petState) {
             case WALKING_GRID: {
                 float speed = dpToPx(2);
@@ -4530,6 +5040,7 @@ public class FloatingPetService extends Service {
                 stepOffScreen(nowMs, minX, maxX);
                 break;
             }
+        }
         }
 
         if (needsBubbleVisible && needsBubbleView != null) {
@@ -4655,6 +5166,7 @@ public class FloatingPetService extends Service {
         lastTapUpMs = 0L;
         setHudVisible(false);
         setChatBarVisible(false);
+        stopFloatBall(false);
         setDismissTargetVisible(false, false);
         clearPoopWindows();
 
@@ -4840,6 +5352,7 @@ public class FloatingPetService extends Service {
         if (hidden) {
             setHudVisible(false);
             setChatBarVisible(false);
+            stopFloatBall(false);
             hideNativeBubble();
             hideNeedsBubbleWindow();
             setDismissTargetVisible(false, false);
@@ -5578,6 +6091,7 @@ public class FloatingPetService extends Service {
         stopForegroundCompat();
         physicsHandler.removeCallbacksAndMessages(null);
         OverlayPlugin.notifyOverlayStateChanged(false);
+        stopFloatBall(false);
         if (chatContainer != null && windowManager != null) {
             try {
                 windowManager.removeView(chatContainer);

@@ -1604,7 +1604,10 @@ export default function App() {
         }
 
         const care = await consumeNativeOverlayCareActions();
-        const hasPoopCleaned = Boolean(care.poopCleaned);
+        const poopCleanCount = Math.max(care.poopCleaned ? 1 : 0, care.poopCleanCount || 0);
+        const hasPoopCleaned = poopCleanCount > 0;
+        const ballPlays = Math.max(0, care.ballPlayCount || 0);
+        const rubs = Math.max(0, care.rubCount || 0);
         const hasCareDelta =
           care.meatUsed > 0 ||
           care.sirloinUsed > 0 ||
@@ -1612,6 +1615,8 @@ export default function App() {
           care.berryUsed > 0 ||
           care.vitUsed > 0 ||
           care.praiseCount > 0 ||
+          ballPlays > 0 ||
+          rubs > 0 ||
           hasPoopCleaned;
         const hasChatMsgs = care.pendingUserMessages && care.pendingUserMessages.length > 0;
         if (hasCareDelta || hasChatMsgs) {
@@ -1652,32 +1657,78 @@ export default function App() {
                   : prev.lastHungerDropAt,
               happiness: Math.min(
                 100,
-                prev.happiness + foodHappyGain + praises * 15 + (hasPoopCleaned ? 5 : 0)
+                prev.happiness +
+                  foodHappyGain +
+                  praises * 15 +
+                  ballPlays * 5 +
+                  rubs * 3 +
+                  (hasPoopCleaned ? 5 : 0)
               ),
-              discipline: hasPoopCleaned
-                ? Math.min(100, (prev.discipline ?? 50) + 1)
-                : prev.discipline,
+              discipline: Math.min(
+                100,
+                (prev.discipline ?? 50) + (hasPoopCleaned ? 1 : 0) + praises * 2
+              ),
             };
 
+            let reactVitHealCount = 0;
             for (let i = 0; i < usedVit; i++) {
               const doseTs = care.vitTimestampsMs[i] ?? now + i;
-              const { nextPet } = applyVitaminDoseToPet(working, doseTs);
+              const wasSick = working.isSick;
+              const { nextPet, overused } = applyVitaminDoseToPet(working, doseTs);
               working = nextPet;
+              if (!overused && wasSick) {
+                reactVitHealCount += 1;
+              }
+            }
+            const vitHealCount = Math.max(reactVitHealCount, Math.max(0, care.vitHealCount || 0));
+
+            const bondDelta =
+              praises * 4 +
+              rubs * 3 +
+              ballPlays * 2 +
+              vitHealCount * 4 +
+              Math.max(0, usedVit - vitHealCount) +
+              totalFoodUsed;
+            let nextProfile = working.tamerProfile;
+            if (bondDelta > 0) {
+              nextProfile = bumpBondScore(nextProfile, bondDelta, now, {
+                countAsPraise: praises > 0 || rubs > 0,
+              });
+            }
+            if (vitHealCount > 0) {
+              nextProfile = appendBondMemory(nextProfile, {
+                kind: 'recovery',
+                summary: 'Cured sickness together with vitamin medicine',
+                timestamp: now,
+              });
             }
 
             if (hasChatMsgs) {
-              let chatProfile = working.tamerProfile;
               for (const msg of care.pendingUserMessages) {
-                const updatedProfile = extractTamerProfileFacts(msg, chatProfile);
+                const updatedProfile = extractTamerProfileFacts(msg, nextProfile);
                 if (updatedProfile) {
-                  chatProfile = updatedProfile;
+                  nextProfile = updatedProfile;
                 }
               }
-              working = { ...working, tamerProfile: chatProfile };
+            }
+
+            let nextBounties = working.dailyBounties;
+            if (totalFoodUsed > 0) {
+              nextBounties = advanceDailyBountyState(nextBounties, 'feed_favorite', totalFoodUsed, now);
+            }
+            const playCount = praises + ballPlays + rubs;
+            if (playCount > 0) {
+              nextBounties = advanceDailyBountyState(nextBounties, 'room_play', playCount, now);
+            }
+            const cleanCount = poopCleanCount + vitHealCount + rubs;
+            if (cleanCount > 0) {
+              nextBounties = advanceDailyBountyState(nextBounties, 'clean_care', cleanCount, now);
             }
 
             return {
               ...working,
+              tamerProfile: nextProfile,
+              dailyBounties: nextBounties,
               careCallStartedAt:
                 working.hunger > 0 && working.poopCount < 4 && working.energy > 0
                   ? undefined

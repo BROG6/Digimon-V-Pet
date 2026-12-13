@@ -1103,6 +1103,76 @@ export async function savePetToCloud(
       throw firstErr;
     }
   } catch (error) {
+    if (
+      isFirestoreErrorMatching(error, 'permission-denied') ||
+      isFirestoreErrorMatching(error, 'insufficient permissions')
+    ) {
+      const reasons: string[] = [];
+      try {
+        const createPayload = {
+          ownerId: uid,
+          schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
+          clientUpdatedAt: safeClientUpdatedAt,
+          unlockedSpeciesIds,
+          preferences: sanitizedPrefs,
+          pet: sanitizedPet,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        const updatePayload = {
+          schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
+          clientUpdatedAt: safeClientUpdatedAt,
+          unlockedSpeciesIds,
+          preferences: sanitizedPrefs,
+          pet: sanitizedPet,
+          updatedAt: serverTimestamp(),
+        };
+        const runProbe = async (label: string, fn: () => Promise<void>) => {
+          try {
+            await fn();
+            reasons.push(`${label}=ok`);
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            reasons.push(`${label}=err(${msg.slice(0, 40)})`);
+          }
+        };
+
+        await runProbe('p1', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_p1'), { updatedAt: serverTimestamp() })
+        );
+        await runProbe('p2', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_p2'), { updatedAt: serverTimestamp() })
+        );
+        await runProbe('p3a', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_p3a'), createPayload)
+        );
+        await runProbe('p3b', () =>
+          setDoc(doc(db, 'users', uid, 'saves', 'diag_p3b'), { pet: sanitizedPet })
+        );
+
+        const p4Ref = doc(db, 'users', uid, 'saves', 'diag_p4');
+        const p4Snap = await getDoc(p4Ref).catch(() => null);
+        if (!p4Snap || !p4Snap.exists()) {
+          await runProbe('p4c', () => setDoc(p4Ref, createPayload));
+        } else {
+          reasons.push('p4c=exists');
+        }
+        await runProbe('p4u', () => updateDoc(p4Ref, updatePayload));
+
+        const sSnap = await getDoc(saveRef).catch(() => null);
+        if (sSnap && sSnap.exists()) {
+          const sData = sSnap.data() as Record<string, unknown>;
+          const exPet = isPlainObject(sData.pet) ? sData.pet : null;
+          reasons.push(`mainConf=${isConformantSaveDoc(sData)}`);
+          reasons.push(`exClientAt=${String(sData.clientUpdatedAt)}`);
+          reasons.push(`exPetKeys=${exPet ? Object.keys(exPet).length : -1}`);
+          reasons.push(`newPetKeys=${Object.keys(sanitizedPet).length}`);
+        }
+      } catch {}
+      const baseMsg = error instanceof Error ? error.message : String(error);
+      const enriched = new Error(`${baseMsg} [${reasons.join('; ')}]`);
+      handleFirestoreError(enriched, OperationType.WRITE, path);
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

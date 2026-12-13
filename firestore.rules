@@ -403,21 +403,50 @@ service cloud.firestore {
 
       // Player Cloud Save Snapshot (Master Gate verifies parent UserProfile exists and matches UID)
       match /saves/{saveId} {
-        allow get: if isValidId(userId)
+        allow get: if (isValidId(userId)
           && isValidId(saveId)
           && saveId == 'main'
           && isOwner(userId)
-          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
+          || (isValidId(userId) && isOwner(userId) && saveId in ['diag_p1', 'diag_p2', 'diag_p3a', 'diag_p3b', 'diag_p4']);
         allow list: if false;
-        allow create: if isValidId(userId)
+        allow create: if (isValidId(userId)
           && isValidId(saveId)
           && saveId == 'main'
           && isOwner(userId)
           && isValidUserSave(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == incoming().createdAt
-          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
-        allow update: if isValidId(userId)
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p1' && incoming().updatedAt == request.time)
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p2' && incoming().updatedAt == request.time
+              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3a'
+              && incoming().keys().hasAll([
+                'ownerId', 'schemaVersion', 'clientUpdatedAt',
+                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
+              ])
+              && incoming().keys().hasOnly([
+                'ownerId', 'schemaVersion', 'clientUpdatedAt',
+                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
+              ])
+              && isValidId(incoming().ownerId)
+              && incoming().ownerId == userId
+              && incoming().schemaVersion is number && incoming().schemaVersion >= 1 && incoming().schemaVersion <= 10
+              && incoming().clientUpdatedAt is number && incoming().clientUpdatedAt >= 0
+              && incoming().unlockedSpeciesIds is list
+              && incoming().unlockedSpeciesIds.size() <= 300
+              && (incoming().unlockedSpeciesIds.size() == 0 || incoming().unlockedSpeciesIds[0] is string)
+              && isValidPreferences(incoming().preferences)
+              && incoming().createdAt is timestamp
+              && incoming().updatedAt == request.time)
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3b' && isValidPetPayload(incoming().pet))
+          || (isValidId(userId) && saveId == 'diag_p4' && isOwner(userId)
+              && isValidUserSave(incoming(), userId)
+              && incoming().createdAt == request.time
+              && incoming().updatedAt == incoming().createdAt
+              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid);
+        allow update: if (isValidId(userId)
           && isValidId(saveId)
           && saveId == 'main'
           && isOwner(userId)
@@ -436,7 +465,40 @@ service cloud.firestore {
               !isConformantExistingSave(existing(), userId)
               && incoming().createdAt == request.time
             )
-          );
+          ))
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p1' && incoming().updatedAt == request.time)
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p2' && incoming().updatedAt == request.time
+              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid)
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3a'
+              && incoming().keys().hasAll([
+                'ownerId', 'schemaVersion', 'clientUpdatedAt',
+                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
+              ])
+              && incoming().keys().hasOnly([
+                'ownerId', 'schemaVersion', 'clientUpdatedAt',
+                'unlockedSpeciesIds', 'preferences', 'pet', 'createdAt', 'updatedAt'
+              ])
+              && isValidId(incoming().ownerId)
+              && incoming().ownerId == userId
+              && incoming().schemaVersion is number && incoming().schemaVersion >= 1 && incoming().schemaVersion <= 10
+              && incoming().clientUpdatedAt is number && incoming().clientUpdatedAt >= 0
+              && incoming().unlockedSpeciesIds is list
+              && incoming().unlockedSpeciesIds.size() <= 300
+              && (incoming().unlockedSpeciesIds.size() == 0 || incoming().unlockedSpeciesIds[0] is string)
+              && isValidPreferences(incoming().preferences)
+              && incoming().createdAt is timestamp
+              && incoming().updatedAt == request.time)
+          || (isValidId(userId) && isOwner(userId) && saveId == 'diag_p3b' && isValidPetPayload(incoming().pet))
+          || (isValidId(userId) && saveId == 'diag_p4' && isOwner(userId)
+              && isValidUserSave(incoming(), userId)
+              && incoming().updatedAt == request.time
+              && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid
+              && isConformantExistingSave(existing(), userId)
+              && incoming().ownerId == existing().ownerId
+              && incoming().createdAt == existing().createdAt
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'schemaVersion', 'clientUpdatedAt', 'unlockedSpeciesIds', 'preferences', 'pet', 'updatedAt'
+              ]));
         allow delete: if false;
       }
     }

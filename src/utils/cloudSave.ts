@@ -1292,6 +1292,13 @@ export async function savePetToCloud(
         }
         reasons.push(`petBytes=${JSON.stringify(p).length}`);
         try {
+          const pingSnap = await getDoc(doc(db, 'users', uid, 'saves', 'diag_ping'));
+          reasons.push(`rulesLive=${!pingSnap.exists()}`);
+        } catch (pingErr) {
+          const pMsg = pingErr instanceof Error ? pingErr.message : String(pingErr);
+          reasons.push(`rulesLive=err(${pMsg.slice(0, 40)})`);
+        }
+        try {
           await updateDoc(doc(db, 'users', uid), { updatedAt: serverTimestamp() });
           reasons.push('probeUser=ok');
         } catch (uErr) {

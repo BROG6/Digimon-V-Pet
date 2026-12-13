@@ -410,7 +410,7 @@ service cloud.firestore {
       match /saves/{saveId} {
         allow get: if isValidId(userId)
           && isValidId(saveId)
-          && saveId == 'main'
+          && saveId in ['main', 'diag_ping']
           && isOwner(userId)
           && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
         allow list: if false;

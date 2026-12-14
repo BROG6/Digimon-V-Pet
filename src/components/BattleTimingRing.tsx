@@ -21,6 +21,7 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
   const [outcome, setOutcome] = useState<'idle' | 'perfect' | 'good' | 'miss'>('idle');
   const outcomeRef = useRef<'idle' | 'perfect' | 'good' | 'miss'>('idle');
   const cursorRef = useRef<number>(0);
+  const barRef = useRef<HTMLButtonElement | null>(null);
 
   const challenge = useMemo(() => {
     if (!event) {
@@ -128,8 +129,27 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
         triggerHit();
       }
     };
+    const onGlobalPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.isPrimary === false) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        !barRef.current?.contains(target) &&
+        target.closest(
+          'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [role="button"]:not([aria-disabled="true"])'
+        )
+      ) {
+        return;
+      }
+      triggerHit();
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onGlobalPointerDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onGlobalPointerDown, { capture: true });
+    };
   }, [event, triggerHit]);
 
   if (!event) return null;
@@ -139,14 +159,12 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
 
   return (
     <button
+      ref={barRef}
       type="button"
-      onPointerDown={(e) => {
-        e.stopPropagation();
-        triggerHit();
-      }}
+      onClick={() => triggerHit()}
       className={`w-full rounded-xl border-2 px-3 py-2 flex flex-col gap-1.5 cursor-pointer select-none transition-all active:scale-[0.99] ${
         outcome === 'perfect'
-          ? 'bg-amber-950/90 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
+          ? 'bg-amber-950/90 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.45)] scale-[1.01]'
           : outcome === 'good'
           ? 'bg-emerald-950/90 border-emerald-400'
           : outcome === 'miss'
@@ -188,7 +206,7 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
               : 'GOOD HIT! +12% DMG'
             : outcome === 'miss'
             ? 'NORMAL'
-            : `${dirArrow} TAP BAR / SPACE!`}
+            : `${dirArrow} TAP ANYWHERE / SPACE!`}
         </span>
       </div>
 

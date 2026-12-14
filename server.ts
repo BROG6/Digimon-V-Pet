@@ -9,7 +9,32 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = parseInt(process.env.PORT || '3000', 10);
+function resolveListenPort(): number {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--port' && args[i + 1]) {
+      const parsed = parseInt(args[i + 1], 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    } else if (arg.startsWith('--port=')) {
+      const parsed = parseInt(arg.slice('--port='.length), 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  const envPort = process.env.PORT;
+  const nginxPort = process.env.NGINX_PORT;
+  if (
+    envPort &&
+    process.env.NODE_ENV !== 'production' &&
+    nginxPort &&
+    envPort === nginxPort
+  ) {
+    return parseInt(process.env.DEFAULT_APP_PORT || '3000', 10);
+  }
+  return parseInt(envPort || process.env.DEFAULT_APP_PORT || '3000', 10);
+}
+
+const PORT = resolveListenPort();
 const OVERRIDES_FILE = path.join(__dirname, 'src', 'utils', 'savedSpriteOverrides.json');
 const SPRITES_TS_FILE = path.join(__dirname, 'src', 'utils', 'newDigimonSprites.ts');
 
@@ -832,7 +857,7 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
           : {
               server: httpServer,
             },
-        ...(hmrDisabled ? { watch: null } : {}),
+        ...(hmrDisabled ? { watch: null, ws: false } : {}),
       },
       appType: 'spa',
     });

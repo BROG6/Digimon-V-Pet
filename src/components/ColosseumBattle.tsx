@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { PetState, DigimonSpecies, BattleFighter, BattleLogEntry, BattleMove, BattleStats } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import {
@@ -230,6 +230,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   authUser = null,
   onSignInGoogle,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [matchState, setMatchState] = useState<
     'lobby' | 'matching' | 'waiting_room' | 'no_battles' | 'battling' | 'victory' | 'defeat'
   >('lobby');
@@ -2810,11 +2811,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     onClose();
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/95 android-safe-modal">
-      <div className="relative w-full max-w-2xl bg-slate-900 border border-indigo-500/45 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[95vh] overflow-y-auto">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="colosseum-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/95 android-safe-modal"
+        >
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+            className="relative w-full max-w-2xl bg-slate-900 border border-indigo-500/45 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[95vh] overflow-y-auto"
+          >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -2856,9 +2870,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           </div>
         </div>
 
+        <AnimatePresence mode="wait">
         {/* LOBBY STATE */}
         {matchState === 'lobby' && (
-          <div className="py-5 space-y-4">
+          <motion.div
+            key="colosseum-lobby"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="py-5 space-y-4"
+          >
             {/* Persistent HP, Energy & Quick Recovery Status */}
             <div className={`p-3 rounded-2xl border flex flex-col gap-2.5 ${
               persistentCurrentHp <= 0 || !hasEnoughEnergy
@@ -3215,12 +3237,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* MATCHING / SEARCHING STATE */}
         {matchState === 'matching' && (
-          <div className="py-16 flex flex-col items-center justify-center text-center">
+          <motion.div
+            key="colosseum-matching"
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.03 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            className="py-16 flex flex-col items-center justify-center text-center"
+          >
             <motion.div
               animate={{ rotate: 360 }}
               transition={{ repeat: Infinity, duration: 2, ease: 'linear' }}
@@ -3241,12 +3270,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 ⚠️ {opponentFighter.stage.toUpperCase()} STAGE ENCOUNTER!
               </div>
             )}
-          </div>
+          </motion.div>
         )}
 
         {/* NO BATTLES FOUND STATE */}
         {matchState === 'no_battles' && (
-          <div className="py-12 px-4 flex flex-col items-center justify-center text-center space-y-4">
+          <motion.div
+            key="colosseum-no-battles"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="py-12 px-4 flex flex-col items-center justify-center text-center space-y-4"
+          >
             <div className="w-16 h-16 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-slate-400">
               <Search className="w-8 h-8" />
             </div>
@@ -3285,12 +3321,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 Back
               </button>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* WAITING ROOM STATE (PIN OR PUBLIC LOBBY) */}
         {matchState === 'waiting_room' && (
-          <div className="py-10 px-4 flex flex-col items-center justify-center text-center space-y-5">
+          <motion.div
+            key="colosseum-waiting-room"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="py-10 px-4 flex flex-col items-center justify-center text-center space-y-5"
+          >
             <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-chakra font-bold">
               <Users className="w-4 h-4" />
               <span>{onlineVisibility === 'private' ? 'PRIVATE PIN BATTLE ROOM' : 'PUBLIC COLOSSEUM LOBBY'}</span>
@@ -3355,12 +3398,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             >
               Cancel Room
             </button>
-          </div>
+          </motion.div>
         )}
 
         {/* BATTLING STATE */}
         {matchState === 'battling' && playerFighter && opponentFighter && (
-          <div className="flex flex-col space-y-3 py-2">
+          <motion.div
+            key="colosseum-battling"
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-col space-y-3 py-2"
+          >
             {battleMode === 'online_pvp' && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-cyan-500/35 text-xs font-chakra">
                 <div className="flex items-center gap-2 text-cyan-200 font-bold">
@@ -3412,6 +3462,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
               <BattleAttackVfx activeVfx={activeVfx} />
 
+              {/* Subtle KO transition vignette before Victory/Defeat summary */}
+              <AnimatePresence>
+                {koPhase && (
+                  <motion.div
+                    key="colosseum-ko-vignette"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.45, ease: 'easeOut' }}
+                    className={`absolute inset-0 pointer-events-none z-20 ${
+                      koPhase === 'victory'
+                        ? 'bg-gradient-to-t from-amber-500/15 via-transparent to-slate-950/35'
+                        : 'bg-gradient-to-t from-rose-950/55 via-slate-950/25 to-slate-950/55'
+                    }`}
+                  />
+                )}
+              </AnimatePresence>
+
               <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 bg-slate-950/90 border border-slate-700 rounded-lg font-chakra text-xs font-semibold text-amber-300 z-20 whitespace-nowrap">
                 {koPhase === 'victory'
                   ? `💥 ${opponentFighter.name} fainted!`
@@ -3423,7 +3491,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               </div>
 
               {/* Player Fighter Side */}
-              <div className={`flex flex-col items-center relative ${playerEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}>
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, x: -24 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+                className={`flex flex-col items-center relative ${playerEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
+              >
                 <div className="w-36 sm:w-44 bg-slate-950/90 border border-cyan-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
                   <div className="flex justify-between items-center text-cyan-200 font-bold gap-1">
                     <span className="truncate">{playerFighter.name}</span>
@@ -3437,20 +3510,20 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   </div>
                   <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-emerald-400 transition-all duration-300"
+                      className="h-full bg-emerald-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                       style={{ width: `${(playerFighter.currentHp / playerFighter.maxHp) * 100}%` }}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-1 mt-1">
                     <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-cyan-400 transition-all duration-300"
+                        className="h-full bg-cyan-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                         style={{ width: `${((playerFighter.mp ?? 0) / (playerFighter.maxMp || 1)) * 100}%` }}
                       />
                     </div>
                     <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-amber-400 transition-all duration-300"
+                        className="h-full bg-amber-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                         style={{ width: `${playerFighter.sp}%` }}
                       />
                     </div>
@@ -3520,17 +3593,27 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       </div>
                     ))}
                 </div>
-              </div>
+              </motion.div>
 
-              <div className="hidden sm:flex flex-col items-center opacity-55 z-10">
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 0.55, scale: 1 }}
+                transition={{ duration: 0.32, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                className="hidden sm:flex flex-col items-center z-10"
+              >
                 <span className="font-chakra font-bold text-xl text-slate-300">VS</span>
                 <span className="text-[10px] font-chakra uppercase tracking-wider text-slate-300/80">
                   {arenaTheme.name}
                 </span>
-              </div>
+              </motion.div>
 
               {/* Opponent Fighter Side */}
-              <div className={`flex flex-col items-center relative ${opponentEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}>
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+                className={`flex flex-col items-center relative ${opponentEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
+              >
                 <div className="w-36 sm:w-44 bg-slate-950/90 border border-rose-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
                   <div className="flex justify-between items-center text-rose-200 font-bold gap-1">
                     <span className="truncate">{opponentFighter.name}</span>
@@ -3544,20 +3627,20 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   </div>
                   <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-rose-400 transition-all duration-300"
+                      className="h-full bg-rose-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                       style={{ width: `${(opponentFighter.currentHp / opponentFighter.maxHp) * 100}%` }}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-1 mt-1">
                     <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-cyan-400 transition-all duration-300"
+                        className="h-full bg-cyan-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                         style={{ width: `${((opponentFighter.mp ?? 0) / (opponentFighter.maxMp || 1)) * 100}%` }}
                       />
                     </div>
                     <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-amber-400 transition-all duration-300"
+                        className="h-full bg-amber-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                         style={{ width: `${opponentFighter.sp}%` }}
                       />
                     </div>
@@ -3664,7 +3747,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       </div>
                     ))}
                 </div>
-              </div>
+              </motion.div>
             </div>
 
             {battleMode === 'offline_cpu' && (
@@ -3824,14 +3907,28 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 </div>
               ))}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* VICTORY STATE */}
         {matchState === 'victory' && (
-          <div className="relative overflow-hidden py-10 flex flex-col items-center justify-center text-center">
+          <motion.div
+            key="colosseum-victory"
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+            className="relative overflow-hidden py-10 flex flex-col items-center justify-center text-center"
+          >
             <PixelConfettiBurst />
-            <Trophy className="w-16 h-16 text-amber-400 mb-2 animate-bounce" />
+            <motion.div
+              initial={prefersReducedMotion ? false : { scale: 0.7, rotate: -8 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="mb-2"
+            >
+              <Trophy className="w-16 h-16 text-amber-400" />
+            </motion.div>
             <h4 className="font-chakra font-bold text-white text-3xl">Victory Achieved!</h4>
             <p className="text-slate-300 text-sm mt-1 max-w-sm">
               Your Digimon fought strategically and earned triumphant glory in the Digital Colosseum.
@@ -3882,12 +3979,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 Claim Spoils &amp; Return
               </button>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* DEFEAT STATE */}
         {matchState === 'defeat' && (
-          <div className="py-10 flex flex-col items-center justify-center text-center">
+          <motion.div
+            key="colosseum-defeat"
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+            className="py-10 flex flex-col items-center justify-center text-center"
+          >
             <h4 className="font-chakra font-bold text-white text-3xl">Defeated in Combat</h4>
             <p className="text-slate-400 text-sm mt-1 max-w-sm">
               {onlineRoom?.finishReason === 'timeout'
@@ -3905,9 +4009,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 Return &amp; Recover
               </button>
             </div>
-          </div>
+          </motion.div>
         )}
-      </div>
-    </div>
+        </AnimatePresence>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

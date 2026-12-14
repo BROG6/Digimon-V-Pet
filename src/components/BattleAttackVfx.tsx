@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AttackVisualSpec, SignatureVfxStyle } from '../data/battleTechniques';
 import { getBattleVfxSheets, SpriteVfxSheetMeta } from '../data/vfxSpriteCatalog';
 
@@ -1811,123 +1811,131 @@ export const BattleAttackVfx: React.FC<BattleAttackVfxProps> = ({ activeVfx }) =
     setSheetLoadError(false);
   }, [activeVfx?.id]);
 
-  if (!activeVfx) return null;
-
-  const {
-    attacker,
-    attackerSpeciesId,
-    spec,
-    isCrit,
-    isSuperEffective,
-    isResisted,
-    isSignature,
-    moveName,
-  } = activeVfx;
-  const fromLeft = attacker === 'player';
-  const attackerX = fromLeft ? '18%' : '82%';
-  const defenderX = fromLeft ? '82%' : '18%';
-  const styleKey: SignatureVfxStyle =
-    spec.signatureStyle ||
-    (spec.motion === 'melee'
-      ? spec.variant === 'slash'
-        ? 'claw_slash'
-        : 'beast_fist'
-      : spec.variant === 'beam'
-      ? 'beam'
-      : 'dragon_fireball');
-  const sparkDelay = isSignature ? 0.42 : spec.motion === 'melee' ? 0.2 : 0.24;
-
   return (
-    <div
-      key={activeVfx.id}
-      className="absolute inset-0 pointer-events-none z-30 overflow-hidden"
-    >
-      {sheetLoadError ? (
-        <>
-          <SignatureChoreography
-            styleKey={styleKey}
-            spec={spec}
-            fromLeft={fromLeft}
-            attackerX={attackerX}
-            defenderX={defenderX}
-            isCrit={isCrit}
-            isSignature={isSignature}
-            moveName={moveName}
-          />
-          <div
-            style={{ left: defenderX, top: '63%' }}
-            className="absolute -translate-x-1/2 -translate-y-1/2"
-          >
-            {SPARK_ANGLES.map((deg) => {
-              const rad = (deg * Math.PI) / 180;
-              const dist = isCrit || isSignature ? 56 : 38;
-              const tx = Math.round(Math.cos(rad) * dist);
-              const ty = Math.round(Math.sin(rad) * dist);
-              const sparkColor = isCrit
-                ? '#fde047'
-                : isSuperEffective
-                ? '#34d399'
-                : isResisted
-                ? '#94a3b8'
-                : spec.colorHex;
-              return (
-                <motion.span
-                  key={deg}
-                  initial={{ x: 0, y: 0, opacity: 0, scale: 0.5 }}
-                  animate={{
-                    x: [0, tx * 0.6, tx],
-                    y: [0, ty * 0.6, ty],
-                    opacity: [0, 1, 0],
-                    scale: [0.6, 1.25, 0.3],
-                  }}
-                  transition={{ duration: 0.38, delay: sparkDelay, times: [0, 0.35, 1], ease: 'easeOut' }}
-                  style={{ backgroundColor: sparkColor }}
-                  className="absolute w-2.5 h-2.5 -ml-1 -mt-1 rounded-xs border border-slate-900/80"
-                />
-              );
-            })}
-          </div>
-        </>
-      ) : (
-        <SpriteSheetVfxLayer
-          attackerSpeciesId={attackerSpeciesId}
-          spec={spec}
-          fromLeft={fromLeft}
-          attackerX={attackerX}
-          defenderX={defenderX}
-          isCrit={isCrit}
-          isSignature={isSignature}
-          onSheetError={() => setSheetLoadError(true)}
-        />
-      )}
+    <AnimatePresence>
+      {activeVfx ? (() => {
+        const {
+          attacker,
+          attackerSpeciesId,
+          spec,
+          isCrit,
+          isSuperEffective,
+          isResisted,
+          isSignature,
+          moveName,
+        } = activeVfx;
+        const fromLeft = attacker === 'player';
+        const attackerX = fromLeft ? '18%' : '82%';
+        const defenderX = fromLeft ? '82%' : '18%';
+        const styleKey: SignatureVfxStyle =
+          spec.signatureStyle ||
+          (spec.motion === 'melee'
+            ? spec.variant === 'slash'
+              ? 'claw_slash'
+              : 'beast_fist'
+            : spec.variant === 'beam'
+            ? 'beam'
+            : 'dragon_fireball');
+        const sparkDelay = isSignature ? 0.42 : spec.motion === 'melee' ? 0.2 : 0.24;
 
-      {/* Signature / Technique Move Callout Banner */}
-      {moveName && (
-        <motion.div
-          initial={{ opacity: 0, y: 8, scale: 0.9 }}
-          animate={{
-            opacity: [0, 1, 1, 0],
-            y: [8, 0, 0, -4],
-            scale: [0.92, 1.06, 1.02, 0.96],
-          }}
-          transition={{
-            duration: isSignature ? 1.5 : 1.1,
-            times: [0, 0.15, 0.8, 1],
-            ease: 'easeOut',
-          }}
-          style={{
-            borderColor: spec.colorHex,
-          }}
-          className={`absolute ${
-            isSignature ? 'bottom-2.5 px-4 py-1.5 text-[11px]' : 'bottom-2 px-3 py-1 text-[10px]'
-          } left-1/2 -translate-x-1/2 rounded-lg bg-slate-950/95 border-2 text-white font-pixel tracking-wide whitespace-nowrap z-30`}
-        >
-          {isSignature && (
-            <span className="mr-1.5 text-amber-300">SIGNATURE:</span>
-          )}
-          <span style={{ color: spec.colorHex }}>{moveName.toUpperCase()}!</span>
-        </motion.div>
-      )}
-    </div>
+        return (
+          <motion.div
+            key={activeVfx.id}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="absolute inset-0 pointer-events-none z-30 overflow-hidden"
+          >
+            {sheetLoadError ? (
+              <>
+                <SignatureChoreography
+                  styleKey={styleKey}
+                  spec={spec}
+                  fromLeft={fromLeft}
+                  attackerX={attackerX}
+                  defenderX={defenderX}
+                  isCrit={isCrit}
+                  isSignature={isSignature}
+                  moveName={moveName}
+                />
+                <div
+                  style={{ left: defenderX, top: '63%' }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                >
+                  {SPARK_ANGLES.map((deg) => {
+                    const rad = (deg * Math.PI) / 180;
+                    const dist = isCrit || isSignature ? 56 : 38;
+                    const tx = Math.round(Math.cos(rad) * dist);
+                    const ty = Math.round(Math.sin(rad) * dist);
+                    const sparkColor = isCrit
+                      ? '#fde047'
+                      : isSuperEffective
+                      ? '#34d399'
+                      : isResisted
+                      ? '#94a3b8'
+                      : spec.colorHex;
+                    return (
+                      <motion.span
+                        key={deg}
+                        initial={{ x: 0, y: 0, opacity: 0, scale: 0.5 }}
+                        animate={{
+                          x: [0, tx * 0.6, tx],
+                          y: [0, ty * 0.6, ty],
+                          opacity: [0, 1, 0],
+                          scale: [0.6, 1.25, 0.3],
+                        }}
+                        transition={{ duration: 0.38, delay: sparkDelay, times: [0, 0.35, 1], ease: 'easeOut' }}
+                        style={{ backgroundColor: sparkColor }}
+                        className="absolute w-2.5 h-2.5 -ml-1 -mt-1 rounded-xs border border-slate-900/80"
+                      />
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <SpriteSheetVfxLayer
+                attackerSpeciesId={attackerSpeciesId}
+                spec={spec}
+                fromLeft={fromLeft}
+                attackerX={attackerX}
+                defenderX={defenderX}
+                isCrit={isCrit}
+                isSignature={isSignature}
+                onSheetError={() => setSheetLoadError(true)}
+              />
+            )}
+
+            {/* Signature / Technique Move Callout Banner */}
+            {moveName && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.9 }}
+                animate={{
+                  opacity: [0, 1, 1, 0],
+                  y: [8, 0, 0, -4],
+                  scale: [0.92, 1.06, 1.02, 0.96],
+                }}
+                transition={{
+                  duration: isSignature ? 1.5 : 1.1,
+                  times: [0, 0.15, 0.8, 1],
+                  ease: 'easeOut',
+                }}
+                style={{
+                  borderColor: spec.colorHex,
+                }}
+                className={`absolute ${
+                  isSignature ? 'bottom-2.5 px-4 py-1.5 text-[11px]' : 'bottom-2 px-3 py-1 text-[10px]'
+                } left-1/2 -translate-x-1/2 rounded-lg bg-slate-950/95 border-2 text-white font-pixel tracking-wide whitespace-nowrap z-30`}
+              >
+                {isSignature && (
+                  <span className="mr-1.5 text-amber-300">SIGNATURE:</span>
+                )}
+                <span style={{ color: spec.colorHex }}>{moveName.toUpperCase()}!</span>
+              </motion.div>
+            )}
+          </motion.div>
+        );
+      })() : null}
+    </AnimatePresence>
   );
 };

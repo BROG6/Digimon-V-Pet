@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AdventureBattleResult,
   AdventureWave,
@@ -294,7 +295,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   onSyncHp,
   onUseRecoveryItem,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [view, setView] = useState<ScreenView>('zones');
+  const [encounterTransitioning, setEncounterTransitioning] = useState<boolean>(false);
+  const encounterTimerRef = useRef<number | null>(null);
   const [selectedZoneId, setSelectedZoneId] = useState<string>(ADVENTURE_ZONES[0].id);
   const [zoneWavesMap, setZoneWavesMap] = useState<Record<string, AdventureWave[]>>(() =>
     generateAllRandomizedZoneWaves()
@@ -381,6 +385,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const clearKoTimers = () => {
     koTimersRef.current.forEach((id) => window.clearTimeout(id));
     koTimersRef.current = [];
+  };
+
+  const clearEncounterTimer = () => {
+    if (encounterTimerRef.current !== null) {
+      window.clearTimeout(encounterTimerRef.current);
+      encounterTimerRef.current = null;
+    }
+    setEncounterTransitioning(false);
   };
 
   const clearPendingCriticalCry = () => {
@@ -473,6 +485,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     if (isOpen) {
       clearPendingCriticalCry();
       clearKoTimers();
+      clearEncounterTimer();
       koPhaseRef.current = null;
       setKoPhase(null);
       pendingResultRef.current = null;
@@ -520,6 +533,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     } else {
       clearPendingCriticalCry();
       clearKoTimers();
+      clearEncounterTimer();
       koPhaseRef.current = null;
       setKoPhase(null);
       pendingResultRef.current = null;
@@ -702,6 +716,20 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setView('battling');
   };
 
+  const triggerEncounterIntoBattle = (zone: AdventureZone, wave: AdventureWave) => {
+    if (encounterTimerRef.current !== null) return;
+    if (prefersReducedMotion) {
+      beginBattleEncounter(zone, wave);
+      return;
+    }
+    setEncounterTransitioning(true);
+    encounterTimerRef.current = window.setTimeout(() => {
+      encounterTimerRef.current = null;
+      setEncounterTransitioning(false);
+      beginBattleEncounter(zone, wave);
+    }, 340);
+  };
+
   // Start Walking Expedition along the styled Biome Trail before Combat
   const startWaveBattle = (zone: AdventureZone, wave: AdventureWave) => {
     if (!species || pet.stage === 'egg') return;
@@ -842,7 +870,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           window.clearInterval(interval);
           sound.playAlert();
           triggerHaptic('medium');
-          beginBattleEncounter(selectedZone, activeWave);
+          triggerEncounterIntoBattle(selectedZone, activeWave);
         }
         return pct;
       });
@@ -2060,11 +2088,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setTimeout(() => setPlayerActionAnim('idle'), 900);
   };
 
-  if (!isOpen) return null;
-
   const handleCloseModal = () => {
     clearPendingCriticalCry();
     clearKoTimers();
+    clearEncounterTimer();
     digimonVoice.stopSpeaking();
     sound.playButton();
     if (pendingResultRef.current) {
@@ -2115,8 +2142,23 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/95 android-safe-modal">
-      <div className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[94vh] overflow-hidden">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="adventure-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/95 android-safe-modal"
+        >
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+            className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[94vh] overflow-hidden"
+          >
         {/* Top Modal Header */}
         <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -2173,9 +2215,17 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
         {/* Scrollable Content Body */}
         <div className="flex-1 overflow-y-auto pt-4 pr-0.5">
+          <AnimatePresence mode="wait">
           {/* VIEW 1: ENVIRONMENT SELECTION */}
           {view === 'zones' && (
-            <div className="space-y-4">
+            <motion.div
+              key="adv-zones"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="space-y-4"
+            >
               {/* Partner Readiness Strip */}
               <div className={`border rounded-2xl p-3.5 flex flex-col gap-2.5 ${
                 persistentCurrentHp <= 0 || !hasEnoughEnergy
@@ -2396,12 +2446,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* VIEW 2.5: BIOME WALKING PATH & FOOD DISCOVERY */}
           {view === 'walking' && activeWave && species && (
-            <div className="space-y-4 py-1">
+            <motion.div
+              key="adv-walking"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 10, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.02 }}
+              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+              className="space-y-4 py-1"
+            >
               <div
                 className={`relative w-full h-64 sm:h-72 rounded-2xl border border-slate-700 bg-gradient-to-b ${activeBiome.skyGradient} overflow-hidden flex flex-col justify-between p-4`}
               >
@@ -2411,6 +2468,24 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   biome={activeBiome}
                   animatedWalk
                 />
+
+                {/* Battle Encounter Flash Sweep */}
+                <AnimatePresence>
+                  {encounterTransitioning && !prefersReducedMotion && (
+                    <motion.div
+                      key="adv-encounter-flash"
+                      initial={{ opacity: 0, scale: 0.85 }}
+                      animate={{ opacity: [0, 0.85, 0.35], scale: [0.85, 1.15, 1.3] }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+                      style={{
+                        background:
+                          'radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(251,191,36,0.45) 45%, rgba(15,23,42,0.85) 85%)',
+                      }}
+                      className="absolute inset-0 pointer-events-none z-40"
+                    />
+                  )}
+                </AnimatePresence>
 
                 {/* Top Path Banner */}
                 <div className="relative z-20 flex items-center justify-between gap-2">
@@ -2426,12 +2501,21 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </div>
 
                 {/* Mid-Walk Discovery Toast */}
-                {walkDiscoveryBanner && (
-                  <div className="relative z-20 self-center px-3.5 py-1.5 rounded-full bg-amber-950/90 border border-amber-400/70 text-amber-200 font-chakra font-bold text-xs flex items-center gap-1.5 shadow-lg animate-bounce">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                    <span>{walkDiscoveryBanner}</span>
-                  </div>
-                )}
+                <AnimatePresence>
+                  {walkDiscoveryBanner && (
+                    <motion.div
+                      key={walkDiscoveryBanner}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: -6, scale: 0.94 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      className="relative z-20 self-center px-3.5 py-1.5 rounded-full bg-amber-950/90 border border-amber-400/70 text-amber-200 font-chakra font-bold text-xs flex items-center gap-1.5 shadow-lg"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <span>{walkDiscoveryBanner}</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 {/* Trail Fork Choice Overlay (pauses walk cleanly at 48%) */}
                 {trailForkEvent && !forkChoiceResolved && walkProgress >= 48 && (
@@ -2480,25 +2564,28 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     </div>
                   )}
 
-                  {/* Incoming enemy appears on screen from ~55% onwards (unmasked once encountered!) */}
+                  {/* Incoming enemy slides smoothly onto the trail from ~55% onwards */}
                   {(() => {
                     const oppSpecies = DIGIMON_DATABASE[activeWave.speciesId];
-                    const showEnemy = walkProgress >= 55 && oppSpecies;
+                    const showEnemy = walkProgress >= 55 && Boolean(oppSpecies);
                     return (
-                      <div
-                        className={`transition-all duration-500 flex flex-col items-center ${
-                          showEnemy ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-10'
-                        }`}
-                      >
+                      <AnimatePresence>
                         {showEnemy && oppSpecies && (
-                          <>
+                          <motion.div
+                            key={`walk-enemy-${oppSpecies.id}`}
+                            initial={prefersReducedMotion ? false : { opacity: 0, x: 42, scale: 0.94 }}
+                            animate={{ opacity: 1, x: 0, scale: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+                            className="flex flex-col items-center"
+                          >
                             <span className="mb-1 px-2 py-0.5 rounded bg-rose-950/90 border border-rose-500/50 font-pixel text-[8px] text-rose-200">
                               {oppSpecies.name} AHEAD!
                             </span>
                             <DigimonSprite species={oppSpecies} action="idle" facing="left" scale={0.95} />
-                          </>
+                          </motion.div>
                         )}
-                      </div>
+                      </AnimatePresence>
                     );
                   })()}
                 </div>
@@ -2528,28 +2615,36 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   </div>
                   <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-100"
+                      className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-[width] duration-150 ease-linear"
                       style={{ width: `${walkProgress}%` }}
                     />
                   </div>
                 </div>
 
                 <button
+                  disabled={encounterTransitioning}
                   onClick={() => {
                     sound.playButton();
-                    beginBattleEncounter(selectedZone, activeWave);
+                    triggerEncounterIntoBattle(selectedZone, activeWave);
                   }}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-55 border border-slate-600 text-slate-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <FastForward className="w-3.5 h-3.5" /> Skip Walk to Battle
                 </button>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* VIEW 3: ENVIRONMENT COMBAT STAGE */}
           {view === 'battling' && playerFighter && opponentFighter && activeWave && (
-            <div className="space-y-3.5">
+            <motion.div
+              key="adv-battling"
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="space-y-3.5"
+            >
               {/* Stage Disadvantage Warning if fighting higher tier */}
               {activeStageMods?.label && (
                 <div className="px-3 py-2 rounded-xl bg-rose-950/65 border border-rose-500/50 text-rose-200 text-xs font-chakra flex items-center justify-between gap-2">
@@ -2577,6 +2672,24 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
                 <BattleAttackVfx activeVfx={activeVfx} />
 
+                {/* Subtle KO transition vignette before Victory/Defeat summary */}
+                <AnimatePresence>
+                  {koPhase && (
+                    <motion.div
+                      key="adv-ko-vignette"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.45, ease: 'easeOut' }}
+                      className={`absolute inset-0 pointer-events-none z-20 ${
+                        koPhase === 'victory'
+                          ? 'bg-gradient-to-t from-amber-500/15 via-transparent to-slate-950/35'
+                          : 'bg-gradient-to-t from-rose-950/55 via-slate-950/25 to-slate-950/55'
+                      }`}
+                    />
+                  )}
+                </AnimatePresence>
+
                 {/* Turn Status Banner */}
                 <div className="absolute top-2.5 left-1/2 -translate-x-1/2 px-3 py-1 bg-slate-950/90 border border-slate-700 rounded-lg font-chakra font-semibold text-xs text-amber-300 z-20 whitespace-nowrap">
                   {koPhase === 'victory'
@@ -2589,7 +2702,12 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </div>
 
                 {/* Player Fighter */}
-                <div className={`flex flex-col items-center relative ${playerEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}>
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, x: -24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+                  className={`flex flex-col items-center relative ${playerEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
+                >
                   <div className="w-36 sm:w-44 bg-slate-950/90 border border-cyan-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
                     <div className="flex justify-between text-cyan-200 font-bold mb-0.5 gap-1">
                       <span className="truncate">{playerFighter.name}</span>
@@ -2603,20 +2721,20 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     </div>
                     <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-emerald-400 transition-all duration-300"
+                        className="h-full bg-emerald-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                         style={{ width: `${(playerFighter.currentHp / playerFighter.maxHp) * 100}%` }}
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-1 mt-1">
                       <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-cyan-400 transition-all duration-300"
+                          className="h-full bg-cyan-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                           style={{ width: `${((playerFighter.mp ?? 0) / (playerFighter.maxMp || 1)) * 100}%` }}
                         />
                       </div>
                       <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-amber-400 transition-all duration-300"
+                          className="h-full bg-amber-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                           style={{ width: `${playerFighter.sp}%` }}
                         />
                       </div>
@@ -2686,16 +2804,26 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                         </div>
                       ))}
                   </div>
-                </div>
+                </motion.div>
 
                 {/* VS Indicator */}
-                <div className="hidden sm:flex flex-col items-center opacity-50 z-10">
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 0.5, scale: 1 }}
+                  transition={{ duration: 0.32, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                  className="hidden sm:flex flex-col items-center z-10"
+                >
                   <span className="font-chakra font-bold text-xl text-slate-300">VS</span>
                   <span className="text-[11px] text-slate-400">{activeWave.stageLabel}</span>
-                </div>
+                </motion.div>
 
                 {/* Opponent Fighter */}
-                <div className={`flex flex-col items-center relative ${opponentEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}>
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, x: 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+                  className={`flex flex-col items-center relative ${opponentEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
+                >
                   <div className="w-36 sm:w-44 bg-slate-950/90 border border-rose-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
                     <div className="flex justify-between text-rose-200 font-bold mb-0.5 gap-1">
                       <span className="truncate">{opponentFighter.name}</span>
@@ -2709,20 +2837,20 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     </div>
                     <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-rose-400 transition-all duration-300"
+                        className="h-full bg-rose-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                         style={{ width: `${(opponentFighter.currentHp / opponentFighter.maxHp) * 100}%` }}
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-1 mt-1">
                       <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-cyan-400 transition-all duration-300"
+                          className="h-full bg-cyan-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                           style={{ width: `${((opponentFighter.mp ?? 0) / (opponentFighter.maxMp || 1)) * 100}%` }}
                         />
                       </div>
                       <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-amber-400 transition-all duration-300"
+                          className="h-full bg-amber-400 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                           style={{ width: `${opponentFighter.sp}%` }}
                         />
                       </div>
@@ -2818,7 +2946,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                         </div>
                       ))}
                   </div>
-                </div>
+                </motion.div>
               </div>
 
               <BattleTimingBar event={activeTimingEvent} onResult={handleTimingResult} />
@@ -3003,16 +3131,28 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   </div>
                 ))}
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* VIEW 4: VICTORY & SPOILS */}
           {view === 'victory' && lastResult && activeWave && (
-            <div className="relative overflow-hidden py-6 flex flex-col items-center text-center">
+            <motion.div
+              key="adv-victory"
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+              transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+              className="relative overflow-hidden py-6 flex flex-col items-center text-center"
+            >
               <PixelConfettiBurst />
-              <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center mb-3">
+              <motion.div
+                initial={prefersReducedMotion ? false : { scale: 0.72, rotate: -6 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ duration: 0.44, ease: [0.16, 1, 0.3, 1] }}
+                className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center mb-3"
+              >
                 <Trophy className="w-9 h-9 text-amber-300" />
-              </div>
+              </motion.div>
               <h3 className="font-chakra font-bold text-white text-2xl sm:text-3xl">
                 Wave {activeWave.waveNumber} Cleared!
               </h3>
@@ -3143,12 +3283,19 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   <strong className={hasEnoughEnergy ? 'text-cyan-300' : 'text-amber-300'}>{pet.energy}/100</strong>
                 </div>
               )}
-            </div>
+            </motion.div>
           )}
 
           {/* VIEW 5: DEFEAT & RESET AREA TO WAVE 1 */}
           {view === 'defeat' && lastResult && activeWave && (
-            <div className="py-6 flex flex-col items-center text-center">
+            <motion.div
+              key="adv-defeat"
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+              transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              className="py-6 flex flex-col items-center text-center"
+            >
               <h3 className="font-chakra font-bold text-white text-2xl sm:text-3xl">
                 Defeated by {opponentFighter?.name || DIGIMON_DATABASE[activeWave.speciesId]?.name || 'Wild Digimon'}
               </h3>
@@ -3203,10 +3350,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   Return to Adventures
                 </button>
               </div>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

@@ -30,7 +30,13 @@ import {
   resolveUnlockedSpeciesIds,
   resolveValidSpeciesId,
 } from '../data/digidex';
-import { PetState, DigimonStage, RoomWeatherTheme } from '../types/digimon';
+import {
+  PetState,
+  DigimonStage,
+  RoomWeatherTheme,
+  DigiFarmMissionId,
+  DigiMemoryEntry,
+} from '../types/digimon';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
 import { loadUnlockedSpeciesIds, saveUnlockedSpeciesIds } from './evolutionEngine';
 import { normalizeRoomWeather } from './roomWeather';
@@ -205,6 +211,7 @@ const ALLOWED_CLOUD_PET_KEYS = new Set<string>([
   'unlockedCharms',
   'equippedCharm',
   'capsuleSpins',
+  'companionSystems',
 ]);
 
 export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[]): PetState {
@@ -383,6 +390,79 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
       };
     } else {
       delete sanitized.dailyBounties;
+    }
+  }
+
+  if (sanitized.companionSystems !== undefined) {
+    if (isPlainObject(sanitized.companionSystems)) {
+      const cs = sanitized.companionSystems;
+      const cleanExps = Array.isArray(cs.farmExpeditions)
+        ? cs.farmExpeditions
+            .filter(isPlainObject)
+            .slice(0, 4)
+            .map((e, idx) => ({
+              slotIndex: clampInt(e.slotIndex, 0, 3, idx),
+              missionId: (e.missionId === 'ruins_patrol' || e.missionId === 'sovereign_recon'
+                ? e.missionId
+                : 'forage_run') as DigiFarmMissionId,
+              speciesId: resolveValidSpeciesId(clampStr(e.speciesId, 64, 'agumon')),
+              startedAt: safeNonNegInt(e.startedAt, now),
+              endsAt: safeNonNegInt(e.endsAt, now),
+              durationMs: clampInt(e.durationMs, 60000, 86400000, 1800000),
+            }))
+        : [];
+      const cleanMemories = Array.isArray(cs.digiMemories)
+        ? cs.digiMemories
+            .filter(isPlainObject)
+            .slice(0, 16)
+            .map((m, idx) => ({
+              id: clampStr(m.id, 64, `mem-${idx}`),
+              kind: (m.kind === 'adventure_clear' ||
+              m.kind === 'raid_clear' ||
+              m.kind === 'colosseum_streak'
+                ? m.kind
+                : 'evolution') as DigiMemoryEntry['kind'],
+              title: clampStr(m.title, 60, 'Digi-Memory'),
+              subtitle: clampStr(m.subtitle, 100, ''),
+              speciesId: resolveValidSpeciesId(clampStr(m.speciesId, 64, 'agumon')),
+              digimonName: clampStr(m.digimonName, 40, 'Digimon'),
+              stage: VALID_STAGES.includes(m.stage as DigimonStage)
+                ? (m.stage as DigimonStage)
+                : 'rookie',
+              timestamp: safeNonNegInt(m.timestamp, now),
+              statSummary: clampStr(m.statSummary, 80, ''),
+            }))
+        : [];
+      const rawRaid = isPlainObject(cs.weeklyRaid) ? cs.weeklyRaid : null;
+      const cleanRaid = rawRaid
+        ? {
+            weekKey: clampStr(rawRaid.weekKey, 16, ''),
+            bossSpeciesId: resolveValidSpeciesId(clampStr(rawRaid.bossSpeciesId, 64, 'diablomon')),
+            remainingHp: safeNonNegInt(rawRaid.remainingHp, 5000),
+            maxHp: Math.max(100, safeNonNegInt(rawRaid.maxHp, 5000)),
+            totalDamage: safeNonNegInt(rawRaid.totalDamage, 0),
+            bestRunDamage: safeNonNegInt(rawRaid.bestRunDamage, 0),
+            attempts: safeNonNegInt(rawRaid.attempts, 0),
+            clears: safeNonNegInt(rawRaid.clears, 0),
+            claimedMilestones: Array.isArray(rawRaid.claimedMilestones)
+              ? rawRaid.claimedMilestones
+                  .filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+                  .slice(0, 8)
+              : [],
+          }
+        : undefined;
+
+      sanitized.companionSystems = {
+        ...(typeof cs.assistPartnerSpeciesId === 'string' && cs.assistPartnerSpeciesId.length > 0
+          ? { assistPartnerSpeciesId: resolveValidSpeciesId(clampStr(cs.assistPartnerSpeciesId, 64, '')) }
+          : { assistPartnerSpeciesId: null }),
+        farmExpeditions: cleanExps,
+        totalFarmClaims: safeNonNegInt(cs.totalFarmClaims, 0),
+        ...(cleanRaid ? { weeklyRaid: cleanRaid } : {}),
+        digiMemories: cleanMemories,
+      };
+    } else {
+      delete sanitized.companionSystems;
     }
   }
 

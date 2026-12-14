@@ -1,0 +1,462 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Compass, Clock, CheckCircle2, RotateCcw, Users, X, Sparkles } from 'lucide-react';
+import { DigiFarmMissionId, DigimonSpecies, PetState } from '../types/digimon';
+import { DIGIMON_DATABASE } from '../data/digidex';
+import { DigimonSprite } from './DigimonSprite';
+import {
+  DIGI_FARM_MISSIONS,
+  getAssistAttributeBonusLabel,
+  getAssistPartnerCandidates,
+  getAvailableFarmSlots,
+  getEligibleFarmPartners,
+  getStageYieldMultiplier,
+} from '../utils/digiFarm';
+import { computeTamerRankProgress } from '../utils/tamerRank';
+import { sound } from '../utils/audio';
+
+interface DigiFarmModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  pet: PetState;
+  unlockedSpeciesIds: string[];
+  onDispatchExpedition: (
+    slotIndex: number,
+    missionId: DigiFarmMissionId,
+    speciesId: string
+  ) => void;
+  onClaimExpedition: (slotIndex: number) => void;
+  onRecallExpedition: (slotIndex: number) => void;
+  onSelectAssistPartner: (speciesId: string | null) => void;
+}
+
+function formatCountdown(msRemaining: number): string {
+  const totalSec = Math.max(0, Math.ceil(msRemaining / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hrs > 0) {
+    return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+}
+
+export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
+  isOpen,
+  onClose,
+  pet,
+  unlockedSpeciesIds,
+  onDispatchExpedition,
+  onClaimExpedition,
+  onRecallExpedition,
+  onSelectAssistPartner,
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+  const [now, setNow] = useState<number>(() => Date.now());
+  const [dispatchingSlot, setDispatchingSlot] = useState<number | null>(null);
+  const [selectedMissionId, setSelectedMissionId] = useState<DigiFarmMissionId>('forage_run');
+  const [selectedPartnerId, setSelectedPartnerId] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen) {
+      setDispatchingSlot(null);
+      return;
+    }
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen]);
+
+  const tamerRank = useMemo(() => computeTamerRankProgress(pet).rank, [pet]);
+  const totalSlots = getAvailableFarmSlots(tamerRank);
+  const activeSlots = pet.companionSystems?.farmExpeditions || [];
+  const eligiblePartners = useMemo(
+    () => getEligibleFarmPartners(pet, unlockedSpeciesIds),
+    [pet, unlockedSpeciesIds]
+  );
+  const assistCandidates = useMemo(
+    () => getAssistPartnerCandidates(pet, unlockedSpeciesIds),
+    [pet, unlockedSpeciesIds]
+  );
+  const currentAssistSpecies: DigimonSpecies | undefined = useMemo(() => {
+    const id = pet.companionSystems?.assistPartnerSpeciesId;
+    if (!id || id === pet.currentSpeciesId) return undefined;
+    const sp = DIGIMON_DATABASE[id];
+    return sp && sp.stage !== 'egg' ? sp : undefined;
+  }, [pet.companionSystems?.assistPartnerSpeciesId, pet.currentSpeciesId]);
+
+  const openDispatchPicker = (slotIndex: number) => {
+    sound.playButton();
+    setDispatchingSlot(slotIndex);
+    setSelectedMissionId('forage_run');
+    setSelectedPartnerId(eligiblePartners[0]?.id || '');
+  };
+
+  const handleConfirmDispatch = () => {
+    if (dispatchingSlot === null || !selectedPartnerId) {
+      sound.playAlert();
+      return;
+    }
+    sound.playButton();
+    onDispatchExpedition(dispatchingSlot, selectedMissionId, selectedPartnerId);
+    setDispatchingSlot(null);
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto"
+        >
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full max-w-3xl bg-slate-900 border border-emerald-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto space-y-5"
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-emerald-300 font-chakra text-xs font-bold uppercase tracking-wider">
+                  <Compass className="w-4 h-4" />
+                  <span>Digi-Farm &amp; Tag-Team Reserve</span>
+                </div>
+                <h3 className="font-chakra font-bold text-white text-xl sm:text-2xl mt-0.5">
+                  Passive Expeditions
+                </h3>
+                <p className="text-slate-400 text-xs sm:text-sm font-chakra">
+                  Dispatch unlocked Digidex partners for Bits, Food, Vitamins, and Recovery Disks while you raise your active partner.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  onClose();
+                }}
+                aria-label="Close Digi-Farm"
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Expedition Summary Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs font-chakra tabular-nums">
+              <span className="text-slate-300">
+                Active Slots: <strong className="text-white">{activeSlots.length}/{totalSlots}</strong>{' '}
+                {tamerRank < 3 && (
+                  <span className="text-slate-400">(3rd slot unlocks at Tamer Rank 3)</span>
+                )}
+              </span>
+              <span className="text-emerald-300 font-semibold">
+                Completed Expeditions: {pet.companionSystems?.totalFarmClaims ?? 0}
+              </span>
+            </div>
+
+            {/* Expedition Slot Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {Array.from({ length: totalSlots }).map((_, slotIndex) => {
+                const slot = activeSlots.find((s) => s.slotIndex === slotIndex);
+                if (!slot) {
+                  return (
+                    <div
+                      key={`farm-empty-${slotIndex}`}
+                      className="p-4 rounded-2xl bg-slate-950/70 border border-dashed border-slate-700 flex flex-col justify-between gap-3 min-h-[164px]"
+                    >
+                      <div>
+                        <div className="text-xs font-chakra font-bold text-slate-400 uppercase tracking-wider">
+                          Expedition Slot {slotIndex + 1}
+                        </div>
+                        <p className="text-sm font-chakra text-slate-300 mt-1">
+                          Idle — Ready to send an unlocked Digimon out on patrol.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={eligiblePartners.length === 0}
+                        onClick={() => openDispatchPicker(slotIndex)}
+                        className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-sm cursor-pointer transition-colors"
+                      >
+                        {eligiblePartners.length === 0
+                          ? 'Unlock More Digimon First'
+                          : 'Dispatch Expedition'}
+                      </button>
+                    </div>
+                  );
+                }
+
+                const partnerSp = DIGIMON_DATABASE[slot.speciesId];
+                const mission =
+                  DIGI_FARM_MISSIONS.find((m) => m.id === slot.missionId) || DIGI_FARM_MISSIONS[0];
+                const remainingMs = Math.max(0, slot.endsAt - now);
+                const ready = remainingMs === 0;
+                const progressPct = Math.min(
+                  100,
+                  Math.max(0, ((now - slot.startedAt) / Math.max(1, slot.durationMs)) * 100)
+                );
+
+                return (
+                  <div
+                    key={`farm-slot-${slotIndex}`}
+                    className={`p-4 rounded-2xl bg-slate-950/85 border ${
+                      ready ? 'border-emerald-400/70 shadow-lg shadow-emerald-500/10' : mission.borderClass
+                    } flex flex-col justify-between gap-3`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-16 h-16 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                        {partnerSp && (
+                          <DigimonSprite
+                            species={partnerSp}
+                            action={ready ? 'happy' : 'walk'}
+                            facing="right"
+                            scale={0.78}
+                            showMoodIndicator={false}
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className={`text-[11px] font-chakra font-bold uppercase tracking-wider ${mission.accentClass}`}>
+                          {mission.title}
+                        </div>
+                        <h4 className="font-chakra font-bold text-white text-base truncate">
+                          {partnerSp?.name || slot.speciesId}
+                        </h4>
+                        <div className="text-[11px] font-chakra text-slate-400 tabular-nums">
+                          {partnerSp ? `${partnerSp.stage.toUpperCase()} · ${getStageYieldMultiplier(partnerSp.stage)}x Yield` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Progress bar + countdown */}
+                    <div className="space-y-1.5 tabular-nums font-chakra">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className={ready ? 'text-emerald-300 font-bold flex items-center gap-1' : 'text-slate-300 flex items-center gap-1'}>
+                          {ready ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Ready to Claim!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                              <span>{formatCountdown(remainingMs)} remaining</span>
+                            </>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-slate-400">{Math.round(progressPct)}%</span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                        <div
+                          className={`h-full transition-[width] duration-500 ${
+                            ready ? 'bg-emerald-400' : 'bg-cyan-400'
+                          }`}
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {ready ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playVictory();
+                            onClaimExpedition(slotIndex);
+                          }}
+                          className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra font-bold text-sm cursor-pointer"
+                        >
+                          Claim Spoils
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onRecallExpedition(slotIndex);
+                          }}
+                          className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-rose-950/75 border border-slate-700 hover:border-rose-500/50 text-slate-300 hover:text-rose-200 font-chakra font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Recall Early</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Dispatch Mission & Partner Picker Drawer */}
+            {dispatchingSlot !== null && (
+              <div className="p-4 rounded-2xl bg-slate-950 border border-emerald-500/50 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-chakra font-bold text-white text-base flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-400" />
+                    <span>Configure Slot {dispatchingSlot + 1} Expedition</span>
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchingSlot(null)}
+                    className="text-xs font-chakra text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                {/* Mission Selection */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {DIGI_FARM_MISSIONS.map((m) => {
+                    const active = selectedMissionId === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          setSelectedMissionId(m.id);
+                        }}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
+                          active
+                            ? `bg-slate-900 ${m.borderClass} ring-1 ring-emerald-400/50`
+                            : 'bg-slate-900/60 border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`font-chakra font-bold text-sm ${m.accentClass}`}>{m.title}</span>
+                          <span className="text-[11px] font-chakra text-slate-300 font-semibold">{m.durationLabel}</span>
+                        </div>
+                        <p className="text-[11px] font-chakra text-slate-400 leading-snug">{m.lootPreview}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Partner Selection */}
+                <div className="space-y-2">
+                  <div className="text-xs font-chakra font-semibold text-slate-300">
+                    Choose Scout Partner (Higher Stages Boost Yield):
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto pr-1">
+                    {eligiblePartners.map((sp) => {
+                      const active = selectedPartnerId === sp.id;
+                      return (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            setSelectedPartnerId(sp.id);
+                          }}
+                          className={`p-2 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-emerald-950/60 border-emerald-400 text-white'
+                              : 'bg-slate-900/80 border-slate-800 hover:border-slate-600 text-slate-300'
+                          }`}
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-slate-950 flex items-center justify-center shrink-0 overflow-hidden">
+                            <DigimonSprite
+                              species={sp}
+                              action="idle"
+                              facing="right"
+                              scale={0.48}
+                              showMoodIndicator={false}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-chakra font-bold text-xs truncate">{sp.name}</div>
+                            <div className="text-[10px] font-chakra text-emerald-300">
+                              {sp.stage} · {getStageYieldMultiplier(sp.stage)}x
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!selectedPartnerId}
+                  onClick={handleConfirmDispatch}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-slate-950 font-chakra font-bold text-sm cursor-pointer"
+                >
+                  Send Partner on Expedition
+                </button>
+              </div>
+            )}
+
+            {/* Tag-Team Assist Partner Configurator */}
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-cyan-500/35 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-chakra font-bold uppercase tracking-wider text-cyan-300">
+                    <Users className="w-4 h-4" />
+                    <span>Tag-Team Assist Partner</span>
+                  </div>
+                  <p className="text-xs font-chakra text-slate-400 mt-0.5">
+                    Summon once per Adventure or Colosseum battle for a signature strike + attribute buff.
+                  </p>
+                </div>
+                {currentAssistSpecies && (
+                  <div className="px-3 py-1.5 rounded-xl bg-cyan-950/70 border border-cyan-400/50 text-xs font-chakra text-cyan-200">
+                    <strong>{currentAssistSpecies.name}</strong> · {getAssistAttributeBonusLabel(currentAssistSpecies.attribute)}
+                  </div>
+                )}
+              </div>
+
+              {assistCandidates.length === 0 ? (
+                <p className="text-xs font-chakra text-slate-400">
+                  Unlock additional Digimon in your Digidex to assign a Tag-Team Assist partner.
+                </p>
+              ) : (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onSelectAssistPartner(null);
+                    }}
+                    className={`min-h-[38px] px-3 rounded-xl border text-xs font-chakra font-bold shrink-0 cursor-pointer ${
+                      !currentAssistSpecies
+                        ? 'bg-slate-700 border-slate-400 text-white'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    None
+                  </button>
+                  {assistCandidates.map((sp) => {
+                    const active = currentAssistSpecies?.id === sp.id;
+                    return (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onSelectAssistPartner(sp.id);
+                        }}
+                        className={`min-h-[38px] px-3 rounded-xl border text-xs font-chakra font-semibold shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
+                        }`}
+                      >
+                        <span>{sp.name}</span>
+                        <span className="text-[10px] text-slate-400">{sp.attribute}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};

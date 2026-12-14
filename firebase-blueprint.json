@@ -328,6 +328,87 @@
         "text",
         "createdAt"
       ]
+    },
+    "WeeklyRaidScore": {
+      "title": "WeeklyRaidScore",
+      "description": "Public weekly raid boss leaderboard record for an authenticated tamer (no PII).",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "description": "Composite entry ID formatted as <weekKey>_<uid>.",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weekKey": {
+          "type": "string",
+          "description": "ISO week key such as 2026-W50.",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-W[0-9]{2}$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the tamer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tamerName": {
+          "type": "string",
+          "description": "Public tamer display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "digimonName": {
+          "type": "string",
+          "description": "Active Digimon display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "speciesId": {
+          "type": "string",
+          "description": "Active Digimon species identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stage": {
+          "type": "string",
+          "description": "Active Digimon stage.",
+          "enum": ["fresh", "in-training", "rookie", "champion", "ultimate", "mega"]
+        },
+        "totalDamage": {
+          "type": "integer",
+          "description": "Cumulative weekly damage dealt by the tamer."
+        },
+        "bestRunDamage": {
+          "type": "integer",
+          "description": "Best single raid attempt damage."
+        },
+        "clears": {
+          "type": "integer",
+          "description": "Number of weekly raid boss clears."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest raid score submission."
+        }
+      },
+      "required": [
+        "entryId",
+        "weekKey",
+        "uid",
+        "tamerName",
+        "digimonName",
+        "speciesId",
+        "stage",
+        "totalDamage",
+        "bestRunDamage",
+        "clears",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -360,6 +441,12 @@
         "$ref": "#/entities/TamerLoungeMessage"
       },
       "description": "Real-time multiplayer Tamers Lounge chatroom messages (no PII, bounded list queries)."
+    },
+    "/weeklyRaidScores/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/WeeklyRaidScore"
+      },
+      "description": "Weekly Raid Boss damage leaderboard entries scoped by weekKey."
     }
   }
 }

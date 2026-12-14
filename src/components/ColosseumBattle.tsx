@@ -1,16 +1,27 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { PetState, DigimonSpecies, BattleFighter, BattleLogEntry, BattleMove, BattleStats } from '../types/digimon';
+import {
+  PetState,
+  DigimonSpecies,
+  BattleFighter,
+  BattleLogEntry,
+  BattleMove,
+  BattleStats,
+  DigiMemoryEntry,
+  WeeklyRaidProgress,
+} from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import {
   ATTACK_ELEMENT_META,
   AttackVisualSpec,
   TACTICAL_EFFECT_META,
   classifyAttackVisual,
+  getBaseBattleStatsForSpecies,
   getBasicAttackVisual,
   getEffectiveBattleStats,
   getElementDamageMultiplier,
   getEquippedBattleMoves,
+  getOpponentTechniquesForSpecies,
   getRangedVolleyVisual,
   getSpeciesElementType,
   mapMoveTypeToElement,
@@ -58,6 +69,20 @@ import {
   unlockVoiceAudio,
 } from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
+import {
+  getAssistAttributeBonusLabel,
+  getAssistPartnerCandidates,
+  resolveAssistStrike,
+} from '../utils/digiFarm';
+import {
+  RAID_DAMAGE_MILESTONES,
+  RaidMilestoneReward,
+  WeeklyRaidLeaderboardEntry,
+  ensureWeeklyRaidProgress,
+  fetchWeeklyRaidLeaderboard,
+  getTodayColosseumMutator,
+  getWeeklyRaidBossTemplate,
+} from '../utils/raidAndMutators';
 import type { User } from 'firebase/auth';
 import {
   cancelWaitingBattleRoom,
@@ -80,6 +105,7 @@ import {
   toBattleFighter,
 } from '../utils/onlineBattle';
 import {
+  Camera,
   Swords,
   Shield,
   Zap,
@@ -98,7 +124,16 @@ import {
   Clock,
   Users,
   LogIn,
+  Sparkles,
+  Skull,
 } from 'lucide-react';
+
+export interface WeeklyRaidCompleteSummary {
+  nextRaid: WeeklyRaidProgress;
+  defeatedBoss: boolean;
+  newlyClaimedMilestones: RaidMilestoneReward[];
+  bitsRewarded: number;
+}
 
 interface ColosseumBattleProps {
   pet: PetState;
@@ -118,6 +153,14 @@ interface ColosseumBattleProps {
   onOpenAdventure?: () => void;
   authUser?: User | null;
   onSignInGoogle?: () => void;
+  unlockedSpeciesIds?: string[];
+  onSelectAssistPartner?: (speciesId: string | null) => void;
+  onRaidComplete?: (payload: {
+    damageDealt: number;
+    weekKey: string;
+    remainingHp: number;
+  }) => WeeklyRaidCompleteSummary | null;
+  onOpenMemoryCard?: (entry: DigiMemoryEntry) => void;
 }
 
 type ColosseumArenaId =
@@ -229,12 +272,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onOpenAdventure,
   authUser = null,
   onSignInGoogle,
+  unlockedSpeciesIds = [],
+  onSelectAssistPartner,
+  onRaidComplete,
+  onOpenMemoryCard,
 }) => {
+  const MAX_RAID_TURNS = 7;
   const prefersReducedMotion = useReducedMotion();
   const [matchState, setMatchState] = useState<
     'lobby' | 'matching' | 'waiting_room' | 'no_battles' | 'battling' | 'victory' | 'defeat'
   >('lobby');
-  const [battleMode, setBattleMode] = useState<'offline_cpu' | 'online_pvp'>('offline_cpu');
+  const [battleMode, setBattleMode] = useState<'offline_cpu' | 'online_pvp' | 'weekly_raid'>('offline_cpu');
   const [roomCode, setRoomCode] = useState<string>('');
   const [pinInput, setPinInput] = useState<string>('');
   const [copiedPin, setCopiedPin] = useState<boolean>(false);
@@ -279,6 +327,39 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const [activeTimingEvent, setActiveTimingEvent] = useState<BattleTimingEvent | null>(null);
   const strikeTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
   const guardTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
+  const [timingComboStreak, setTimingComboStreak] = useState<number>(0);
+  const timingComboRef = useRef<number>(0);
+
+  // Daily Mutator, Tag-Team Assist & Weekly Raid Boss state
+  const [mutatorEnabled, setMutatorEnabled] = useState<boolean>(true);
+  const activeMutator = useMemo(() => getTodayColosseumMutator(), [isOpen]);
+  const [assistUsedThisBattle, setAssistUsedThisBattle] = useState<boolean>(false);
+  const [activeAssistFlash, setActiveAssistFlash] = useState<{
+    species: DigimonSpecies;
+    moveName: string;
+    bonusLabel: string;
+  } | null>(null);
+  const assistCandidates = useMemo(
+    () => getAssistPartnerCandidates(pet, unlockedSpeciesIds),
+    [pet, unlockedSpeciesIds]
+  );
+  const assistSpecies = useMemo(() => {
+    const id = pet.companionSystems?.assistPartnerSpeciesId;
+    if (!id || id === pet.currentSpeciesId) return undefined;
+    const sp = DIGIMON_DATABASE[id];
+    return sp && sp.stage !== 'egg' ? sp : undefined;
+  }, [pet.companionSystems?.assistPartnerSpeciesId, pet.currentSpeciesId]);
+
+  const raidTemplate = useMemo(() => getWeeklyRaidBossTemplate(), [isOpen]);
+  const raidProgress = useMemo(() => ensureWeeklyRaidProgress(pet), [pet]);
+  const [raidLeaderboard, setRaidLeaderboard] = useState<WeeklyRaidLeaderboardEntry[]>([]);
+  const [loadingRaidBoard, setLoadingRaidBoard] = useState<boolean>(false);
+  const [raidDamageDealt, setRaidDamageDealt] = useState<number>(0);
+  const raidDamageRef = useRef<number>(0);
+  const [raidPlayerTurnsUsed, setRaidPlayerTurnsUsed] = useState<number>(0);
+  const raidTurnsRef = useRef<number>(0);
+  const [raidSummary, setRaidSummary] = useState<WeeklyRaidCompleteSummary | null>(null);
+  const raidReportedRef = useRef<boolean>(false);
 
   const prevPlayerHpRef = useRef<number>(0);
   const prevOpponentHpRef = useRef<number>(0);
@@ -492,8 +573,27 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setActiveTimingEvent(null);
       strikeTimingRef.current = 'none';
       guardTimingRef.current = 'none';
+      timingComboRef.current = 0;
+      setTimingComboStreak(0);
+      setAssistUsedThisBattle(false);
+      setActiveAssistFlash(null);
+      raidDamageRef.current = 0;
+      setRaidDamageDealt(0);
+      raidTurnsRef.current = 0;
+      setRaidPlayerTurnsUsed(0);
+      setRaidSummary(null);
+      raidReportedRef.current = false;
       playerCriticalSpokenRef.current = false;
       opponentCriticalSpokenRef.current = false;
+      if (authUser?.emailVerified) {
+        setLoadingRaidBoard(true);
+        void fetchWeeklyRaidLeaderboard(raidProgress.weekKey)
+          .then((rows) => setRaidLeaderboard(rows))
+          .catch(() => {})
+          .finally(() => setLoadingRaidBoard(false));
+      } else {
+        setRaidLeaderboard([]);
+      }
       if (species?.id) {
         preloadBattleVfxSheets([species.id]);
         const equippedMoves = getEquippedBattleMoves(pet, species);
@@ -709,11 +809,61 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     return COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice) || COLOSSEUM_ARENAS[0];
   };
 
+  const isCpuMutatorActive = battleMode === 'offline_cpu' && mutatorEnabled;
+  const sigSpCost = isCpuMutatorActive && activeMutator.id === 'soul_resonance' ? 35 : 50;
+  const getEffectiveMoveMpCost = (move: BattleMove): number =>
+    isCpuMutatorActive && activeMutator.id === 'overclock_surge'
+      ? Math.max(1, Math.round(move.mpCost * 0.7))
+      : move.mpCost;
+
+  const getMutatorCombatMods = (moveEl: BattleMove['element']) => {
+    if (!isCpuMutatorActive) {
+      return {
+        damageScaleMult: 1.0,
+        bonusCritChance: 0,
+        extraSpOnAttack: 0,
+        extraMpOnStrike: 0,
+      };
+    }
+    let damageScaleMult = 1.0;
+    if (activeMutator.id === 'blaze_protocol' && (moveEl === 'fire' || moveEl === 'hand')) {
+      damageScaleMult *= 1.3;
+    } else if (activeMutator.id === 'eclipse_duel' && (moveEl === 'holy' || moveEl === 'dark')) {
+      damageScaleMult *= 1.35;
+    }
+    return {
+      damageScaleMult,
+      bonusCritChance: activeMutator.id === 'hyper_velocity' ? 0.15 : 0,
+      extraSpOnAttack: activeMutator.id === 'hyper_velocity' ? 10 : 0,
+      extraMpOnStrike: activeMutator.id === 'overclock_surge' ? 12 : 0,
+    };
+  };
+
+  const addRaidDamage = (amount: number) => {
+    if (battleMode !== 'weekly_raid' || amount <= 0) return;
+    raidDamageRef.current += Math.round(amount);
+    setRaidDamageDealt(raidDamageRef.current);
+  };
+
+  const recordRaidPlayerTurn = () => {
+    if (battleMode !== 'weekly_raid') return;
+    raidTurnsRef.current += 1;
+    setRaidPlayerTurnsUsed(raidTurnsRef.current);
+  };
+
   const handleTimingResult = (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => {
     if (mode === 'strike') {
       strikeTimingRef.current = quality === 'miss' ? 'none' : quality;
     } else {
       guardTimingRef.current = quality === 'miss' ? 'none' : quality;
+    }
+    if (quality === 'perfect') {
+      const next = Math.min(6, timingComboRef.current + 1);
+      timingComboRef.current = next;
+      setTimingComboStreak(next);
+    } else if (quality === 'miss') {
+      timingComboRef.current = 0;
+      setTimingComboStreak(0);
     }
   };
 
@@ -736,6 +886,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setRoomCode('');
     setOnlineError(null);
     setActiveTimingEvent(null);
+    timingComboRef.current = 0;
+    setTimingComboStreak(0);
+    setAssistUsedThisBattle(false);
+    setActiveAssistFlash(null);
     setupFighters(rivalSpeciesId);
     setMatchState('matching');
     setTimeout(() => {
@@ -745,6 +899,144 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       }
       setIsPlayerTurn(openingFirstTurnRef.current);
     }, 1100);
+  };
+
+  const handleStartWeeklyRaid = () => {
+    if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
+      sound.playAlert();
+      return;
+    }
+    const bossSpecies =
+      DIGIMON_DATABASE[raidProgress.bossSpeciesId] ||
+      DIGIMON_DATABASE[raidTemplate.speciesId] ||
+      DIGIMON_DATABASE['diablomon'];
+    if (!bossSpecies) return;
+
+    unlockVoiceAudio();
+    sound.playButton();
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
+    setPlayerActionAnim('idle');
+    setOpponentActionAnim('idle');
+    setBattleMode('weekly_raid');
+    setOnlineRoomId(null);
+    setOnlineRole(null);
+    setOnlineRoom(null);
+    setRoomCode('');
+    setOnlineError(null);
+    setActiveTimingEvent(null);
+    timingComboRef.current = 0;
+    setTimingComboStreak(0);
+    setAssistUsedThisBattle(false);
+    setActiveAssistFlash(null);
+    raidDamageRef.current = 0;
+    setRaidDamageDealt(0);
+    raidTurnsRef.current = 0;
+    setRaidPlayerTurnsUsed(0);
+    setRaidSummary(null);
+    raidReportedRef.current = false;
+
+    const stats = getEffectiveBattleStats(pet, species);
+    const startingHp = Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp));
+    const equippedMoves = getEquippedBattleMoves(pet, species);
+    const playerEl = getSpeciesElementType(species);
+
+    const player: BattleFighter = {
+      id: 'player-fighter',
+      name: pet.nickname || species.name,
+      speciesId: species.id,
+      stage: pet.stage,
+      crest: species.crest || 'courage',
+      element: playerEl,
+      currentHp: startingHp,
+      maxHp: stats.maxHp,
+      mp: stats.maxMp,
+      maxMp: stats.maxMp,
+      sp: 0,
+      atk: stats.offense,
+      def: stats.defense,
+      spd: stats.speed,
+      brains: stats.brains,
+      signatureMove: species.signatureMove,
+      equippedMoves,
+      isPlayer: true,
+    };
+
+    const bossBase = getBaseBattleStatsForSpecies(bossSpecies);
+    const bossScale = raidTemplate.statScale + raidProgress.clears * 0.14;
+    const bossEl = getSpeciesElementType(bossSpecies);
+    const bossFighter: BattleFighter = {
+      id: 'weekly-raid-boss',
+      name: `${bossSpecies.name} [RAID]`,
+      speciesId: bossSpecies.id,
+      stage: bossSpecies.stage,
+      crest: bossSpecies.crest,
+      element: bossEl,
+      currentHp: Math.max(1, raidProgress.remainingHp),
+      maxHp: raidProgress.maxHp,
+      mp: Math.round(bossBase.maxMp * bossScale),
+      maxMp: Math.round(bossBase.maxMp * bossScale),
+      sp: 20,
+      atk: Math.round(bossBase.offense * bossScale),
+      def: Math.round(bossBase.defense * bossScale),
+      spd: Math.round(bossBase.speed * (0.94 + raidProgress.clears * 0.05)),
+      brains: Math.round(bossBase.brains * bossScale),
+      signatureMove: {
+        ...bossSpecies.signatureMove,
+        power: Math.round(bossSpecies.signatureMove.power * 1.1),
+      },
+      equippedMoves: getOpponentTechniquesForSpecies(bossSpecies),
+      isPlayer: false,
+    };
+
+    const chosenArena = COLOSSEUM_ARENAS.find((a) => a.id === 'crimson-arena') || COLOSSEUM_ARENAS[0];
+    setArenaTheme(chosenArena);
+    setCpuMatchMeta({
+      stageGap: Math.max(1, getStageOrderIndex(bossSpecies.stage) - getStageOrderIndex(pet.stage)),
+      isCrossStage: true,
+      tierLabel: `WEEKLY RAID · TIER ${raidProgress.clears + 1}`,
+    });
+
+    prevPlayerHpRef.current = player.currentHp;
+    prevOpponentHpRef.current = bossFighter.currentHp;
+    playerCriticalSpokenRef.current = false;
+    opponentCriticalSpokenRef.current = false;
+    setPlayerStatus(createInitialCombatStatus());
+    setOpponentStatus(createInitialCombatStatus());
+    setTurnTick(0);
+    openingFirstTurnRef.current = true;
+
+    setPlayerFighter(player);
+    setOpponentFighter(bossFighter);
+    prewarmDigimonBattleCries({
+      speciesId: player.speciesId,
+      stage: player.stage,
+      species,
+      moveName: player.signatureMove.name,
+      equippedMoveNames: (player.equippedMoves || []).map((m) => m.name),
+      basicAttackName: 'Strike',
+      opponent: {
+        speciesId: bossFighter.speciesId,
+        stage: bossFighter.stage,
+        species: bossSpecies,
+        moveName: bossFighter.signatureMove.name,
+      },
+    });
+    preloadBattleVfxSheets([player.speciesId, bossFighter.speciesId]);
+    setBattleLogs([
+      {
+        id: 'raid-start-1',
+        text: `WEEKLY RAID: ${raidTemplate.eventTitle} — Deal maximum damage in ${MAX_RAID_TURNS} turns!`,
+        type: 'special',
+      },
+    ]);
+
+    setMatchState('matching');
+    setTimeout(() => {
+      setMatchState('battling');
+      setIsPlayerTurn(true);
+    }, 1000);
   };
 
   const enterOnlineRoomState = (roomId: string, role: OnlineRole, pin: string, vis: OnlineRoomVisibility) => {
@@ -1353,9 +1645,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     };
   }, [isOpen, battleMode, onlineRoomId, authUser?.uid]);
 
-  // Opponent AI Turn (Offline CPU mode only — runs once per turn transition)
+  // Opponent AI Turn (Offline CPU & Weekly Raid modes — runs once per turn transition)
   useEffect(() => {
-    if (battleMode !== 'offline_cpu' || matchState !== 'battling' || isPlayerTurn) {
+    if (
+      (battleMode !== 'offline_cpu' && battleMode !== 'weekly_raid') ||
+      matchState !== 'battling' ||
+      isPlayerTurn
+    ) {
       opponentTurnLockRef.current = false;
       return;
     }
@@ -1377,6 +1673,20 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       const latestOf = latestBattleRef.current.opponentFighter;
       if (!latestPf || !latestOf || latestPf.currentHp <= 0 || latestOf.currentHp <= 0) {
         opponentTurnLockRef.current = false;
+        return;
+      }
+
+      if (battleMode === 'weekly_raid' && raidTurnsRef.current >= MAX_RAID_TURNS) {
+        opponentTurnLockRef.current = false;
+        setBattleLogs((logs) => [
+          {
+            id: `raid-end-${Date.now()}`,
+            text: `Raid Skirmish Complete! Dealt ${raidDamageRef.current.toLocaleString()} total damage across ${MAX_RAID_TURNS} turns.`,
+            type: 'special',
+          },
+          ...logs,
+        ]);
+        triggerBattleKoSequence(true, 350);
         return;
       }
 
@@ -1461,23 +1771,32 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         triggerHaptic('light');
         const nextOpp: CombatStatusState = { ...activeOppStatus, defending: true };
         const dot = tickEndOfTurnStatuses(of, nextOpp);
+        const oppMutHeal =
+          isCpuMutatorActive && activeMutator.id === 'crystal_aegis'
+            ? Math.max(8, Math.round(of.maxHp * 0.1))
+            : 0;
         setOpponentStatus(dot.nextStatus);
         setOpponentEffect('shield');
-        showDamagePopup('opponent', 'SHIELD UP', 'text-cyan-300 font-bold');
+        showDamagePopup(
+          'opponent',
+          oppMutHeal > 0 ? `SHIELD +${oppMutHeal} HP` : 'SHIELD UP',
+          'text-cyan-300 font-bold'
+        );
+        if (dot.totalDotDamage > 0) addRaidDamage(dot.totalDotDamage);
         setOpponentFighter((prev) =>
           prev
             ? {
                 ...prev,
                 sp: Math.min(100, prev.sp + 10),
                 mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 12),
-                currentHp: Math.max(0, prev.currentHp - dot.totalDotDamage),
+                currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + oppMutHeal) - dot.totalDotDamage),
               }
             : null
         );
         setBattleLogs((logs) => [
           {
             id: `opp-${Date.now()}`,
-            text: `${of.name} raised Digi-Shield (-60% incoming DMG, +12 MP).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+            text: `${of.name} raised Digi-Shield (-60% incoming DMG, +12 MP${oppMutHeal > 0 ? `, +${oppMutHeal} HP` : ''}).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
             type: 'action',
           },
           ...logs,
@@ -1497,6 +1816,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setOpponentStatus(dot.nextStatus);
         setOpponentEffect('charge');
         showDamagePopup('opponent', 'CHARGED!', 'text-amber-300 font-bold');
+        if (dot.totalDotDamage > 0) addRaidDamage(dot.totalDotDamage);
         setOpponentFighter((prev) =>
           prev
             ? {
@@ -1542,6 +1862,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         : isTechnique
         ? aiAction.move.tacticalEffect
         : undefined;
+      const oppMut = getMutatorCombatMods(moveEl);
 
       const res = resolveTacticalAttack({
         attacker: of,
@@ -1553,6 +1874,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         isSignature,
         isTechnique,
         tacticalEffect: tacticalEff,
+        damageScaleMult: oppMut.damageScaleMult,
+        bonusCritChance: oppMut.bonusCritChance + (battleMode === 'weekly_raid' ? 0.06 : 0),
       });
 
       const atkSpec = isSignature
@@ -1610,18 +1933,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
       setOpponentFighter((prev) => {
         if (!prev) return null;
-        if (isSignature) return { ...prev, sp: Math.max(0, prev.sp - 50) };
+        if (isSignature) return { ...prev, sp: Math.max(0, prev.sp - sigSpCost) };
         if (isTechnique) {
+          const oppMoveCost = getEffectiveMoveMpCost(aiAction.move);
           return {
             ...prev,
-            mp: Math.max(0, (prev.mp ?? 0) - aiAction.move.mpCost),
-            sp: Math.min(100, prev.sp + 15),
+            mp: Math.max(0, (prev.mp ?? 0) - oppMoveCost),
+            sp: Math.min(100, prev.sp + 15 + oppMut.extraSpOnAttack),
           };
         }
         return {
           ...prev,
-          sp: Math.min(100, prev.sp + 20),
-          mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 8),
+          sp: Math.min(100, prev.sp + 20 + oppMut.extraSpOnAttack),
+          mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 8 + oppMut.extraMpOnStrike),
         };
       });
 
@@ -1642,7 +1966,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setActiveTimingEvent(null);
         const guardQ = guardTimingRef.current;
         guardTimingRef.current = 'none';
-        const guardMult = guardQ === 'perfect' ? 0.65 : guardQ === 'good' ? 0.82 : 1.0;
+        if (!res.dodged && guardQ === 'none') {
+          timingComboRef.current = 0;
+          setTimingComboStreak(0);
+        }
+        const streakStacks = guardQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
+        const comboGuardBonus = Math.min(0.2, streakStacks * 0.04);
+        const baseGuardMult = guardQ === 'perfect' ? 0.65 : guardQ === 'good' ? 0.82 : 1.0;
+        const guardMult = Math.max(0.45, baseGuardMult - comboGuardBonus);
         const finalOppDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult));
 
         if (res.dodged) {
@@ -1667,16 +1998,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               : 'text-rose-400 font-extrabold'
           );
 
+          const bonusGuardSp = guardQ === 'perfect' ? 8 + Math.min(8, streakStacks * 2) : 0;
+          const bonusGuardMp = guardQ === 'perfect' ? 6 + Math.min(6, streakStacks * 2) : 0;
           setPlayerFighter((prev) =>
             prev
               ? {
                   ...prev,
                   currentHp: Math.max(0, prev.currentHp - finalOppDamage),
                   mp:
-                    guardQ === 'perfect'
-                      ? Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 6)
+                    bonusGuardMp > 0
+                      ? Math.min(prev.maxMp || 100, (prev.mp ?? 0) + bonusGuardMp)
                       : prev.mp,
-                  sp: guardQ === 'perfect' ? Math.min(100, prev.sp + 8) : prev.sp,
+                  sp: bonusGuardSp > 0 ? Math.min(100, prev.sp + bonusGuardSp) : prev.sp,
                 }
               : null
           );
@@ -1691,12 +2024,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             );
           }
         }
+        const streakGuardTag =
+          streakStacks >= 1 && guardQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
         setBattleLogs((logs) => [
           {
             id: `opp-${Date.now()}`,
             text: res.dodged
               ? `${of.name} ${actionLabel}, but ${pf.name} dodged with superior Speed!${dotText}`
-              : `${of.name} ${actionLabel} for ${finalOppDamage} damage${guardQ === 'perfect' ? ' [PERFECT GUARD -35%! +6 MP]' : guardQ === 'good' ? ' [GUARDED -18%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}.${effectText}${dotText}`,
+              : `${of.name} ${actionLabel} for ${finalOppDamage} damage${guardQ === 'perfect' ? ' [PERFECT GUARD!]' : guardQ === 'good' ? ' [GUARDED]' : ''}${streakGuardTag}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}.${effectText}${dotText}`,
             type: isSignature || res.isCrit ? 'special' : 'damage',
           },
           ...logs,
@@ -1705,6 +2040,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setOpponentStatus(dotOpp.nextStatus);
         if (dotOpp.totalDotDamage > 0) {
           showDamagePopup('opponent', `DOT -${dotOpp.totalDotDamage}`, 'text-orange-300 font-bold');
+          addRaidDamage(dotOpp.totalDotDamage);
           setOpponentFighter((prev) =>
             prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - dotOpp.totalDotDamage) } : null
           );
@@ -1762,7 +2098,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }
 
     // In Online PvP, KO transition is handled cleanly right after the synced hit popup & VFX
-    if (battleMode === 'offline_cpu') {
+    if (battleMode === 'offline_cpu' || battleMode === 'weekly_raid') {
       if (koPhaseRef.current !== null) return;
       if (opponentFighter.currentHp <= 0) {
         triggerBattleKoSequence(true, 420);
@@ -1814,6 +2150,33 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     prevPlayerHpRef.current = playerFighter.currentHp;
     prevOpponentHpRef.current = opponentFighter.currentHp;
   }, [playerFighter?.currentHp, opponentFighter?.currentHp, matchState]);
+
+  // Report Weekly Raid Boss progress once when transitioning into victory or defeat screen
+  useEffect(() => {
+    if (
+      battleMode !== 'weekly_raid' ||
+      (matchState !== 'victory' && matchState !== 'defeat') ||
+      raidReportedRef.current
+    ) {
+      return;
+    }
+    raidReportedRef.current = true;
+    const summary = onRaidComplete?.({
+      damageDealt: raidDamageRef.current,
+      weekKey: raidProgress.weekKey,
+      remainingHp: playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
+    });
+    if (summary) {
+      setRaidSummary(summary);
+      if (authUser?.emailVerified) {
+        window.setTimeout(() => {
+          void fetchWeeklyRaidLeaderboard(raidProgress.weekKey)
+            .then((rows) => setRaidLeaderboard(rows))
+            .catch(() => {});
+        }, 450);
+      }
+    }
+  }, [battleMode, matchState]);
 
   const dispatchOnlineCombatMove = async (params: {
     kind: 'strike' | 'signature' | 'technique' | 'shield' | 'charge' | 'recovery';
@@ -2131,11 +2494,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       void dispatchOnlineCombatMove({ kind: 'strike' });
       return;
     }
+    recordRaidPlayerTurn();
     const hitDelayMs = 640;
     const animDurationMs = 1380;
     playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
 
+    const playerEl = playerFighter.element || 'neutral';
+    const mutMods = getMutatorCombatMods(playerEl);
     const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
     const res = resolveTacticalAttack({
       attacker: playerFighter,
@@ -2143,7 +2509,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       attackerStatus: activePlayerStatus,
       defenderStatus: opponentStatus,
       movePower: 0,
-      moveElement: playerFighter.element || 'neutral',
+      moveElement: playerEl,
+      damageScaleMult: mutMods.damageScaleMult,
+      bonusCritChance: mutMods.bonusCritChance,
     });
 
     strikeTimingRef.current = 'none';
@@ -2156,7 +2524,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       });
     }
 
-    const atkSpec = getBasicAttackVisual(playerFighter.element || 'neutral', species);
+    const atkSpec = getBasicAttackVisual(playerEl, species);
     battleSoundLibrary.playAttackSound({
       spec: atkSpec,
       isCrit: res.isCrit,
@@ -2180,12 +2548,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isResisted: res.typeMult < 1,
     });
 
+    const mpGain = 8 + mutMods.extraMpOnStrike;
     setPlayerFighter((prev) =>
       prev
         ? {
             ...prev,
-            sp: Math.min(100, prev.sp + 20),
-            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 8),
+            sp: Math.min(100, prev.sp + 20 + mutMods.extraSpOnAttack),
+            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + mpGain),
           }
         : null
     );
@@ -2199,7 +2568,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setActiveTimingEvent(null);
       const strikeQ = strikeTimingRef.current;
       strikeTimingRef.current = 'none';
-      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      if (!res.dodged && strikeQ === 'none') {
+        timingComboRef.current = 0;
+        setTimingComboStreak(0);
+      }
+      const streakStacks = strikeQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
+      const baseStrikeMult =
+        isCpuMutatorActive && activeMutator.id === 'precision_duel'
+          ? strikeQ === 'perfect'
+            ? 1.45
+            : strikeQ === 'good'
+            ? 1.15
+            : 0.9
+          : strikeQ === 'perfect'
+          ? 1.25
+          : strikeQ === 'good'
+          ? 1.12
+          : 1.0;
+      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
       const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
 
       if (res.dodged) {
@@ -2223,16 +2609,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             : 'text-amber-300 font-bold'
         );
 
+        addRaidDamage(finalDamage);
         setOpponentFighter((prev) =>
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
       }
+      const comboLogSuffix =
+        streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
       setBattleLogs((logs) => [
         {
           id: `pl-${Date.now()}`,
           text: res.dodged
-            ? `${attackerName} struck, but ${defenderName} dodged! (+8 MP)${dotText}`
-            : `${attackerName} struck for ${finalDamage} damage (+8 MP)${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x Type Advantage!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
+            ? `${attackerName} struck, but ${defenderName} dodged! (+${mpGain} MP)${dotText}`
+            : `${attackerName} struck for ${finalDamage} damage (+${mpGain} MP)${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x Type Advantage!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
           type: res.isCrit || strikeQ === 'perfect' ? 'special' : 'damage',
         },
         ...logs,
@@ -2258,11 +2647,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   };
 
   const handlePlayerSpecial = () => {
-    if (!isPlayerTurn || !playerFighter || !opponentFighter || playerFighter.sp < 50) return;
+    if (!isPlayerTurn || !playerFighter || !opponentFighter || playerFighter.sp < sigSpCost) return;
     if (battleMode === 'online_pvp') {
       void dispatchOnlineCombatMove({ kind: 'signature' });
       return;
     }
+    recordRaidPlayerTurn();
     const hitDelayMs = 760;
     const animDurationMs = 1820;
     playerActionReadyAtRef.current = Date.now() + animDurationMs;
@@ -2270,6 +2660,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
     const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
     const moveEl = mapMoveTypeToElement(playerFighter.signatureMove, species);
+    const mutMods = getMutatorCombatMods(moveEl);
     const res = resolveTacticalAttack({
       attacker: playerFighter,
       defender: opponentFighter,
@@ -2279,6 +2670,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveElement: moveEl,
       isSignature: true,
       tacticalEffect: inferSignatureTacticalEffect(playerFighter.signatureMove.type),
+      damageScaleMult: mutMods.damageScaleMult,
+      bonusCritChance: mutMods.bonusCritChance,
     });
 
     strikeTimingRef.current = 'none';
@@ -2316,7 +2709,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveName: playerFighter.signatureMove.name,
     });
 
-    setPlayerFighter((prev) => (prev ? { ...prev, sp: Math.max(0, prev.sp - 50) } : null));
+    setPlayerFighter((prev) => (prev ? { ...prev, sp: Math.max(0, prev.sp - sigSpCost) } : null));
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
     const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
     const dotText = dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : '';
@@ -2327,7 +2720,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setActiveTimingEvent(null);
       const strikeQ = strikeTimingRef.current;
       strikeTimingRef.current = 'none';
-      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      if (strikeQ === 'none') {
+        timingComboRef.current = 0;
+        setTimingComboStreak(0);
+      }
+      const streakStacks = strikeQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
+      const baseStrikeMult =
+        isCpuMutatorActive && activeMutator.id === 'precision_duel'
+          ? strikeQ === 'perfect'
+            ? 1.45
+            : strikeQ === 'good'
+            ? 1.15
+            : 0.9
+          : strikeQ === 'perfect'
+          ? 1.25
+          : strikeQ === 'good'
+          ? 1.12
+          : 1.0;
+      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
       const finalDamage = Math.max(1, Math.round(res.damage * strikeMult));
 
       setOpponentEffect('hit');
@@ -2349,6 +2759,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           : 'text-orange-400 font-extrabold text-sm'
       );
 
+      addRaidDamage(finalDamage);
       setOpponentFighter((prev) =>
         prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
       );
@@ -2362,10 +2773,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             : null
         );
       }
+      const comboLogSuffix =
+        streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
       setBattleLogs((logs) => [
         {
           id: `pl-${Date.now()}`,
-          text: `SIGNATURE: ${attackerName} ${moveSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          text: `SIGNATURE: ${attackerName} ${moveSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
           type: 'special',
         },
         ...logs,
@@ -2393,17 +2806,20 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const handleUseLearnedTechnique = (move: BattleMove) => {
     if (!isPlayerTurn || !playerFighter || !opponentFighter) return;
     const currentMp = playerFighter.mp ?? 0;
-    if (currentMp < move.mpCost) return;
+    const effectiveCost = battleMode === 'online_pvp' ? move.mpCost : getEffectiveMoveMpCost(move);
+    if (currentMp < effectiveCost) return;
     if (battleMode === 'online_pvp') {
       void dispatchOnlineCombatMove({ kind: 'technique', move });
       return;
     }
 
+    recordRaidPlayerTurn();
     const hitDelayMs = 640;
     const animDurationMs = 1380;
     playerActionReadyAtRef.current = Date.now() + animDurationMs;
     setIsPlayerTurn(false);
 
+    const mutMods = getMutatorCombatMods(move.element);
     const activePlayerStatus: CombatStatusState = { ...playerStatus, defending: false };
     const res = resolveTacticalAttack({
       attacker: playerFighter,
@@ -2414,6 +2830,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveElement: move.element,
       isTechnique: true,
       tacticalEffect: move.tacticalEffect,
+      damageScaleMult: mutMods.damageScaleMult,
+      bonusCritChance: mutMods.bonusCritChance,
     });
 
     strikeTimingRef.current = 'none';
@@ -2456,8 +2874,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       prev
         ? {
             ...prev,
-            mp: Math.max(0, (prev.mp ?? 0) - move.mpCost),
-            sp: Math.min(100, prev.sp + 15),
+            mp: Math.max(0, (prev.mp ?? 0) - effectiveCost),
+            sp: Math.min(100, prev.sp + 15 + mutMods.extraSpOnAttack),
           }
         : null
     );
@@ -2471,7 +2889,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setActiveTimingEvent(null);
       const strikeQ = strikeTimingRef.current;
       strikeTimingRef.current = 'none';
-      const strikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
+      if (!res.dodged && strikeQ === 'none') {
+        timingComboRef.current = 0;
+        setTimingComboStreak(0);
+      }
+      const streakStacks = strikeQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
+      const baseStrikeMult =
+        isCpuMutatorActive && activeMutator.id === 'precision_duel'
+          ? strikeQ === 'perfect'
+            ? 1.45
+            : strikeQ === 'good'
+            ? 1.15
+            : 0.9
+          : strikeQ === 'perfect'
+          ? 1.25
+          : strikeQ === 'good'
+          ? 1.12
+          : 1.0;
+      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
       const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
 
       if (res.dodged) {
@@ -2496,6 +2931,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             : 'text-cyan-300 font-bold'
         );
 
+        addRaidDamage(finalDamage);
         setOpponentFighter((prev) =>
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
@@ -2510,12 +2946,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           );
         }
       }
+      const comboLogSuffix =
+        streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
       setBattleLogs((logs) => [
         {
           id: `pl-tech-${Date.now()}`,
           text: res.dodged
-            ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${move.mpCost} MP), but ${defenderName} evaded!${dotText}`
-            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+            ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${effectiveCost} MP), but ${defenderName} evaded!${dotText}`
+            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${effectiveCost} MP) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
           type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' ? 'special' : 'damage',
         },
         ...logs,
@@ -2546,14 +2984,23 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       void dispatchOnlineCombatMove({ kind: 'shield' });
       return;
     }
+    recordRaidPlayerTurn();
     playerActionReadyAtRef.current = Date.now() + 950;
     setIsPlayerTurn(false);
     sound.playButton();
     triggerHaptic('light');
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: true });
+    const crystalHeal =
+      isCpuMutatorActive && activeMutator.id === 'crystal_aegis'
+        ? Math.max(8, Math.round(playerFighter.maxHp * 0.1))
+        : 0;
     setPlayerStatus(dotPlayer.nextStatus);
     setPlayerEffect('shield');
-    showDamagePopup('player', 'SHIELD UP', 'text-cyan-300 font-bold');
+    showDamagePopup(
+      'player',
+      crystalHeal > 0 ? `SHIELD +${crystalHeal} HP` : 'SHIELD UP',
+      'text-cyan-300 font-bold'
+    );
 
     setPlayerFighter((prev) =>
       prev
@@ -2561,7 +3008,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             ...prev,
             sp: Math.min(100, prev.sp + 10),
             mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 12),
-            currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage),
+            currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + crystalHeal) - dotPlayer.totalDotDamage),
           }
         : null
     );
@@ -2569,7 +3016,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setBattleLogs((logs) => [
       {
         id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} raised Digi-Shield (-60% incoming DMG, +12 MP).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
+        text: `${playerFighter.name} raised Digi-Shield (-60% incoming DMG, +12 MP${crystalHeal > 0 ? `, +${crystalHeal} HP` : ''}).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -2584,6 +3031,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       void dispatchOnlineCombatMove({ kind: 'charge' });
       return;
     }
+    recordRaidPlayerTurn();
     playerActionReadyAtRef.current = Date.now() + 950;
     setIsPlayerTurn(false);
     sound.playMedicine();
@@ -2628,6 +3076,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
     if (onUseRecoveryItem && !onUseRecoveryItem(tier)) return;
 
+    recordRaidPlayerTurn();
     playerActionReadyAtRef.current = Date.now() + 900;
     setIsPlayerTurn(false);
     sound.playMedicine();
@@ -2668,22 +3117,132 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setTimeout(() => setPlayerActionAnim('idle'), 900);
   };
 
+  const handleCallAssist = () => {
+    if (
+      battleMode === 'online_pvp' ||
+      !isPlayerTurn ||
+      !playerFighter ||
+      !opponentFighter ||
+      assistUsedThisBattle ||
+      !assistSpecies
+    ) {
+      return;
+    }
+
+    recordRaidPlayerTurn();
+    const hitDelayMs = 640;
+    const animDurationMs = 1520;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
+    setIsPlayerTurn(false);
+    setAssistUsedThisBattle(true);
+
+    const outcome = resolveAssistStrike({
+      assistSpecies,
+      playerFighter,
+      opponentFighter,
+      playerStatus,
+      opponentStatus,
+    });
+    const assistSpec = classifyAttackVisual(assistSpecies.signatureMove, assistSpecies);
+
+    battleSoundLibrary.playAttackSound({
+      spec: assistSpec,
+      isCrit: true,
+      isSuperEffective: outcome.typeMult > 1,
+      isResisted: outcome.typeMult < 1,
+    });
+    playDigimonBattleCry({
+      speciesId: assistSpecies.id,
+      stage: assistSpecies.stage,
+      species: assistSpecies,
+      kind: 'cast',
+      moveName: assistSpecies.signatureMove.name,
+      isSignatureOrSpecial: true,
+      actor: 'player',
+    });
+    triggerHaptic('heavy');
+    setActiveAssistFlash({
+      species: assistSpecies,
+      moveName: assistSpecies.signatureMove.name,
+      bonusLabel: outcome.bonusLabel,
+    });
+    triggerAttackVfx('player', assistSpec, {
+      attackerSpeciesId: assistSpecies.id,
+      isSignature: true,
+      isSuperEffective: outcome.typeMult > 1,
+      isResisted: outcome.typeMult < 1,
+      moveName: `${assistSpecies.name}: ${assistSpecies.signatureMove.name}`,
+    });
+
+    window.setTimeout(() => {
+      setOpponentEffect('hit');
+      triggerArenaShake();
+      showDamagePopup(
+        'opponent',
+        `TAG ASSIST! -${outcome.damage}`,
+        outcome.typeMult > 1 ? 'text-emerald-300 font-black' : 'text-cyan-300 font-black'
+      );
+      showDamagePopup('player', outcome.bonusLabel, 'text-amber-300 font-bold');
+
+      addRaidDamage(outcome.damage);
+      setOpponentFighter((prev) =>
+        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - outcome.damage) } : null
+      );
+      setPlayerFighter((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentHp: Math.min(prev.maxHp, prev.currentHp + outcome.healHp),
+              mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + outcome.restoreMp),
+              sp: Math.min(100, prev.sp + outcome.restoreSp),
+            }
+          : null
+      );
+      setPlayerStatus(outcome.nextPlayerStatus);
+      setOpponentStatus(outcome.nextOpponentStatus);
+      setBattleLogs((logs) => [
+        {
+          id: `assist-${Date.now()}`,
+          text: `TAG ASSIST: ${assistSpecies.name} jumped in with ${assistSpecies.signatureMove.name} for ${outcome.damage} DMG (${outcome.bonusLabel})!`,
+          type: 'special',
+        },
+        ...logs,
+      ]);
+    }, hitDelayMs);
+
+    window.setTimeout(() => {
+      setActiveAssistFlash(null);
+      setOpponentEffect('none');
+      setActiveVfx(null);
+    }, animDurationMs);
+  };
+
   const activeStageGap = battleMode === 'online_pvp' ? 0 : (cpuMatchMeta?.stageGap ?? 0);
-  const victoryRewards = getColosseumRewardValues({
+  const baseVictoryRewards = getColosseumRewardValues({
     won: true,
     isOnline: battleMode === 'online_pvp',
     stageGap: activeStageGap,
   });
+  const victoryRewards = {
+    bits:
+      battleMode === 'offline_cpu' && mutatorEnabled
+        ? Math.round(baseVictoryRewards.bits * (1 + activeMutator.bonusBitsPct / 100))
+        : baseVictoryRewards.bits,
+    dp: baseVictoryRewards.dp,
+  };
   const defeatRewards = getColosseumRewardValues({
     won: false,
     isOnline: battleMode === 'online_pvp',
     stageGap: activeStageGap,
   });
-  const victoryStatYield = computeBattleStatYield({
-    enemySpecies: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId] : undefined,
-    playerStage: pet.stage,
-    won: true,
-  });
+  const victoryStatYield =
+    battleMode === 'weekly_raid'
+      ? {}
+      : computeBattleStatYield({
+          enemySpecies: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId] : undefined,
+          playerStage: pet.stage,
+          won: true,
+        });
   const victoryStatTags = formatStatYieldTags(victoryStatYield);
 
   const handleClaimVictory = () => {
@@ -2691,23 +3250,26 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     koPhaseRef.current = null;
     setKoPhase(null);
     sound.playEvolution();
-    onBattleEnd(
-      true,
-      victoryRewards.bits,
-      victoryRewards.dp,
-      {
-        name: opponentFighter?.name || 'Colosseum Rival',
-        speciesId: opponentFighter?.speciesId,
-      },
-      playerFighter ? Math.max(0, playerFighter.currentHp) : undefined,
-      victoryStatYield
-    );
+    if (battleMode !== 'weekly_raid') {
+      onBattleEnd(
+        true,
+        victoryRewards.bits,
+        victoryRewards.dp,
+        {
+          name: opponentFighter?.name || 'Colosseum Rival',
+          speciesId: opponentFighter?.speciesId,
+        },
+        playerFighter ? Math.max(0, playerFighter.currentHp) : undefined,
+        victoryStatYield
+      );
+    }
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
     setOnlineRoom(null);
     setOnlineRole(null);
     setRoomCode('');
+    setBattleMode('offline_cpu');
     setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
@@ -2719,22 +3281,25 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     koPhaseRef.current = null;
     setKoPhase(null);
     sound.playButton();
-    onBattleEnd(
-      false,
-      defeatRewards.bits,
-      defeatRewards.dp,
-      {
-        name: opponentFighter?.name || 'Colosseum Rival',
-        speciesId: opponentFighter?.speciesId,
-      },
-      playerFighter ? Math.max(0, playerFighter.currentHp) : 0
-    );
+    if (battleMode !== 'weekly_raid') {
+      onBattleEnd(
+        false,
+        defeatRewards.bits,
+        defeatRewards.dp,
+        {
+          name: opponentFighter?.name || 'Colosseum Rival',
+          speciesId: opponentFighter?.speciesId,
+        },
+        playerFighter ? Math.max(0, playerFighter.currentHp) : 0
+      );
+    }
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
     setOnlineRoom(null);
     setOnlineRole(null);
     setRoomCode('');
+    setBattleMode('offline_cpu');
     setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
@@ -2747,17 +3312,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setKoPhase(null);
     sound.playButton();
     const won = matchState === 'victory';
-    onBattleEnd(
-      won,
-      won ? victoryRewards.bits : defeatRewards.bits,
-      won ? victoryRewards.dp : defeatRewards.dp,
-      {
-        name: opponentFighter?.name || 'Colosseum Rival',
-        speciesId: opponentFighter?.speciesId,
-      },
-      won && playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
-      won ? victoryStatYield : undefined
-    );
+    if (battleMode !== 'weekly_raid') {
+      onBattleEnd(
+        won,
+        won ? victoryRewards.bits : defeatRewards.bits,
+        won ? victoryRewards.dp : defeatRewards.dp,
+        {
+          name: opponentFighter?.name || 'Colosseum Rival',
+          speciesId: opponentFighter?.speciesId,
+        },
+        won && playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
+        won ? victoryStatYield : undefined
+      );
+    }
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
@@ -3004,6 +3571,105 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               </div>
             </div>
 
+            {/* Daily Mutator & Tag-Team Assist Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div
+                className={`p-3 rounded-2xl bg-slate-950/80 border ${
+                  mutatorEnabled ? activeMutator.borderClass : 'border-slate-800'
+                } flex flex-col justify-between gap-2`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-chakra font-bold text-xs uppercase tracking-wider text-slate-400">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>Daily Arena Mutator</span>
+                    </div>
+                    <h5 className={`font-chakra font-bold text-sm mt-0.5 ${activeMutator.accentClass}`}>
+                      {activeMutator.name}
+                    </h5>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      setMutatorEnabled((prev) => !prev);
+                    }}
+                    className={`min-h-[34px] px-2.5 py-1 rounded-lg border font-chakra font-bold text-[11px] shrink-0 cursor-pointer transition-colors ${
+                      mutatorEnabled
+                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {mutatorEnabled ? `ON · +${activeMutator.bonusBitsPct}% Bits` : 'OFF'}
+                  </button>
+                </div>
+                <p className="text-[11px] font-chakra text-slate-300 leading-snug">
+                  {activeMutator.shortRule} — {activeMutator.description}
+                </p>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 text-xs font-chakra">
+                  <span className="flex items-center gap-1.5 font-bold text-cyan-200">
+                    <Users className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span>
+                      Tag-Team Assist:{' '}
+                      <strong className="text-white">
+                        {assistSpecies ? assistSpecies.name : 'None'}
+                      </strong>
+                    </span>
+                  </span>
+                  {assistSpecies && (
+                    <span className="text-[10px] text-slate-300 truncate">
+                      {assistSpecies.attribute}
+                    </span>
+                  )}
+                </div>
+                {assistCandidates.length > 0 && onSelectAssistPartner ? (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        onSelectAssistPartner(null);
+                      }}
+                      className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-chakra font-semibold shrink-0 cursor-pointer ${
+                        !assistSpecies
+                          ? 'bg-slate-700 border-slate-400 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      None
+                    </button>
+                    {assistCandidates.slice(0, 10).map((sp) => {
+                      const active = assistSpecies?.id === sp.id;
+                      return (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onSelectAssistPartner(sp.id);
+                          }}
+                          className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-chakra font-semibold shrink-0 cursor-pointer flex items-center gap-1 transition-colors ${
+                            active
+                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
+                          }`}
+                        >
+                          <span>{sp.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[11px] font-chakra text-slate-400">
+                    Unlock another Digimon in your Digidex to summon them once per battle.
+                  </p>
+                )}
+              </div>
+            </div>
+
             <div className="text-center">
               <div className="text-xs text-emerald-300 font-chakra font-semibold mb-1">
                 Elemental Cycle: Fire &gt; Nature &gt; Air &gt; Ice &gt; Fire (1.5x / 0.75x) · Holy ↔ Dark · Hand ↔ Weapon
@@ -3026,7 +3692,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   <div className="min-w-0">
                     <h5 className="font-chakra font-bold text-white text-sm">Arena Battle</h5>
                     <p className="text-slate-400 text-[11px] truncate">
-                      Colosseum stage rival ({BATTLE_ENERGY_COST} EN)
+                      Colosseum rival ({BATTLE_ENERGY_COST} EN){mutatorEnabled ? ` · +${activeMutator.bonusBitsPct}% Bits` : ''}
                     </p>
                   </div>
                 </div>
@@ -3065,6 +3731,139 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 </div>
               )}
             </div>
+
+            {/* WEEKLY RAID BOSS SECTOR */}
+            {(() => {
+              const bossSpecies =
+                DIGIMON_DATABASE[raidProgress.bossSpeciesId] ||
+                DIGIMON_DATABASE[raidTemplate.speciesId] ||
+                DIGIMON_DATABASE['diablomon'];
+              const hpPct = Math.max(0, Math.min(100, (raidProgress.remainingHp / Math.max(1, raidProgress.maxHp)) * 100));
+              return (
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-950/75 via-slate-950 to-amber-950/45 border border-rose-500/45 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {bossSpecies && (
+                        <div className="w-14 h-14 rounded-xl bg-slate-950/90 border border-rose-500/40 flex items-center justify-center shrink-0 overflow-hidden">
+                          <DigimonSprite
+                            species={bossSpecies}
+                            action="idle"
+                            facing="left"
+                            scale={0.72}
+                            showMoodIndicator={false}
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-chakra font-bold uppercase tracking-wider text-rose-300">
+                          <Skull className="w-3.5 h-3.5 text-rose-400" />
+                          <span>Weekly Raid · {raidProgress.weekKey}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-amber-200">
+                            Tier {raidProgress.clears + 1}
+                          </span>
+                        </div>
+                        <h5 className="font-chakra font-bold text-white text-base truncate mt-0.5">
+                          {raidTemplate.eventTitle} — {bossSpecies?.name || 'Mega Boss'}
+                        </h5>
+                        <p className="text-[11px] font-chakra text-slate-300 truncate">
+                          {raidTemplate.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
+                      onClick={handleStartWeeklyRaid}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs sm:text-sm shrink-0 cursor-pointer transition-colors"
+                    >
+                      {persistentCurrentHp <= 0
+                        ? 'Need HP'
+                        : !hasEnoughEnergy
+                        ? `Need ${BATTLE_ENERGY_COST} EN`
+                        : `Challenge Boss (${BATTLE_ENERGY_COST} EN)`}
+                    </button>
+                  </div>
+
+                  {/* Persistent Raid Boss HP & Stats */}
+                  <div className="space-y-1.5 tabular-nums font-chakra">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-rose-200 font-semibold">
+                        Boss HP: {raidProgress.remainingHp.toLocaleString()} / {raidProgress.maxHp.toLocaleString()}
+                      </span>
+                      <span className="text-amber-300 font-bold">
+                        Weekly DMG: {raidProgress.totalDamage.toLocaleString()} · Clears: {raidProgress.clears}
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                      <div
+                        className="h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-[width] duration-500"
+                        style={{ width: `${hpPct}%` }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {RAID_DAMAGE_MILESTONES.map((m) => {
+                        const claimed = (raidProgress.claimedMilestones || []).includes(m.damageThreshold);
+                        return (
+                          <span
+                            key={m.damageThreshold}
+                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-semibold ${
+                              claimed
+                                ? 'bg-emerald-950/80 border-emerald-400/50 text-emerald-300'
+                                : 'bg-slate-900/90 border-slate-700 text-slate-400'
+                            }`}
+                          >
+                            {claimed ? '✓ ' : ''}{m.label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Shared Firestore Weekly Raid Leaderboard */}
+                  <div className="pt-2 border-t border-rose-500/20">
+                    <div className="flex items-center justify-between text-[11px] font-chakra text-slate-300 mb-1.5">
+                      <span className="font-bold text-amber-200 flex items-center gap-1">
+                        <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Weekly Raid Leaderboard</span>
+                      </span>
+                      {!authUser?.emailVerified && (
+                        <span className="text-slate-400">Sign in to post &amp; view scores</span>
+                      )}
+                    </div>
+                    {authUser?.emailVerified && (
+                      loadingRaidBoard ? (
+                        <div className="text-[11px] font-chakra text-slate-400">Loading rankings...</div>
+                      ) : raidLeaderboard.length === 0 ? (
+                        <div className="text-[11px] font-chakra text-slate-400">
+                          No Tamers recorded yet this week — claim the #1 spot!
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-28 overflow-y-auto pr-1">
+                          {raidLeaderboard.slice(0, 6).map((row, idx) => (
+                            <div
+                              key={row.entryId}
+                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-chakra flex items-center justify-between gap-2 tabular-nums ${
+                                row.uid === authUser.uid
+                                  ? 'bg-amber-950/60 border-amber-400/50 text-amber-100'
+                                  : 'bg-slate-900/80 border-slate-800 text-slate-300'
+                              }`}
+                            >
+                              <span className="truncate">
+                                <strong className="text-amber-300">#{idx + 1}</strong> {row.tamerName} ({row.digimonName})
+                              </span>
+                              <span className="font-bold text-rose-300 shrink-0">
+                                {row.totalDamage.toLocaleString()}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* REMATCH PAST RIVALS */}
             {(() => {
@@ -3256,18 +4055,26 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               className="w-14 h-14 rounded-full border-4 border-indigo-500 border-t-transparent mb-4"
             />
             <h4 className="font-chakra font-bold text-white text-xl">
-              {battleMode === 'online_pvp' ? 'Searching for Online Battles...' : 'Connecting to Colosseum...'}
+              {battleMode === 'online_pvp'
+                ? 'Searching for Online Battles...'
+                : battleMode === 'weekly_raid'
+                ? 'Entering Weekly Raid Sector...'
+                : 'Connecting to Colosseum...'}
             </h4>
             <p className="text-slate-400 text-xs mt-1">
               {battleMode === 'online_pvp'
                 ? 'Scanning live Colosseum lobbies for open Tamers...'
+                : battleMode === 'weekly_raid'
+                ? `${raidTemplate.eventTitle} · ${MAX_RAID_TURNS}-Turn Raid Skirmish`
                 : cpuMatchMeta?.isCrossStage && opponentFighter
                 ? `${cpuMatchMeta.tierLabel} · Facing ${opponentFighter.name} (${opponentFighter.stage.toUpperCase()})!`
                 : 'Pairing against Colosseum challenger...'}
             </p>
-            {battleMode === 'offline_cpu' && cpuMatchMeta && cpuMatchMeta.stageGap >= 1 && opponentFighter && (
+            {(battleMode === 'offline_cpu' || battleMode === 'weekly_raid') && cpuMatchMeta && cpuMatchMeta.stageGap >= 1 && opponentFighter && (
               <div className="mt-3 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-300 font-pixel text-[9px] animate-pulse">
-                ⚠️ {opponentFighter.stage.toUpperCase()} STAGE ENCOUNTER!
+                {battleMode === 'weekly_raid'
+                  ? `⚠️ WEEKLY RAID BOSS · TIER ${raidProgress.clears + 1}`
+                  : `⚠️ ${opponentFighter.stage.toUpperCase()} STAGE ENCOUNTER!`}
               </div>
             )}
           </motion.div>
@@ -3411,6 +4218,35 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             className="flex flex-col space-y-3 py-2"
           >
+            {battleMode === 'weekly_raid' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-rose-950/75 border border-rose-500/45 text-xs font-chakra tabular-nums">
+                <span className="flex items-center gap-1.5 font-bold text-rose-200">
+                  <Skull className="w-3.5 h-3.5 text-rose-400" />
+                  <span>{raidTemplate.eventTitle} · Tier {raidProgress.clears + 1}</span>
+                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-amber-300 font-bold">
+                    Raid DMG: {raidDamageDealt.toLocaleString()}
+                  </span>
+                  <span className="text-cyan-200 font-semibold">
+                    Turns Left: {Math.max(0, MAX_RAID_TURNS - raidPlayerTurnsUsed)}/{MAX_RAID_TURNS}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {isCpuMutatorActive && (
+              <div className={`flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/90 border ${activeMutator.borderClass} text-xs font-chakra`}>
+                <span className={`font-bold flex items-center gap-1.5 ${activeMutator.accentClass}`}>
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Mutator: {activeMutator.name}</span>
+                </span>
+                <span className="text-slate-300 text-[11px]">
+                  {activeMutator.shortRule} (+{activeMutator.bonusBitsPct}% Bits)
+                </span>
+              </div>
+            )}
+
             {battleMode === 'online_pvp' && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-cyan-500/35 text-xs font-chakra">
                 <div className="flex items-center gap-2 text-cyan-200 font-bold">
@@ -3461,6 +4297,31 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <ColosseumBackdropArt arena={arenaTheme} />
 
               <BattleAttackVfx activeVfx={activeVfx} />
+
+              {/* Tag-Team Assist Guest Entrance */}
+              <AnimatePresence>
+                {activeAssistFlash && (
+                  <motion.div
+                    key={`col-assist-${activeAssistFlash.species.id}`}
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: -36, scale: 0.9 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: -24, scale: 0.9 }}
+                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute left-1/4 bottom-4 -translate-x-1/2 z-30 flex flex-col items-center pointer-events-none"
+                  >
+                    <span className="px-2 py-0.5 mb-1 rounded-md bg-cyan-950/95 border border-cyan-400/70 font-chakra font-bold text-[10px] text-cyan-200 whitespace-nowrap shadow-lg">
+                      ASSIST · {activeAssistFlash.moveName}
+                    </span>
+                    <DigimonSprite
+                      species={activeAssistFlash.species}
+                      action="attack_ranged"
+                      facing="right"
+                      scale={0.86}
+                      showMoodIndicator={false}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Subtle KO transition vignette before Victory/Defeat summary */}
               <AnimatePresence>
@@ -3750,8 +4611,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               </motion.div>
             </div>
 
-            {battleMode === 'offline_cpu' && (
-              <BattleTimingBar event={activeTimingEvent} onResult={handleTimingResult} />
+            {(battleMode === 'offline_cpu' || battleMode === 'weekly_raid') && (
+              <BattleTimingBar
+                event={activeTimingEvent}
+                comboStreak={timingComboStreak}
+                onResult={handleTimingResult}
+              />
             )}
 
             {/* Equipped Techniques Row (Up to 4 Learned Attacks using MP) */}
@@ -3765,7 +4630,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {playerFighter.equippedMoves.map((move) => {
-                    const hasMp = (playerFighter.mp ?? 0) >= move.mpCost;
+                    const effectiveCost =
+                      battleMode === 'online_pvp' ? move.mpCost : getEffectiveMoveMpCost(move);
+                    const hasMp = (playerFighter.mp ?? 0) >= effectiveCost;
                     const mult = getElementDamageMultiplier(
                       move.element,
                       opponentFighter.element || 'neutral'
@@ -3807,7 +4674,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                                 {tacticMeta.shortLabel}
                               </span>
                             )}
-                            <span className="text-cyan-300 font-semibold">{move.mpCost}M</span>
+                            <span className="text-cyan-300 font-semibold">{effectiveCost}M</span>
                           </div>
                         </div>
                       </button>
@@ -3827,11 +4694,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 <span className="flex items-center gap-1.5">
                   <Swords className="w-4 h-4 text-slate-200" /> Strike
                 </span>
-                <span className="text-[10px] font-normal text-slate-400">+20 SP · +8 MP</span>
+                <span className="text-[10px] font-normal text-slate-400">
+                  +20 SP · +{8 + (isCpuMutatorActive && activeMutator.id === 'overclock_surge' ? 12 : 0)} MP
+                </span>
               </button>
 
               <button
-                disabled={!isPlayerTurn || Boolean(koPhase) || playerFighter.sp < 50}
+                disabled={!isPlayerTurn || Boolean(koPhase) || playerFighter.sp < sigSpCost}
                 onClick={handlePlayerSpecial}
                 className="min-h-[50px] px-3 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-slate-950 border border-amber-300 rounded-xl flex flex-col items-center justify-center font-chakra text-sm font-bold cursor-pointer active:scale-95 transition-all"
               >
@@ -3839,7 +4708,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   <Flame className="w-4 h-4 shrink-0" />
                   <span className="truncate">{playerFighter.signatureMove.name}</span>
                 </span>
-                <span className="text-[10px] font-semibold opacity-80">50 SP Signature</span>
+                <span className="text-[10px] font-semibold opacity-80">{sigSpCost} SP Signature</span>
               </button>
 
               <button
@@ -3850,7 +4719,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 <span className="flex items-center gap-1.5">
                   <Shield className="w-4 h-4 text-cyan-400" /> Shield
                 </span>
-                <span className="text-[10px] font-normal text-slate-400">-60% DMG · +12 MP</span>
+                <span className="text-[10px] font-normal text-slate-400">
+                  {isCpuMutatorActive && activeMutator.id === 'crystal_aegis'
+                    ? 'Shield +10% HP · +12 MP'
+                    : '-60% DMG · +12 MP'}
+                </span>
               </button>
 
               <button
@@ -3864,6 +4737,25 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 <span className="text-[10px] font-normal text-slate-400">+35 SP · +18 MP</span>
               </button>
             </div>
+
+            {battleMode !== 'online_pvp' && assistSpecies && (
+              <button
+                type="button"
+                disabled={!isPlayerTurn || Boolean(koPhase) || assistUsedThisBattle}
+                onClick={handleCallAssist}
+                className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-cyan-950/75 hover:bg-cyan-900/75 disabled:opacity-40 border border-cyan-400/55 flex items-center justify-between gap-2 font-chakra text-xs font-bold text-cyan-100 cursor-pointer transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Users className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <span className="truncate">
+                    Tag-Team Assist: {assistSpecies.name} ({assistSpecies.signatureMove.name})
+                  </span>
+                </span>
+                <span className="text-[11px] font-semibold text-cyan-300 shrink-0">
+                  {assistUsedThisBattle ? 'Called' : getAssistAttributeBonusLabel(assistSpecies.attribute)}
+                </span>
+              </button>
+            )}
 
             {/* In-Battle Recovery Disks Pouch */}
             {HEAL_ITEM_ORDER.some((t) => getRecoveryStockCount(pet, t) > 0) && (
@@ -3927,58 +4819,162 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
               className="mb-2"
             >
-              <Trophy className="w-16 h-16 text-amber-400" />
-            </motion.div>
-            <h4 className="font-chakra font-bold text-white text-3xl">Victory Achieved!</h4>
-            <p className="text-slate-300 text-sm mt-1 max-w-sm">
-              Your Digimon fought strategically and earned triumphant glory in the Digital Colosseum.
-            </p>
-            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 flex flex-col items-center gap-3 font-chakra font-bold text-sm tabular-nums">
-              <div className="flex flex-wrap items-center justify-center gap-5">
-                <span className="text-amber-400">+{victoryRewards.bits} Bits</span>
-                <span className="text-cyan-400">+{victoryRewards.dp} DP</span>
-                <span className="text-emerald-400">+1 Battle Win</span>
-                {playerFighter && (
-                  <span className="text-slate-200">
-                    HP Carried Over: {playerFighter.currentHp}/{playerFighter.maxHp}
-                  </span>
-                )}
-              </div>
-              {victoryStatTags.length > 0 && (
-                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t border-slate-800 w-full">
-                  <span className="text-[11px] font-chakra font-semibold text-slate-400 mr-1">
-                    {activeStageGap >= 1 ? '🔥 Upset Stat Yield:' : 'Battle Stat Yield:'}
-                  </span>
-                  {victoryStatTags.map((tag) => (
-                    <span
-                      key={tag}
-                      className={`px-2 py-0.5 rounded-lg border text-xs font-bold ${
-                        activeStageGap >= 1
-                          ? 'bg-amber-950/75 border-amber-400/60 text-amber-200'
-                          : 'bg-emerald-950/75 border-emerald-500/50 text-emerald-200'
-                      }`}
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
+              {battleMode === 'weekly_raid' ? (
+                <Skull className="w-16 h-16 text-rose-400" />
+              ) : (
+                <Trophy className="w-16 h-16 text-amber-400" />
               )}
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={handleRematch}
-                disabled={Boolean(playerFighter && playerFighter.currentHp <= 0)}
-                className="min-h-[44px] bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-chakra text-sm px-6 py-3 rounded-xl font-bold shadow-lg shadow-indigo-500/30 cursor-pointer"
-              >
-                {battleMode === 'online_pvp' ? 'Back to Colosseum' : 'Battle Another Rival'}
-              </button>
-              <button
-                onClick={handleClaimVictory}
-                className="min-h-[44px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra text-sm px-6 py-3 rounded-xl font-bold cursor-pointer"
-              >
-                Claim Spoils &amp; Return
-              </button>
-            </div>
+            </motion.div>
+
+            {battleMode === 'weekly_raid' ? (
+              <>
+                <h4 className="font-chakra font-bold text-white text-3xl">
+                  {raidSummary?.defeatedBoss ? 'Weekly Raid Boss Slain!' : 'Raid Skirmish Complete!'}
+                </h4>
+                <p className="text-slate-300 text-sm mt-1 max-w-md">
+                  {raidSummary?.defeatedBoss
+                    ? `${raidTemplate.eventTitle} cleared! The Raid Boss respawned at Tier ${(raidSummary.nextRaid.clears || 1) + 1}.`
+                    : `Dealt ${raidDamageDealt.toLocaleString()} damage against ${opponentFighter?.name || 'Raid Boss'}.`}
+                </p>
+                <div className="bg-slate-950 border border-rose-500/35 rounded-2xl p-4 my-5 flex flex-col items-center gap-3 font-chakra font-bold text-sm tabular-nums w-full max-w-md">
+                  <div className="flex flex-wrap items-center justify-center gap-4">
+                    <span className="text-rose-300">{raidDamageDealt.toLocaleString()} Run DMG</span>
+                    <span className="text-amber-400">+{raidSummary?.bitsRewarded ?? 0} Bits</span>
+                    <span className="text-cyan-300">
+                      Boss HP: {(raidSummary?.nextRaid.remainingHp ?? raidProgress.remainingHp).toLocaleString()}
+                    </span>
+                  </div>
+                  {raidSummary && raidSummary.newlyClaimedMilestones.length > 0 && (
+                    <div className="flex flex-wrap justify-center gap-1.5 pt-2 border-t border-slate-800 w-full">
+                      {raidSummary.newlyClaimedMilestones.map((m) => (
+                        <span
+                          key={m.damageThreshold}
+                          className="px-2 py-0.5 rounded-lg bg-emerald-950/80 border border-emerald-400/50 text-emerald-200 text-xs"
+                        >
+                          Unlocked: {m.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {raidSummary?.defeatedBoss && onOpenMemoryCard && species && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        onOpenMemoryCard({
+                          id: `mem-raid-${Date.now()}`,
+                          kind: 'raid_clear',
+                          title: `${raidTemplate.eventTitle} Clear`,
+                          subtitle: `Defeated ${opponentFighter?.name || 'Raid Boss'} (Tier ${raidSummary.nextRaid.clears})`,
+                          speciesId: species.id,
+                          digimonName: pet.nickname || species.name,
+                          stage: pet.stage,
+                          timestamp: Date.now(),
+                          statSummary: `${raidDamageDealt.toLocaleString()} DMG · +${raidSummary.bitsRewarded} Bits`,
+                        });
+                      }}
+                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-cyan-950/75 border border-cyan-500/45 text-cyan-200 font-chakra font-bold text-sm flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Camera className="w-4 h-4 shrink-0" />
+                      <span>Memory Card</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleStartWeeklyRaid}
+                    disabled={Boolean(playerFighter && playerFighter.currentHp <= 0) || !hasEnoughEnergy}
+                    className="min-h-[44px] bg-rose-500 hover:bg-rose-400 disabled:opacity-45 text-slate-950 font-chakra text-sm px-5 py-3 rounded-xl font-bold cursor-pointer"
+                  >
+                    Challenge Again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRematch}
+                    className="min-h-[44px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-chakra text-sm px-5 py-3 rounded-xl font-bold cursor-pointer"
+                  >
+                    Return to Colosseum
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h4 className="font-chakra font-bold text-white text-3xl">Victory Achieved!</h4>
+                <p className="text-slate-300 text-sm mt-1 max-w-sm">
+                  Your Digimon fought strategically and earned triumphant glory in the Digital Colosseum.
+                </p>
+                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 flex flex-col items-center gap-3 font-chakra font-bold text-sm tabular-nums">
+                  <div className="flex flex-wrap items-center justify-center gap-5">
+                    <span className="text-amber-400">+{victoryRewards.bits} Bits</span>
+                    <span className="text-cyan-400">+{victoryRewards.dp} DP</span>
+                    <span className="text-emerald-400">+1 Battle Win</span>
+                    {playerFighter && (
+                      <span className="text-slate-200">
+                        HP Carried Over: {playerFighter.currentHp}/{playerFighter.maxHp}
+                      </span>
+                    )}
+                  </div>
+                  {victoryStatTags.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t border-slate-800 w-full">
+                      <span className="text-[11px] font-chakra font-semibold text-slate-400 mr-1">
+                        {activeStageGap >= 1 ? '🔥 Upset Stat Yield:' : 'Battle Stat Yield:'}
+                      </span>
+                      {victoryStatTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className={`px-2 py-0.5 rounded-lg border text-xs font-bold ${
+                            activeStageGap >= 1
+                              ? 'bg-amber-950/75 border-amber-400/60 text-amber-200'
+                              : 'bg-emerald-950/75 border-emerald-500/50 text-emerald-200'
+                          }`}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    onClick={handleRematch}
+                    disabled={Boolean(playerFighter && playerFighter.currentHp <= 0)}
+                    className="min-h-[44px] bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-chakra text-sm px-6 py-3 rounded-xl font-bold shadow-lg shadow-indigo-500/30 cursor-pointer"
+                  >
+                    {battleMode === 'online_pvp' ? 'Back to Colosseum' : 'Battle Another Rival'}
+                  </button>
+                  {battleMode === 'offline_cpu' && onOpenMemoryCard && species && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        onOpenMemoryCard({
+                          id: `mem-col-${Date.now()}`,
+                          kind: 'colosseum_streak',
+                          title: `Colosseum Win vs ${opponentFighter?.name || 'Rival'}`,
+                          subtitle: `${pet.nickname || species.name} triumphed at ${arenaTheme.name}`,
+                          speciesId: species.id,
+                          digimonName: pet.nickname || species.name,
+                          stage: pet.stage,
+                          timestamp: Date.now(),
+                          statSummary: `Win Streak ${(pet.currentWinStreak ?? 0) + 1} · +${victoryRewards.bits} Bits`,
+                        });
+                      }}
+                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-cyan-950/75 border border-cyan-500/45 text-cyan-200 font-chakra font-bold text-sm flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Camera className="w-4 h-4 shrink-0" />
+                      <span>Memory Card</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={handleClaimVictory}
+                    className="min-h-[44px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra text-sm px-6 py-3 rounded-xl font-bold cursor-pointer"
+                  >
+                    Claim Spoils &amp; Return
+                  </button>
+                </div>
+              </>
+            )}
           </motion.div>
         )}
 
@@ -3992,23 +4988,47 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
             className="py-10 flex flex-col items-center justify-center text-center"
           >
-            <h4 className="font-chakra font-bold text-white text-3xl">Defeated in Combat</h4>
-            <p className="text-slate-400 text-sm mt-1 max-w-sm">
-              {onlineRoom?.finishReason === 'timeout'
-                ? 'You ran out of time on your turn. Return to recover and try again!'
-                : 'Your partner fell in battle! Use Recovery Disks or rest outside battle to regenerate HP.'}
-            </p>
-            <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 font-chakra text-sm text-slate-300 tabular-nums">
-              +{defeatRewards.bits} Consolation Bits · +{defeatRewards.dp} DP · Remaining HP: {playerFighter?.currentHp ?? 0}/{playerFighter?.maxHp ?? persistentMaxHp}
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={handleClaimDefeat}
-                className="min-h-[44px] bg-slate-700 hover:bg-slate-600 text-white font-chakra text-sm px-6 py-3 rounded-xl font-bold cursor-pointer"
-              >
-                Return &amp; Recover
-              </button>
-            </div>
+            {battleMode === 'weekly_raid' ? (
+              <>
+                <h4 className="font-chakra font-bold text-white text-3xl">Overwhelmed by Raid Boss</h4>
+                <p className="text-slate-300 text-sm mt-1 max-w-md">
+                  Your {raidDamageDealt.toLocaleString()} damage still permanently weakened {opponentFighter?.name || 'the Raid Boss'}!
+                </p>
+                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 font-chakra text-sm text-slate-200 tabular-nums">
+                  {raidDamageDealt.toLocaleString()} DMG Recorded · +{raidSummary?.bitsRewarded ?? 0} Bits · Boss HP Left:{' '}
+                  {(raidSummary?.nextRaid.remainingHp ?? raidProgress.remainingHp).toLocaleString()}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    onClick={handleRematch}
+                    className="min-h-[44px] bg-slate-700 hover:bg-slate-600 text-white font-chakra text-sm px-6 py-3 rounded-xl font-bold cursor-pointer"
+                  >
+                    Return to Colosseum
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h4 className="font-chakra font-bold text-white text-3xl">Defeated in Combat</h4>
+                <p className="text-slate-400 text-sm mt-1 max-w-sm">
+                  {onlineRoom?.finishReason === 'timeout'
+                    ? 'You ran out of time on your turn. Return to recover and try again!'
+                    : 'Your partner fell in battle! Use Recovery Disks or rest outside battle to regenerate HP.'}
+                </p>
+                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 font-chakra text-sm text-slate-300 tabular-nums">
+                  +{defeatRewards.bits} Consolation Bits · +{defeatRewards.dp} DP · Remaining HP: {playerFighter?.currentHp ?? 0}/{playerFighter?.maxHp ?? persistentMaxHp}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    onClick={handleClaimDefeat}
+                    className="min-h-[44px] bg-slate-700 hover:bg-slate-600 text-white font-chakra text-sm px-6 py-3 rounded-xl font-bold cursor-pointer"
+                  >
+                    Return &amp; Recover
+                  </button>
+                </div>
+              </>
+            )}
           </motion.div>
         )}
         </AnimatePresence>

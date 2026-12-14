@@ -352,6 +352,50 @@ export interface PetState {
   unlockedCharms?: KeychainCharmId[];
   equippedCharm?: KeychainCharmId | null;
   capsuleSpins?: number;
+  companionSystems?: CompanionSystemsState;
+}
+
+export type DigiFarmMissionId = 'forage_run' | 'ruins_patrol' | 'sovereign_recon';
+
+export interface DigiFarmExpeditionSlot {
+  slotIndex: number;
+  missionId: DigiFarmMissionId;
+  speciesId: string;
+  startedAt: number;
+  endsAt: number;
+  durationMs: number;
+}
+
+export interface WeeklyRaidProgress {
+  weekKey: string;
+  bossSpeciesId: string;
+  remainingHp: number;
+  maxHp: number;
+  totalDamage: number;
+  bestRunDamage: number;
+  attempts: number;
+  clears: number;
+  claimedMilestones: number[];
+}
+
+export interface DigiMemoryEntry {
+  id: string;
+  kind: 'evolution' | 'adventure_clear' | 'raid_clear' | 'colosseum_streak';
+  title: string;
+  subtitle: string;
+  speciesId: string;
+  digimonName: string;
+  stage: DigimonStage;
+  timestamp: number;
+  statSummary: string;
+}
+
+export interface CompanionSystemsState {
+  assistPartnerSpeciesId?: string | null;
+  farmExpeditions?: DigiFarmExpeditionSlot[];
+  totalFarmClaims?: number;
+  weeklyRaid?: WeeklyRaidProgress;
+  digiMemories?: DigiMemoryEntry[];
 }
 
 export type KeychainCharmId = 'crest' | 'meat' | 'trophy' | 'egg' | 'star';

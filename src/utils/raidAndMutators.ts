@@ -1,0 +1,449 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { DIGIMON_DATABASE } from '../data/digidex';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { DigimonStage, PetState, WeeklyRaidProgress } from '../types/digimon';
+import { getLocalDateKey } from './dailyBounties';
+
+export type ColosseumMutatorId =
+  | 'overclock_surge'
+  | 'blaze_protocol'
+  | 'crystal_aegis'
+  | 'hyper_velocity'
+  | 'eclipse_duel'
+  | 'precision_duel'
+  | 'soul_resonance';
+
+export interface DailyColosseumMutator {
+  id: ColosseumMutatorId;
+  name: string;
+  shortRule: string;
+  description: string;
+  accentClass: string;
+  borderClass: string;
+  bonusBitsPct: number;
+}
+
+export const COLOSSEUM_MUTATORS: DailyColosseumMutator[] = [
+  {
+    id: 'overclock_surge',
+    name: 'Overclock Surge',
+    shortRule: '+12 MP/Turn · -30% Tech MP Cost',
+    description: 'Techniques cost 30% less MP and both fighters regenerate +12 MP after Strikes.',
+    accentClass: 'text-cyan-300',
+    borderClass: 'border-cyan-500/45',
+    bonusBitsPct: 25,
+  },
+  {
+    id: 'blaze_protocol',
+    name: 'Blaze Protocol',
+    shortRule: 'Fire & Hand +30% DMG',
+    description: 'Fire and Hand techniques hit 30% harder across the arena.',
+    accentClass: 'text-orange-300',
+    borderClass: 'border-orange-500/45',
+    bonusBitsPct: 25,
+  },
+  {
+    id: 'crystal_aegis',
+    name: 'Crystal Aegis',
+    shortRule: 'Shield Heals +10% Max HP',
+    description: 'Shielding restores 10% Max HP and bolsters defensive poise.',
+    accentClass: 'text-emerald-300',
+    borderClass: 'border-emerald-500/45',
+    bonusBitsPct: 25,
+  },
+  {
+    id: 'hyper_velocity',
+    name: 'Hyper Velocity',
+    shortRule: '+15% Crit · +10 SP/Turn',
+    description: 'Critical hit rate surges (+15%) and attacks build +10 extra SP.',
+    accentClass: 'text-amber-300',
+    borderClass: 'border-amber-500/45',
+    bonusBitsPct: 25,
+  },
+  {
+    id: 'eclipse_duel',
+    name: 'Holy & Shadow Eclipse',
+    shortRule: 'Holy & Dark +35% DMG',
+    description: 'Holy and Dark techniques surge by +35% damage.',
+    accentClass: 'text-purple-300',
+    borderClass: 'border-purple-500/45',
+    bonusBitsPct: 25,
+  },
+  {
+    id: 'precision_duel',
+    name: 'Precision Duel',
+    shortRule: 'Perfect Timing +45% DMG',
+    description: 'Perfect Timing strikes surge to +45% damage (instead of +25%); untimed strikes deal -10%.',
+    accentClass: 'text-yellow-300',
+    borderClass: 'border-yellow-500/45',
+    bonusBitsPct: 30,
+  },
+  {
+    id: 'soul_resonance',
+    name: 'Soul Resonance',
+    shortRule: 'Signature Costs 35 SP',
+    description: 'Signature Moves unlock at just 35 SP instead of 50 SP!',
+    accentClass: 'text-pink-300',
+    borderClass: 'border-pink-500/45',
+    bonusBitsPct: 25,
+  },
+];
+
+function hashSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+export function getTodayColosseumMutator(now: number = Date.now()): DailyColosseumMutator {
+  const dateKey = getLocalDateKey(now);
+  const idx = hashSeed(dateKey) % COLOSSEUM_MUTATORS.length;
+  return COLOSSEUM_MUTATORS[idx];
+}
+
+export function getIsoWeekKey(ts: number = Date.now()): string {
+  const d = new Date(ts);
+  const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export interface WeeklyRaidBossTemplate {
+  speciesId: string;
+  eventTitle: string;
+  subtitle: string;
+  baseHp: number;
+  statScale: number;
+}
+
+export const WEEKLY_RAID_BOSSES: WeeklyRaidBossTemplate[] = [
+  {
+    speciesId: 'diablomon',
+    eventTitle: 'Clockwork Web Anomaly',
+    subtitle: 'Hyper-accelerating cyber threat multiplying inside the network core.',
+    baseHp: 4600,
+    statScale: 1.15,
+  },
+  {
+    speciesId: 'apocalymon',
+    eventTitle: 'Darkness Zone Sovereign',
+    subtitle: 'Ancient void singularity wielding corrupted Dark Masters data.',
+    baseHp: 5200,
+    statScale: 1.2,
+  },
+  {
+    speciesId: 'machinedramon',
+    eventTitle: 'Infinity Cannon Siege',
+    subtitle: 'Full-metal Chrome Digizoid titan charging twin Giga Cannons.',
+    baseHp: 5000,
+    statScale: 1.18,
+  },
+  {
+    speciesId: 'piedmon',
+    eventTitle: 'Grand Masquerade',
+    subtitle: 'Master illusionist commanding four phantom Trump Swords.',
+    baseHp: 4400,
+    statScale: 1.14,
+  },
+  {
+    speciesId: 'malomyotismon',
+    eventTitle: 'Crimson Eclipse Raid',
+    subtitle: 'Demon Lord unleashing Pandemonium Flame across the Colosseum.',
+    baseHp: 4900,
+    statScale: 1.18,
+  },
+  {
+    speciesId: 'armageddemon',
+    eventTitle: 'Cataclysm Swarm Zero',
+    subtitle: 'Colossal fusion beast threatening every Digivice sector.',
+    baseHp: 5400,
+    statScale: 1.22,
+  },
+  {
+    speciesId: 'chaosdukemon',
+    eventTitle: 'Fallen Hazard Knight',
+    subtitle: 'Dark Royal Knight unleashing catastrophic Demon Disaster lances.',
+    baseHp: 4700,
+    statScale: 1.16,
+  },
+  {
+    speciesId: 'metalseadramon',
+    eventTitle: 'Abyssal Chrome Surge',
+    subtitle: 'Armored deep-net leviathan sweeping the arena with River of Power.',
+    baseHp: 4500,
+    statScale: 1.14,
+  },
+];
+
+export interface RaidMilestoneReward {
+  damageThreshold: number;
+  label: string;
+  bits: number;
+  sirloin: number;
+  vitamins: number;
+  recoveryLarge: number;
+  recoveryMax: number;
+}
+
+export const RAID_DAMAGE_MILESTONES: RaidMilestoneReward[] = [
+  {
+    damageThreshold: 600,
+    label: '600 DMG · +120 Bits · +1 Prime Sirloin',
+    bits: 120,
+    sirloin: 1,
+    vitamins: 0,
+    recoveryLarge: 0,
+    recoveryMax: 0,
+  },
+  {
+    damageThreshold: 1800,
+    label: '1,800 DMG · +240 Bits · +1 Recovery Disk L',
+    bits: 240,
+    sirloin: 0,
+    vitamins: 0,
+    recoveryLarge: 1,
+    recoveryMax: 0,
+  },
+  {
+    damageThreshold: 3400,
+    label: '3,400 DMG · +380 Bits · +2 Vitamins · +1 Rec-Max',
+    bits: 380,
+    sirloin: 0,
+    vitamins: 2,
+    recoveryLarge: 0,
+    recoveryMax: 1,
+  },
+];
+
+export function getWeeklyRaidBossTemplate(now: number = Date.now()): WeeklyRaidBossTemplate {
+  const weekKey = getIsoWeekKey(now);
+  const idx = hashSeed(weekKey) % WEEKLY_RAID_BOSSES.length;
+  const tpl = WEEKLY_RAID_BOSSES[idx];
+  if (DIGIMON_DATABASE[tpl.speciesId]) return tpl;
+  return WEEKLY_RAID_BOSSES[0];
+}
+
+export function ensureWeeklyRaidProgress(
+  pet: PetState,
+  now: number = Date.now()
+): WeeklyRaidProgress {
+  const weekKey = getIsoWeekKey(now);
+  const tpl = getWeeklyRaidBossTemplate(now);
+  const existing = pet.companionSystems?.weeklyRaid;
+  if (
+    existing &&
+    existing.weekKey === weekKey &&
+    DIGIMON_DATABASE[existing.bossSpeciesId]
+  ) {
+    return existing;
+  }
+
+  return {
+    weekKey,
+    bossSpeciesId: tpl.speciesId,
+    remainingHp: tpl.baseHp,
+    maxHp: tpl.baseHp,
+    totalDamage: 0,
+    bestRunDamage: 0,
+    attempts: 0,
+    clears: 0,
+    claimedMilestones: [],
+  };
+}
+
+export function applyRaidRunProgressToPet(params: {
+  pet: PetState;
+  damageDealt: number;
+  now?: number;
+}): {
+  nextPet: PetState;
+  nextRaid: WeeklyRaidProgress;
+  defeatedBoss: boolean;
+  newlyClaimedMilestones: RaidMilestoneReward[];
+  bitsRewarded: number;
+} {
+  const now = params.now ?? Date.now();
+  const baseRaid = ensureWeeklyRaidProgress(params.pet, now);
+  const dmg = Math.max(0, Math.round(params.damageDealt));
+  const nextTotalDamage = baseRaid.totalDamage + dmg;
+  const nextBestRun = Math.max(baseRaid.bestRunDamage, dmg);
+  const rawRemaining = Math.max(0, baseRaid.remainingHp - dmg);
+  const defeatedBoss = rawRemaining === 0;
+  const nextClears = baseRaid.clears + (defeatedBoss ? 1 : 0);
+
+  // If boss defeated, respawn next tier with +1400 Max HP so players can keep fighting
+  const tpl = getWeeklyRaidBossTemplate(now);
+  const nextMaxHp = defeatedBoss ? tpl.baseHp + nextClears * 1400 : baseRaid.maxHp;
+  const nextRemainingHp = defeatedBoss ? nextMaxHp : rawRemaining;
+
+  const alreadyClaimed = new Set(baseRaid.claimedMilestones || []);
+  const newlyClaimedMilestones: RaidMilestoneReward[] = [];
+  let bitsRewarded = Math.max(35, Math.round(dmg * 0.08)) + (defeatedBoss ? 480 : 0);
+  let sirloinBonus = defeatedBoss ? 2 : 0;
+  let vitaminsBonus = defeatedBoss ? 1 : 0;
+  let recLargeBonus = 0;
+  let recMaxBonus = defeatedBoss ? 1 : 0;
+
+  for (const milestone of RAID_DAMAGE_MILESTONES) {
+    if (!alreadyClaimed.has(milestone.damageThreshold) && nextTotalDamage >= milestone.damageThreshold) {
+      alreadyClaimed.add(milestone.damageThreshold);
+      newlyClaimedMilestones.push(milestone);
+      bitsRewarded += milestone.bits;
+      sirloinBonus += milestone.sirloin;
+      vitaminsBonus += milestone.vitamins;
+      recLargeBonus += milestone.recoveryLarge;
+      recMaxBonus += milestone.recoveryMax;
+    }
+  }
+
+  const nextRaid: WeeklyRaidProgress = {
+    weekKey: baseRaid.weekKey,
+    bossSpeciesId: baseRaid.bossSpeciesId,
+    remainingHp: nextRemainingHp,
+    maxHp: nextMaxHp,
+    totalDamage: nextTotalDamage,
+    bestRunDamage: nextBestRun,
+    attempts: baseRaid.attempts + 1,
+    clears: nextClears,
+    claimedMilestones: Array.from(alreadyClaimed),
+  };
+
+  const nextPet: PetState = {
+    ...params.pet,
+    digiBits: (params.pet.digiBits ?? 0) + bitsRewarded,
+    sirloinStock: (params.pet.sirloinStock ?? 0) + sirloinBonus,
+    vitaminStock: (params.pet.vitaminStock ?? 0) + vitaminsBonus,
+    recoveryLargeStock: (params.pet.recoveryLargeStock ?? 0) + recLargeBonus,
+    recoveryMaxStock: (params.pet.recoveryMaxStock ?? 0) + recMaxBonus,
+    companionSystems: {
+      ...(params.pet.companionSystems || {}),
+      weeklyRaid: nextRaid,
+    },
+  };
+
+  return {
+    nextPet,
+    nextRaid,
+    defeatedBoss,
+    newlyClaimedMilestones,
+    bitsRewarded,
+  };
+}
+
+export interface WeeklyRaidLeaderboardEntry {
+  entryId: string;
+  weekKey: string;
+  uid: string;
+  tamerName: string;
+  digimonName: string;
+  speciesId: string;
+  stage: Exclude<DigimonStage, 'egg'>;
+  totalDamage: number;
+  bestRunDamage: number;
+  clears: number;
+  updatedAtMs?: number;
+}
+
+export async function submitWeeklyRaidScore(params: {
+  weekKey: string;
+  tamerName: string;
+  digimonName: string;
+  speciesId: string;
+  stage: DigimonStage;
+  totalDamage: number;
+  bestRunDamage: number;
+  clears: number;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  if (!/^[0-9]{4}-W[0-9]{2}$/.test(params.weekKey)) return;
+
+  const entryId = `${params.weekKey}_${user.uid}`;
+  const path = `weeklyRaidScores/${entryId}`;
+  const ref = doc(db, 'weeklyRaidScores', entryId);
+
+  const safeStage: Exclude<DigimonStage, 'egg'> =
+    params.stage === 'egg' ? 'rookie' : params.stage;
+  const safeTamer = (params.tamerName || user.displayName || 'Tamer').trim().slice(0, 40) || 'Tamer';
+  const safeDigimon = (params.digimonName || 'Digimon').trim().slice(0, 40) || 'Digimon';
+  const safeSpecies = (params.speciesId || 'agumon').slice(0, 64);
+
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      const existing = existingSnap.data() as Partial<WeeklyRaidLeaderboardEntry>;
+      const mergedTotal = Math.max(existing.totalDamage || 0, Math.round(params.totalDamage));
+      const mergedBest = Math.max(existing.bestRunDamage || 0, Math.round(params.bestRunDamage));
+      const mergedClears = Math.max(existing.clears || 0, Math.round(params.clears));
+      await updateDoc(ref, {
+        tamerName: safeTamer,
+        digimonName: safeDigimon,
+        speciesId: safeSpecies,
+        stage: safeStage,
+        totalDamage: mergedTotal,
+        bestRunDamage: mergedBest,
+        clears: mergedClears,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        entryId,
+        weekKey: params.weekKey,
+        uid: user.uid,
+        tamerName: safeTamer,
+        digimonName: safeDigimon,
+        speciesId: safeSpecies,
+        stage: safeStage,
+        totalDamage: Math.max(0, Math.round(params.totalDamage)),
+        bestRunDamage: Math.max(0, Math.round(params.bestRunDamage)),
+        clears: Math.max(0, Math.round(params.clears)),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchWeeklyRaidLeaderboard(
+  weekKey: string
+): Promise<WeeklyRaidLeaderboardEntry[]> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return [];
+  const path = 'weeklyRaidScores';
+  try {
+    const q = query(
+      collection(db, path),
+      where('weekKey', '==', weekKey),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    const rows: WeeklyRaidLeaderboardEntry[] = [];
+    snap.forEach((d) => {
+      const data = d.data() as WeeklyRaidLeaderboardEntry;
+      if (data && typeof data.totalDamage === 'number') {
+        rows.push(data);
+      }
+    });
+    return rows.sort((a, b) => b.totalDamage - a.totalDamage).slice(0, 15);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}

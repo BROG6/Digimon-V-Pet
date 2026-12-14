@@ -14,9 +14,16 @@ export interface BattleTimingEvent {
 interface BattleTimingBarProps {
   event: BattleTimingEvent | null;
   onResult: (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => void;
+  comboStreak?: number;
+  autoPlay?: boolean;
 }
 
-export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResult }) => {
+export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({
+  event,
+  onResult,
+  comboStreak = 0,
+  autoPlay = false,
+}) => {
   const [cursorPct, setCursorPct] = useState<number>(0);
   const [outcome, setOutcome] = useState<'idle' | 'perfect' | 'good' | 'miss'>('idle');
   const outcomeRef = useRef<'idle' | 'perfect' | 'good' | 'miss'>('idle');
@@ -122,6 +129,23 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
   }, [event, challenge, onResult]);
 
   useEffect(() => {
+    if (!event || !autoPlay) return;
+    // Aim for good zone (~65%) or perfect sweet spot (~35%) while allowing manual tap earlier
+    const hitPerfect = Math.random() < 0.35;
+    const targetPct = hitPerfect
+      ? (challenge.perfectStart + challenge.perfectEnd) / 2
+      : challenge.zoneStart +
+        (challenge.zoneEnd - challenge.zoneStart) * (Math.random() < 0.5 ? 0.18 : 0.82);
+    const progressNeeded =
+      challenge.direction === 'rtl' ? (100 - targetPct) / 100 : targetPct / 100;
+    const delayMs = Math.max(120, Math.round(challenge.sweepMs * progressNeeded));
+    const timer = window.setTimeout(() => {
+      triggerHit();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [event, autoPlay, challenge, triggerHit]);
+
+  useEffect(() => {
     if (!event) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.key === ' ') {
@@ -156,6 +180,8 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
 
   const isGuard = event.mode === 'guard';
   const dirArrow = challenge.direction === 'rtl' ? '◀' : '▶';
+  const nextStreakLabel =
+    comboStreak >= 1 ? ` · ${comboStreak}x STREAK` : '';
 
   return (
     <button
@@ -175,16 +201,16 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
       }`}
     >
       <div className="flex items-center justify-between gap-2 text-xs font-chakra font-bold">
-        <span className="flex items-center gap-1.5 text-white">
+        <span className="flex items-center gap-1.5 text-white min-w-0">
           {isGuard ? (
-            <Shield className="w-4 h-4 text-cyan-300 animate-pulse" />
+            <Shield className="w-4 h-4 text-cyan-300 animate-pulse shrink-0" />
           ) : (
-            <Zap className="w-4 h-4 text-amber-300 animate-pulse" />
+            <Zap className="w-4 h-4 text-amber-300 animate-pulse shrink-0" />
           )}
-          <span>{event.label}</span>
+          <span className="truncate">{event.label}</span>
         </span>
         <span
-          className={`font-pixel text-[9px] uppercase ${
+          className={`font-pixel text-[9px] uppercase shrink-0 ${
             outcome === 'perfect'
               ? 'text-amber-300'
               : outcome === 'good'
@@ -198,15 +224,15 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({ event, onResul
         >
           {outcome === 'perfect'
             ? isGuard
-              ? 'PERFECT GUARD! -35% DMG +6 MP'
-              : 'PERFECT TIMING! +25% DMG'
+              ? `PERFECT GUARD! -35% DMG +6 MP${nextStreakLabel}`
+              : `PERFECT TIMING! +25% DMG${nextStreakLabel}`
             : outcome === 'good'
             ? isGuard
               ? 'GOOD GUARD! -18% DMG'
               : 'GOOD HIT! +12% DMG'
             : outcome === 'miss'
             ? 'NORMAL'
-            : `${dirArrow} TAP ANYWHERE / SPACE!`}
+            : `${dirArrow} TAP ANYWHERE / SPACE!${nextStreakLabel}`}
         </span>
       </div>
 

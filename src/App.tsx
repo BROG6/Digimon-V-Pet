@@ -17,7 +17,9 @@ import {
   VisitorGiftReward,
   KeychainCharmId,
   CapsuleRewardResult,
-  SpriteMicroMood
+  SpriteMicroMood,
+  DigiFarmMissionId,
+  DigiMemoryEntry,
 } from './types/digimon';
 import {
   appendBondMemory,
@@ -59,8 +61,11 @@ import {
 import { EggSelectionModal } from './components/EggSelectionModal';
 import { TrainingArena } from './components/TrainingArena';
 import { FoodCatchGame } from './components/FoodCatchGame';
-import { ColosseumBattle } from './components/ColosseumBattle';
+import { ColosseumBattle, WeeklyRaidCompleteSummary } from './components/ColosseumBattle';
 import { AdventureModal } from './components/AdventureModal';
+import { ADVENTURE_ZONES } from './data/adventureZones';
+import { DigiFarmModal } from './components/DigiFarmModal';
+import { DigiMemoryModal } from './components/DigiMemoryModal';
 import { EvolutionModal } from './components/EvolutionModal';
 import { DigiRoom } from './components/DigiRoom';
 import { DigidexModal } from './components/DigidexModal';
@@ -232,10 +237,23 @@ import {
   Sun,
   Backpack,
   Award,
+  Camera,
+  Sprout,
   Settings,
   Cloud,
   ScrollText
 } from 'lucide-react';
+import {
+  claimFarmExpedition,
+  dispatchFarmExpedition,
+  recallFarmExpedition,
+} from './utils/digiFarm';
+import { appendDigiMemory } from './utils/digiMemories';
+import {
+  applyRaidRunProgressToPet,
+  getWeeklyRaidBossTemplate,
+  submitWeeklyRaidScore,
+} from './utils/raidAndMutators';
 
 const STORAGE_KEY = 'digipet_vpet_save_v1';
 const FREEPLAY_BACKUP_KEY = 'digipet_freeplay_backup_v1';
@@ -453,6 +471,9 @@ export default function App() {
   const [isBountiesOpen, setIsBountiesOpen] = useState<boolean>(false);
   const [isTamerRankOpen, setIsTamerRankOpen] = useState<boolean>(false);
   const [isInventoryOpen, setIsInventoryOpen] = useState<boolean>(false);
+  const [isDigiFarmOpen, setIsDigiFarmOpen] = useState<boolean>(false);
+  const [isMemoriesOpen, setIsMemoriesOpen] = useState<boolean>(false);
+  const [activeMemoryPreview, setActiveMemoryPreview] = useState<DigiMemoryEntry | null>(null);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
   const [isNativePipOpen, setIsNativePipOpen] = useState<boolean>(false);
   const [voiceSyncRev, setVoiceSyncRev] = useState<number>(0);
@@ -823,6 +844,7 @@ export default function App() {
       unlockedCharms: p.unlockedCharms,
       equippedCharm: p.equippedCharm,
       capsuleSpins: p.capsuleSpins,
+      companionSystems: p.companionSystems,
       dayNightPref,
       alertsEnabled,
       battleSfxEnabled,
@@ -1474,7 +1496,7 @@ export default function App() {
     setPet((prev) => {
       const next = applyEvolutionToPetState(prev, target);
       const now = Date.now();
-      return {
+      let enriched: PetState = {
         ...next,
         tamerProfile: appendBondMemory(bumpBondScore(next.tamerProfile, 8, now), {
           kind: 'evolution',
@@ -1482,6 +1504,20 @@ export default function App() {
           timestamp: now,
         }),
       };
+      if (target.stage === 'ultimate' || target.stage === 'mega') {
+        const effStats = getEffectiveBattleStats(enriched, target);
+        enriched = appendDigiMemory(enriched, {
+          kind: 'evolution',
+          title: `Evolved into ${target.name}`,
+          subtitle: `${prevName} ascended to ${target.stage.toUpperCase()} stage`,
+          speciesId: target.id,
+          digimonName: enriched.nickname?.trim() || target.name,
+          stage: target.stage,
+          timestamp: now,
+          statSummary: `HP ${effStats.maxHp} · OFF ${effStats.offense} · SPD ${effStats.speed}`,
+        });
+      }
+      return enriched;
     });
   };
 
@@ -2935,7 +2971,7 @@ export default function App() {
         nextCharms = unlockCharmInList(nextCharms, 'star');
       }
 
-      return {
+      let nextPetState: PetState = {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
         battlesWon: won ? prev.battlesWon + 1 : prev.battlesWon,
@@ -2958,6 +2994,19 @@ export default function App() {
           : prev.dailyBounties,
         tamerProfile: nextProfile,
       };
+      if (won && nextStreak > 0 && nextStreak % 5 === 0 && speciesObj) {
+        nextPetState = appendDigiMemory(nextPetState, {
+          kind: 'colosseum_streak',
+          title: `${nextStreak}-Win Colosseum Streak`,
+          subtitle: `Defeated ${opponentInfo?.name || 'Colosseum Rival'} for ${nextStreak} straight wins`,
+          speciesId: speciesObj.id,
+          digimonName: prev.nickname?.trim() || speciesObj.name,
+          stage: prev.stage,
+          timestamp: now,
+          statSummary: `Wins ${updatedLifetimeWins} · +${coinsReward} Bits`,
+        });
+      }
+      return nextPetState;
     });
 
     if (won && nextRankProgress.rank > prevRank) {
@@ -3079,7 +3128,7 @@ export default function App() {
         nextCharms = unlockCharmInList(nextCharms, 'star');
       }
 
-      return {
+      let nextPetState: PetState = {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
         battlesWon: result.won ? prev.battlesWon + 1 : prev.battlesWon,
@@ -3116,6 +3165,21 @@ export default function App() {
           : prev.dailyBounties,
         tamerProfile: nextProfile,
       };
+      if (result.won && result.waveNumber === 6 && speciesObj) {
+        const zoneName =
+          ADVENTURE_ZONES.find((z) => z.id === result.zoneId)?.name || 'Biome Sector';
+        nextPetState = appendDigiMemory(nextPetState, {
+          kind: 'adventure_clear',
+          title: `${zoneName} Cleared`,
+          subtitle: `Conquered Wave 6 Boss (${result.opponentName || 'Zone Guardian'})`,
+          speciesId: speciesObj.id,
+          digimonName: prev.nickname?.trim() || speciesObj.name,
+          stage: prev.stage,
+          timestamp: now,
+          statSummary: `STR +${result.strengthGained} · DP +${result.dpGained} · +${result.bitsGained} Bits`,
+        });
+      }
+      return nextPetState;
     });
 
     if (result.won && nextRankProgress.rank > prevRank) {
@@ -3536,6 +3600,120 @@ export default function App() {
     showNotification(`📜 Bounty Claimed! ${res.rewardText}`);
   };
 
+  const handleDispatchFarm = (
+    slotIndex: number,
+    missionId: DigiFarmMissionId,
+    speciesId: string
+  ) => {
+    const now = Date.now();
+    const spName = DIGIMON_DATABASE[speciesId]?.name || 'Partner';
+    setPet((prev) => dispatchFarmExpedition(prev, slotIndex, missionId, speciesId, now));
+    showNotification(`🧭 Dispatched ${spName} on Digi-Farm expedition!`);
+  };
+
+  const handleClaimFarm = (slotIndex: number) => {
+    const res = claimFarmExpedition(petRef.current, slotIndex, Date.now());
+    if (!res) {
+      sound.playAlert();
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(`📦 ${res.partnerName} returned: ${res.summaryText}`);
+  };
+
+  const handleRecallFarm = (slotIndex: number) => {
+    setPet((prev) => recallFarmExpedition(prev, slotIndex));
+    showNotification('Recalled Digi-Farm partner early.');
+  };
+
+  const handleSelectAssistPartner = (speciesId: string | null) => {
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        assistPartnerSpeciesId: speciesId,
+      },
+    }));
+    const spName = speciesId ? DIGIMON_DATABASE[speciesId]?.name : null;
+    showNotification(
+      spName ? `🤝 Tag-Team Assist set to ${spName}!` : 'Tag-Team Assist partner cleared.'
+    );
+  };
+
+  const handleRaidComplete = (payload: {
+    damageDealt: number;
+    weekKey: string;
+    remainingHp: number;
+  }): WeeklyRaidCompleteSummary | null => {
+    const now = Date.now();
+    const current = petRef.current;
+    const speciesObj = DIGIMON_DATABASE[current.currentSpeciesId];
+    const maxHp = getEffectiveBattleStats(current, speciesObj).maxHp;
+    const clampedHp = Math.max(0, Math.min(maxHp, Math.round(payload.remainingHp)));
+    const preBattlePet: PetState = {
+      ...current,
+      energy: Math.max(0, current.energy - BATTLE_ENERGY_COST),
+      lastEnergyRegenAt: current.energy >= 100 ? now : (current.lastEnergyRegenAt ?? now),
+      currentHp: clampedHp,
+      lastHpRegenAt: now,
+    };
+    const raidOutcome = applyRaidRunProgressToPet({
+      pet: preBattlePet,
+      damageDealt: payload.damageDealt,
+      now,
+    });
+    let finalPet = raidOutcome.nextPet;
+    if (raidOutcome.defeatedBoss && speciesObj) {
+      const tpl = getWeeklyRaidBossTemplate(now);
+      finalPet = appendDigiMemory(finalPet, {
+        kind: 'raid_clear',
+        title: `${tpl.eventTitle} Slain`,
+        subtitle: `Defeated Raid Tier ${raidOutcome.nextRaid.clears} Boss!`,
+        speciesId: speciesObj.id,
+        digimonName: current.nickname?.trim() || speciesObj.name,
+        stage: current.stage,
+        timestamp: now,
+        statSummary: `${payload.damageDealt.toLocaleString()} DMG · +${raidOutcome.bitsRewarded} Bits`,
+      });
+      triggerCelebrationBurst(['#fb7185', '#fbbf24', '#38bdf8', '#ffffff']);
+    }
+    setPet(finalPet);
+
+    if (authUser?.emailVerified) {
+      void submitWeeklyRaidScore({
+        weekKey: raidOutcome.nextRaid.weekKey,
+        tamerName: current.playerName?.trim() || authUser.displayName?.trim() || 'Tamer',
+        digimonName: current.nickname?.trim() || speciesObj?.name || 'Digimon',
+        speciesId: current.currentSpeciesId,
+        stage: current.stage,
+        totalDamage: raidOutcome.nextRaid.totalDamage,
+        bestRunDamage: raidOutcome.nextRaid.bestRunDamage,
+        clears: raidOutcome.nextRaid.clears,
+      }).catch(() => {});
+    }
+
+    showNotification(
+      raidOutcome.defeatedBoss
+        ? `💀 Weekly Raid Boss Slain! +${raidOutcome.bitsRewarded} Bits & Tier ${raidOutcome.nextRaid.clears + 1} unlocked!`
+        : `⚔️ Raid Skirmish: ${payload.damageDealt.toLocaleString()} DMG · +${raidOutcome.bitsRewarded} Bits!`
+    );
+
+    return {
+      nextRaid: raidOutcome.nextRaid,
+      defeatedBoss: raidOutcome.defeatedBoss,
+      newlyClaimedMilestones: raidOutcome.newlyClaimedMilestones,
+      bitsRewarded: raidOutcome.bitsRewarded,
+    };
+  };
+
+  const handleOpenMemoryCard = (entry: DigiMemoryEntry) => {
+    setPet((prev) => appendDigiMemory(prev, entry));
+    setActiveMemoryPreview(entry);
+    setIsMemoriesOpen(true);
+  };
+
   const handleEquipSpecialItem = (itemId: SpecialItemId | null) => {
     setPet((prev) => ({
       ...prev,
@@ -3916,6 +4094,10 @@ export default function App() {
     (b) => !b.claimed && b.progress >= b.target
   ).length;
   const claimedBountyCount = dailyBountiesState.bounties.filter((b) => b.claimed).length;
+  const readyFarmCount = (pet.companionSystems?.farmExpeditions || []).filter(
+    (s) => evoNowMs >= s.endsAt
+  ).length;
+  const savedMemories = pet.companionSystems?.digiMemories || [];
 
   return (
     <div
@@ -4959,6 +5141,41 @@ export default function App() {
                   onClick={() => {
                     sound.playButton();
                     setIsMoreSheetOpen(false);
+                    setIsDigiFarmOpen(true);
+                  }}
+                  className="relative p-3 bg-slate-800 hover:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center gap-2.5 text-emerald-300 cursor-pointer"
+                >
+                  <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span className="truncate">DIGI-FARM</span>
+                  {readyFarmCount > 0 && (
+                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 font-pixel text-[8px] font-bold">
+                      {readyFarmCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
+                    setActiveMemoryPreview(null);
+                    setIsMemoriesOpen(true);
+                  }}
+                  className="relative p-3 bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-200 cursor-pointer"
+                >
+                  <Camera className="w-5 h-5 text-cyan-400 shrink-0" />
+                  <span className="truncate">DIGI-MEMORIES</span>
+                  {savedMemories.length > 0 && (
+                    <span className="ml-auto text-[10px] font-pixel text-cyan-300">
+                      {savedMemories.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
                     setIsChatOpen(true);
                   }}
                   className="p-3 bg-slate-800 hover:bg-pink-950/60 border border-pink-500/40 rounded-2xl flex items-center gap-2.5 text-pink-300 cursor-pointer"
@@ -5244,6 +5461,10 @@ export default function App() {
         onOpenAdventure={() => handleOpenBattleMenu('adventure')}
         authUser={authUser}
         onSignInGoogle={handleSignInGoogle}
+        unlockedSpeciesIds={pet.unlockedSpeciesIds || []}
+        onSelectAssistPartner={handleSelectAssistPartner}
+        onRaidComplete={handleRaidComplete}
+        onOpenMemoryCard={handleOpenMemoryCard}
       />
 
       <AdventureModal
@@ -5254,6 +5475,9 @@ export default function App() {
         onAdventureComplete={handleAdventureComplete}
         onSyncHp={handleSyncBattleHp}
         onUseRecoveryItem={handleUseRecoveryItem}
+        unlockedSpeciesIds={pet.unlockedSpeciesIds || []}
+        onSelectAssistPartner={handleSelectAssistPartner}
+        onOpenMemoryCard={handleOpenMemoryCard}
       />
 
       <DigiRoom
@@ -5316,6 +5540,29 @@ export default function App() {
         onClose={() => setIsBountiesOpen(false)}
         pet={pet}
         onClaimBounty={handleClaimDailyBounty}
+      />
+
+      <DigiFarmModal
+        isOpen={isDigiFarmOpen}
+        onClose={() => setIsDigiFarmOpen(false)}
+        pet={pet}
+        unlockedSpeciesIds={pet.unlockedSpeciesIds || []}
+        onDispatchExpedition={handleDispatchFarm}
+        onClaimExpedition={handleClaimFarm}
+        onRecallExpedition={handleRecallFarm}
+        onSelectAssistPartner={handleSelectAssistPartner}
+      />
+
+      <DigiMemoryModal
+        isOpen={isMemoriesOpen}
+        onClose={() => {
+          setIsMemoriesOpen(false);
+          setActiveMemoryPreview(null);
+        }}
+        pet={pet}
+        species={currentSpecies}
+        memories={savedMemories}
+        initialPreview={activeMemoryPreview}
       />
 
       <TamerRankModal

@@ -1,0 +1,378 @@
+import {
+  AttackElement,
+  BattleFighter,
+  DigiFarmExpeditionSlot,
+  DigiFarmMissionId,
+  DigimonSpecies,
+  DigimonStage,
+  PetState,
+} from '../types/digimon';
+import { DIGIMON_DATABASE } from '../data/digidex';
+import {
+  getElementDamageMultiplier,
+  mapMoveTypeToElement,
+} from '../data/battleTechniques';
+import { CombatStatusState, clampStage, getEffectiveDef } from './battleMechanics';
+import { getStageOrderIndex } from './battleMechanics';
+
+export interface DigiFarmMissionSpec {
+  id: DigiFarmMissionId;
+  title: string;
+  subtitle: string;
+  durationMs: number;
+  durationLabel: string;
+  minBits: number;
+  maxBits: number;
+  lootPreview: string;
+  accentClass: string;
+  borderClass: string;
+}
+
+export const DIGI_FARM_MISSIONS: DigiFarmMissionSpec[] = [
+  {
+    id: 'forage_run',
+    title: 'Forage Run',
+    subtitle: 'Gather wild food & Bits near File Island outskirts.',
+    durationMs: 30 * 60 * 1000,
+    durationLabel: '30 min',
+    minBits: 75,
+    maxBits: 115,
+    lootPreview: '75-115 Bits · Big Meat · Mushrooms & Berries',
+    accentClass: 'text-emerald-300',
+    borderClass: 'border-emerald-500/45',
+  },
+  {
+    id: 'ruins_patrol',
+    title: 'Data Ruins Patrol',
+    subtitle: 'Explore ancient vaults for combat supplies & Prime Sirloin.',
+    durationMs: 2 * 60 * 60 * 1000,
+    durationLabel: '2 hours',
+    minBits: 175,
+    maxBits: 265,
+    lootPreview: '175-265 Bits · Prime Sirloin · Vitamins · Recovery Disk M',
+    accentClass: 'text-cyan-300',
+    borderClass: 'border-cyan-500/45',
+  },
+  {
+    id: 'sovereign_recon',
+    title: 'Sovereign Recon',
+    subtitle: 'Deep-sector scout mission for high-tier Disks & treasure.',
+    durationMs: 6 * 60 * 60 * 1000,
+    durationLabel: '6 hours',
+    minBits: 380,
+    maxBits: 540,
+    lootPreview: '380-540 Bits · Recovery Disk L/Max · Sirloins · Vitamins',
+    accentClass: 'text-amber-300',
+    borderClass: 'border-amber-500/45',
+  },
+];
+
+export function getAvailableFarmSlots(tamerRank: number): number {
+  return tamerRank >= 3 ? 3 : 2;
+}
+
+export function getStageYieldMultiplier(stage: DigimonStage): number {
+  switch (stage) {
+    case 'mega':
+      return 1.5;
+    case 'ultimate':
+      return 1.3;
+    case 'champion':
+      return 1.15;
+    case 'rookie':
+      return 1.0;
+    case 'in-training':
+      return 0.92;
+    default:
+      return 0.85;
+  }
+}
+
+export function getEligibleFarmPartners(
+  pet: PetState,
+  unlockedSpeciesIds: string[]
+): DigimonSpecies[] {
+  const activeFarmIds = new Set(
+    (pet.companionSystems?.farmExpeditions || []).map((slot) => slot.speciesId)
+  );
+  const seen = new Set<string>();
+  const list: DigimonSpecies[] = [];
+
+  for (const rawId of unlockedSpeciesIds) {
+    if (seen.has(rawId)) continue;
+    seen.add(rawId);
+    const sp = DIGIMON_DATABASE[rawId];
+    if (!sp || sp.stage === 'egg') continue;
+    if (sp.id === pet.currentSpeciesId) continue;
+    if (activeFarmIds.has(sp.id)) continue;
+    list.push(sp);
+  }
+
+  return list.sort((a, b) => {
+    const stageDiff = getStageOrderIndex(b.stage) - getStageOrderIndex(a.stage);
+    if (stageDiff !== 0) return stageDiff;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export function getAssistPartnerCandidates(
+  pet: PetState,
+  unlockedSpeciesIds: string[]
+): DigimonSpecies[] {
+  const seen = new Set<string>();
+  const list: DigimonSpecies[] = [];
+
+  for (const rawId of unlockedSpeciesIds) {
+    if (seen.has(rawId)) continue;
+    seen.add(rawId);
+    const sp = DIGIMON_DATABASE[rawId];
+    if (!sp || sp.stage === 'egg') continue;
+    if (sp.id === pet.currentSpeciesId) continue;
+    list.push(sp);
+  }
+
+  return list.sort((a, b) => {
+    const stageDiff = getStageOrderIndex(b.stage) - getStageOrderIndex(a.stage);
+    if (stageDiff !== 0) return stageDiff;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export function dispatchFarmExpedition(
+  pet: PetState,
+  slotIndex: number,
+  missionId: DigiFarmMissionId,
+  speciesId: string,
+  now: number = Date.now()
+): PetState {
+  const mission =
+    DIGI_FARM_MISSIONS.find((m) => m.id === missionId) || DIGI_FARM_MISSIONS[0];
+  const existing = [...(pet.companionSystems?.farmExpeditions || [])].filter(
+    (s) => s.slotIndex !== slotIndex
+  );
+  const nextSlot: DigiFarmExpeditionSlot = {
+    slotIndex,
+    missionId: mission.id,
+    speciesId,
+    startedAt: now,
+    endsAt: now + mission.durationMs,
+    durationMs: mission.durationMs,
+  };
+
+  return {
+    ...pet,
+    companionSystems: {
+      ...(pet.companionSystems || {}),
+      farmExpeditions: [...existing, nextSlot].sort((a, b) => a.slotIndex - b.slotIndex),
+    },
+  };
+}
+
+export function recallFarmExpedition(pet: PetState, slotIndex: number): PetState {
+  const remaining = (pet.companionSystems?.farmExpeditions || []).filter(
+    (s) => s.slotIndex !== slotIndex
+  );
+  return {
+    ...pet,
+    companionSystems: {
+      ...(pet.companionSystems || {}),
+      farmExpeditions: remaining,
+    },
+  };
+}
+
+export interface FarmClaimResult {
+  nextPet: PetState;
+  bitsGained: number;
+  meatGained: number;
+  sirloinGained: number;
+  mushroomGained: number;
+  berryGained: number;
+  vitaminGained: number;
+  recoveryMediumGained: number;
+  recoveryLargeGained: number;
+  recoveryMaxGained: number;
+  summaryText: string;
+  partnerName: string;
+}
+
+export function claimFarmExpedition(
+  pet: PetState,
+  slotIndex: number,
+  now: number = Date.now()
+): FarmClaimResult | null {
+  const slots = pet.companionSystems?.farmExpeditions || [];
+  const slot = slots.find((s) => s.slotIndex === slotIndex);
+  if (!slot || now < slot.endsAt) return null;
+
+  const mission =
+    DIGI_FARM_MISSIONS.find((m) => m.id === slot.missionId) || DIGI_FARM_MISSIONS[0];
+  const sp = DIGIMON_DATABASE[slot.speciesId];
+  const stageMult = sp ? getStageYieldMultiplier(sp.stage) : 1.0;
+
+  const baseBits =
+    mission.minBits + Math.floor(Math.random() * (mission.maxBits - mission.minBits + 1));
+  const bitsGained = Math.round(baseBits * stageMult);
+
+  let meatGained = 0;
+  let sirloinGained = 0;
+  let mushroomGained = 0;
+  let berryGained = 0;
+  let vitaminGained = 0;
+  let recoveryMediumGained = 0;
+  let recoveryLargeGained = 0;
+  let recoveryMaxGained = 0;
+
+  if (mission.id === 'forage_run') {
+    meatGained = stageMult >= 1.3 ? 3 : 2;
+    mushroomGained = 1 + (Math.random() < 0.6 ? 1 : 0);
+    berryGained = 1 + (Math.random() < 0.65 ? 1 : 0);
+  } else if (mission.id === 'ruins_patrol') {
+    sirloinGained = stageMult >= 1.3 ? 2 : 1;
+    vitaminGained = 1 + (Math.random() < 0.45 ? 1 : 0);
+    recoveryMediumGained = 1;
+    meatGained = 1;
+  } else {
+    sirloinGained = 2;
+    vitaminGained = 2;
+    recoveryLargeGained = 1 + (stageMult >= 1.4 && Math.random() < 0.4 ? 1 : 0);
+    if (Math.random() < 0.35 * stageMult) {
+      recoveryMaxGained = 1;
+    }
+  }
+
+  const remainingSlots = slots.filter((s) => s.slotIndex !== slotIndex);
+  const nextPet: PetState = {
+    ...pet,
+    digiBits: (pet.digiBits ?? 0) + bitsGained,
+    bigMeatStock: (pet.bigMeatStock ?? 0) + meatGained,
+    sirloinStock: (pet.sirloinStock ?? 0) + sirloinGained,
+    mushroomStock: (pet.mushroomStock ?? 0) + mushroomGained,
+    berryStock: (pet.berryStock ?? 0) + berryGained,
+    vitaminStock: (pet.vitaminStock ?? 0) + vitaminGained,
+    recoveryMediumStock: (pet.recoveryMediumStock ?? 0) + recoveryMediumGained,
+    recoveryLargeStock: (pet.recoveryLargeStock ?? 0) + recoveryLargeGained,
+    recoveryMaxStock: (pet.recoveryMaxStock ?? 0) + recoveryMaxGained,
+    companionSystems: {
+      ...(pet.companionSystems || {}),
+      farmExpeditions: remainingSlots,
+      totalFarmClaims: (pet.companionSystems?.totalFarmClaims ?? 0) + 1,
+    },
+  };
+
+  const parts: string[] = [`+${bitsGained} Bits`];
+  if (meatGained > 0) parts.push(`+${meatGained} Big Meat`);
+  if (sirloinGained > 0) parts.push(`+${sirloinGained} Sirloin`);
+  if (mushroomGained > 0) parts.push(`+${mushroomGained} Mushroom`);
+  if (berryGained > 0) parts.push(`+${berryGained} Berry`);
+  if (vitaminGained > 0) parts.push(`+${vitaminGained} Vitamin`);
+  if (recoveryMediumGained > 0) parts.push(`+${recoveryMediumGained} Rec-M`);
+  if (recoveryLargeGained > 0) parts.push(`+${recoveryLargeGained} Rec-L`);
+  if (recoveryMaxGained > 0) parts.push(`+${recoveryMaxGained} Rec-Max`);
+
+  return {
+    nextPet,
+    bitsGained,
+    meatGained,
+    sirloinGained,
+    mushroomGained,
+    berryGained,
+    vitaminGained,
+    recoveryMediumGained,
+    recoveryLargeGained,
+    recoveryMaxGained,
+    summaryText: parts.join(' · '),
+    partnerName: sp?.name || 'Partner',
+  };
+}
+
+export interface AssistStrikeOutcome {
+  damage: number;
+  moveElement: AttackElement;
+  typeMult: number;
+  healHp: number;
+  restoreMp: number;
+  restoreSp: number;
+  bonusLabel: string;
+  nextPlayerStatus: CombatStatusState;
+  nextOpponentStatus: CombatStatusState;
+}
+
+export function getAssistAttributeBonusLabel(attribute: DigimonSpecies['attribute']): string {
+  switch (attribute) {
+    case 'Vaccine':
+      return 'Heals +18% HP & Cures Status';
+    case 'Data':
+      return 'Restores +22 MP & +25 SP';
+    case 'Virus':
+      return 'Inflicts Burn & Breaks Enemy DEF';
+    default:
+      return 'Boosts Player ATK & SPD (+1)';
+  }
+}
+
+export function resolveAssistStrike(params: {
+  assistSpecies: DigimonSpecies;
+  playerFighter: BattleFighter;
+  opponentFighter: BattleFighter;
+  playerStatus: CombatStatusState;
+  opponentStatus: CombatStatusState;
+}): AssistStrikeOutcome {
+  const { assistSpecies, playerFighter, opponentFighter, playerStatus, opponentStatus } = params;
+  const moveElement = mapMoveTypeToElement(assistSpecies.signatureMove, assistSpecies);
+  const typeMult = getElementDamageMultiplier(moveElement, opponentFighter.element || 'neutral');
+  const stageScaleMap: Record<DigimonStage, number> = {
+    egg: 0.6,
+    fresh: 0.72,
+    'in-training': 0.85,
+    rookie: 1.0,
+    champion: 1.18,
+    ultimate: 1.35,
+    mega: 1.52,
+  };
+  const stageScale = stageScaleMap[assistSpecies.stage] || 1.0;
+  const baseAttack = Math.max(playerFighter.atk, assistSpecies.baseAtk * 0.9);
+  const powerFactor = 0.85 + Math.min(85, assistSpecies.signatureMove.power) / 110;
+  const oppDef = Math.max(10, getEffectiveDef(opponentFighter, opponentStatus));
+  const rawDamage =
+    ((baseAttack * powerFactor * stageScale) / (1 + oppDef * 0.011)) * typeMult;
+  const damage = Math.max(12, Math.round(rawDamage * (0.96 + Math.random() * 0.1)));
+
+  let healHp = 0;
+  let restoreMp = 0;
+  let restoreSp = 0;
+  let bonusLabel = '';
+  const nextPlayerStatus: CombatStatusState = { ...playerStatus };
+  const nextOpponentStatus: CombatStatusState = { ...opponentStatus };
+
+  if (assistSpecies.attribute === 'Vaccine') {
+    healHp = Math.max(12, Math.round(playerFighter.maxHp * 0.18));
+    nextPlayerStatus.burnTurns = 0;
+    nextPlayerStatus.poisonTurns = 0;
+    bonusLabel = `+${healHp} HP & Cleansed`;
+  } else if (assistSpecies.attribute === 'Data') {
+    restoreMp = 22;
+    restoreSp = 25;
+    bonusLabel = '+22 MP · +25 SP';
+  } else if (assistSpecies.attribute === 'Virus') {
+    nextOpponentStatus.burnTurns = Math.max(nextOpponentStatus.burnTurns, 2);
+    nextOpponentStatus.defStage = clampStage(nextOpponentStatus.defStage - 1);
+    bonusLabel = 'Burned & DEF -1';
+  } else {
+    nextPlayerStatus.atkStage = clampStage(nextPlayerStatus.atkStage + 1);
+    nextPlayerStatus.spdStage = clampStage(nextPlayerStatus.spdStage + 1);
+    bonusLabel = 'ATK +1 · SPD +1';
+  }
+
+  return {
+    damage,
+    moveElement,
+    typeMult,
+    healHp,
+    restoreMp,
+    restoreSp,
+    bonusLabel,
+    nextPlayerStatus,
+    nextOpponentStatus,
+  };
+}

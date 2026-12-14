@@ -593,5 +593,62 @@ service cloud.firestore {
         && isValidId(messageId)
         && existing().senderUid == request.auth.uid;
     }
+
+    function isValidRaidEntryId(entryId) {
+      return entryId is string && entryId.size() >= 5 && entryId.size() <= 160 && entryId.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidWeeklyRaidScore(data, entryId) {
+      return data.keys().hasAll([
+          'entryId', 'weekKey', 'uid', 'tamerName', 'digimonName',
+          'speciesId', 'stage', 'totalDamage', 'bestRunDamage', 'clears', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'entryId', 'weekKey', 'uid', 'tamerName', 'digimonName',
+          'speciesId', 'stage', 'totalDamage', 'bestRunDamage', 'clears', 'updatedAt'
+        ])
+        && isValidRaidEntryId(data.entryId)
+        && data.entryId == entryId
+        && data.weekKey is string && data.weekKey.size() >= 6 && data.weekKey.size() <= 16 && data.weekKey.matches('^[0-9]{4}-W[0-9]{2}$')
+        && isValidId(data.uid)
+        && data.entryId == (data.weekKey + '_' + data.uid)
+        && data.tamerName is string && data.tamerName.size() >= 1 && data.tamerName.size() <= 40
+        && data.digimonName is string && data.digimonName.size() >= 1 && data.digimonName.size() <= 40
+        && data.speciesId is string && data.speciesId.size() >= 1 && data.speciesId.size() <= 64
+        && data.stage in ['fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
+        && data.totalDamage is int && data.totalDamage >= 0 && data.totalDamage <= 100000000
+        && data.bestRunDamage is int && data.bestRunDamage >= 0 && data.bestRunDamage <= 10000000
+        && data.clears is int && data.clears >= 0 && data.clears <= 10000
+        && data.updatedAt is timestamp;
+    }
+
+    // Weekly Raid Boss Leaderboard (public to verified tamers, owner-only writes, zero PII)
+    match /weeklyRaidScores/{entryId} {
+      allow get: if isVerifiedUser() && isValidRaidEntryId(entryId);
+      allow list: if isVerifiedUser()
+        && resource.data.weekKey is string
+        && resource.data.totalDamage >= 0;
+      allow create: if isVerifiedUser()
+        && isValidRaidEntryId(entryId)
+        && isValidWeeklyRaidScore(incoming(), entryId)
+        && incoming().uid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidRaidEntryId(entryId)
+        && isValidWeeklyRaidScore(incoming(), entryId)
+        && incoming().uid == request.auth.uid
+        && existing().uid == request.auth.uid
+        && incoming().entryId == existing().entryId
+        && incoming().weekKey == existing().weekKey
+        && incoming().totalDamage >= existing().totalDamage
+        && incoming().bestRunDamage >= existing().bestRunDamage
+        && incoming().clears >= existing().clears
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tamerName', 'digimonName', 'speciesId', 'stage',
+          'totalDamage', 'bestRunDamage', 'clears', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
   }
 }

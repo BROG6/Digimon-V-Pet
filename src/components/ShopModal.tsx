@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, HeartPulse, Lock, Sparkles, X } from 'lucide-react';
-import { CapsuleRewardResult, PetState, ShopItemId } from '../types/digimon';
+import { Award, HeartPulse, Layers, Lock, Sparkles, X } from 'lucide-react';
+import { CapsuleRewardResult, DigiChipId, PetState, ShopItemId } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
+import { DIGI_CHIPS } from '../utils/digiChipsAndMastery';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
 import {
   HEAL_ITEM_ORDER,
@@ -28,6 +29,8 @@ interface ShopModalProps {
   onBuyItem: (itemId: ShopItemId, cost: number) => void;
   onOpenTamerRank?: () => void;
   onOpenMysteryCapsule?: () => CapsuleRewardResult | null;
+  onBuyChip?: (chipId: DigiChipId) => void;
+  onOpenMasteryChips?: () => void;
 }
 
 interface ShopCatalogItem {
@@ -50,6 +53,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onBuyItem,
   onOpenTamerRank,
   onOpenMysteryCapsule,
+  onBuyChip,
+  onOpenMasteryChips,
 }) => {
   const [capsuleState, setCapsuleState] = useState<'idle' | 'shaking' | 'revealed'>('idle');
   const [lastCapsuleReward, setLastCapsuleReward] = useState<CapsuleRewardResult | null>(null);
@@ -580,6 +585,76 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
             {rankExclusiveItems.map(renderCatalogCard)}
           </div>
+
+          {onBuyChip && (
+            <div className="space-y-2.5">
+              <div className="font-pixel text-[9px] text-cyan-300 px-1 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>TACTICAL DIGI-CHIPS</span>
+                </span>
+                {onOpenMasteryChips && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onClose();
+                      onOpenMasteryChips();
+                    }}
+                    className="text-amber-300 hover:underline font-chakra text-xs font-bold cursor-pointer"
+                  >
+                    Manage Loadout »
+                  </button>
+                )}
+              </div>
+              {DIGI_CHIPS.map((chip) => {
+                const owned = (pet.companionSystems?.ownedChips || []).includes(chip.id);
+                const equipped = (pet.companionSystems?.equippedChips || []).includes(chip.id);
+                const rankLocked = rankProgress.rank < chip.minTamerRank;
+                const canAfford = pet.digiBits >= chip.price;
+                return (
+                  <div
+                    key={chip.id}
+                    className="p-3 rounded-2xl bg-slate-800/65 border border-slate-700/80 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-base">⚡</span>
+                        <span className="font-chakra font-bold text-sm text-white truncate">{chip.name}</span>
+                        <span className="text-[10px] font-chakra text-cyan-300 font-semibold">
+                          Rank {chip.minTamerRank}+ · {chip.category}
+                        </span>
+                      </div>
+                      <p className="text-xs font-chakra text-slate-300 mt-0.5">{chip.shortEffect}</p>
+                    </div>
+                    {owned ? (
+                      <span
+                        className={`px-3 py-1.5 rounded-xl text-xs font-chakra font-bold shrink-0 whitespace-nowrap ${
+                          equipped
+                            ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                            : 'bg-slate-900 border border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {equipped ? 'Equipped' : 'Owned'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={rankLocked || !canAfford}
+                        onClick={() => {
+                          sound.playArcadeSuccess();
+                          onBuyChip(chip.id);
+                        }}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-chakra font-bold text-xs shrink-0 whitespace-nowrap tabular-nums cursor-pointer"
+                      >
+                        {rankLocked ? `Rank ${chip.minTamerRank}` : `${chip.price} Bits`}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Footer info */}

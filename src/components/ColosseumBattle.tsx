@@ -83,6 +83,7 @@ import {
   getTodayColosseumMutator,
   getWeeklyRaidBossTemplate,
 } from '../utils/raidAndMutators';
+import { getChipCombatBonuses } from '../utils/digiChipsAndMastery';
 import type { User } from 'firebase/auth';
 import {
   cancelWaitingBattleRoom,
@@ -126,6 +127,7 @@ import {
   LogIn,
   Sparkles,
   Skull,
+  Layers,
 } from 'lucide-react';
 
 export interface WeeklyRaidCompleteSummary {
@@ -161,6 +163,8 @@ interface ColosseumBattleProps {
     remainingHp: number;
   }) => WeeklyRaidCompleteSummary | null;
   onOpenMemoryCard?: (entry: DigiMemoryEntry) => void;
+  onOpenSpire?: () => void;
+  onRecordCombatStats?: (stats: { perfectHits?: number; assistUses?: number }) => void;
 }
 
 type ColosseumArenaId =
@@ -276,6 +280,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onSelectAssistPartner,
   onRaidComplete,
   onOpenMemoryCard,
+  onOpenSpire,
+  onRecordCombatStats,
 }) => {
   const MAX_RAID_TURNS = 7;
   const prefersReducedMotion = useReducedMotion();
@@ -329,6 +335,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const guardTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
   const [timingComboStreak, setTimingComboStreak] = useState<number>(0);
   const timingComboRef = useRef<number>(0);
+  const perfectHitsRef = useRef<number>(0);
+  const chipBonuses = useMemo(
+    () => getChipCombatBonuses(pet.companionSystems?.equippedChips),
+    [pet.companionSystems?.equippedChips]
+  );
 
   // Daily Mutator, Tag-Team Assist & Weekly Raid Boss state
   const [mutatorEnabled, setMutatorEnabled] = useState<boolean>(true);
@@ -631,7 +642,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     if (!species) return;
 
     const stats = getEffectiveBattleStats(pet, species);
-    const startingHp = Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp));
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
 
@@ -643,13 +655,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       crest: species.crest || 'courage',
       element: playerEl,
       currentHp: startingHp,
-      maxHp: stats.maxHp,
+      maxHp: chipMaxHp,
       mp: stats.maxMp,
       maxMp: stats.maxMp,
       sp: 0,
-      atk: stats.offense,
-      def: stats.defense,
-      spd: stats.speed,
+      atk: Math.round(stats.offense * chipBonuses.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult),
       brains: stats.brains,
       signatureMove: species.signatureMove,
       equippedMoves,
@@ -773,7 +785,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const buildLocalBattleFighter = (): BattleFighter | null => {
     if (!species) return null;
     const stats = getEffectiveBattleStats(pet, species);
-    const startingHp = Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp));
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
     return {
@@ -784,13 +797,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       crest: species.crest || 'courage',
       element: playerEl,
       currentHp: startingHp,
-      maxHp: stats.maxHp,
+      maxHp: chipMaxHp,
       mp: stats.maxMp,
       maxMp: stats.maxMp,
       sp: 0,
-      atk: stats.offense,
-      def: stats.defense,
-      spd: stats.speed,
+      atk: Math.round(stats.offense * chipBonuses.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult),
       brains: stats.brains,
       signatureMove: species.signatureMove,
       equippedMoves,
@@ -858,6 +871,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       guardTimingRef.current = quality === 'miss' ? 'none' : quality;
     }
     if (quality === 'perfect') {
+      perfectHitsRef.current += 1;
       const next = Math.min(6, timingComboRef.current + 1);
       timingComboRef.current = next;
       setTimingComboStreak(next);
@@ -887,6 +901,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineError(null);
     setActiveTimingEvent(null);
     timingComboRef.current = 0;
+    perfectHitsRef.current = 0;
     setTimingComboStreak(0);
     setAssistUsedThisBattle(false);
     setActiveAssistFlash(null);
@@ -937,8 +952,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setRaidSummary(null);
     raidReportedRef.current = false;
 
+    perfectHitsRef.current = 0;
     const stats = getEffectiveBattleStats(pet, species);
-    const startingHp = Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp));
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
 
@@ -950,13 +967,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       crest: species.crest || 'courage',
       element: playerEl,
       currentHp: startingHp,
-      maxHp: stats.maxHp,
+      maxHp: chipMaxHp,
       mp: stats.maxMp,
       maxMp: stats.maxMp,
       sp: 0,
-      atk: stats.offense,
-      def: stats.defense,
-      spd: stats.speed,
+      atk: Math.round(stats.offense * chipBonuses.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult),
       brains: stats.brains,
       signatureMove: species.signatureMove,
       equippedMoves,
@@ -1973,7 +1990,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         const streakStacks = guardQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
         const comboGuardBonus = Math.min(0.2, streakStacks * 0.04);
         const baseGuardMult = guardQ === 'perfect' ? 0.65 : guardQ === 'good' ? 0.82 : 1.0;
-        const guardMult = Math.max(0.45, baseGuardMult - comboGuardBonus);
+        const guardMult = Math.max(0.42, baseGuardMult - comboGuardBonus - chipBonuses.shieldBonusPct);
         const finalOppDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult));
 
         if (res.dodged) {
@@ -2511,7 +2528,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       movePower: 0,
       moveElement: playerEl,
       damageScaleMult: mutMods.damageScaleMult,
-      bonusCritChance: mutMods.bonusCritChance,
+      bonusCritChance: mutMods.bonusCritChance + chipBonuses.critChanceBonus,
     });
 
     strikeTimingRef.current = 'none';
@@ -2553,7 +2570,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       prev
         ? {
             ...prev,
-            sp: Math.min(100, prev.sp + 20 + mutMods.extraSpOnAttack),
+            sp: Math.min(100, prev.sp + 20 + mutMods.extraSpOnAttack + chipBonuses.strikeSpBonus),
             mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + mpGain),
           }
         : null
@@ -2585,8 +2602,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           : strikeQ === 'good'
           ? 1.12
           : 1.0;
-      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
-      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      const strikeMult =
+        baseStrikeMult +
+        Math.min(0.3, streakStacks * 0.06) +
+        (strikeQ === 'perfect' ? chipBonuses.perfectTimingBonus : 0);
+      let rawFinal = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      if (!res.dodged && res.isCrit && chipBonuses.critDamageBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.critDamageBonus));
+      }
+      if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
+      }
+      const finalDamage = rawFinal;
 
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
@@ -2671,7 +2698,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isSignature: true,
       tacticalEffect: inferSignatureTacticalEffect(playerFighter.signatureMove.type),
       damageScaleMult: mutMods.damageScaleMult,
-      bonusCritChance: mutMods.bonusCritChance,
+      bonusCritChance: mutMods.bonusCritChance + chipBonuses.critChanceBonus,
     });
 
     strikeTimingRef.current = 'none';
@@ -2737,8 +2764,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           : strikeQ === 'good'
           ? 1.12
           : 1.0;
-      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
-      const finalDamage = Math.max(1, Math.round(res.damage * strikeMult));
+      const strikeMult =
+        baseStrikeMult +
+        Math.min(0.3, streakStacks * 0.06) +
+        (strikeQ === 'perfect' ? chipBonuses.perfectTimingBonus : 0);
+      let rawFinal = Math.max(1, Math.round(res.damage * strikeMult));
+      if (res.isCrit && chipBonuses.critDamageBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.critDamageBonus));
+      }
+      if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
+      }
+      const finalDamage = rawFinal;
 
       setOpponentEffect('hit');
       triggerArenaShake();
@@ -2831,7 +2868,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isTechnique: true,
       tacticalEffect: move.tacticalEffect,
       damageScaleMult: mutMods.damageScaleMult,
-      bonusCritChance: mutMods.bonusCritChance,
+      bonusCritChance: mutMods.bonusCritChance + chipBonuses.critChanceBonus,
     });
 
     strikeTimingRef.current = 'none';
@@ -2906,8 +2943,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           : strikeQ === 'good'
           ? 1.12
           : 1.0;
-      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
-      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      const strikeMult =
+        baseStrikeMult +
+        Math.min(0.3, streakStacks * 0.06) +
+        (strikeQ === 'perfect' ? chipBonuses.perfectTimingBonus : 0);
+      let rawFinal = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      if (!res.dodged && res.isCrit && chipBonuses.critDamageBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.critDamageBonus));
+      }
+      if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
+      }
+      const finalDamage = rawFinal;
 
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
@@ -3002,12 +3049,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       'text-cyan-300 font-bold'
     );
 
+    const shieldMp = 12 + chipBonuses.shieldMpGain;
     setPlayerFighter((prev) =>
       prev
         ? {
             ...prev,
             sp: Math.min(100, prev.sp + 10),
-            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 12),
+            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + shieldMp),
             currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + crystalHeal) - dotPlayer.totalDotDamage),
           }
         : null
@@ -3263,6 +3311,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         victoryStatYield
       );
     }
+    onRecordCombatStats?.({
+      perfectHits: perfectHitsRef.current,
+      assistUses: assistUsedThisBattle ? 1 : 0,
+    });
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
@@ -3293,6 +3345,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         playerFighter ? Math.max(0, playerFighter.currentHp) : 0
       );
     }
+    onRecordCombatStats?.({
+      perfectHits: perfectHitsRef.current,
+      assistUses: assistUsedThisBattle ? 1 : 0,
+    });
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
@@ -3325,6 +3381,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         won ? victoryStatYield : undefined
       );
     }
+    onRecordCombatStats?.({
+      perfectHits: perfectHitsRef.current,
+      assistUses: assistUsedThisBattle ? 1 : 0,
+    });
+    perfectHitsRef.current = 0;
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
@@ -3727,6 +3788,35 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     className="min-h-[40px] px-3 py-1.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
                   >
                     Explore
+                  </button>
+                </div>
+              )}
+
+              {onOpenSpire && (
+                <div
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenSpire();
+                  }}
+                  className="p-3.5 bg-gradient-to-r from-purple-950/90 to-slate-900 border border-purple-500/40 hover:border-purple-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 sm:col-span-2"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center shrink-0">
+                      <Layers className="w-5 h-5 text-purple-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h5 className="font-chakra font-bold text-white text-sm">Infinity Spire Gauntlet</h5>
+                      <p className="text-slate-300 text-[11px] truncate">
+                        Endless Climb · Floor 3/6/9 Relics · Best Floor {pet.companionSystems?.spireRecord?.bestFloor || 0}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="min-h-[40px] px-3 py-1.5 bg-purple-400 hover:bg-purple-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                  >
+                    Climb
                   </button>
                 </div>
               )}

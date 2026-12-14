@@ -1,0 +1,1217 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
+import { Flame, Layers, Shield, Sparkles, Swords, Trophy, Users, X, Zap } from 'lucide-react';
+import {
+  BattleFighter,
+  BattleMove,
+  DigimonSpecies,
+  PetState,
+  TamerPublicSnapshot,
+} from '../types/digimon';
+import { DIGIMON_DATABASE } from '../data/digidex';
+import {
+  classifyAttackVisual,
+  getBasicAttackVisual,
+  getEffectiveBattleStats,
+  getEquippedBattleMoves,
+  getOpponentTechniquesForSpecies,
+  getSpeciesElementType,
+  mapMoveTypeToElement,
+} from '../data/battleTechniques';
+import {
+  CombatStatusState,
+  chooseSmartAiAction,
+  createInitialCombatStatus,
+  getEffectiveDef,
+  inferSignatureTacticalEffect,
+  resolveTacticalAttack,
+  tickEndOfTurnStatuses,
+} from '../utils/battleMechanics';
+import { getChipCombatBonuses, DIGI_CHIP_MAP } from '../utils/digiChipsAndMastery';
+import { getAssistAttributeBonusLabel, resolveAssistStrike } from '../utils/digiFarm';
+import { fetchSpireLeaderboard } from '../utils/tamerPlaza';
+import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
+import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
+import { DigimonSprite } from './DigimonSprite';
+import { sound, triggerHaptic } from '../utils/audio';
+
+export interface InfinitySpireFinishResult {
+  highestFloorReached: number;
+  floorsCleared: number;
+  bitsEarned: number;
+  battleExpEarned: number;
+  perfectHits: number;
+  assistUses: number;
+  winElement?: string;
+}
+
+interface InfinitySpireModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  pet: PetState;
+  species?: DigimonSpecies;
+  authUser: User | null;
+  onCompleteRun: (result: InfinitySpireFinishResult) => void;
+}
+
+interface SpireRunBuffs {
+  atkPct: number;
+  defPct: number;
+  critBonus: number;
+  timingBonus: number;
+}
+
+const ALL_SPECIES_LIST = Object.values(DIGIMON_DATABASE).filter((s) => s.stage !== 'egg');
+
+function pickSpireOpponentSpecies(floor: number): DigimonSpecies {
+  const tierStages =
+    floor <= 2
+      ? ['rookie']
+      : floor <= 4
+      ? ['champion', 'rookie']
+      : floor <= 7
+      ? ['champion', 'ultimate']
+      : floor <= 10
+      ? ['ultimate', 'mega']
+      : ['mega'];
+  const pool = ALL_SPECIES_LIST.filter((s) => tierStages.includes(s.stage));
+  const list = pool.length > 0 ? pool : ALL_SPECIES_LIST;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
+  isOpen,
+  onClose,
+  pet,
+  species,
+  authUser,
+  onCompleteRun,
+}) => {
+  const [phase, setPhase] = useState<'lobby' | 'combat' | 'rest' | 'summary'>('lobby');
+  const [floor, setFloor] = useState<number>(1);
+  const [spireTokens, setSpireTokens] = useState<number>(0);
+  const [floorsCleared, setFloorsCleared] = useState<number>(0);
+  const [bitsEarned, setBitsEarned] = useState<number>(0);
+  const [perfectHits, setPerfectHits] = useState<number>(0);
+  const [assistUses, setAssistUses] = useState<number>(0);
+  const [comboStreak, setComboStreak] = useState<number>(0);
+  const [runBuffs, setRunBuffs] = useState<SpireRunBuffs>({
+    atkPct: 0,
+    defPct: 0,
+    critBonus: 0,
+    timingBonus: 0,
+  });
+
+  const [playerFighter, setPlayerFighter] = useState<BattleFighter | null>(null);
+  const [oppFighter, setOppFighter] = useState<BattleFighter | null>(null);
+  const [playerStatus, setPlayerStatus] = useState<CombatStatusState>(createInitialCombatStatus);
+  const [oppStatus, setOppStatus] = useState<CombatStatusState>(createInitialCombatStatus);
+  const [turnBusy, setTurnBusy] = useState<boolean>(false);
+  const [assistUsedThisFloor, setAssistUsedThisFloor] = useState<boolean>(false);
+  const [miracleUsedThisFloor, setMiracleUsedThisFloor] = useState<boolean>(false);
+  const [combatLogs, setCombatLogs] = useState<string[]>([]);
+  const [timingEvent, setTimingEvent] = useState<BattleTimingEvent | null>(null);
+  const [activeVfx, setActiveVfx] = useState<ActiveBattleVfx | null>(null);
+  const [playerAnim, setPlayerAnim] = useState<'idle' | 'attack_melee' | 'happy'>('idle');
+  const [oppAnim, setOppAnim] = useState<'idle' | 'attack_melee'>('idle');
+
+  const [leaderboard, setLeaderboard] = useState<TamerPublicSnapshot[]>([]);
+  const [loadingBoard, setLoadingBoard] = useState<boolean>(false);
+
+  const pendingActionRef = useRef<{
+    type: 'strike' | 'signature' | 'technique' | 'shield';
+    move?: BattleMove;
+  } | null>(null);
+  const vfxIdRef = useRef<number>(1);
+  const timingIdRef = useRef<number>(1);
+  const floorCompleteRef = useRef<boolean>(false);
+  const runReportedRef = useRef<boolean>(false);
+
+  const chipBonuses = useMemo(
+    () => getChipCombatBonuses(pet.companionSystems?.equippedChips),
+    [pet.companionSystems?.equippedChips]
+  );
+
+  const assistSpecies = useMemo(() => {
+    const id = pet.companionSystems?.assistPartnerSpeciesId;
+    if (!id || id === pet.currentSpeciesId) return undefined;
+    const sp = DIGIMON_DATABASE[id];
+    return sp && sp.stage !== 'egg' ? sp : undefined;
+  }, [pet.companionSystems?.assistPartnerSpeciesId, pet.currentSpeciesId]);
+
+  const personalBest = pet.companionSystems?.spireRecord?.bestFloor || 0;
+
+  useEffect(() => {
+    if (!isOpen) {
+      setPhase('lobby');
+      setTimingEvent(null);
+      setActiveVfx(null);
+      pendingActionRef.current = null;
+      return;
+    }
+    if (authUser?.emailVerified) {
+      setLoadingBoard(true);
+      fetchSpireLeaderboard()
+        .then((rows) => setLeaderboard(rows))
+        .catch(() => {})
+        .finally(() => setLoadingBoard(false));
+    }
+  }, [isOpen, authUser?.emailVerified]);
+
+  const spawnFloor = useCallback(
+    (
+      targetFloor: number,
+      carryHp: number | null,
+      carryMp: number | null,
+      carrySp: number,
+      buffs: SpireRunBuffs
+    ) => {
+      if (!species) return;
+      const base = getEffectiveBattleStats(pet, species);
+      const maxHp = Math.max(40, Math.round(base.maxHp * chipBonuses.hpMult));
+      const maxMp = Math.max(30, base.maxMp);
+      const pFighter: BattleFighter = {
+        id: 'spire-player',
+        name: pet.nickname?.trim() || species.name,
+        speciesId: species.id,
+        stage: pet.stage,
+        crest: species.crest,
+        element: getSpeciesElementType(species),
+        currentHp: carryHp === null ? maxHp : Math.max(1, Math.min(maxHp, carryHp)),
+        maxHp,
+        mp: carryMp === null ? maxMp : Math.max(0, Math.min(maxMp, carryMp)),
+        maxMp,
+        sp: carrySp,
+        atk: Math.round(base.offense * chipBonuses.atkMult * (1 + buffs.atkPct)),
+        def: Math.round(base.defense * chipBonuses.defMult * (1 + buffs.defPct)),
+        spd: Math.round(base.speed * chipBonuses.spdMult),
+        brains: base.brains,
+        signatureMove: species.signatureMove,
+        equippedMoves: getEquippedBattleMoves(pet, species),
+        isPlayer: true,
+      };
+
+      const oppSp = pickSpireOpponentSpecies(targetFloor);
+      const scale = 0.72 + targetFloor * 0.12;
+      const oMaxHp = Math.max(55, Math.round(base.maxHp * scale * (targetFloor % 3 === 0 ? 1.18 : 1.0)));
+      const oFighter: BattleFighter = {
+        id: `spire-opp-${targetFloor}`,
+        name: targetFloor % 3 === 0 ? `${oppSp.name} (Guardian)` : oppSp.name,
+        speciesId: oppSp.id,
+        stage: oppSp.stage,
+        crest: oppSp.crest,
+        element: getSpeciesElementType(oppSp),
+        currentHp: oMaxHp,
+        maxHp: oMaxHp,
+        mp: Math.max(40, Math.round(base.maxMp * scale)),
+        maxMp: Math.max(40, Math.round(base.maxMp * scale)),
+        sp: 0,
+        atk: Math.max(12, Math.round(base.offense * scale * 0.9)),
+        def: Math.max(10, Math.round(base.defense * scale * 0.85)),
+        spd: Math.max(10, Math.round(base.speed * scale * 0.88)),
+        brains: Math.max(10, Math.round(base.brains * scale * 0.85)),
+        signatureMove: oppSp.signatureMove,
+        equippedMoves: getOpponentTechniquesForSpecies(oppSp),
+        isPlayer: false,
+      };
+
+      floorCompleteRef.current = false;
+      setPlayerFighter(pFighter);
+      setOppFighter(oFighter);
+      setPlayerStatus(createInitialCombatStatus());
+      setOppStatus(createInitialCombatStatus());
+      setTurnBusy(false);
+      setAssistUsedThisFloor(false);
+      setMiracleUsedThisFloor(false);
+      setCombatLogs([
+        `Floor ${targetFloor}: ${oFighter.name} appeared!`,
+      ]);
+    },
+    [pet, species, chipBonuses]
+  );
+
+  const handleStartRun = () => {
+    if (!species || pet.stage === 'egg' || pet.isDead) {
+      sound.playAlert();
+      return;
+    }
+    sound.playButton();
+    const freshBuffs: SpireRunBuffs = { atkPct: 0, defPct: 0, critBonus: 0, timingBonus: 0 };
+    runReportedRef.current = false;
+    setFloor(1);
+    setSpireTokens(0);
+    setFloorsCleared(0);
+    setBitsEarned(0);
+    setPerfectHits(0);
+    setAssistUses(0);
+    setComboStreak(0);
+    setRunBuffs(freshBuffs);
+    spawnFloor(1, null, null, 0, freshBuffs);
+    setPhase('combat');
+  };
+
+  const finalizeRun = useCallback(
+    (clearedCount: number, totalBits: number, highestReached: number, pHits: number, aUses: number) => {
+      if (runReportedRef.current) return;
+      runReportedRef.current = true;
+      const result: InfinitySpireFinishResult = {
+        highestFloorReached: highestReached,
+        floorsCleared: clearedCount,
+        bitsEarned: totalBits,
+        battleExpEarned: clearedCount * 14,
+        perfectHits: pHits,
+        assistUses: aUses,
+        winElement: species ? getSpeciesElementType(species) : undefined,
+      };
+      setPhase('summary');
+      onCompleteRun(result);
+    },
+    [onCompleteRun, species]
+  );
+
+  const runEnemyTurn = useCallback(
+    (
+      curPlayer: BattleFighter,
+      curOpp: BattleFighter,
+      curPStatus: CombatStatusState,
+      curOStatus: CombatStatusState,
+      clearedSoFar: number,
+      bitsSoFar: number,
+      pHits: number,
+      aUses: number,
+      usedMiracle: boolean,
+      guardMult: number
+    ) => {
+      window.setTimeout(() => {
+        if (floorCompleteRef.current) return;
+
+        // Tick DoTs on opponent before opponent acts
+        const dotOpp = tickEndOfTurnStatuses(curOpp, curOStatus);
+        let nextOppHp = Math.max(0, curOpp.currentHp - dotOpp.totalDotDamage);
+        const nextOppStatus = dotOpp.nextStatus;
+        if (dotOpp.totalDotDamage > 0) {
+          setCombatLogs((prev) => [`${curOpp.name} took ${dotOpp.totalDotDamage} DoT damage!`, ...prev].slice(0, 6));
+        }
+
+        if (nextOppHp <= 0) {
+          floorCompleteRef.current = true;
+          const nextCleared = clearedSoFar + 1;
+          const floorBits = 22 + floor * 12;
+          const nextBits = bitsSoFar + floorBits;
+          setFloorsCleared(nextCleared);
+          setBitsEarned(nextBits);
+          setSpireTokens((t) => t + (floor % 3 === 0 ? 3 : 2));
+          sound.playSuccess();
+          window.setTimeout(() => {
+            if (floor % 3 === 0) {
+              setPhase('rest');
+            } else {
+              const nextF = floor + 1;
+              setFloor(nextF);
+              spawnFloor(nextF, curPlayer.currentHp, curPlayer.mp ?? 40, curPlayer.sp, runBuffs);
+            }
+          }, 550);
+          return;
+        }
+
+        const oppSp = DIGIMON_DATABASE[curOpp.speciesId];
+        const aiPick = chooseSmartAiAction({
+          opponent: { ...curOpp, currentHp: nextOppHp },
+          player: curPlayer,
+          oppStatus: nextOppStatus,
+          playerStatus: curPStatus,
+          oppSpecies: oppSp,
+        });
+
+        if (aiPick.kind === 'shield') {
+          setOppFighter((prev) => (prev ? { ...prev, currentHp: nextOppHp } : prev));
+          setOppStatus({ ...nextOppStatus, defending: true, charged: false });
+          setCombatLogs((prev) => [`${curOpp.name} raised a Digi-Shield!`, ...prev].slice(0, 6));
+          setTurnBusy(false);
+          return;
+        }
+
+        if (aiPick.kind === 'charge') {
+          setOppFighter((prev) => (prev ? { ...prev, currentHp: nextOppHp, sp: Math.min(100, prev.sp + 20) } : prev));
+          setOppStatus({ ...nextOppStatus, charged: true, defending: false });
+          setCombatLogs((prev) => [`${curOpp.name} charged its energy!`, ...prev].slice(0, 6));
+          setTurnBusy(false);
+          return;
+        }
+
+        const movePower =
+          aiPick.kind === 'signature'
+            ? curOpp.signatureMove.power
+            : aiPick.kind === 'technique' && aiPick.move
+            ? aiPick.move.power
+            : 28;
+        const moveEl =
+          aiPick.kind === 'signature'
+            ? mapMoveTypeToElement(curOpp.signatureMove, oppSp)
+            : aiPick.kind === 'technique' && aiPick.move
+            ? aiPick.move.element
+            : getSpeciesElementType(oppSp);
+        const moveName =
+          aiPick.kind === 'signature'
+            ? curOpp.signatureMove.name
+            : aiPick.kind === 'technique' && aiPick.move
+            ? aiPick.move.name
+            : 'Strike';
+
+        setOppAnim('attack_melee');
+        const vfxSpec =
+          aiPick.kind === 'signature'
+            ? classifyAttackVisual(curOpp.signatureMove, oppSp)
+            : aiPick.kind === 'technique' && aiPick.move
+            ? classifyAttackVisual(aiPick.move, oppSp)
+            : getBasicAttackVisual(moveEl, oppSp);
+        setActiveVfx({
+          id: vfxIdRef.current++,
+          attacker: 'opponent',
+          attackerSpeciesId: curOpp.speciesId,
+          spec: vfxSpec,
+          moveName,
+        });
+
+        const res = resolveTacticalAttack({
+          attacker: { ...curOpp, currentHp: nextOppHp },
+          defender: curPlayer,
+          attackerStatus: nextOppStatus,
+          defenderStatus: curPStatus,
+          movePower,
+          moveElement: moveEl,
+          isSignature: aiPick.kind === 'signature',
+          isTechnique: aiPick.kind === 'technique',
+          tacticalEffect:
+            aiPick.kind === 'signature'
+              ? inferSignatureTacticalEffect(curOpp.signatureMove.type)
+              : aiPick.kind === 'technique'
+              ? aiPick.move.tacticalEffect
+              : undefined,
+        });
+
+        const rawDmg = Math.max(0, Math.round(res.damage * guardMult));
+        let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
+        let miracleTriggered = false;
+        if (finalPlayerHp === 0 && chipBonuses.miracleSurvive && !usedMiracle) {
+          finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
+          miracleTriggered = true;
+          setMiracleUsedThisFloor(true);
+        }
+
+        const updatedPlayer: BattleFighter = {
+          ...curPlayer,
+          currentHp: finalPlayerHp,
+          sp: Math.min(100, curPlayer.sp + 12),
+        };
+        const updatedOpp: BattleFighter = {
+          ...curOpp,
+          currentHp: Math.max(0, nextOppHp - res.recoilDamage),
+          mp:
+            aiPick.kind === 'technique' && aiPick.move
+              ? Math.max(0, (curOpp.mp ?? 0) - aiPick.move.mpCost)
+              : curOpp.mp,
+          sp: aiPick.kind === 'signature' ? 0 : Math.min(100, curOpp.sp + 16),
+        };
+
+        setPlayerFighter(updatedPlayer);
+        setOppFighter(updatedOpp);
+        setOppStatus(res.nextAttackerStatus);
+        setPlayerStatus({ ...res.nextDefenderStatus, defending: false });
+
+        if (res.dodged) {
+          setCombatLogs((prev) => [`${curPlayer.name} dodged ${moveName}!`, ...prev].slice(0, 6));
+        } else {
+          sound.playPunch();
+          triggerHaptic('medium');
+          setCombatLogs((prev) =>
+            [
+              `${curOpp.name} used ${moveName} for ${rawDmg} DMG!${
+                miracleTriggered ? ' Miracle Reboot saved you!' : ''
+              }`,
+              ...prev,
+            ].slice(0, 6)
+          );
+        }
+
+        window.setTimeout(() => {
+          setOppAnim('idle');
+          setActiveVfx(null);
+          if (finalPlayerHp <= 0) {
+            sound.playAlert();
+            finalizeRun(clearedSoFar, bitsSoFar, floor, pHits, aUses);
+          } else {
+            setTurnBusy(false);
+          }
+        }, 420);
+      }, 420);
+    },
+    [floor, runBuffs, spawnFloor, chipBonuses.miracleSurvive, finalizeRun]
+  );
+
+  const handleTimingResult = useCallback(
+    (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => {
+      const pending = pendingActionRef.current;
+      pendingActionRef.current = null;
+      setTimingEvent(null);
+      if (!pending || !playerFighter || !oppFighter) {
+        setTurnBusy(false);
+        return;
+      }
+
+      let nextCombo = comboStreak;
+      let nextPerfectHits = perfectHits;
+      if (quality === 'perfect') {
+        nextCombo = Math.min(5, comboStreak + 1);
+        nextPerfectHits += 1;
+        setComboStreak(nextCombo);
+        setPerfectHits(nextPerfectHits);
+      } else if (quality === 'miss') {
+        nextCombo = 0;
+        setComboStreak(0);
+      }
+
+      if (mode === 'guard') {
+        const shieldMult =
+          (quality === 'perfect' ? 0.5 : quality === 'good' ? 0.72 : 1.0) *
+          Math.max(0.55, 1 - chipBonuses.shieldBonusPct);
+        const mpGain = 8 + chipBonuses.shieldMpGain;
+        const nextPlayer: BattleFighter = {
+          ...playerFighter,
+          mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + mpGain),
+          sp: Math.min(100, playerFighter.sp + 15),
+        };
+        const nextPStatus: CombatStatusState = { ...playerStatus, defending: true, charged: false };
+        setPlayerFighter(nextPlayer);
+        setPlayerStatus(nextPStatus);
+        setCombatLogs((prev) =>
+          [`${playerFighter.name} defended (${quality.toUpperCase()}) & gained +${mpGain} MP!`, ...prev].slice(0, 6)
+        );
+        runEnemyTurn(
+          nextPlayer,
+          oppFighter,
+          nextPStatus,
+          oppStatus,
+          floorsCleared,
+          bitsEarned,
+          nextPerfectHits,
+          assistUses,
+          miracleUsedThisFloor,
+          shieldMult
+        );
+        return;
+      }
+
+      const comboMult = nextCombo > 0 ? 1 + nextCombo * 0.05 : 1.0;
+      const timingMult =
+        quality === 'perfect'
+          ? (1.28 + chipBonuses.perfectTimingBonus + runBuffs.timingBonus) * comboMult
+          : quality === 'good'
+          ? 1.08 * comboMult
+          : 0.92;
+
+      const isSig = pending.type === 'signature';
+      const isTech = pending.type === 'technique' && Boolean(pending.move);
+      const movePower = isSig
+        ? playerFighter.signatureMove.power
+        : isTech && pending.move
+        ? pending.move.power
+        : 28;
+      const moveEl = isSig
+        ? mapMoveTypeToElement(playerFighter.signatureMove, species)
+        : isTech && pending.move
+        ? pending.move.element
+        : getSpeciesElementType(species);
+      const moveName = isSig
+        ? playerFighter.signatureMove.name
+        : isTech && pending.move
+        ? pending.move.name
+        : 'Strike';
+
+      setPlayerAnim('attack_melee');
+      setActiveVfx({
+        id: vfxIdRef.current++,
+        attacker: 'player',
+        attackerSpeciesId: playerFighter.speciesId,
+        spec: isSig
+          ? classifyAttackVisual(playerFighter.signatureMove, species)
+          : isTech && pending.move
+          ? classifyAttackVisual(pending.move, species)
+          : getBasicAttackVisual(moveEl, species),
+        moveName,
+      });
+
+      const res = resolveTacticalAttack({
+        attacker: playerFighter,
+        defender: oppFighter,
+        attackerStatus: playerStatus,
+        defenderStatus: oppStatus,
+        movePower,
+        moveElement: moveEl,
+        isSignature: isSig,
+        isTechnique: isTech,
+        tacticalEffect: isSig
+          ? inferSignatureTacticalEffect(playerFighter.signatureMove.type)
+          : pending.move?.tacticalEffect,
+        bonusCritChance: chipBonuses.critChanceBonus + runBuffs.critBonus,
+        timingDamageMult: timingMult,
+      });
+
+      let dmg = res.damage;
+      if (res.isCrit && chipBonuses.critDamageBonus > 0) {
+        dmg = Math.round(dmg * (1 + chipBonuses.critDamageBonus));
+      }
+      if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
+        dmg = Math.round(dmg * (1 + chipBonuses.superEffectiveBonus));
+      }
+
+      const vampHeal = chipBonuses.lifestealPct > 0 ? Math.round(dmg * chipBonuses.lifestealPct) : 0;
+      const totalHeal = res.drainHeal + vampHeal;
+      const nextPlayerHp = Math.max(
+        1,
+        Math.min(playerFighter.maxHp, playerFighter.currentHp + totalHeal - res.recoilDamage)
+      );
+      const nextOppHp = Math.max(0, oppFighter.currentHp - dmg);
+
+      const nextDefenderStatus = { ...res.nextDefenderStatus };
+      if (
+        chipBonuses.statusChancePct > 0 &&
+        nextDefenderStatus.burnTurns <= 0 &&
+        Math.random() < chipBonuses.statusChancePct
+      ) {
+        nextDefenderStatus.burnTurns = 2;
+      }
+
+      const nextPlayer: BattleFighter = {
+        ...playerFighter,
+        currentHp: nextPlayerHp,
+        mp: isTech && pending.move ? Math.max(0, (playerFighter.mp || 0) - pending.move.mpCost) : playerFighter.mp,
+        sp: isSig ? 0 : Math.min(100, playerFighter.sp + 18 + chipBonuses.strikeSpBonus),
+      };
+      const nextOpp: BattleFighter = {
+        ...oppFighter,
+        currentHp: nextOppHp,
+      };
+
+      setPlayerFighter(nextPlayer);
+      setOppFighter(nextOpp);
+      setPlayerStatus(res.nextAttackerStatus);
+      setOppStatus(nextDefenderStatus);
+
+      if (res.dodged) {
+        setCombatLogs((prev) => [`${oppFighter.name} dodged ${moveName}!`, ...prev].slice(0, 6));
+      } else {
+        sound.playBlast();
+        triggerHaptic('medium');
+        setCombatLogs((prev) =>
+          [
+            `${playerFighter.name} used ${moveName} (${quality.toUpperCase()}) for ${dmg} DMG!${
+              vampHeal > 0 ? ` +${vampHeal} HP` : ''
+            }`,
+            ...prev,
+          ].slice(0, 6)
+        );
+      }
+
+      window.setTimeout(() => {
+        setPlayerAnim('idle');
+        setActiveVfx(null);
+        if (nextOppHp <= 0) {
+          floorCompleteRef.current = true;
+          const nextCleared = floorsCleared + 1;
+          const floorBits = 22 + floor * 12;
+          const nextBits = bitsEarned + floorBits;
+          setFloorsCleared(nextCleared);
+          setBitsEarned(nextBits);
+          setSpireTokens((t) => t + (floor % 3 === 0 ? 3 : 2));
+          sound.playSuccess();
+          window.setTimeout(() => {
+            if (floor % 3 === 0) {
+              setPhase('rest');
+            } else {
+              const nextF = floor + 1;
+              setFloor(nextF);
+              spawnFloor(nextF, nextPlayer.currentHp, nextPlayer.mp ?? 40, nextPlayer.sp, runBuffs);
+            }
+          }, 500);
+          return;
+        }
+        runEnemyTurn(
+          nextPlayer,
+          nextOpp,
+          res.nextAttackerStatus,
+          nextDefenderStatus,
+          floorsCleared,
+          bitsEarned,
+          nextPerfectHits,
+          assistUses,
+          miracleUsedThisFloor,
+          1.0
+        );
+      }, 420);
+    },
+    [
+      playerFighter,
+      oppFighter,
+      comboStreak,
+      perfectHits,
+      chipBonuses,
+      playerStatus,
+      oppStatus,
+      floorsCleared,
+      bitsEarned,
+      assistUses,
+      miracleUsedThisFloor,
+      runEnemyTurn,
+      runBuffs,
+      species,
+      floor,
+      spawnFloor,
+    ]
+  );
+
+  const launchPlayerAction = (
+    type: 'strike' | 'signature' | 'technique' | 'shield' | 'charge' | 'assist',
+    move?: BattleMove
+  ) => {
+    if (turnBusy || timingEvent || !playerFighter || !oppFighter || floorCompleteRef.current) return;
+
+    if (type === 'charge') {
+      sound.playButton();
+      setTurnBusy(true);
+      const nextP: BattleFighter = {
+        ...playerFighter,
+        mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + 18),
+        sp: Math.min(100, playerFighter.sp + 24),
+      };
+      const nextPS: CombatStatusState = { ...playerStatus, charged: true, defending: false };
+      setPlayerFighter(nextP);
+      setPlayerStatus(nextPS);
+      setCombatLogs((prev) => [`${playerFighter.name} charged SP & MP!`, ...prev].slice(0, 6));
+      runEnemyTurn(
+        nextP,
+        oppFighter,
+        nextPS,
+        oppStatus,
+        floorsCleared,
+        bitsEarned,
+        perfectHits,
+        assistUses,
+        miracleUsedThisFloor,
+        1.0
+      );
+      return;
+    }
+
+    if (type === 'assist' && assistSpecies && !assistUsedThisFloor) {
+      sound.playSuccess();
+      setTurnBusy(true);
+      setAssistUsedThisFloor(true);
+      const nextAssists = assistUses + 1;
+      setAssistUses(nextAssists);
+      const outcome = resolveAssistStrike({
+        assistSpecies,
+        playerFighter,
+        opponentFighter: oppFighter,
+        playerStatus,
+        opponentStatus: oppStatus,
+      });
+      const nextPlayer: BattleFighter = {
+        ...playerFighter,
+        currentHp: Math.min(playerFighter.maxHp, playerFighter.currentHp + outcome.healHp),
+        mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + outcome.restoreMp),
+        sp: Math.min(100, playerFighter.sp + outcome.restoreSp),
+      };
+      const nextOpp: BattleFighter = {
+        ...oppFighter,
+        currentHp: Math.max(0, oppFighter.currentHp - outcome.damage),
+      };
+      setPlayerFighter(nextPlayer);
+      setOppFighter(nextOpp);
+      setPlayerStatus(outcome.nextPlayerStatus);
+      setOppStatus(outcome.nextOpponentStatus);
+      setCombatLogs((prev) =>
+        [`Tag Assist: ${assistSpecies.name} dealt ${outcome.damage} DMG! (${outcome.bonusLabel})`, ...prev].slice(0, 6)
+      );
+
+      if (nextOpp.currentHp <= 0) {
+        floorCompleteRef.current = true;
+        const nextCleared = floorsCleared + 1;
+        const floorBits = 22 + floor * 12;
+        const nextBits = bitsEarned + floorBits;
+        setFloorsCleared(nextCleared);
+        setBitsEarned(nextBits);
+        setSpireTokens((t) => t + (floor % 3 === 0 ? 3 : 2));
+        window.setTimeout(() => {
+          if (floor % 3 === 0) {
+            setPhase('rest');
+          } else {
+            const nextF = floor + 1;
+            setFloor(nextF);
+            spawnFloor(nextF, nextPlayer.currentHp, nextPlayer.mp ?? 40, nextPlayer.sp, runBuffs);
+          }
+        }, 500);
+        return;
+      }
+
+      runEnemyTurn(
+        nextPlayer,
+        nextOpp,
+        outcome.nextPlayerStatus,
+        outcome.nextOpponentStatus,
+        floorsCleared,
+        bitsEarned,
+        perfectHits,
+        nextAssists,
+        miracleUsedThisFloor,
+        1.0
+      );
+      return;
+    }
+
+    if (type === 'technique' && move && (playerFighter.mp || 0) < move.mpCost) {
+      sound.playAlert();
+      return;
+    }
+    if (type === 'signature' && playerFighter.sp < 50) {
+      sound.playAlert();
+      return;
+    }
+
+    sound.playButton();
+    setTurnBusy(true);
+    pendingActionRef.current = { type: type as 'strike' | 'signature' | 'technique' | 'shield', move };
+    setTimingEvent({
+      id: timingIdRef.current++,
+      mode: type === 'shield' ? 'guard' : 'strike',
+      durationMs: 1200,
+      label:
+        type === 'shield'
+          ? 'Tap anywhere to Guard!'
+          : `Tap anywhere for ${type === 'signature' ? playerFighter.signatureMove.name : move?.name || 'Strike'}!`,
+    });
+  };
+
+  const handleBuyRestOption = (kind: 'heal' | 'mp' | 'atk' | 'def' | 'crit') => {
+    if (!playerFighter) return;
+    const cost = kind === 'heal' || kind === 'mp' ? 2 : 3;
+    if (spireTokens < cost) {
+      sound.playAlert();
+      return;
+    }
+    sound.playSuccess();
+    setSpireTokens((t) => t - cost);
+    if (kind === 'heal') {
+      setPlayerFighter((p) =>
+        p ? { ...p, currentHp: Math.min(p.maxHp, p.currentHp + Math.round(p.maxHp * 0.45)) } : p
+      );
+    } else if (kind === 'mp') {
+      setPlayerFighter((p) =>
+        p
+          ? {
+              ...p,
+              mp: Math.min(p.maxMp || 100, (p.mp || 0) + Math.round((p.maxMp || 100) * 0.65)),
+              sp: Math.min(100, p.sp + 40),
+            }
+          : p
+      );
+    } else if (kind === 'atk') {
+      setRunBuffs((b) => ({ ...b, atkPct: b.atkPct + 0.18 }));
+    } else if (kind === 'def') {
+      setRunBuffs((b) => ({ ...b, defPct: b.defPct + 0.18 }));
+    } else {
+      setRunBuffs((b) => ({ ...b, critBonus: b.critBonus + 0.12, timingBonus: b.timingBonus + 0.15 }));
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
+      <div className="w-full max-w-3xl bg-slate-900 border border-purple-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[94vh] overflow-y-auto space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-purple-300 text-xs font-chakra font-bold">
+              <Layers className="w-4 h-4 shrink-0" />
+              <span>Endless Gauntlet Mode</span>
+            </div>
+            <h3 className="font-chakra font-bold text-white text-xl sm:text-2xl">
+              Infinity Spire
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playButton();
+              onClose();
+            }}
+            aria-label="Close Infinity Spire"
+            className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {phase === 'lobby' && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-20 h-20 rounded-2xl bg-slate-900 border border-purple-500/40 flex items-center justify-center shrink-0">
+                  <DigimonSprite species={species} action="idle" scale={1.6} />
+                </div>
+                <div>
+                  <h4 className="font-chakra font-bold text-white text-lg">
+                    {pet.nickname?.trim() || species?.name || 'Partner'}
+                  </h4>
+                  <p className="text-xs font-chakra text-slate-300 tabular-nums">
+                    Personal Best: <strong className="text-amber-300">Floor {personalBest}</strong> ·{' '}
+                    Total Cleared: {pet.companionSystems?.spireRecord?.totalFloorsCleared || 0}
+                  </p>
+                  <p className="text-[11px] font-chakra text-slate-400 mt-1">
+                    Active Digi-Chips:{' '}
+                    {(pet.companionSystems?.equippedChips || []).length > 0
+                      ? (pet.companionSystems?.equippedChips || [])
+                          .map((id) => DIGI_CHIP_MAP[id]?.name)
+                          .filter(Boolean)
+                          .join(', ')
+                      : 'None equipped'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!species || pet.stage === 'egg' || pet.isDead}
+                onClick={handleStartRun}
+                className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 disabled:opacity-45 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0"
+              >
+                <Swords className="w-4 h-4" />
+                <span>Enter Floor 1</span>
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-chakra">
+                <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4" />
+                  <span>Spire Climbers Leaderboard</span>
+                </span>
+                {!authUser?.emailVerified && (
+                  <span className="text-slate-400">Sign in to post &amp; view rankings</span>
+                )}
+              </div>
+              {authUser?.emailVerified && (
+                loadingBoard ? (
+                  <p className="text-xs font-chakra text-slate-400">Loading leaderboard...</p>
+                ) : leaderboard.length === 0 ? (
+                  <p className="text-xs font-chakra text-slate-400">
+                    No runs recorded yet — claim the #1 floor record!
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                    {leaderboard.map((row, idx) => (
+                      <div
+                        key={row.uid}
+                        className={`px-3 py-2 rounded-xl border text-xs font-chakra flex items-center justify-between gap-2 tabular-nums ${
+                          row.uid === authUser.uid
+                            ? 'bg-purple-950/50 border-purple-400/60 text-white'
+                            : 'bg-slate-900 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <span className="truncate">
+                          <strong className="text-amber-300">#{idx + 1}</strong> {row.tamerName} ·{' '}
+                          <span className="text-slate-400">{row.tamerTitle}</span>
+                        </span>
+                        <span className="font-bold text-purple-300 shrink-0">
+                          Floor {row.bestSpireFloor}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+        )}
+
+        {phase === 'combat' && playerFighter && oppFighter && (
+          <div className="space-y-3">
+            {/* Floor HUD */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-slate-950 border border-slate-800 text-xs font-chakra tabular-nums">
+              <span className="font-bold text-purple-300">
+                Floor {floor} {floor % 3 === 0 ? '· Guardian Wave' : ''}
+              </span>
+              <span className="text-amber-300 font-bold">
+                Tokens: {spireTokens} · Spoils: +{bitsEarned} Bits
+              </span>
+              <button
+                type="button"
+                onClick={() => finalizeRun(floorsCleared, bitsEarned, floor, perfectHits, assistUses)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer"
+              >
+                Cash Out
+              </button>
+            </div>
+
+            {/* Battle Arena */}
+            <div className="relative p-4 rounded-2xl bg-gradient-to-b from-indigo-950/80 via-slate-950 to-slate-900 border border-purple-500/35 min-h-[230px] flex flex-col justify-between overflow-hidden">
+              <BattleAttackVfx activeVfx={activeVfx} />
+
+              <div className="grid grid-cols-2 gap-4 items-center relative z-10">
+                {/* Player */}
+                <div className="space-y-2">
+                  <div className="text-xs font-chakra">
+                    <div className="font-bold text-white truncate">{playerFighter.name}</div>
+                    <div className="text-[11px] text-emerald-300 tabular-nums">
+                      HP {playerFighter.currentHp}/{playerFighter.maxHp} · MP {playerFighter.mp}/{playerFighter.maxMp} · SP {playerFighter.sp}%
+                    </div>
+                  </div>
+                  <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-400 transition-all"
+                      style={{ width: `${Math.round((playerFighter.currentHp / playerFighter.maxHp) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="pt-2 flex justify-center">
+                    <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} />
+                  </div>
+                </div>
+
+                {/* Opponent */}
+                <div className="space-y-2 text-right">
+                  <div className="text-xs font-chakra">
+                    <div className="font-bold text-rose-200 truncate">{oppFighter.name}</div>
+                    <div className="text-[11px] text-rose-300 tabular-nums">
+                      HP {oppFighter.currentHp}/{oppFighter.maxHp}
+                    </div>
+                  </div>
+                  <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-rose-500 transition-all ml-auto"
+                      style={{ width: `${Math.round((oppFighter.currentHp / oppFighter.maxHp) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="pt-2 flex justify-center">
+                    <DigimonSprite
+                      species={DIGIMON_DATABASE[oppFighter.speciesId]}
+                      action={oppAnim}
+                      facing="left"
+                      scale={1.9}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Combat Log */}
+              <div className="mt-3 pt-2 border-t border-slate-800/80 text-[11px] font-chakra text-slate-300 space-y-0.5 relative z-10">
+                {combatLogs.slice(0, 2).map((line, i) => (
+                  <div key={i} className={i === 0 ? 'text-white font-semibold' : 'text-slate-400'}>
+                    {line}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {timingEvent && (
+              <BattleTimingBar
+                event={timingEvent}
+                comboStreak={comboStreak}
+                onResult={handleTimingResult}
+              />
+            )}
+
+            {/* Controls */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                disabled={turnBusy}
+                onClick={() => launchPlayerAction('strike')}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Swords className="w-4 h-4" />
+                <span>Strike</span>
+              </button>
+              <button
+                type="button"
+                disabled={turnBusy || playerFighter.sp < 50}
+                onClick={() => launchPlayerAction('signature')}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Flame className="w-4 h-4" />
+                <span className="truncate">{playerFighter.signatureMove.name}</span>
+              </button>
+              <button
+                type="button"
+                disabled={turnBusy}
+                onClick={() => launchPlayerAction('shield')}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Shield className="w-4 h-4" />
+                <span>Guard</span>
+              </button>
+              <button
+                type="button"
+                disabled={turnBusy}
+                onClick={() => launchPlayerAction('charge')}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Zap className="w-4 h-4" />
+                <span>Charge (+SP/MP)</span>
+              </button>
+            </div>
+
+            {/* Equipped Techniques & Tag Assist */}
+            <div className="flex flex-wrap gap-2">
+              {(playerFighter.equippedMoves || []).map((move) => (
+                <button
+                  key={move.id}
+                  type="button"
+                  disabled={turnBusy || (playerFighter.mp || 0) < move.mpCost}
+                  onClick={() => launchPlayerAction('technique', move)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 text-xs font-chakra text-slate-200 cursor-pointer"
+                >
+                  {move.name} ({move.mpCost} MP)
+                </button>
+              ))}
+              {assistSpecies && (
+                <button
+                  type="button"
+                  disabled={turnBusy || assistUsedThisFloor}
+                  onClick={() => launchPlayerAction('assist')}
+                  title={getAssistAttributeBonusLabel(assistSpecies.attribute)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-950/70 hover:bg-cyan-900/80 disabled:opacity-40 border border-cyan-500/45 text-xs font-chakra font-bold text-cyan-200 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Assist: {assistSpecies.name}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {phase === 'rest' && playerFighter && (
+          <div className="p-5 rounded-2xl bg-slate-950/90 border border-emerald-500/45 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-chakra font-bold text-white text-lg">
+                  Floor {floor} Cleared — Spire Rest Stop
+                </h4>
+                <p className="text-xs font-chakra text-slate-400">
+                  Spend Spire Tokens on healing or stackable run relics before ascending to Floor {floor + 1}.
+                </p>
+              </div>
+              <div className="text-sm font-chakra font-bold text-amber-300 tabular-nums">
+                {spireTokens} Spire Tokens
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-chakra">
+              <button
+                type="button"
+                disabled={spireTokens < 2}
+                onClick={() => handleBuyRestOption('heal')}
+                className="p-3 rounded-xl bg-slate-900 hover:bg-emerald-950/60 disabled:opacity-45 border border-emerald-500/40 text-left cursor-pointer"
+              >
+                <div className="font-bold text-emerald-300">Nano-Repair (2 Tokens)</div>
+                <div className="text-slate-300 mt-0.5">Restore +45% Max HP ({playerFighter.currentHp}/{playerFighter.maxHp})</div>
+              </button>
+              <button
+                type="button"
+                disabled={spireTokens < 2}
+                onClick={() => handleBuyRestOption('mp')}
+                className="p-3 rounded-xl bg-slate-900 hover:bg-cyan-950/60 disabled:opacity-45 border border-cyan-500/40 text-left cursor-pointer"
+              >
+                <div className="font-bold text-cyan-300">MP Overcharge (2 Tokens)</div>
+                <div className="text-slate-300 mt-0.5">Restore +65% MP &amp; +40 SP</div>
+              </button>
+              <button
+                type="button"
+                disabled={spireTokens < 3}
+                onClick={() => handleBuyRestOption('atk')}
+                className="p-3 rounded-xl bg-slate-900 hover:bg-rose-950/60 disabled:opacity-45 border border-rose-500/40 text-left cursor-pointer"
+              >
+                <div className="font-bold text-rose-300">Power Relic (3 Tokens)</div>
+                <div className="text-slate-300 mt-0.5">+18% Attack for the rest of this run</div>
+              </button>
+              <button
+                type="button"
+                disabled={spireTokens < 3}
+                onClick={() => handleBuyRestOption('crit')}
+                className="p-3 rounded-xl bg-slate-900 hover:bg-amber-950/60 disabled:opacity-45 border border-amber-500/40 text-left cursor-pointer"
+              >
+                <div className="font-bold text-amber-300">Precision Relic (3 Tokens)</div>
+                <div className="text-slate-300 mt-0.5">+12% Crit &amp; +15% Perfect Timing power</div>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  finalizeRun(floorsCleared, bitsEarned, floor, perfectHits, assistUses);
+                }}
+                className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-chakra font-bold text-sm cursor-pointer"
+              >
+                Cash Out ({bitsEarned} Bits)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  const nextF = floor + 1;
+                  setFloor(nextF);
+                  spawnFloor(
+                    nextF,
+                    playerFighter.currentHp,
+                    playerFighter.mp ?? 40,
+                    playerFighter.sp,
+                    runBuffs
+                  );
+                  setPhase('combat');
+                }}
+                className="min-h-[44px] rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-chakra font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Ascend to Floor {floor + 1}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {phase === 'summary' && (
+          <div className="p-5 rounded-2xl bg-slate-950/90 border border-purple-500/45 text-center space-y-4">
+            <Trophy className="w-10 h-10 text-amber-400 mx-auto" />
+            <div>
+              <h4 className="font-chakra font-bold text-white text-xl tabular-nums">
+                Reached Floor {floor} · Cleared {floorsCleared}
+              </h4>
+              <p className="text-xs font-chakra text-slate-400 mt-1">
+                {floorsCleared > personalBest
+                  ? 'New Personal Spire Record saved!'
+                  : `Personal Best: Floor ${Math.max(personalBest, floorsCleared)}`}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs font-chakra tabular-nums">
+              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-amber-300 font-bold">
+                +{bitsEarned} Bits Earned
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-indigo-300 font-bold">
+                +{floorsCleared * 14} Battle EXP
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                onClose();
+              }}
+              className="w-full min-h-[44px] rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-chakra font-bold text-sm cursor-pointer"
+            >
+              Claim &amp; Return
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

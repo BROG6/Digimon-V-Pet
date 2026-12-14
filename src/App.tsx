@@ -20,6 +20,9 @@ import {
   SpriteMicroMood,
   DigiFarmMissionId,
   DigiMemoryEntry,
+  DigiChipId,
+  TamerTitleId,
+  TamerGuestbookGift,
 } from './types/digimon';
 import {
   appendBondMemory,
@@ -91,6 +94,11 @@ import { SettingsModal } from './components/SettingsModal';
 import { FreePlayDigidexModal } from './components/FreePlayDigidexModal';
 import { DailyBountiesModal } from './components/DailyBountiesModal';
 import { ReflexSparringGame, ReflexSparringResult } from './components/ReflexSparringGame';
+import { DataDashGame, DataDashResult } from './components/DataDashGame';
+import { MasteryAndChipsModal } from './components/MasteryAndChipsModal';
+import { PartnerDigestModal } from './components/PartnerDigestModal';
+import { InfinitySpireModal, InfinitySpireFinishResult } from './components/InfinitySpireModal';
+import { TamerPlazaModal, GhostSparWinInfo } from './components/TamerPlazaModal';
 import {
   GridLayoutPresetId,
   GRID_RATIOS_CHANGED_EVENT,
@@ -180,6 +188,7 @@ import {
   advanceDailyBountyState,
   applyDailyBountyClaim,
   ensureTodayDailyBounties,
+  getLocalDateKey,
 } from './utils/dailyBounties';
 import { PixelConfettiBurst } from './components/PixelConfettiBurst';
 import { CloudSaveModal, CloudSyncStatus, GoogleGLogo } from './components/CloudSaveModal';
@@ -241,7 +250,8 @@ import {
   Sprout,
   Settings,
   Cloud,
-  ScrollText
+  ScrollText,
+  Globe,
 } from 'lucide-react';
 import {
   claimFarmExpedition,
@@ -254,6 +264,17 @@ import {
   getWeeklyRaidBossTemplate,
   submitWeeklyRaidScore,
 } from './utils/raidAndMutators';
+import {
+  DIGI_CHIP_MAP,
+  TAMER_TITLE_MAP,
+  MASTERY_CHALLENGES,
+  getAvailableChipSlots,
+  getMasteryState,
+  applyMasteryDelta,
+  claimMasteryChallengeOnPet,
+} from './utils/digiChipsAndMastery';
+import { isDigestUnreadToday } from './utils/partnerDigest';
+import { publishTamerSnapshot } from './utils/tamerPlaza';
 
 const STORAGE_KEY = 'digipet_vpet_save_v1';
 const FREEPLAY_BACKUP_KEY = 'digipet_freeplay_backup_v1';
@@ -474,6 +495,12 @@ export default function App() {
   const [isDigiFarmOpen, setIsDigiFarmOpen] = useState<boolean>(false);
   const [isMemoriesOpen, setIsMemoriesOpen] = useState<boolean>(false);
   const [activeMemoryPreview, setActiveMemoryPreview] = useState<DigiMemoryEntry | null>(null);
+  const [isDataDashOpen, setIsDataDashOpen] = useState<boolean>(false);
+  const [isMasteryModalOpen, setIsMasteryModalOpen] = useState<boolean>(false);
+  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'mastery'>('chips');
+  const [isDigestOpen, setIsDigestOpen] = useState<boolean>(false);
+  const [isSpireOpen, setIsSpireOpen] = useState<boolean>(false);
+  const [isPlazaOpen, setIsPlazaOpen] = useState<boolean>(false);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
   const [isNativePipOpen, setIsNativePipOpen] = useState<boolean>(false);
   const [voiceSyncRev, setVoiceSyncRev] = useState<number>(0);
@@ -2742,6 +2769,38 @@ export default function App() {
     );
   };
 
+  const handleDataDashComplete = (result: DataDashResult) => {
+    const now = Date.now();
+    setPet((prev) => {
+      const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
+      const base = getEffectiveBattleStats(prev, speciesObj);
+      const nextStats = {
+        ...base,
+        speed: base.speed + result.speedGain,
+        offense: base.offense + result.offenseGain,
+      };
+      const updated: PetState = {
+        ...prev,
+        trainingCount: prev.trainingCount + 1,
+        stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
+        effort: Math.min(10, (prev.effort ?? 0) + result.effortGain),
+        energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
+        lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
+        digiBits: prev.digiBits + result.bitsEarned,
+        battleExp: (prev.battleExp ?? 0) + result.battleExpGain,
+        dpPoints: prev.dpPoints + Math.max(4, Math.round(result.score / 30)),
+        battleStats: nextStats,
+        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
+      };
+      return applyMasteryDelta(updated, { dataDashScore: result.score });
+    });
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(
+      `💨 Data Dash Complete! Score ${result.score} · +${result.speedGain} SPD, +${result.offenseGain} OFF, +${result.bitsEarned} Bits!`
+    );
+  };
+
   const handleToggleEquipAttack = (moveId: string) => {
     setPet((prev) => {
       const prevSpecies = DIGIMON_DATABASE[prev.currentSpeciesId];
@@ -3022,6 +3081,22 @@ export default function App() {
     );
   };
 
+  const handleRecordCombatStats = ({
+    perfectHits,
+    assistUses,
+  }: {
+    perfectHits?: number;
+    assistUses?: number;
+  }) => {
+    if (!perfectHits && !assistUses) return;
+    setPet((prev) =>
+      applyMasteryDelta(prev, {
+        perfectCombos: perfectHits || 0,
+        assistStrike: assistUses || 0,
+      })
+    );
+  };
+
   const handleAdventureComplete = (result: AdventureBattleResult) => {
     const prevRank = computeTamerRankProgress(pet).rank;
     const prevCleared = pet.adventureClearedWave?.[result.zoneId] ?? 0;
@@ -3177,6 +3252,12 @@ export default function App() {
           stage: prev.stage,
           timestamp: now,
           statSummary: `STR +${result.strengthGained} · DP +${result.dpGained} · +${result.bitsGained} Bits`,
+        });
+      }
+      if ((result.perfectHits || 0) > 0 || (result.assistUses || 0) > 0) {
+        nextPetState = applyMasteryDelta(nextPetState, {
+          perfectCombos: result.perfectHits || 0,
+          assistStrike: result.assistUses || 0,
         });
       }
       return nextPetState;
@@ -3642,6 +3723,225 @@ export default function App() {
     );
   };
 
+  const handleBuyChip = (chipId: DigiChipId) => {
+    const spec = DIGI_CHIP_MAP[chipId];
+    if (!spec) return;
+    const current = petRef.current;
+    const owned = current.companionSystems?.ownedChips || [];
+    if (owned.includes(chipId)) {
+      showNotification(`⚡ ${spec.name} is already owned.`);
+      return;
+    }
+    if (current.digiBits < spec.price) {
+      sound.playAlert();
+      showNotification(`Need ${spec.price} Bits to unlock ${spec.name}.`);
+      return;
+    }
+    const rank = computeTamerRankProgress(current).rank;
+    const maxSlots = getAvailableChipSlots(rank);
+    const equipped = current.companionSystems?.equippedChips || [];
+    const nextEquipped = equipped.length < maxSlots ? [...equipped, chipId] : equipped;
+
+    setPet((prev) => ({
+      ...prev,
+      digiBits: prev.digiBits - spec.price,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        ownedChips: [...(prev.companionSystems?.ownedChips || []), chipId],
+        equippedChips: nextEquipped,
+      },
+    }));
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(
+      nextEquipped.length > equipped.length
+        ? `⚡ Purchased & equipped ${spec.name}!`
+        : `⚡ Purchased ${spec.name}! Equip it in the Digi-Chip Grid.`
+    );
+  };
+
+  const handleToggleEquipChip = (chipId: DigiChipId) => {
+    const spec = DIGI_CHIP_MAP[chipId];
+    if (!spec) return;
+    const current = petRef.current;
+    const rank = computeTamerRankProgress(current).rank;
+    const maxSlots = getAvailableChipSlots(rank);
+    const owned = current.companionSystems?.ownedChips || [];
+    if (!owned.includes(chipId)) return;
+    const equipped = current.companionSystems?.equippedChips || [];
+    if (equipped.includes(chipId)) {
+      setPet((prev) => ({
+        ...prev,
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          equippedChips: (prev.companionSystems?.equippedChips || []).filter((id) => id !== chipId),
+        },
+      }));
+      sound.playButton();
+      showNotification(`Unequipped ${spec.name}.`);
+      return;
+    }
+    if (equipped.length >= maxSlots) {
+      sound.playAlert();
+      showNotification(`Chip Grid full (${maxSlots}/${maxSlots} slots). Unequip one first!`);
+      return;
+    }
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        equippedChips: [...(prev.companionSystems?.equippedChips || []), chipId],
+      },
+    }));
+    sound.playHappy();
+    showNotification(`⚡ Equipped ${spec.name} into Digi-Chip Grid!`);
+  };
+
+  const handleEquipTitle = (titleId: TamerTitleId) => {
+    const spec = TAMER_TITLE_MAP[titleId];
+    if (!spec) return;
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        equippedTitle: titleId,
+      },
+    }));
+    sound.playHappy();
+    showNotification(`👑 Equipped Tamer Title: "${spec.label}"`);
+  };
+
+  const handleClaimMasteryChallenge = (challengeId: string) => {
+    const outcome = claimMasteryChallengeOnPet(petRef.current, challengeId);
+    if (!outcome) {
+      sound.playAlert();
+      return;
+    }
+    setPet(outcome.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#fbbf24', '#38bdf8', '#c084fc', '#ffffff']);
+    showNotification(
+      `🏆 Mastery Cleared! +${outcome.rewardBits} Bits & Unlocked Title "${outcome.unlockedTitle.label}"!`
+    );
+  };
+
+  const handleSpireComplete = (result: InfinitySpireFinishResult) => {
+    const now = Date.now();
+    const current = petRef.current;
+    const speciesObj = DIGIMON_DATABASE[current.currentSpeciesId];
+    const prevRecord = current.companionSystems?.spireRecord;
+    const nextBestFloor = Math.max(prevRecord?.bestFloor || 0, result.highestFloorReached);
+    const nextSpireRecord = {
+      bestFloor: nextBestFloor,
+      runsCompleted: (prevRecord?.runsCompleted || 0) + 1,
+      totalFloorsCleared: (prevRecord?.totalFloorsCleared || 0) + result.floorsCleared,
+      lastRunAt: now,
+    };
+
+    let nextPet: PetState = {
+      ...current,
+      digiBits: current.digiBits + result.bitsEarned,
+      battleExp: (current.battleExp ?? 0) + result.battleExpEarned,
+      companionSystems: {
+        ...(current.companionSystems || {}),
+        spireRecord: nextSpireRecord,
+      },
+    };
+    nextPet = applyMasteryDelta(nextPet, {
+      perfectCombos: result.perfectHits,
+      assistStrike: result.assistUses,
+      elementWin: result.floorsCleared > 0 ? result.winElement : undefined,
+    });
+    if (result.highestFloorReached >= 3 && speciesObj) {
+      nextPet = appendDigiMemory(nextPet, {
+        kind: 'spire_clear',
+        title: `Infinity Spire Floor ${result.highestFloorReached}`,
+        subtitle: `Cleared ${result.floorsCleared} Spire floor${result.floorsCleared === 1 ? '' : 's'} with ${current.nickname?.trim() || speciesObj.name}`,
+        speciesId: speciesObj.id,
+        digimonName: current.nickname?.trim() || speciesObj.name,
+        stage: current.stage,
+        timestamp: now,
+        statSummary: `Best F${nextBestFloor} · +${result.bitsEarned} Bits`,
+      });
+    }
+    setPet(nextPet);
+
+    if (authUser?.emailVerified) {
+      void publishTamerSnapshot({
+        pet: nextPet,
+        species: speciesObj,
+        bestSpireFloor: nextBestFloor,
+      }).catch(() => {});
+    }
+
+    showNotification(
+      `🗼 Infinity Spire Run Complete (F${result.highestFloorReached})! +${result.bitsEarned} Bits, +${result.battleExpEarned} Battle EXP!`
+    );
+  };
+
+  const handlePlazaPraiseSent = (info: { targetName: string }) => {
+    const now = Date.now();
+    setPet((prev) => {
+      const updated: PetState = {
+        ...prev,
+        digiBits: prev.digiBits + 25,
+        tamerProfile: bumpBondScore(prev.tamerProfile, 3, now),
+      };
+      return applyMasteryDelta(updated, { plazaVisit: 1 });
+    });
+    sound.playVictory();
+    showNotification(`💝 Sent praise to ${info.targetName}'s Room! +25 Bits & +3 Bond!`);
+  };
+
+  const handleClaimIncomingGift = (gift: TamerGuestbookGift) => {
+    setPet((prev) => ({
+      ...prev,
+      digiBits: prev.digiBits + 40,
+    }));
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(`🎁 Claimed +40 Bits visitor gift from ${gift.senderName}!`);
+  };
+
+  const handleGhostSparWin = (info: GhostSparWinInfo) => {
+    const now = Date.now();
+    setPet((prev) => {
+      const updated: PetState = {
+        ...prev,
+        digiBits: prev.digiBits + info.bitsEarned,
+        battleExp: (prev.battleExp ?? 0) + info.battleExpEarned,
+        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'win_battles', 1, now),
+        tamerProfile: bumpBondScore(prev.tamerProfile, 3, now),
+      };
+      return applyMasteryDelta(updated, {
+        ghostWin: 1,
+        perfectCombos: info.perfectHits,
+        assistStrike: info.assistUses,
+        elementWin: info.winElement,
+      });
+    });
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(
+      `👻 Ghost Spar Victory vs ${info.opponentName}! +${info.bitsEarned} Bits & +${info.battleExpEarned} EXP!`
+    );
+  };
+
+  const handleOpenDigest = () => {
+    const todayKey = getLocalDateKey();
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        digest: {
+          lastOpenedDateKey: todayKey,
+        },
+      },
+    }));
+    setIsDigestOpen(true);
+  };
+
   const handleRaidComplete = (payload: {
     damageDealt: number;
     weekKey: string;
@@ -4098,6 +4398,11 @@ export default function App() {
     (s) => evoNowMs >= s.endsAt
   ).length;
   const savedMemories = pet.companionSystems?.digiMemories || [];
+  const masteryState = getMasteryState(pet);
+  const readyMasteryCount = MASTERY_CHALLENGES.filter(
+    (c) => !masteryState.claimedChallengeIds.includes(c.id) && c.getProgress(pet) >= c.target
+  ).length;
+  const unreadDigestToday = isDigestUnreadToday(pet, evoNowMs);
 
   return (
     <div
@@ -5176,6 +5481,79 @@ export default function App() {
                   onClick={() => {
                     sound.playButton();
                     setIsMoreSheetOpen(false);
+                    if (!requireAliveAndHatched()) return;
+                    setIsDataDashOpen(true);
+                  }}
+                  className="p-3 bg-slate-800 hover:bg-sky-950/60 border border-sky-500/40 rounded-2xl flex items-center gap-2.5 text-sky-300 cursor-pointer"
+                >
+                  <Sparkles className="w-5 h-5 text-sky-400 shrink-0" />
+                  <span className="truncate">DATA DASH</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
+                    setMasteryInitialTab('chips');
+                    setIsMasteryModalOpen(true);
+                  }}
+                  className="relative p-3 bg-slate-800 hover:bg-violet-950/60 border border-violet-500/40 rounded-2xl flex items-center gap-2.5 text-violet-300 cursor-pointer"
+                >
+                  <Layers className="w-5 h-5 text-violet-400 shrink-0" />
+                  <span className="truncate">CHIPS &amp; MASTERY</span>
+                  {readyMasteryCount > 0 && (
+                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                      {readyMasteryCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
+                    if (!requireAliveAndHatched()) return;
+                    setIsSpireOpen(true);
+                  }}
+                  className="p-3 bg-slate-800 hover:bg-fuchsia-950/60 border border-fuchsia-500/40 rounded-2xl flex items-center gap-2.5 text-fuchsia-300 cursor-pointer"
+                >
+                  <Swords className="w-5 h-5 text-fuchsia-400 shrink-0" />
+                  <span className="truncate">INFINITY SPIRE</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
+                    setIsPlazaOpen(true);
+                  }}
+                  className="p-3 bg-slate-800 hover:bg-teal-950/60 border border-teal-500/40 rounded-2xl flex items-center gap-2.5 text-teal-300 cursor-pointer"
+                >
+                  <Globe className="w-5 h-5 text-teal-400 shrink-0" />
+                  <span className="truncate">TAMER PLAZA</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
+                    handleOpenDigest();
+                  }}
+                  className="relative p-3 bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                >
+                  <BookOpen className="w-5 h-5 text-amber-400 shrink-0" />
+                  <span className="truncate">PARTNER JOURNAL</span>
+                  {unreadDigestToday && (
+                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                      NEW
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    setIsMoreSheetOpen(false);
                     setIsChatOpen(true);
                   }}
                   className="p-3 bg-slate-800 hover:bg-pink-950/60 border border-pink-500/40 rounded-2xl flex items-center gap-2.5 text-pink-300 cursor-pointer"
@@ -5434,6 +5812,10 @@ export default function App() {
           setIsTrainingOpen(false);
           setIsSparringOpen(true);
         }}
+        onOpenDataDash={() => {
+          setIsTrainingOpen(false);
+          setIsDataDashOpen(true);
+        }}
       />
 
       <ReflexSparringGame
@@ -5441,6 +5823,14 @@ export default function App() {
         isOpen={isSparringOpen}
         onClose={() => setIsSparringOpen(false)}
         onGameComplete={handleSparringComplete}
+      />
+
+      <DataDashGame
+        species={currentSpecies}
+        isOpen={isDataDashOpen}
+        onClose={() => setIsDataDashOpen(false)}
+        bestScore={masteryState.dataDashBestScore}
+        onGameComplete={handleDataDashComplete}
       />
 
       <FoodCatchGame
@@ -5465,6 +5855,11 @@ export default function App() {
         onSelectAssistPartner={handleSelectAssistPartner}
         onRaidComplete={handleRaidComplete}
         onOpenMemoryCard={handleOpenMemoryCard}
+        onOpenSpire={() => {
+          setIsColosseumOpen(false);
+          setIsSpireOpen(true);
+        }}
+        onRecordCombatStats={handleRecordCombatStats}
       />
 
       <AdventureModal
@@ -5520,6 +5915,10 @@ export default function App() {
         onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
         onOpenDigidex={() => setIsDigidexOpen(true)}
         onOpenTamerRank={() => setIsTamerRankOpen(true)}
+        onOpenMasteryChips={(tab = 'chips') => {
+          setMasteryInitialTab(tab);
+          setIsMasteryModalOpen(true);
+        }}
         onEquipSpecialItem={handleEquipSpecialItem}
         onToggleEquipAttack={handleToggleEquipAttack}
         onUpdatePlayerName={handleUpdatePlayerName}
@@ -5533,6 +5932,55 @@ export default function App() {
         onBuyItem={handleBuyShopItem}
         onOpenTamerRank={() => setIsTamerRankOpen(true)}
         onOpenMysteryCapsule={handleOpenMysteryCapsule}
+        onBuyChip={handleBuyChip}
+        onOpenMasteryChips={() => {
+          setMasteryInitialTab('chips');
+          setIsMasteryModalOpen(true);
+        }}
+      />
+
+      <MasteryAndChipsModal
+        isOpen={isMasteryModalOpen}
+        onClose={() => setIsMasteryModalOpen(false)}
+        pet={pet}
+        initialTab={masteryInitialTab}
+        onBuyChip={handleBuyChip}
+        onToggleEquipChip={handleToggleEquipChip}
+        onEquipTitle={handleEquipTitle}
+        onClaimChallenge={handleClaimMasteryChallenge}
+      />
+
+      <PartnerDigestModal
+        isOpen={isDigestOpen}
+        onClose={() => setIsDigestOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        onOpenFarm={() => setIsDigiFarmOpen(true)}
+        onOpenBounties={() => setIsBountiesOpen(true)}
+        onOpenDataDash={() => {
+          if (requireAliveAndHatched()) setIsDataDashOpen(true);
+        }}
+        onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
+      />
+
+      <InfinitySpireModal
+        isOpen={isSpireOpen}
+        onClose={() => setIsSpireOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        authUser={authUser}
+        onCompleteRun={handleSpireComplete}
+      />
+
+      <TamerPlazaModal
+        isOpen={isPlazaOpen}
+        onClose={() => setIsPlazaOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        authUser={authUser}
+        onPraiseSent={handlePlazaPraiseSent}
+        onClaimIncomingGift={handleClaimIncomingGift}
+        onGhostWin={handleGhostSparWin}
       />
 
       <DailyBountiesModal

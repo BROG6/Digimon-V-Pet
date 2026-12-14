@@ -388,6 +388,7 @@ interface TrainingArenaProps {
   onToggleEquipAttack?: (moveId: string) => void;
   onOpenFoodGame: () => void;
   onOpenSparringGame?: () => void;
+  onOpenDataDash?: () => void;
 }
 
 export const TrainingArena: React.FC<TrainingArenaProps> = ({
@@ -400,6 +401,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   onToggleEquipAttack,
   onOpenFoodGame,
   onOpenSparringGame,
+  onOpenDataDash,
 }) => {
   const [activeTab, setActiveTab] = useState<'menu' | 'punch' | 'pendulum' | 'moves'>('menu');
   const [selectedStat, setSelectedStat] = useState<TrainingStatKey>('offense');
@@ -899,8 +901,8 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               })}
             </div>
 
-            {/* Minigame Drills: Meat Catch + Reflex Dodge Sparring */}
-            <div className={`grid grid-cols-1 ${onOpenSparringGame ? 'sm:grid-cols-2' : ''} gap-2.5`}>
+            {/* Minigame Drills: Meat Catch + Reflex Dodge Sparring + Data Dash */}
+            <div className={`grid grid-cols-1 ${onOpenSparringGame && onOpenDataDash ? 'sm:grid-cols-3' : onOpenSparringGame || onOpenDataDash ? 'sm:grid-cols-2' : ''} gap-2.5`}>
               <button
                 onClick={() => {
                   sound.playButton();
@@ -950,6 +952,34 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                     </div>
                   </div>
                   <span className="bg-cyan-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
+                    Play
+                  </span>
+                </button>
+              )}
+
+              {onOpenDataDash && (
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenDataDash();
+                  }}
+                  className="w-full p-3.5 bg-slate-800/80 hover:bg-fuchsia-950/40 border border-slate-700 hover:border-fuchsia-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/35 flex items-center justify-center shrink-0">
+                      <Activity className="w-5 h-5 text-fuchsia-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-chakra font-bold text-white text-sm truncate">
+                        Data Dash
+                      </h4>
+                      <p className="text-slate-400 text-xs truncate">
+                        3-Lane Runner · Bits + SPD + EXP
+                      </p>
+                    </div>
+                  </div>
+                  <span className="bg-fuchsia-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
                     Play
                   </span>
                 </button>

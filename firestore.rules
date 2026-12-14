@@ -650,5 +650,133 @@ service cloud.firestore {
         ]);
       allow delete: if false;
     }
+
+    function isValidSignatureMoveMap(m) {
+      return m is map
+        && m.keys().hasAll(['name', 'power', 'type', 'description', 'soundType'])
+        && m.keys().hasOnly(['name', 'power', 'type', 'description', 'soundType'])
+        && m.name is string && m.name.size() >= 1 && m.name.size() <= 60
+        && m.power is int && m.power >= 0 && m.power <= 9999
+        && m.type is string && m.type.size() >= 1 && m.type.size() <= 24
+        && m.description is string && m.description.size() <= 240
+        && m.soundType in ['blast', 'punch', 'laser', 'howl'];
+    }
+
+    function isValidTamerSnapshot(data, tamerUid) {
+      return data.keys().hasAll([
+          'uid', 'tamerCode', 'tamerName', 'tamerTitle', 'digimonName', 'speciesId',
+          'stage', 'crest', 'element', 'atk', 'def', 'spd', 'brains', 'maxHp', 'maxMp',
+          'signatureMove', 'equippedMoveIds', 'roomTheme', 'roomWeather',
+          'furniturePreview', 'bestSpireFloor', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'tamerCode', 'tamerName', 'tamerTitle', 'digimonName', 'speciesId',
+          'stage', 'crest', 'element', 'atk', 'def', 'spd', 'brains', 'maxHp', 'maxMp',
+          'signatureMove', 'equippedMoveIds', 'roomTheme', 'roomWeather',
+          'furniturePreview', 'bestSpireFloor', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == tamerUid
+        && data.tamerCode is string && data.tamerCode.size() == 6 && data.tamerCode.matches('^[A-Z0-9]{6}$')
+        && data.tamerName is string && data.tamerName.size() >= 1 && data.tamerName.size() <= 40
+        && data.tamerTitle is string && data.tamerTitle.size() <= 40
+        && data.digimonName is string && data.digimonName.size() >= 1 && data.digimonName.size() <= 40
+        && data.speciesId is string && data.speciesId.size() >= 1 && data.speciesId.size() <= 64
+        && data.stage in ['fresh', 'in-training', 'rookie', 'champion', 'ultimate', 'mega']
+        && data.crest is string && data.crest.size() >= 1 && data.crest.size() <= 40
+        && data.element is string && data.element.size() >= 1 && data.element.size() <= 24
+        && data.atk is int && data.atk >= 1 && data.atk <= 99999
+        && data.def is int && data.def >= 1 && data.def <= 99999
+        && data.spd is int && data.spd >= 1 && data.spd <= 99999
+        && data.brains is int && data.brains >= 1 && data.brains <= 99999
+        && data.maxHp is int && data.maxHp >= 1 && data.maxHp <= 99999
+        && data.maxMp is int && data.maxMp >= 1 && data.maxMp <= 99999
+        && isValidSignatureMoveMap(data.signatureMove)
+        && data.equippedMoveIds is list && data.equippedMoveIds.size() <= 4
+        && (data.equippedMoveIds.size() == 0 || data.equippedMoveIds[0] is string)
+        && data.roomTheme is string && data.roomTheme.size() >= 1 && data.roomTheme.size() <= 64
+        && data.roomWeather in ['sunny', 'rainy', 'snowy']
+        && data.furniturePreview is list && data.furniturePreview.size() <= 16
+        && (data.furniturePreview.size() == 0 || data.furniturePreview[0] is map)
+        && data.bestSpireFloor is int && data.bestSpireFloor >= 0 && data.bestSpireFloor <= 9999
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuestbookGift(data, giftId) {
+      return data.keys().hasAll([
+          'giftId', 'dateKey', 'senderUid', 'senderName',
+          'senderSpeciesId', 'note', 'bitsAmount', 'claimed', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'giftId', 'dateKey', 'senderUid', 'senderName',
+          'senderSpeciesId', 'note', 'bitsAmount', 'claimed', 'createdAt'
+        ])
+        && isValidRaidEntryId(data.giftId)
+        && data.giftId == giftId
+        && data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 16 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isValidId(data.senderUid)
+        && data.giftId == (data.dateKey + '_' + data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.senderSpeciesId is string && data.senderSpeciesId.size() >= 1 && data.senderSpeciesId.size() <= 64
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 100
+        && data.bitsAmount is int && data.bitsAmount == 40
+        && data.claimed is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Public Tamer Plaza Showcase, Async Ghost Sparring & Infinity Spire High Scores
+    match /tamerSnapshots/{tamerUid} {
+      allow get: if isVerifiedUser() && isValidId(tamerUid);
+      allow list: if isVerifiedUser()
+        && resource.data.bestSpireFloor >= 0;
+      allow create: if isValidId(tamerUid)
+        && isOwner(tamerUid)
+        && isValidTamerSnapshot(incoming(), tamerUid)
+        && incoming().uid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tamerUid)
+        && isOwner(tamerUid)
+        && isValidTamerSnapshot(incoming(), tamerUid)
+        && incoming().uid == existing().uid
+        && incoming().tamerCode == existing().tamerCode
+        && incoming().bestSpireFloor >= existing().bestSpireFloor
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tamerName', 'tamerTitle', 'digimonName', 'speciesId', 'stage', 'crest', 'element',
+          'atk', 'def', 'spd', 'brains', 'maxHp', 'maxMp', 'signatureMove', 'equippedMoveIds',
+          'roomTheme', 'roomWeather', 'furniturePreview', 'bestSpireFloor', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Daily Visitor Praise & Bits Gifts (Master Gate verifies parent tamerSnapshot exists)
+      match /guestbook/{giftId} {
+        allow get: if isVerifiedUser()
+          && isValidId(tamerUid)
+          && isValidRaidEntryId(giftId)
+          && get(/databases/$(database)/documents/tamerSnapshots/$(tamerUid)).data.uid == tamerUid;
+        allow list: if isVerifiedUser()
+          && isValidId(tamerUid)
+          && get(/databases/$(database)/documents/tamerSnapshots/$(tamerUid)).data.uid == tamerUid
+          && resource.data.bitsAmount == 40;
+        allow create: if isVerifiedUser()
+          && isValidId(tamerUid)
+          && isValidRaidEntryId(giftId)
+          && request.auth.uid != tamerUid
+          && get(/databases/$(database)/documents/tamerSnapshots/$(tamerUid)).data.uid == tamerUid
+          && isValidGuestbookGift(incoming(), giftId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().claimed == false
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(tamerUid)
+          && isValidRaidEntryId(giftId)
+          && isOwner(tamerUid)
+          && get(/databases/$(database)/documents/tamerSnapshots/$(tamerUid)).data.uid == tamerUid
+          && isValidGuestbookGift(incoming(), giftId)
+          && existing().claimed == false
+          && incoming().claimed == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['claimed']);
+        allow delete: if false;
+      }
+    }
   }
 }

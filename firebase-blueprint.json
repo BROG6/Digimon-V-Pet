@@ -409,6 +409,198 @@
         "clears",
         "updatedAt"
       ]
+    },
+    "TamerPublicSnapshot": {
+      "title": "TamerPublicSnapshot",
+      "description": "Public zero-PII tamer showcase for Room Visits, Async Ghost Sparring, and Infinity Spire Leaderboard.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the snapshot owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tamerCode": {
+          "type": "string",
+          "description": "6-character uppercase public lookup code.",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "tamerName": {
+          "type": "string",
+          "description": "Public tamer display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "tamerTitle": {
+          "type": "string",
+          "description": "Equipped tamer title label.",
+          "maxLength": 40
+        },
+        "digimonName": {
+          "type": "string",
+          "description": "Active Digimon partner display name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "speciesId": {
+          "type": "string",
+          "description": "Active Digimon species identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stage": {
+          "type": "string",
+          "description": "Active Digimon stage.",
+          "enum": ["fresh", "in-training", "rookie", "champion", "ultimate", "mega"]
+        },
+        "crest": {
+          "type": "string",
+          "description": "Partner Crest identifier.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "element": {
+          "type": "string",
+          "description": "Partner elemental affinity.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "atk": { "type": "integer", "description": "Effective Attack stat." },
+        "def": { "type": "integer", "description": "Effective Defense stat." },
+        "spd": { "type": "integer", "description": "Effective Speed stat." },
+        "brains": { "type": "integer", "description": "Effective Brains stat." },
+        "maxHp": { "type": "integer", "description": "Maximum HP stat." },
+        "maxMp": { "type": "integer", "description": "Maximum MP stat." },
+        "signatureMove": {
+          "type": "object",
+          "description": "Signature move metadata for async ghost sparring."
+        },
+        "equippedMoveIds": {
+          "type": "array",
+          "description": "Equipped battle technique IDs (max 4)."
+        },
+        "roomTheme": {
+          "type": "string",
+          "description": "Active Digi-Room theme identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "roomWeather": {
+          "type": "string",
+          "description": "Active room weather theme.",
+          "enum": ["sunny", "rainy", "snowy"]
+        },
+        "furniturePreview": {
+          "type": "array",
+          "description": "Bounded preview array of placed furniture items (max 16)."
+        },
+        "bestSpireFloor": {
+          "type": "integer",
+          "description": "Highest Infinity Spire floor reached."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest snapshot update."
+        }
+      },
+      "required": [
+        "uid",
+        "tamerCode",
+        "tamerName",
+        "tamerTitle",
+        "digimonName",
+        "speciesId",
+        "stage",
+        "crest",
+        "element",
+        "atk",
+        "def",
+        "spd",
+        "brains",
+        "maxHp",
+        "maxMp",
+        "signatureMove",
+        "equippedMoveIds",
+        "roomTheme",
+        "roomWeather",
+        "furniturePreview",
+        "bestSpireFloor",
+        "updatedAt"
+      ]
+    },
+    "TamerGuestbookGift": {
+      "title": "TamerGuestbookGift",
+      "description": "Daily visitor praise and digital Bits gift left on a tamer's room guestbook.",
+      "type": "object",
+      "properties": {
+        "giftId": {
+          "type": "string",
+          "description": "Deterministic daily visitor gift ID (<YYYY-MM-DD>_<senderUid>).",
+          "minLength": 8,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local date key YYYY-MM-DD.",
+          "minLength": 8,
+          "maxLength": 16
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the visiting tamer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Public tamer name of the visitor.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "senderSpeciesId": {
+          "type": "string",
+          "description": "Visitor partner species identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "note": {
+          "type": "string",
+          "description": "Short visitor praise note.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "bitsAmount": {
+          "type": "integer",
+          "description": "Gift Bits amount (fixed 40)."
+        },
+        "claimed": {
+          "type": "boolean",
+          "description": "Whether the room owner has claimed the gift."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the gift was left."
+        }
+      },
+      "required": [
+        "giftId",
+        "dateKey",
+        "senderUid",
+        "senderName",
+        "senderSpeciesId",
+        "note",
+        "bitsAmount",
+        "claimed",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -447,6 +639,18 @@
         "$ref": "#/entities/WeeklyRaidScore"
       },
       "description": "Weekly Raid Boss damage leaderboard entries scoped by weekKey."
+    },
+    "/tamerSnapshots/{tamerUid}": {
+      "schema": {
+        "$ref": "#/entities/TamerPublicSnapshot"
+      },
+      "description": "Public tamer room showcase, async ghost sparring fighter snapshot, and Infinity Spire high score."
+    },
+    "/tamerSnapshots/{tamerUid}/guestbook/{giftId}": {
+      "schema": {
+        "$ref": "#/entities/TamerGuestbookGift"
+      },
+      "description": "Daily visitor praise gifts left on a tamer's room guestbook."
     }
   }
 }

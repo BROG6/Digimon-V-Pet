@@ -100,6 +100,7 @@ import {
   resolveAdventureTimeOfDay,
   saveAdventureTimePref,
 } from '../utils/dayNightCycle';
+import { getChipCombatBonuses } from '../utils/digiChipsAndMastery';
 import {
   AlertTriangle,
   Bot,
@@ -342,6 +343,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const guardTimingRef = useRef<'none' | 'good' | 'perfect'>('none');
   const [timingComboStreak, setTimingComboStreak] = useState<number>(0);
   const timingComboRef = useRef<number>(0);
+  const perfectHitsRef = useRef<number>(0);
+  const chipBonuses = useMemo(
+    () => getChipCombatBonuses(pet.companionSystems?.equippedChips),
+    [pet.companionSystems?.equippedChips]
+  );
   const [autoBattle, setAutoBattle] = useState<boolean>(false);
   const [assistUsedThisBattle, setAssistUsedThisBattle] = useState<boolean>(false);
   const [activeAssistFlash, setActiveAssistFlash] = useState<{
@@ -641,9 +647,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const beginBattleEncounter = (zone: AdventureZone, wave: AdventureWave) => {
     if (!species || pet.stage === 'egg') return;
 
+    perfectHitsRef.current = 0;
     const stats = getEffectiveBattleStats(pet, species);
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
     const startingHp = Math.min(
-      stats.maxHp,
+      chipMaxHp,
       Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp) + forkEffectRef.current.hpBoost)
     );
     const equippedMoves = getEquippedBattleMoves(pet, species);
@@ -657,13 +665,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       crest: species.crest || 'courage',
       element: playerEl,
       currentHp: startingHp,
-      maxHp: stats.maxHp,
+      maxHp: chipMaxHp,
       mp: stats.maxMp,
       maxMp: stats.maxMp,
       sp: Math.min(100, forkEffectRef.current.bonusSp),
-      atk: stats.offense,
-      def: stats.defense,
-      spd: stats.speed,
+      atk: Math.round(stats.offense * chipBonuses.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult),
       brains: stats.brains,
       signatureMove: species.signatureMove,
       equippedMoves,
@@ -865,6 +873,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       guardTimingRef.current = quality === 'miss' ? 'none' : quality;
     }
     if (quality === 'perfect') {
+      perfectHitsRef.current += 1;
       const next = Math.min(6, timingComboRef.current + 1);
       timingComboRef.current = next;
       setTimingComboStreak(next);
@@ -1473,6 +1482,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         opponentName: opponentFighter.name,
         opponentSpeciesId: opponentFighter.speciesId,
         statYield,
+        perfectHits: perfectHitsRef.current,
+        assistUses: assistUsedThisBattle ? 1 : 0,
       };
 
       triggerAdventureKoSequence(true, result);
@@ -1499,6 +1510,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         isFirstClearOfWave: false,
         opponentName: opponentFighter.name,
         opponentSpeciesId: opponentFighter.speciesId,
+        perfectHits: perfectHitsRef.current,
+        assistUses: assistUsedThisBattle ? 1 : 0,
       };
 
       triggerAdventureKoSequence(false, result, selectedZone.id);
@@ -1576,7 +1589,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       movePower: 0,
       moveElement: playerFighter.element || 'neutral',
       damageScaleMult: stageMods.playerDamageMult * (1 + forkEffectRef.current.bonusDmg),
-      bonusCritChance: forkEffectRef.current.bonusCrit,
+      bonusCritChance: forkEffectRef.current.bonusCrit + chipBonuses.critChanceBonus,
     });
 
     strikeTimingRef.current = 'none';
@@ -1637,8 +1650,18 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       }
       const streakStacks = strikeQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
       const baseStrikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
-      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
-      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      const strikeMult =
+        baseStrikeMult +
+        Math.min(0.3, streakStacks * 0.06) +
+        (strikeQ === 'perfect' ? chipBonuses.perfectTimingBonus : 0);
+      let rawFinal = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      if (!res.dodged && res.isCrit && chipBonuses.critDamageBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.critDamageBonus));
+      }
+      if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
+      }
+      const finalDamage = rawFinal;
 
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
@@ -1715,7 +1738,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       isSignature: true,
       tacticalEffect: inferSignatureTacticalEffect(playerFighter.signatureMove.type),
       damageScaleMult: stageMods.playerDamageMult * (1 + forkEffectRef.current.bonusDmg),
-      bonusCritChance: forkEffectRef.current.bonusCrit,
+      bonusCritChance: forkEffectRef.current.bonusCrit + chipBonuses.critChanceBonus,
     });
 
     strikeTimingRef.current = 'none';
@@ -1770,8 +1793,18 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       }
       const streakStacks = strikeQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
       const baseStrikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
-      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
-      const finalDamage = Math.max(1, Math.round(res.damage * strikeMult));
+      const strikeMult =
+        baseStrikeMult +
+        Math.min(0.3, streakStacks * 0.06) +
+        (strikeQ === 'perfect' ? chipBonuses.perfectTimingBonus : 0);
+      let rawFinal = Math.max(1, Math.round(res.damage * strikeMult));
+      if (res.isCrit && chipBonuses.critDamageBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.critDamageBonus));
+      }
+      if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
+      }
+      const finalDamage = rawFinal;
 
       setOpponentEffect('hit');
       triggerArenaShake();
@@ -1854,7 +1887,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       isTechnique: true,
       tacticalEffect: move.tacticalEffect,
       damageScaleMult: stageMods.playerDamageMult * (1 + forkEffectRef.current.bonusDmg),
-      bonusCritChance: forkEffectRef.current.bonusCrit,
+      bonusCritChance: forkEffectRef.current.bonusCrit + chipBonuses.critChanceBonus,
     });
 
     strikeTimingRef.current = 'none';
@@ -1918,8 +1951,18 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       }
       const streakStacks = strikeQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
       const baseStrikeMult = strikeQ === 'perfect' ? 1.25 : strikeQ === 'good' ? 1.12 : 1.0;
-      const strikeMult = baseStrikeMult + Math.min(0.3, streakStacks * 0.06);
-      const finalDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      const strikeMult =
+        baseStrikeMult +
+        Math.min(0.3, streakStacks * 0.06) +
+        (strikeQ === 'perfect' ? chipBonuses.perfectTimingBonus : 0);
+      let rawFinal = res.dodged ? 0 : Math.max(1, Math.round(res.damage * strikeMult));
+      if (!res.dodged && res.isCrit && chipBonuses.critDamageBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.critDamageBonus));
+      }
+      if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
+        rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
+      }
+      const finalDamage = rawFinal;
 
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
@@ -2003,7 +2046,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         ? {
             ...prev,
             sp: Math.min(100, prev.sp + 15),
-            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 12),
+            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 12 + chipBonuses.shieldMpGain),
             currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage),
           }
         : null

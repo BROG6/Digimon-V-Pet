@@ -36,6 +36,8 @@ import {
   RoomWeatherTheme,
   DigiFarmMissionId,
   DigiMemoryEntry,
+  DigiChipId,
+  TamerTitleId,
 } from '../types/digimon';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
 import { loadUnlockedSpeciesIds, saveUnlockedSpeciesIds } from './evolutionEngine';
@@ -419,7 +421,8 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
               id: clampStr(m.id, 64, `mem-${idx}`),
               kind: (m.kind === 'adventure_clear' ||
               m.kind === 'raid_clear' ||
-              m.kind === 'colosseum_streak'
+              m.kind === 'colosseum_streak' ||
+              m.kind === 'spire_clear'
                 ? m.kind
                 : 'evolution') as DigiMemoryEntry['kind'],
               title: clampStr(m.title, 60, 'Digi-Memory'),
@@ -452,6 +455,73 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
           }
         : undefined;
 
+      const cleanOwnedChips = Array.isArray(cs.ownedChips)
+        ? (cs.ownedChips
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+            .map((id) => id.slice(0, 32))
+            .slice(0, 16) as DigiChipId[])
+        : [];
+      const cleanEquippedChips = Array.isArray(cs.equippedChips)
+        ? (cs.equippedChips
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+            .map((id) => id.slice(0, 32))
+            .slice(0, 3) as DigiChipId[])
+        : [];
+      const cleanUnlockedTitles = Array.isArray(cs.unlockedTitles)
+        ? (cs.unlockedTitles
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+            .map((id) => id.slice(0, 32))
+            .slice(0, 16) as TamerTitleId[])
+        : [];
+      const rawMastery = isPlainObject(cs.mastery) ? cs.mastery : null;
+      const cleanElementWins: Record<string, number> = {};
+      if (rawMastery && isPlainObject(rawMastery.elementWins)) {
+        for (const [elKey, count] of Object.entries(rawMastery.elementWins).slice(0, 12)) {
+          if (elKey) cleanElementWins[elKey.slice(0, 20)] = safeNonNegInt(count, 0);
+        }
+      }
+      const cleanMastery = rawMastery
+        ? {
+            perfectCombos: safeNonNegInt(rawMastery.perfectCombos, 0),
+            elementWins: cleanElementWins,
+            dataDashBestScore: safeNonNegInt(rawMastery.dataDashBestScore, 0),
+            dataDashRuns: safeNonNegInt(rawMastery.dataDashRuns, 0),
+            plazaVisits: safeNonNegInt(rawMastery.plazaVisits, 0),
+            ghostWins: safeNonNegInt(rawMastery.ghostWins, 0),
+            assistStrikes: safeNonNegInt(rawMastery.assistStrikes, 0),
+            claimedChallengeIds: Array.isArray(rawMastery.claimedChallengeIds)
+              ? rawMastery.claimedChallengeIds
+                  .filter((id): id is string => typeof id === 'string' && id.length > 0)
+                  .map((id) => id.slice(0, 40))
+                  .slice(0, 24)
+              : [],
+          }
+        : undefined;
+
+      const rawSpire = isPlainObject(cs.spireRecord) ? cs.spireRecord : null;
+      const cleanSpire = rawSpire
+        ? {
+            bestFloor: safeNonNegInt(rawSpire.bestFloor, 0),
+            totalFloorsCleared: safeNonNegInt(rawSpire.totalFloorsCleared, 0),
+            runsCompleted: safeNonNegInt(rawSpire.runsCompleted, 0),
+            ...(typeof rawSpire.lastRunAt === 'number'
+              ? { lastRunAt: safeNonNegInt(rawSpire.lastRunAt, now) }
+              : {}),
+          }
+        : undefined;
+
+      const rawDigest = isPlainObject(cs.digest) ? cs.digest : null;
+      const cleanDigest = rawDigest
+        ? {
+            ...(typeof rawDigest.lastOpenedDateKey === 'string'
+              ? { lastOpenedDateKey: clampStr(rawDigest.lastOpenedDateKey, 16, '') }
+              : {}),
+            ...(VALID_WEATHERS.includes(rawDigest.lastSeenWeather as RoomWeatherTheme)
+              ? { lastSeenWeather: rawDigest.lastSeenWeather as RoomWeatherTheme }
+              : {}),
+          }
+        : undefined;
+
       sanitized.companionSystems = {
         ...(typeof cs.assistPartnerSpeciesId === 'string' && cs.assistPartnerSpeciesId.length > 0
           ? { assistPartnerSpeciesId: resolveValidSpeciesId(clampStr(cs.assistPartnerSpeciesId, 64, '')) }
@@ -460,6 +530,15 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
         totalFarmClaims: safeNonNegInt(cs.totalFarmClaims, 0),
         ...(cleanRaid ? { weeklyRaid: cleanRaid } : {}),
         digiMemories: cleanMemories,
+        ownedChips: cleanOwnedChips,
+        equippedChips: cleanEquippedChips,
+        unlockedTitles: cleanUnlockedTitles,
+        ...(typeof cs.equippedTitle === 'string' && cs.equippedTitle.length > 0
+          ? { equippedTitle: clampStr(cs.equippedTitle, 32, '') as TamerTitleId }
+          : { equippedTitle: null }),
+        ...(cleanMastery ? { mastery: cleanMastery } : {}),
+        ...(cleanSpire ? { spireRecord: cleanSpire } : {}),
+        ...(cleanDigest ? { digest: cleanDigest } : {}),
       };
     } else {
       delete sanitized.companionSystems;

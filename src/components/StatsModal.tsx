@@ -49,6 +49,11 @@ import {
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
 import { getBondProgressInfo } from '../utils/livingCompanion';
+import {
+  DIGI_CHIP_MAP,
+  getAvailableChipSlots,
+  getEquippedTamerTitleLabel,
+} from '../utils/digiChipsAndMastery';
 
 interface StatsModalProps {
   isOpen: boolean;
@@ -60,6 +65,7 @@ interface StatsModalProps {
   onOpenColosseum?: () => void;
   onOpenDigidex?: () => void;
   onOpenTamerRank?: () => void;
+  onOpenMasteryChips?: (tab?: 'chips' | 'mastery') => void;
   onEquipSpecialItem?: (itemId: SpecialItemId | null) => void;
   onToggleEquipAttack?: (moveId: string) => void;
   onUpdatePlayerName?: (name: string) => void;
@@ -78,6 +84,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   onOpenColosseum,
   onOpenDigidex,
   onOpenTamerRank,
+  onOpenMasteryChips,
   onEquipSpecialItem,
   onToggleEquipAttack,
   onUpdatePlayerName,
@@ -406,20 +413,38 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     ? `${tamerRank.pointsToNext} pts to Rank ${tamerRank.nextTier.rank}`
                     : 'Max Rank'}
                 </div>
+                <div className="font-chakra text-[11px] text-cyan-300 mt-0.5">
+                  Title: <strong>{getEquippedTamerTitleLabel(pet)}</strong>
+                </div>
               </div>
-              {onOpenTamerRank && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenTamerRank();
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-amber-400/40 text-amber-300 font-pixel text-[9px] cursor-pointer shrink-0"
-                >
-                  VIEW RANKS »
-                </button>
-              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onOpenMasteryChips && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onClose();
+                      onOpenMasteryChips('mastery');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-cyan-400/40 text-cyan-300 font-pixel text-[9px] cursor-pointer shrink-0"
+                  >
+                    TITLES »
+                  </button>
+                )}
+                {onOpenTamerRank && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onClose();
+                      onOpenTamerRank();
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-amber-400/40 text-amber-300 font-pixel text-[9px] cursor-pointer shrink-0"
+                  >
+                    VIEW RANKS »
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -639,6 +664,49 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </p>
               </div>
             )}
+
+            {/* Tactical Digi-Chip Loadout Summary */}
+            <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-chakra font-bold text-emerald-300 tabular-nums">
+                  Digi-Chips Equipped ({(pet.companionSystems?.equippedChips || []).length}/{getAvailableChipSlots(tamerRank.rank)} Slots)
+                </span>
+                {onOpenMasteryChips && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onClose();
+                      onOpenMasteryChips('chips');
+                    }}
+                    className="text-xs font-chakra font-semibold text-amber-300 hover:underline cursor-pointer"
+                  >
+                    Manage Digi-Chips »
+                  </button>
+                )}
+              </div>
+              {(pet.companionSystems?.equippedChips || []).length === 0 ? (
+                <p className="text-xs font-chakra text-slate-400">
+                  No passive battle chips equipped yet. Buy chips in the Digi-Shop and equip them for combat bonuses!
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {(pet.companionSystems?.equippedChips || []).map((chipId) => {
+                    const chip = DIGI_CHIP_MAP[chipId];
+                    if (!chip) return null;
+                    return (
+                      <span
+                        key={chip.id}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-xs font-chakra text-emerald-200 flex items-center gap-1.5"
+                      >
+                        <span>⚡</span>
+                        <span className="font-bold">{chip.name}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {/* Learned & Equipped Extra Techniques (Max 4) */}
             <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">

@@ -378,9 +378,56 @@ export interface WeeklyRaidProgress {
   claimedMilestones: number[];
 }
 
+export type DigiChipId =
+  | 'vampiric_fang'
+  | 'aegis_capacitor'
+  | 'crit_surge_chip'
+  | 'elemental_prism'
+  | 'tempo_dynamo'
+  | 'toxic_spark_core'
+  | 'focus_lens'
+  | 'titan_plating'
+  | 'overload_circuit'
+  | 'miracle_reboot';
+
+export type TamerTitleId =
+  | 'digital_rookie'
+  | 'timing_virtuoso'
+  | 'spire_ascendant'
+  | 'master_architect'
+  | 'raid_slayer'
+  | 'data_runner'
+  | 'friendly_visitor'
+  | 'chip_tactician'
+  | 'prism_champion'
+  | 'supreme_digidestined';
+
+export interface MasteryProgressState {
+  perfectCombos: number;
+  elementWins: Record<string, number>;
+  dataDashBestScore: number;
+  dataDashRuns: number;
+  plazaVisits: number;
+  ghostWins: number;
+  assistStrikes: number;
+  claimedChallengeIds: string[];
+}
+
+export interface InfinitySpireRecord {
+  bestFloor: number;
+  totalFloorsCleared: number;
+  runsCompleted: number;
+  lastRunAt?: number;
+}
+
+export interface PartnerDigestState {
+  lastOpenedDateKey?: string;
+  lastSeenWeather?: RoomWeatherTheme;
+}
+
 export interface DigiMemoryEntry {
   id: string;
-  kind: 'evolution' | 'adventure_clear' | 'raid_clear' | 'colosseum_streak';
+  kind: 'evolution' | 'adventure_clear' | 'raid_clear' | 'colosseum_streak' | 'spire_clear';
   title: string;
   subtitle: string;
   speciesId: string;
@@ -396,6 +443,50 @@ export interface CompanionSystemsState {
   totalFarmClaims?: number;
   weeklyRaid?: WeeklyRaidProgress;
   digiMemories?: DigiMemoryEntry[];
+  ownedChips?: DigiChipId[];
+  equippedChips?: DigiChipId[];
+  unlockedTitles?: TamerTitleId[];
+  equippedTitle?: TamerTitleId | null;
+  mastery?: MasteryProgressState;
+  spireRecord?: InfinitySpireRecord;
+  digest?: PartnerDigestState;
+}
+
+export interface TamerPublicSnapshot {
+  uid: string;
+  tamerCode: string;
+  tamerName: string;
+  tamerTitle: string;
+  digimonName: string;
+  speciesId: string;
+  stage: Exclude<DigimonStage, 'egg'>;
+  crest: CrestType;
+  element: AttackElement;
+  atk: number;
+  def: number;
+  spd: number;
+  brains: number;
+  maxHp: number;
+  maxMp: number;
+  signatureMove: AttackMove;
+  equippedMoveIds: string[];
+  roomTheme: string;
+  roomWeather: RoomWeatherTheme;
+  furniturePreview: Array<{ furnitureId: string; x: number; y: number }>;
+  bestSpireFloor: number;
+  updatedAtMs?: number;
+}
+
+export interface TamerGuestbookGift {
+  giftId: string;
+  dateKey: string;
+  senderUid: string;
+  senderName: string;
+  senderSpeciesId: string;
+  note: string;
+  bitsAmount: number;
+  claimed: boolean;
+  createdAtMs?: number;
 }
 
 export type KeychainCharmId = 'crest' | 'meat' | 'trophy' | 'egg' | 'star';
@@ -500,6 +591,8 @@ export interface AdventureBattleResult {
   opponentName?: string;
   opponentSpeciesId?: string;
   statYield?: Partial<BattleStats>;
+  perfectHits?: number;
+  assistUses?: number;
 }
 
 export interface BattleFighter {

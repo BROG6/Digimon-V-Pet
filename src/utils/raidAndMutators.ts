@@ -4,7 +4,9 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -272,6 +274,9 @@ export function applyRaidRunProgressToPet(params: {
   pet: PetState;
   damageDealt: number;
   now?: number;
+  globalDefeatedBoss?: boolean;
+  globalNextHp?: number;
+  globalNextMaxHp?: number;
 }): {
   nextPet: PetState;
   nextRaid: WeeklyRaidProgress;
@@ -285,13 +290,26 @@ export function applyRaidRunProgressToPet(params: {
   const nextTotalDamage = baseRaid.totalDamage + dmg;
   const nextBestRun = Math.max(baseRaid.bestRunDamage, dmg);
   const rawRemaining = Math.max(0, baseRaid.remainingHp - dmg);
-  const defeatedBoss = rawRemaining === 0;
+  const defeatedBoss =
+    typeof params.globalDefeatedBoss === 'boolean'
+      ? params.globalDefeatedBoss
+      : rawRemaining === 0;
   const nextClears = baseRaid.clears + (defeatedBoss ? 1 : 0);
 
   // If boss defeated, respawn next tier with +1400 Max HP so players can keep fighting
   const tpl = getWeeklyRaidBossTemplate(now);
-  const nextMaxHp = defeatedBoss ? tpl.baseHp + nextClears * 1400 : baseRaid.maxHp;
-  const nextRemainingHp = defeatedBoss ? nextMaxHp : rawRemaining;
+  const nextMaxHp =
+    typeof params.globalNextMaxHp === 'number'
+      ? params.globalNextMaxHp
+      : defeatedBoss
+      ? tpl.baseHp + nextClears * 1400
+      : baseRaid.maxHp;
+  const nextRemainingHp =
+    typeof params.globalNextHp === 'number'
+      ? params.globalNextHp
+      : defeatedBoss
+      ? nextMaxHp
+      : rawRemaining;
 
   const alreadyClaimed = new Set(baseRaid.claimedMilestones || []);
   const newlyClaimedMilestones: RaidMilestoneReward[] = [];
@@ -447,3 +465,225 @@ export async function fetchWeeklyRaidLeaderboard(
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
+
+export interface GlobalWeeklyRaidBossState {
+  weekKey: string;
+  bossSpeciesId: string;
+  tier: number;
+  remainingHp: number;
+  maxHp: number;
+  totalGlobalDamage: number;
+  totalAttempts: number;
+  lastStrikerName: string;
+  lastStrikerDamage: number;
+  lastFinisherName: string;
+  isLiveSynced: boolean;
+}
+
+export function getGlobalRaidMaxHp(tpl: WeeklyRaidBossTemplate, tier: number = 1): number {
+  const safeTier = Math.max(1, Math.round(tier));
+  return Math.max(1000, tpl.baseHp * 4 + (safeTier - 1) * 5000);
+}
+
+export function createDefaultGlobalRaidBossState(
+  weekKey: string = getIsoWeekKey(),
+  tpl: WeeklyRaidBossTemplate = getWeeklyRaidBossTemplate()
+): GlobalWeeklyRaidBossState {
+  const maxHp = getGlobalRaidMaxHp(tpl, 1);
+  return {
+    weekKey,
+    bossSpeciesId: tpl.speciesId,
+    tier: 1,
+    remainingHp: maxHp,
+    maxHp,
+    totalGlobalDamage: 0,
+    totalAttempts: 0,
+    lastStrikerName: '',
+    lastStrikerDamage: 0,
+    lastFinisherName: '',
+    isLiveSynced: false,
+  };
+}
+
+export function subscribeGlobalWeeklyRaidBoss(
+  weekKey: string,
+  onData: (state: GlobalWeeklyRaidBossState) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !/^[0-9]{4}-W[0-9]{2}$/.test(weekKey)) {
+    return () => {};
+  }
+  const path = `weeklyRaidBosses/${weekKey}`;
+  const ref = doc(db, 'weeklyRaidBosses', weekKey);
+  const tpl = getWeeklyRaidBossTemplate();
+
+  const unsubscribe = onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData({
+          ...createDefaultGlobalRaidBossState(weekKey, tpl),
+          isLiveSynced: true,
+        });
+        return;
+      }
+      const d = snap.data() as Partial<GlobalWeeklyRaidBossState>;
+      const tier = Math.max(1, Math.round(typeof d.tier === 'number' ? d.tier : 1));
+      const maxHp = Math.max(100, Math.round(typeof d.maxHp === 'number' ? d.maxHp : getGlobalRaidMaxHp(tpl, tier)));
+      const remainingHp = Math.max(
+        1,
+        Math.min(maxHp, Math.round(typeof d.remainingHp === 'number' ? d.remainingHp : maxHp))
+      );
+      onData({
+        weekKey: typeof d.weekKey === 'string' ? d.weekKey : weekKey,
+        bossSpeciesId: typeof d.bossSpeciesId === 'string' ? d.bossSpeciesId : tpl.speciesId,
+        tier,
+        remainingHp,
+        maxHp,
+        totalGlobalDamage: Math.max(0, Math.round(typeof d.totalGlobalDamage === 'number' ? d.totalGlobalDamage : 0)),
+        totalAttempts: Math.max(0, Math.round(typeof d.totalAttempts === 'number' ? d.totalAttempts : 0)),
+        lastStrikerName: typeof d.lastStrikerName === 'string' ? d.lastStrikerName : '',
+        lastStrikerDamage: Math.max(0, Math.round(typeof d.lastStrikerDamage === 'number' ? d.lastStrikerDamage : 0)),
+        lastFinisherName: typeof d.lastFinisherName === 'string' ? d.lastFinisherName : '',
+        isLiveSynced: true,
+      });
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch {
+        // Already logged via handleFirestoreError
+      }
+    }
+  );
+  return unsubscribe;
+}
+
+export async function applyGlobalRaidDamageTransaction(params: {
+  weekKey: string;
+  damageDealt: number;
+  strikerName: string;
+}): Promise<{
+  globalState: GlobalWeeklyRaidBossState;
+  defeatedBoss: boolean;
+  damageApplied: number;
+} | null> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return null;
+  if (!/^[0-9]{4}-W[0-9]{2}$/.test(params.weekKey)) return null;
+
+  const dmg = Math.max(0, Math.min(50000, Math.round(params.damageDealt)));
+  const safeStriker =
+    (params.strikerName || user.displayName || 'Tamer').trim().slice(0, 40) || 'Tamer';
+  const path = `weeklyRaidBosses/${params.weekKey}`;
+  const ref = doc(db, 'weeklyRaidBosses', params.weekKey);
+  const tpl = getWeeklyRaidBossTemplate();
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        const baseMaxHp = getGlobalRaidMaxHp(tpl, 1);
+        const nextRemainingHp = Math.max(1, baseMaxHp - dmg);
+        const initialDoc = {
+          weekKey: params.weekKey,
+          bossSpeciesId: tpl.speciesId,
+          tier: 1,
+          remainingHp: nextRemainingHp,
+          maxHp: baseMaxHp,
+          totalGlobalDamage: dmg,
+          totalAttempts: 1,
+          lastStrikerName: safeStriker,
+          lastStrikerDamage: dmg,
+          lastFinisherName: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        tx.set(ref, initialDoc);
+        return {
+          globalState: {
+            weekKey: params.weekKey,
+            bossSpeciesId: tpl.speciesId,
+            tier: 1,
+            remainingHp: nextRemainingHp,
+            maxHp: baseMaxHp,
+            totalGlobalDamage: dmg,
+            totalAttempts: 1,
+            lastStrikerName: safeStriker,
+            lastStrikerDamage: dmg,
+            lastFinisherName: '',
+            isLiveSynced: true,
+          },
+          defeatedBoss: false,
+          damageApplied: dmg,
+        };
+      }
+
+      const existing = snap.data() as Partial<GlobalWeeklyRaidBossState>;
+      const prevTier = Math.max(1, Math.round(typeof existing.tier === 'number' ? existing.tier : 1));
+      const prevMaxHp = Math.max(
+        100,
+        Math.round(typeof existing.maxHp === 'number' ? existing.maxHp : getGlobalRaidMaxHp(tpl, prevTier))
+      );
+      const prevRem = Math.max(
+        1,
+        Math.min(prevMaxHp, Math.round(typeof existing.remainingHp === 'number' ? existing.remainingHp : prevMaxHp))
+      );
+      const prevTotalDmg = Math.max(
+        0,
+        Math.round(typeof existing.totalGlobalDamage === 'number' ? existing.totalGlobalDamage : 0)
+      );
+      const prevAttempts = Math.max(
+        0,
+        Math.round(typeof existing.totalAttempts === 'number' ? existing.totalAttempts : 0)
+      );
+      const prevFinisher =
+        typeof existing.lastFinisherName === 'string' ? existing.lastFinisherName.slice(0, 40) : '';
+
+      const rawRem = prevRem - dmg;
+      const defeatedBoss = rawRem <= 0;
+      const nextTier = defeatedBoss ? prevTier + 1 : prevTier;
+      const nextMaxHp = defeatedBoss ? getGlobalRaidMaxHp(tpl, nextTier) : prevMaxHp;
+      const nextRem = defeatedBoss ? nextMaxHp : rawRem;
+      const nextFinisher = defeatedBoss ? safeStriker : prevFinisher;
+      const nextTotalDmg = prevTotalDmg + dmg;
+      const nextAttempts = prevAttempts + 1;
+
+      tx.update(ref, {
+        tier: nextTier,
+        remainingHp: nextRem,
+        maxHp: nextMaxHp,
+        totalGlobalDamage: nextTotalDmg,
+        totalAttempts: nextAttempts,
+        lastStrikerName: safeStriker,
+        lastStrikerDamage: dmg,
+        lastFinisherName: nextFinisher,
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        globalState: {
+          weekKey: params.weekKey,
+          bossSpeciesId:
+            typeof existing.bossSpeciesId === 'string' ? existing.bossSpeciesId : tpl.speciesId,
+          tier: nextTier,
+          remainingHp: nextRem,
+          maxHp: nextMaxHp,
+          totalGlobalDamage: nextTotalDmg,
+          totalAttempts: nextAttempts,
+          lastStrikerName: safeStriker,
+          lastStrikerDamage: dmg,
+          lastFinisherName: nextFinisher,
+          isLiveSynced: true,
+        },
+        defeatedBoss,
+        damageApplied: dmg,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

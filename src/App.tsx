@@ -260,6 +260,7 @@ import {
 } from './utils/digiFarm';
 import { appendDigiMemory } from './utils/digiMemories';
 import {
+  applyGlobalRaidDamageTransaction,
   applyRaidRunProgressToPet,
   getWeeklyRaidBossTemplate,
   submitWeeklyRaidScore,
@@ -3942,14 +3943,33 @@ export default function App() {
     setIsDigestOpen(true);
   };
 
-  const handleRaidComplete = (payload: {
+  const handleRaidComplete = async (payload: {
     damageDealt: number;
     weekKey: string;
     remainingHp: number;
-  }): WeeklyRaidCompleteSummary | null => {
+  }): Promise<WeeklyRaidCompleteSummary | null> => {
     const now = Date.now();
+    const initialPet = petRef.current;
+    const speciesObj = DIGIMON_DATABASE[initialPet.currentSpeciesId];
+    const strikerName =
+      initialPet.playerName?.trim() || authUser?.displayName?.trim() || 'Tamer';
+
+    let txResult: Awaited<ReturnType<typeof applyGlobalRaidDamageTransaction>> = null;
+    let globalSyncFailed = false;
+    if (authUser?.emailVerified) {
+      try {
+        txResult = await applyGlobalRaidDamageTransaction({
+          weekKey: payload.weekKey,
+          damageDealt: payload.damageDealt,
+          strikerName,
+        });
+      } catch (err) {
+        globalSyncFailed = true;
+        console.warn('Global Raid transaction fallback to local state:', err);
+      }
+    }
+
     const current = petRef.current;
-    const speciesObj = DIGIMON_DATABASE[current.currentSpeciesId];
     const maxHp = getEffectiveBattleStats(current, speciesObj).maxHp;
     const clampedHp = Math.max(0, Math.min(maxHp, Math.round(payload.remainingHp)));
     const preBattlePet: PetState = {
@@ -3963,14 +3983,20 @@ export default function App() {
       pet: preBattlePet,
       damageDealt: payload.damageDealt,
       now,
+      globalDefeatedBoss: txResult ? txResult.defeatedBoss : undefined,
+      globalNextHp: txResult ? txResult.globalState.remainingHp : undefined,
+      globalNextMaxHp: txResult ? txResult.globalState.maxHp : undefined,
     });
     let finalPet = raidOutcome.nextPet;
     if (raidOutcome.defeatedBoss && speciesObj) {
       const tpl = getWeeklyRaidBossTemplate(now);
+      const clearedTierLabel = txResult
+        ? `Global Tier ${Math.max(1, txResult.globalState.tier - 1)}`
+        : `Raid Tier ${raidOutcome.nextRaid.clears}`;
       finalPet = appendDigiMemory(finalPet, {
         kind: 'raid_clear',
         title: `${tpl.eventTitle} Slain`,
-        subtitle: `Defeated Raid Tier ${raidOutcome.nextRaid.clears} Boss!`,
+        subtitle: `Dealt finishing blow to ${clearedTierLabel} Boss!`,
         speciesId: speciesObj.id,
         digimonName: current.nickname?.trim() || speciesObj.name,
         stage: current.stage,
@@ -3984,7 +4010,7 @@ export default function App() {
     if (authUser?.emailVerified) {
       void submitWeeklyRaidScore({
         weekKey: raidOutcome.nextRaid.weekKey,
-        tamerName: current.playerName?.trim() || authUser.displayName?.trim() || 'Tamer',
+        tamerName: strikerName,
         digimonName: current.nickname?.trim() || speciesObj?.name || 'Digimon',
         speciesId: current.currentSpeciesId,
         stage: current.stage,
@@ -3994,17 +4020,27 @@ export default function App() {
       }).catch(() => {});
     }
 
-    showNotification(
-      raidOutcome.defeatedBoss
-        ? `💀 Weekly Raid Boss Slain! +${raidOutcome.bitsRewarded} Bits & Tier ${raidOutcome.nextRaid.clears + 1} unlocked!`
-        : `⚔️ Raid Skirmish: ${payload.damageDealt.toLocaleString()} DMG · +${raidOutcome.bitsRewarded} Bits!`
-    );
+    if (txResult) {
+      showNotification(
+        txResult.defeatedBoss
+          ? `🌍 Global Raid Tier Cleared! You landed the finishing blow (+${raidOutcome.bitsRewarded} Bits)! Tier ${txResult.globalState.tier} spawned!`
+          : `🌍 Global Raid Hit: -${payload.damageDealt.toLocaleString()} HP · +${raidOutcome.bitsRewarded} Bits!`
+      );
+    } else {
+      showNotification(
+        raidOutcome.defeatedBoss
+          ? `💀 Weekly Raid Boss Slain! +${raidOutcome.bitsRewarded} Bits & Tier ${raidOutcome.nextRaid.clears + 1} unlocked!`
+          : `⚔️ Raid Skirmish: ${payload.damageDealt.toLocaleString()} DMG · +${raidOutcome.bitsRewarded} Bits!`
+      );
+    }
 
     return {
       nextRaid: raidOutcome.nextRaid,
       defeatedBoss: raidOutcome.defeatedBoss,
       newlyClaimedMilestones: raidOutcome.newlyClaimedMilestones,
       bitsRewarded: raidOutcome.bitsRewarded,
+      globalBossState: txResult?.globalState,
+      globalSyncFailed,
     };
   };
 

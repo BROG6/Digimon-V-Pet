@@ -75,6 +75,7 @@ import {
   resolveAssistStrike,
 } from '../utils/digiFarm';
 import {
+  GlobalWeeklyRaidBossState,
   RAID_DAMAGE_MILESTONES,
   RaidMilestoneReward,
   WeeklyRaidLeaderboardEntry,
@@ -82,6 +83,7 @@ import {
   fetchWeeklyRaidLeaderboard,
   getTodayColosseumMutator,
   getWeeklyRaidBossTemplate,
+  subscribeGlobalWeeklyRaidBoss,
 } from '../utils/raidAndMutators';
 import { getChipCombatBonuses } from '../utils/digiChipsAndMastery';
 import type { User } from 'firebase/auth';
@@ -135,6 +137,8 @@ export interface WeeklyRaidCompleteSummary {
   defeatedBoss: boolean;
   newlyClaimedMilestones: RaidMilestoneReward[];
   bitsRewarded: number;
+  globalBossState?: GlobalWeeklyRaidBossState;
+  globalSyncFailed?: boolean;
 }
 
 interface ColosseumBattleProps {
@@ -161,7 +165,7 @@ interface ColosseumBattleProps {
     damageDealt: number;
     weekKey: string;
     remainingHp: number;
-  }) => WeeklyRaidCompleteSummary | null;
+  }) => Promise<WeeklyRaidCompleteSummary | null> | WeeklyRaidCompleteSummary | null;
   onOpenMemoryCard?: (entry: DigiMemoryEntry) => void;
   onOpenSpire?: () => void;
   onRecordCombatStats?: (stats: { perfectHits?: number; assistUses?: number }) => void;
@@ -363,6 +367,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const raidTemplate = useMemo(() => getWeeklyRaidBossTemplate(), [isOpen]);
   const raidProgress = useMemo(() => ensureWeeklyRaidProgress(pet), [pet]);
+  const [globalRaidBoss, setGlobalRaidBoss] = useState<GlobalWeeklyRaidBossState | null>(null);
+  const [syncingGlobalRaid, setSyncingGlobalRaid] = useState<boolean>(false);
   const [raidLeaderboard, setRaidLeaderboard] = useState<WeeklyRaidLeaderboardEntry[]>([]);
   const [loadingRaidBoard, setLoadingRaidBoard] = useState<boolean>(false);
   const [raidDamageDealt, setRaidDamageDealt] = useState<number>(0);
@@ -371,6 +377,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const raidTurnsRef = useRef<number>(0);
   const [raidSummary, setRaidSummary] = useState<WeeklyRaidCompleteSummary | null>(null);
   const raidReportedRef = useRef<boolean>(false);
+
+  const isGlobalRaidActive = Boolean(authUser?.emailVerified && globalRaidBoss?.isLiveSynced);
+  const effectiveRaidTier = isGlobalRaidActive ? globalRaidBoss!.tier : raidProgress.clears + 1;
+  const effectiveRaidHp = isGlobalRaidActive ? globalRaidBoss!.remainingHp : raidProgress.remainingHp;
+  const effectiveRaidMaxHp = isGlobalRaidActive ? globalRaidBoss!.maxHp : raidProgress.maxHp;
 
   const prevPlayerHpRef = useRef<number>(0);
   const prevOpponentHpRef = useRef<number>(0);
@@ -637,6 +648,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       }
     }
   }, [isOpen]);
+
+  // Live subscription to Globally Shared Weekly Raid Boss HP
+  useEffect(() => {
+    if (!isOpen || !authUser?.emailVerified) {
+      setGlobalRaidBoss(null);
+      return;
+    }
+    const unsubscribe = subscribeGlobalWeeklyRaidBoss(
+      raidProgress.weekKey,
+      (state) => {
+        setGlobalRaidBoss(state);
+      },
+      () => {
+        // Silently degrade to local raid HP if live listener encounters permission/network errors
+      }
+    );
+    return unsubscribe;
+  }, [isOpen, authUser?.uid, authUser?.emailVerified, raidProgress.weekKey]);
 
   const setupFighters = (oppSpeciesId?: string) => {
     if (!species) return;
@@ -981,7 +1010,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     };
 
     const bossBase = getBaseBattleStatsForSpecies(bossSpecies);
-    const bossScale = raidTemplate.statScale + raidProgress.clears * 0.14;
+    const tierOffset = Math.max(0, effectiveRaidTier - 1);
+    const bossScale = raidTemplate.statScale + tierOffset * 0.14;
     const bossEl = getSpeciesElementType(bossSpecies);
     const bossFighter: BattleFighter = {
       id: 'weekly-raid-boss',
@@ -990,14 +1020,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       stage: bossSpecies.stage,
       crest: bossSpecies.crest,
       element: bossEl,
-      currentHp: Math.max(1, raidProgress.remainingHp),
-      maxHp: raidProgress.maxHp,
+      currentHp: Math.max(1, effectiveRaidHp),
+      maxHp: effectiveRaidMaxHp,
       mp: Math.round(bossBase.maxMp * bossScale),
       maxMp: Math.round(bossBase.maxMp * bossScale),
       sp: 20,
       atk: Math.round(bossBase.offense * bossScale),
       def: Math.round(bossBase.defense * bossScale),
-      spd: Math.round(bossBase.speed * (0.94 + raidProgress.clears * 0.05)),
+      spd: Math.round(bossBase.speed * (0.94 + tierOffset * 0.05)),
       brains: Math.round(bossBase.brains * bossScale),
       signatureMove: {
         ...bossSpecies.signatureMove,
@@ -1012,7 +1042,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setCpuMatchMeta({
       stageGap: Math.max(1, getStageOrderIndex(bossSpecies.stage) - getStageOrderIndex(pet.stage)),
       isCrossStage: true,
-      tierLabel: `WEEKLY RAID · TIER ${raidProgress.clears + 1}`,
+      tierLabel: `${isGlobalRaidActive ? 'GLOBAL' : 'SOLO'} RAID · TIER ${effectiveRaidTier}`,
     });
 
     prevPlayerHpRef.current = player.currentHp;
@@ -2178,21 +2208,32 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       return;
     }
     raidReportedRef.current = true;
-    const summary = onRaidComplete?.({
-      damageDealt: raidDamageRef.current,
-      weekKey: raidProgress.weekKey,
-      remainingHp: playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
-    });
-    if (summary) {
-      setRaidSummary(summary);
-      if (authUser?.emailVerified) {
-        window.setTimeout(() => {
-          void fetchWeeklyRaidLeaderboard(raidProgress.weekKey)
-            .then((rows) => setRaidLeaderboard(rows))
-            .catch(() => {});
-        }, 450);
-      }
-    }
+    setSyncingGlobalRaid(Boolean(authUser?.emailVerified));
+    void Promise.resolve(
+      onRaidComplete?.({
+        damageDealt: raidDamageRef.current,
+        weekKey: raidProgress.weekKey,
+        remainingHp: playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
+      })
+    )
+      .then((summary) => {
+        if (summary) {
+          setRaidSummary(summary);
+          if (summary.globalBossState) {
+            setGlobalRaidBoss(summary.globalBossState);
+          }
+        }
+        if (authUser?.emailVerified) {
+          window.setTimeout(() => {
+            void fetchWeeklyRaidLeaderboard(raidProgress.weekKey)
+              .then((rows) => setRaidLeaderboard(rows))
+              .catch(() => {});
+          }, 350);
+        }
+      })
+      .finally(() => {
+        setSyncingGlobalRaid(false);
+      });
   }, [battleMode, matchState]);
 
   const dispatchOnlineCombatMove = async (params: {
@@ -3828,7 +3869,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 DIGIMON_DATABASE[raidProgress.bossSpeciesId] ||
                 DIGIMON_DATABASE[raidTemplate.speciesId] ||
                 DIGIMON_DATABASE['diablomon'];
-              const hpPct = Math.max(0, Math.min(100, (raidProgress.remainingHp / Math.max(1, raidProgress.maxHp)) * 100));
+              const hpPct = Math.max(
+                0,
+                Math.min(100, (effectiveRaidHp / Math.max(1, effectiveRaidMaxHp)) * 100)
+              );
               return (
                 <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-950/75 via-slate-950 to-amber-950/45 border border-rose-500/45 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -3846,10 +3890,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       )}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-chakra font-bold uppercase tracking-wider text-rose-300">
-                          <Skull className="w-3.5 h-3.5 text-rose-400" />
-                          <span>Weekly Raid · {raidProgress.weekKey}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-amber-200">
-                            Tier {raidProgress.clears + 1}
+                          {isGlobalRaidActive ? (
+                            <Globe className="w-3.5 h-3.5 text-cyan-400" />
+                          ) : (
+                            <Skull className="w-3.5 h-3.5 text-rose-400" />
+                          )}
+                          <span>
+                            {isGlobalRaidActive ? 'Global Shared Raid' : 'Weekly Raid'} · {raidProgress.weekKey}
+                          </span>
+                          <span className="text-amber-300">
+                            · Tier {effectiveRaidTier}
                           </span>
                         </div>
                         <h5 className="font-chakra font-bold text-white text-base truncate mt-0.5">
@@ -3865,7 +3915,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       type="button"
                       disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
                       onClick={handleStartWeeklyRaid}
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs sm:text-sm shrink-0 cursor-pointer transition-colors"
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs sm:text-sm shrink-0 whitespace-nowrap cursor-pointer transition-colors"
                     >
                       {persistentCurrentHp <= 0
                         ? 'Need HP'
@@ -3875,14 +3925,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     </button>
                   </div>
 
-                  {/* Persistent Raid Boss HP & Stats */}
+                  {/* Persistent / Global Shared Raid Boss HP & Stats */}
                   <div className="space-y-1.5 tabular-nums font-chakra">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-rose-200 font-semibold">
-                        Boss HP: {raidProgress.remainingHp.toLocaleString()} / {raidProgress.maxHp.toLocaleString()}
+                        {isGlobalRaidActive ? 'Global Boss HP' : 'Boss HP'}:{' '}
+                        {effectiveRaidHp.toLocaleString()} / {effectiveRaidMaxHp.toLocaleString()}
                       </span>
                       <span className="text-amber-300 font-bold">
-                        Weekly DMG: {raidProgress.totalDamage.toLocaleString()} · Clears: {raidProgress.clears}
+                        Your DMG: {raidProgress.totalDamage.toLocaleString()} · Clears: {raidProgress.clears}
                       </span>
                     </div>
                     <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
@@ -3891,6 +3942,27 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                         style={{ width: `${hpPct}%` }}
                       />
                     </div>
+                    {isGlobalRaidActive && globalRaidBoss && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-cyan-200/90 pt-0.5">
+                        <span>
+                          Community DMG: {globalRaidBoss.totalGlobalDamage.toLocaleString()} ·{' '}
+                          {globalRaidBoss.totalAttempts.toLocaleString()} runs
+                        </span>
+                        <span className="truncate">
+                          {globalRaidBoss.lastStrikerName
+                            ? `Last Hit: ${globalRaidBoss.lastStrikerName} (-${globalRaidBoss.lastStrikerDamage.toLocaleString()})`
+                            : 'Be the first Tamer to strike this week!'}
+                          {globalRaidBoss.lastFinisherName
+                            ? ` · Last Finisher: ${globalRaidBoss.lastFinisherName}`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+                    {!authUser?.emailVerified && (
+                      <div className="text-[11px] text-slate-400 pt-0.5">
+                        Sign in with Google above to join the live Globally Shared Raid Boss HP pool.
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {RAID_DAMAGE_MILESTONES.map((m) => {
                         const claimed = (raidProgress.claimedMilestones || []).includes(m.damageThreshold);
@@ -4919,11 +4991,19 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             {battleMode === 'weekly_raid' ? (
               <>
                 <h4 className="font-chakra font-bold text-white text-3xl">
-                  {raidSummary?.defeatedBoss ? 'Weekly Raid Boss Slain!' : 'Raid Skirmish Complete!'}
+                  {raidSummary?.defeatedBoss
+                    ? raidSummary.globalBossState
+                      ? 'Global Raid Boss Tier Slain!'
+                      : 'Weekly Raid Boss Slain!'
+                    : 'Raid Skirmish Complete!'}
                 </h4>
                 <p className="text-slate-300 text-sm mt-1 max-w-md">
-                  {raidSummary?.defeatedBoss
-                    ? `${raidTemplate.eventTitle} cleared! The Raid Boss respawned at Tier ${(raidSummary.nextRaid.clears || 1) + 1}.`
+                  {syncingGlobalRaid
+                    ? 'Syncing your strike to the Global Raid Boss...'
+                    : raidSummary?.defeatedBoss
+                    ? `${raidTemplate.eventTitle} cleared! The Raid Boss respawned at Tier ${
+                        raidSummary.globalBossState?.tier ?? (raidSummary.nextRaid.clears || 1) + 1
+                      }.`
                     : `Dealt ${raidDamageDealt.toLocaleString()} damage against ${opponentFighter?.name || 'Raid Boss'}.`}
                 </p>
                 <div className="bg-slate-950 border border-rose-500/35 rounded-2xl p-4 my-5 flex flex-col items-center gap-3 font-chakra font-bold text-sm tabular-nums w-full max-w-md">
@@ -4931,7 +5011,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     <span className="text-rose-300">{raidDamageDealt.toLocaleString()} Run DMG</span>
                     <span className="text-amber-400">+{raidSummary?.bitsRewarded ?? 0} Bits</span>
                     <span className="text-cyan-300">
-                      Boss HP: {(raidSummary?.nextRaid.remainingHp ?? raidProgress.remainingHp).toLocaleString()}
+                      {raidSummary?.globalBossState ? 'Global HP' : 'Boss HP'}:{' '}
+                      {(
+                        raidSummary?.globalBossState?.remainingHp ??
+                        raidSummary?.nextRaid.remainingHp ??
+                        effectiveRaidHp
+                      ).toLocaleString()}
+                      {raidSummary?.globalBossState ? ` (Tier ${raidSummary.globalBossState.tier})` : ''}
                     </span>
                   </div>
                   {raidSummary && raidSummary.newlyClaimedMilestones.length > 0 && (
@@ -4957,7 +5043,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                           id: `mem-raid-${Date.now()}`,
                           kind: 'raid_clear',
                           title: `${raidTemplate.eventTitle} Clear`,
-                          subtitle: `Defeated ${opponentFighter?.name || 'Raid Boss'} (Tier ${raidSummary.nextRaid.clears})`,
+                          subtitle: `Defeated ${opponentFighter?.name || 'Raid Boss'} (Tier ${
+                            raidSummary.globalBossState
+                              ? Math.max(1, raidSummary.globalBossState.tier - 1)
+                              : raidSummary.nextRaid.clears
+                          })`,
                           speciesId: species.id,
                           digimonName: pet.nickname || species.name,
                           stage: pet.stage,
@@ -4974,7 +5064,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   <button
                     type="button"
                     onClick={handleStartWeeklyRaid}
-                    disabled={Boolean(playerFighter && playerFighter.currentHp <= 0) || !hasEnoughEnergy}
+                    disabled={syncingGlobalRaid || Boolean(playerFighter && playerFighter.currentHp <= 0) || !hasEnoughEnergy}
                     className="min-h-[44px] bg-rose-500 hover:bg-rose-400 disabled:opacity-45 text-slate-950 font-chakra text-sm px-5 py-3 rounded-xl font-bold cursor-pointer"
                   >
                     Challenge Again
@@ -5082,11 +5172,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <>
                 <h4 className="font-chakra font-bold text-white text-3xl">Overwhelmed by Raid Boss</h4>
                 <p className="text-slate-300 text-sm mt-1 max-w-md">
-                  Your {raidDamageDealt.toLocaleString()} damage still permanently weakened {opponentFighter?.name || 'the Raid Boss'}!
+                  {syncingGlobalRaid
+                    ? 'Syncing your damage to the Global Raid Boss...'
+                    : `Your ${raidDamageDealt.toLocaleString()} damage still permanently weakened ${opponentFighter?.name || 'the Raid Boss'}!`}
                 </p>
                 <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 my-5 font-chakra text-sm text-slate-200 tabular-nums">
-                  {raidDamageDealt.toLocaleString()} DMG Recorded · +{raidSummary?.bitsRewarded ?? 0} Bits · Boss HP Left:{' '}
-                  {(raidSummary?.nextRaid.remainingHp ?? raidProgress.remainingHp).toLocaleString()}
+                  {raidDamageDealt.toLocaleString()} DMG Recorded · +{raidSummary?.bitsRewarded ?? 0} Bits ·{' '}
+                  {raidSummary?.globalBossState ? 'Global HP Left' : 'Boss HP Left'}:{' '}
+                  {(
+                    raidSummary?.globalBossState?.remainingHp ??
+                    raidSummary?.nextRaid.remainingHp ??
+                    effectiveRaidHp
+                  ).toLocaleString()}
                 </div>
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button

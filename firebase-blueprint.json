@@ -410,6 +410,85 @@
         "updatedAt"
       ]
     },
+    "WeeklyRaidBoss": {
+      "title": "WeeklyRaidBoss",
+      "description": "Globally shared Weekly Raid Boss HP pool and community progress for a given ISO week (no PII).",
+      "type": "object",
+      "properties": {
+        "weekKey": {
+          "type": "string",
+          "description": "ISO week key matching the document ID (e.g. 2026-W51).",
+          "minLength": 7,
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-W[0-9]{2}$"
+        },
+        "bossSpeciesId": {
+          "type": "string",
+          "description": "Weekly Raid Boss Digimon species identifier.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "tier": {
+          "type": "integer",
+          "description": "Current global Raid Boss tier starting at 1."
+        },
+        "remainingHp": {
+          "type": "integer",
+          "description": "Current shared Raid Boss HP remaining for this tier."
+        },
+        "maxHp": {
+          "type": "integer",
+          "description": "Maximum HP for the current global Raid Boss tier."
+        },
+        "totalGlobalDamage": {
+          "type": "integer",
+          "description": "Total cumulative community damage dealt this week."
+        },
+        "totalAttempts": {
+          "type": "integer",
+          "description": "Total community Raid skirmishes completed this week."
+        },
+        "lastStrikerName": {
+          "type": "string",
+          "description": "Public tamer name of the most recent Raid contributor.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "lastStrikerDamage": {
+          "type": "integer",
+          "description": "Damage dealt by the most recent Raid contributor."
+        },
+        "lastFinisherName": {
+          "type": "string",
+          "description": "Public tamer name of the most recent tier finisher, or empty before first clear.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the global weekly boss record was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest community strike."
+        }
+      },
+      "required": [
+        "weekKey",
+        "bossSpeciesId",
+        "tier",
+        "remainingHp",
+        "maxHp",
+        "totalGlobalDamage",
+        "totalAttempts",
+        "lastStrikerName",
+        "lastStrikerDamage",
+        "lastFinisherName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "TamerPublicSnapshot": {
       "title": "TamerPublicSnapshot",
       "description": "Public zero-PII tamer showcase for Room Visits, Async Ghost Sparring, and Infinity Spire Leaderboard.",
@@ -639,6 +718,12 @@
         "$ref": "#/entities/WeeklyRaidScore"
       },
       "description": "Weekly Raid Boss damage leaderboard entries scoped by weekKey."
+    },
+    "/weeklyRaidBosses/{weekKey}": {
+      "schema": {
+        "$ref": "#/entities/WeeklyRaidBoss"
+      },
+      "description": "Globally shared Weekly Raid Boss HP state and community strike telemetry scoped by weekKey."
     },
     "/tamerSnapshots/{tamerUid}": {
       "schema": {

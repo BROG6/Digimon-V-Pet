@@ -651,6 +651,72 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidWeekKey(weekKey) {
+      return weekKey is string
+        && weekKey.size() >= 7
+        && weekKey.size() <= 16
+        && weekKey.matches('^[0-9]{4}-W[0-9]{2}$');
+    }
+
+    function isValidWeeklyRaidBoss(data, weekKey) {
+      return data.keys().hasAll([
+          'weekKey', 'bossSpeciesId', 'tier', 'remainingHp', 'maxHp',
+          'totalGlobalDamage', 'totalAttempts', 'lastStrikerName',
+          'lastStrikerDamage', 'lastFinisherName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'weekKey', 'bossSpeciesId', 'tier', 'remainingHp', 'maxHp',
+          'totalGlobalDamage', 'totalAttempts', 'lastStrikerName',
+          'lastStrikerDamage', 'lastFinisherName', 'createdAt', 'updatedAt'
+        ])
+        && isValidWeekKey(data.weekKey)
+        && data.weekKey == weekKey
+        && data.bossSpeciesId is string && data.bossSpeciesId.size() >= 1 && data.bossSpeciesId.size() <= 64
+        && data.tier is int && data.tier >= 1 && data.tier <= 10000
+        && data.maxHp is int && data.maxHp >= 100 && data.maxHp <= 10000000
+        && data.remainingHp is int && data.remainingHp >= 1 && data.remainingHp <= data.maxHp
+        && data.totalGlobalDamage is int && data.totalGlobalDamage >= 0 && data.totalGlobalDamage <= 2000000000
+        && data.totalAttempts is int && data.totalAttempts >= 0 && data.totalAttempts <= 10000000
+        && data.lastStrikerName is string && data.lastStrikerName.size() >= 1 && data.lastStrikerName.size() <= 40
+        && data.lastStrikerDamage is int && data.lastStrikerDamage >= 0 && data.lastStrikerDamage <= 50000
+        && data.lastFinisherName is string && data.lastFinisherName.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Globally Shared Weekly Raid Boss HP Pool (verified tamers only, transactional updates, zero PII)
+    match /weeklyRaidBosses/{weekKey} {
+      allow get: if isVerifiedUser() && isValidWeekKey(weekKey);
+      allow list: if isVerifiedUser()
+        && resource.data.weekKey is string
+        && resource.data.tier >= 1;
+      allow create: if isVerifiedUser()
+        && isValidWeekKey(weekKey)
+        && isValidWeeklyRaidBoss(incoming(), weekKey)
+        && incoming().tier == 1
+        && incoming().totalAttempts >= 0
+        && incoming().totalAttempts <= 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == incoming().createdAt;
+      allow update: if isVerifiedUser()
+        && isValidWeekKey(weekKey)
+        && isValidWeeklyRaidBoss(incoming(), weekKey)
+        && incoming().weekKey == existing().weekKey
+        && incoming().bossSpeciesId == existing().bossSpeciesId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().totalGlobalDamage >= existing().totalGlobalDamage
+        && (incoming().totalGlobalDamage - existing().totalGlobalDamage) <= 50000
+        && incoming().totalAttempts == existing().totalAttempts + 1
+        && incoming().tier >= existing().tier
+        && incoming().tier <= existing().tier + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tier', 'remainingHp', 'maxHp', 'totalGlobalDamage', 'totalAttempts',
+          'lastStrikerName', 'lastStrikerDamage', 'lastFinisherName', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
     function isValidSignatureMoveMap(m) {
       return m is map
         && m.keys().hasAll(['name', 'power', 'type', 'description', 'soundType'])

@@ -200,6 +200,8 @@ export interface RaidMilestoneReward {
   bits: number;
   sirloin: number;
   vitamins: number;
+  recoverySmall?: number;
+  recoveryMedium?: number;
   recoveryLarge: number;
   recoveryMax: number;
 }
@@ -216,21 +218,23 @@ export const RAID_DAMAGE_MILESTONES: RaidMilestoneReward[] = [
   },
   {
     damageThreshold: 1800,
-    label: '1,800 DMG · +240 Bits · +1 Recovery Disk L',
+    label: '1,800 DMG · +240 Bits · +1 HP Floppy S',
     bits: 240,
     sirloin: 0,
     vitamins: 0,
-    recoveryLarge: 1,
+    recoverySmall: 1,
+    recoveryLarge: 0,
     recoveryMax: 0,
   },
   {
     damageThreshold: 3400,
-    label: '3,400 DMG · +380 Bits · +2 Vitamins · +1 Rec-Max',
+    label: '3,400 DMG · +380 Bits · +2 Vitamins · +1 Recovery Disk',
     bits: 380,
     sirloin: 0,
     vitamins: 2,
+    recoveryMedium: 1,
     recoveryLarge: 0,
-    recoveryMax: 1,
+    recoveryMax: 0,
   },
 ];
 
@@ -327,8 +331,10 @@ export function applyRaidRunProgressToPet(params: {
   let bitsRewarded = Math.max(35, Math.round(dmg * 0.08)) + (defeatedBoss ? 480 : 0);
   let sirloinBonus = defeatedBoss ? 2 : 0;
   let vitaminsBonus = defeatedBoss ? 1 : 0;
-  let recLargeBonus = 0;
-  let recMaxBonus = defeatedBoss ? 1 : 0;
+  let recSmallBonus = 0;
+  let recMediumBonus = 0;
+  let recLargeBonus = defeatedBoss ? 1 : 0;
+  let recMaxBonus = 0;
 
   for (const milestone of RAID_DAMAGE_MILESTONES) {
     if (!alreadyClaimed.has(milestone.damageThreshold) && nextTotalDamage >= milestone.damageThreshold) {
@@ -337,6 +343,8 @@ export function applyRaidRunProgressToPet(params: {
       bitsRewarded += milestone.bits;
       sirloinBonus += milestone.sirloin;
       vitaminsBonus += milestone.vitamins;
+      recSmallBonus += milestone.recoverySmall ?? 0;
+      recMediumBonus += milestone.recoveryMedium ?? 0;
       recLargeBonus += milestone.recoveryLarge;
       recMaxBonus += milestone.recoveryMax;
     }
@@ -359,6 +367,8 @@ export function applyRaidRunProgressToPet(params: {
     digiBits: (params.pet.digiBits ?? 0) + bitsRewarded,
     sirloinStock: (params.pet.sirloinStock ?? 0) + sirloinBonus,
     vitaminStock: (params.pet.vitaminStock ?? 0) + vitaminsBonus,
+    recoverySmallStock: (params.pet.recoverySmallStock ?? 0) + recSmallBonus,
+    recoveryMediumStock: (params.pet.recoveryMediumStock ?? 0) + recMediumBonus,
     recoveryLargeStock: (params.pet.recoveryLargeStock ?? 0) + recLargeBonus,
     recoveryMaxStock: (params.pet.recoveryMaxStock ?? 0) + recMaxBonus,
     companionSystems: {

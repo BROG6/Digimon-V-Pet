@@ -54,8 +54,17 @@ import {
   VolumeX,
   Camera,
   Pencil,
+  Download,
+  Copy,
+  Share2,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
+import {
+  RenderedPngExport,
+  canvasToPngExport,
+  shareOrCopyPngExport,
+  triggerPngDownload,
+} from '../utils/digiMemories';
 
 const WEATHER_PARTICLES = Array.from({ length: 28 }, (_, idx) => ({
   id: idx,
@@ -609,6 +618,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     gift: VisitorGiftReward;
     giftClaimed: boolean;
   } | null>(null);
+  const [roomSnapshotExport, setRoomSnapshotExport] = useState<RenderedPngExport | null>(null);
 
   const roomContainerRef = useRef<HTMLDivElement>(null);
   const roomPetElRef = useRef<HTMLDivElement>(null);
@@ -1636,7 +1646,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     }
   };
 
-  const handleTakePolaroidSnapshot = () => {
+  const handleTakePolaroidSnapshot = async () => {
     try {
       const canvas = document.createElement('canvas');
       canvas.width = 320;
@@ -1750,6 +1760,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         (clampRoomFloorY(digimonDepthY) - ROOM_FLOOR_MIN_Y) / (ROOM_FLOOR_MAX_Y - ROOM_FLOOR_MIN_Y);
       const groundBaselineY = sy + Math.round(sh * (0.68 + depthNorm * 0.25));
 
+      let drewSprite = false;
       if (spriteNode) {
         const naturalW =
           spriteNode instanceof HTMLImageElement
@@ -1764,18 +1775,34 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         const dw = Math.max(28, Math.round(naturalW * ratio));
         const dh = Math.max(28, Math.round(naturalH * ratio));
 
-        // Shadow ellipse
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-        ctx.fillRect(targetCenterX - Math.round(dw * 0.35), groundBaselineY - 4, Math.round(dw * 0.7), 6);
+        // Probe sprite via scratch canvas so any cross-origin image never taints the Polaroid export
+        const scratch = document.createElement('canvas');
+        scratch.width = dw;
+        scratch.height = dh;
+        const sctx = scratch.getContext('2d');
+        if (sctx) {
+          sctx.imageSmoothingEnabled = false;
+          try {
+            sctx.drawImage(spriteNode, 0, 0, dw, dh);
+            scratch.toDataURL('image/png');
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+            ctx.fillRect(targetCenterX - Math.round(dw * 0.35), groundBaselineY - 4, Math.round(dw * 0.7), 6);
 
-        ctx.save();
-        ctx.translate(targetCenterX, groundBaselineY - dh);
-        if (digimonFacing === 'left') {
-          ctx.scale(-1, 1);
+            ctx.save();
+            ctx.translate(targetCenterX, groundBaselineY - dh);
+            if (digimonFacing === 'left') {
+              ctx.scale(-1, 1);
+            }
+            ctx.drawImage(scratch, -Math.round(dw / 2), 0, dw, dh);
+            ctx.restore();
+            drewSprite = true;
+          } catch {
+            drewSprite = false;
+          }
         }
-        ctx.drawImage(spriteNode, -Math.round(dw / 2), 0, dw, dh);
-        ctx.restore();
-      } else {
+      }
+
+      if (!drewSprite) {
         const boxSize = Math.round(46 * depthScaleFactor);
         ctx.fillStyle = species?.colorTheme || '#f59e0b';
         ctx.fillRect(
@@ -1810,21 +1837,24 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       ctx.font = '12px monospace';
       ctx.fillText(`DIGITAL PARTNER MEMORY · ${dateStr}`, 20, 354, 280);
 
-      const url = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
       const slug = partnerName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'digimon';
-      link.download = `room-snapshot-${slug}.png`;
-      link.href = url;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const exported = await canvasToPngExport(canvas, `room-snapshot-${slug}.png`);
+      if (!exported) {
+        sound.playAlert();
+        setInteractMsg('Could not render PNG snapshot.');
+        window.setTimeout(() => setInteractMsg(null), 2600);
+        return;
+      }
 
+      setRoomSnapshotExport(exported);
       sound.playSuccess();
       triggerHaptic('success');
       setInteractMsg('📸 Polaroid snapshot saved!');
       window.setTimeout(() => setInteractMsg(null), 2600);
     } catch {
       sound.playAlert();
+      setInteractMsg('Snapshot export failed.');
+      window.setTimeout(() => setInteractMsg(null), 2600);
     }
   };
 
@@ -2544,6 +2574,83 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 )}
               </div>
             </div>
+
+            {roomSnapshotExport && (
+              <div className="p-3 rounded-2xl bg-slate-950/90 border border-amber-500/45 flex flex-col sm:flex-row items-center gap-3">
+                <img
+                  src={roomSnapshotExport.dataUrl}
+                  alt="Room Polaroid Snapshot PNG"
+                  className="w-24 h-auto rounded-lg border border-slate-700 shadow-md shrink-0"
+                />
+                <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+                  <div className="text-xs font-chakra font-bold text-amber-200">
+                    Polaroid Snapshot Ready (Save or Copy PNG)
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <a
+                      href={roomSnapshotExport.dataUrl}
+                      download={roomSnapshotExport.filename}
+                      onClick={() => {
+                        sound.playButton();
+                        triggerPngDownload(
+                          roomSnapshotExport.blob,
+                          roomSnapshotExport.filename,
+                          roomSnapshotExport.dataUrl
+                        );
+                      }}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra font-bold text-xs flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Save PNG</span>
+                    </a>
+                    {typeof navigator !== 'undefined' &&
+                      Boolean(navigator.clipboard?.write) &&
+                      typeof ClipboardItem !== 'undefined' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await shareOrCopyPngExport(roomSnapshotExport, 'copy');
+                            if (res === 'copied') {
+                              sound.playSuccess();
+                              setInteractMsg('📋 Snapshot copied to clipboard!');
+                            } else {
+                              sound.playAlert();
+                              setInteractMsg('Clipboard unavailable — right-click or long-press the snapshot to save.');
+                            }
+                          }}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-chakra font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy</span>
+                        </button>
+                      )}
+                    {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await shareOrCopyPngExport(roomSnapshotExport, 'share');
+                          if (res === 'shared') {
+                            sound.playSuccess();
+                            setInteractMsg('📤 Snapshot shared!');
+                          }
+                        }}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 font-chakra font-bold text-xs flex items-center gap-1 cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Share</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setRoomSnapshotExport(null)}
+                      className="min-h-[34px] px-2 py-1 rounded-lg text-slate-400 hover:text-white text-xs font-chakra cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

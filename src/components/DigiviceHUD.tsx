@@ -11,6 +11,7 @@ import {
   PixelPoopIcon,
 } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
+import { digimonVoice, resolveDigimonVoiceProfile, unlockVoiceAudio } from '../utils/digimonVoice';
 import { checkEvolutionEligibility, formatDurationMs } from '../utils/evolutionEngine';
 import { getEffectivePetCurrentHp, isWithinSleepWindow } from '../utils/carePacing';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
@@ -367,6 +368,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
   const microMoodTimerRef = useRef<number | null>(null);
   const lcdSpeechTimerRef = useRef<number | null>(null);
+  const lcdSpeechRef = useRef<string | null>(null);
   const holdDangleTimerRef = useRef<number | null>(null);
   const pokeTimesRef = useRef<number[]>([]);
   const gestureRef = useRef<{
@@ -391,6 +393,14 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const lastCheckInWeatherRef = useRef<RoomWeatherTheme | undefined>(roomWeather);
   const didWelcomeBackRef = useRef<boolean>(false);
 
+  const canAutoSpeakLcd = (): boolean => {
+    try {
+      return localStorage.getItem('digipet_voice_autospeak') !== 'false';
+    } catch {
+      return true;
+    }
+  };
+
   const triggerLcdMicroMood = (mood: SpriteMicroMood, durationMs: number = 1900) => {
     if (microMoodTimerRef.current) window.clearTimeout(microMoodTimerRef.current);
     setLcdMicroMood(mood);
@@ -400,13 +410,35 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     }, durationMs);
   };
 
-  const showLcdSpeech = (text: string, durationMs: number = 3200) => {
+  const showLcdSpeech = (
+    text: string,
+    durationMs: number = 3200,
+    opts?: { voice?: boolean; forceVoice?: boolean }
+  ) => {
     if (lcdSpeechTimerRef.current) window.clearTimeout(lcdSpeechTimerRef.current);
+    lcdSpeechRef.current = text;
     setLcdSpeech(text);
     lcdSpeechTimerRef.current = window.setTimeout(() => {
+      lcdSpeechRef.current = null;
       setLcdSpeech(null);
       lcdSpeechTimerRef.current = null;
     }, durationMs);
+
+    if (
+      opts?.voice &&
+      !sound.getMuted() &&
+      canAutoSpeakLcd() &&
+      !pet.isDead &&
+      !pet.isFrozen &&
+      pet.stage !== 'egg' &&
+      !pet.isSleeping &&
+      !pet.lightsOff &&
+      !isHiddenOnFloat &&
+      (opts?.forceVoice || !digimonVoice.isSpeaking())
+    ) {
+      const profile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species);
+      digimonVoice.speak(text, profile);
+    }
   };
 
   useEffect(() => {
@@ -822,7 +854,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         triggerLcdMicroMood(externalAction.microMood, 2300);
       }
       if (externalAction.speech) {
-        showLcdSpeech(externalAction.speech, 3200);
+        showLcdSpeech(externalAction.speech, 3200, { voice: true });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -859,8 +891,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         });
         const timer = window.setTimeout(() => {
           triggerLcdMicroMood('purr', 1800);
-          showLcdSpeech(welcome, 3800);
-          sound.playChirp();
+          showLcdSpeech(welcome, 3800, { voice: true });
+          if (!canAutoSpeakLcd()) sound.playChirp();
         }, 900);
         return () => window.clearTimeout(timer);
       }
@@ -877,7 +909,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         weather: roomWeather,
         reason: 'weather',
       });
-      showLcdSpeech(line, 3400);
+      showLcdSpeech(line, 3400, { voice: true });
     } else {
       lastCheckInWeatherRef.current = roomWeather;
     }
@@ -914,12 +946,18 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           weather: roomWeather,
         });
         triggerLcdMicroMood(habit.mood, 1750);
-        if (habit.mood === 'yawn') sound.playYawn();
-        else if (habit.mood === 'sneeze') sound.playSneeze();
-        if (Math.random() < 0.65 && !lcdSpeech) {
-          showLcdSpeech(habit.caption, 2600);
+        const willSpeakCaption = Math.random() < 0.65 && !lcdSpeechRef.current;
+        if (willSpeakCaption) {
+          showLcdSpeech(habit.caption, 3000, { voice: true });
+          if (!canAutoSpeakLcd()) {
+            if (habit.mood === 'yawn') sound.playYawn();
+            else if (habit.mood === 'sneeze') sound.playSneeze();
+          }
+        } else {
+          if (habit.mood === 'yawn') sound.playYawn();
+          else if (habit.mood === 'sneeze') sound.playSneeze();
         }
-      } else if (roll < 0.68 && !lcdSpeech) {
+      } else if (roll < 0.68 && !lcdSpeechRef.current) {
         const checkIn = pickSpontaneousCheckInQuote({
           speciesName: species?.name,
           playerName: pet.playerName,
@@ -931,8 +969,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           canEvolve,
           reason: canEvolve ? 'evo' : 'routine',
         });
-        showLcdSpeech(checkIn, 3400);
-        sound.playChirp();
+        showLcdSpeech(checkIn, 3400, { voice: true });
+        if (!canAutoSpeakLcd()) sound.playChirp();
       }
     }, 16500);
 
@@ -1042,6 +1080,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     !pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !isExitingAway;
 
   const handleLcdSpritePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    unlockVoiceAudio();
     if (!canInteractWithLcdPet) return;
     if (holdDangleTimerRef.current) window.clearTimeout(holdDangleTimerRef.current);
 
@@ -1062,9 +1101,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         suppressNextClickRef.current = true;
         setLcdLiftY(-14);
         setLcdMicroMood('dangling');
-        sound.playChirp();
+        if (!canAutoSpeakLcd()) sound.playChirp();
         triggerHaptic('light');
-        showLcdSpeech('Whoa—up in the air! 🐾', 2000);
+        showLcdSpeech('Whoa—up in the air! 🐾', 2000, { voice: true, forceVoice: true });
       }
     }, 380);
   };
@@ -1085,8 +1124,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         if (holdDangleTimerRef.current) window.clearTimeout(holdDangleTimerRef.current);
         setLcdLiftY(-14);
         setLcdMicroMood('dangling');
-        sound.playChirp();
-        showLcdSpeech('Whoa—set me down gently! ✨', 2000);
+        if (!canAutoSpeakLcd()) sound.playChirp();
+        showLcdSpeech('Whoa—set me down gently! ✨', 2000, { voice: true });
       }
       return;
     }
@@ -1109,9 +1148,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         const now = Date.now();
         if (now - lastRubAtRef.current > 1800) {
           lastRubAtRef.current = now;
-          sound.playPurr();
+          if (!canAutoSpeakLcd()) sound.playPurr();
           triggerHaptic('light');
-          showLcdSpeech('Purrr~ right behind the ears! 💕', 2300);
+          showLcdSpeech('Purrr~ right behind the ears! 💕', 2300, { voice: true });
           onTouchBond?.('rub', 3);
         }
       }
@@ -1146,10 +1185,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
     if (pokeTimesRef.current.length >= 4) {
       pokeTimesRef.current = [];
-      sound.playNudgeAnnoyed();
+      if (!canAutoSpeakLcd()) sound.playNudgeAnnoyed();
       triggerHaptic('medium');
       triggerLcdMicroMood('annoyed', 1800);
-      showLcdSpeech('Hey! Stop poking me! 💢', 2400);
+      showLcdSpeech('Hey! Stop poking me! 💢', 2400, { voice: true, forceVoice: true });
       const dodgeLeft = monX > 50;
       setFacing(dodgeLeft ? 'left' : 'right');
       setMonX((prev) => Math.max(16, Math.min(84, dodgeLeft ? prev - 14 : prev + 14)));
@@ -1249,6 +1288,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       {/* 1997 BANDAI BRICK DIGIVICE HARDWARE CHASSIS (PROPORTIONAL SCALING)   */}
       {/* ==================================================================== */}
       <div
+        onPointerDown={() => unlockVoiceAudio()}
         className="relative flex justify-center shrink-0"
         style={{
           width: `${Math.round(BASE_WIDTH * hudScale)}px`,

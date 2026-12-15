@@ -18,8 +18,8 @@ const BOUNTY_POOL: BountyTemplate[] = [
     description: 'Win 2 Colosseum or Adventure battles',
     target: 2,
     rewardBits: 95,
-    rewardLabel: '+95 Bits · +1 Recovery Disk',
-    rewardKind: 'recovery_medium',
+    rewardLabel: '+95 Bits · +1 HP Floppy S',
+    rewardKind: 'recovery_small',
     rewardQty: 1,
   },
   {
@@ -58,9 +58,9 @@ const BOUNTY_POOL: BountyTemplate[] = [
     description: 'Flush poop, heal sickness, or rub pet 2 times',
     target: 2,
     rewardBits: 65,
-    rewardLabel: '+65 Bits · +1 Recovery Disk',
-    rewardKind: 'recovery_medium',
-    rewardQty: 1,
+    rewardLabel: '+65 Bits · +2 Digi-Berries',
+    rewardKind: 'berries',
+    rewardQty: 2,
   },
 ];
 
@@ -192,6 +192,9 @@ export function applyDailyBountyClaim(
       (pet.sirloinStock ?? 0) + (target.rewardKind === 'sirloin' ? target.rewardQty : 0),
     berryStock:
       (pet.berryStock ?? 0) + (target.rewardKind === 'berries' ? target.rewardQty : 0),
+    recoverySmallStock:
+      (pet.recoverySmallStock ?? 0) +
+      (target.rewardKind === 'recovery_small' ? target.rewardQty : 0),
     recoveryMediumStock:
       (pet.recoveryMediumStock ?? 0) +
       (target.rewardKind === 'recovery_medium' ? target.rewardQty : 0),

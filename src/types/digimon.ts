@@ -514,7 +514,7 @@ export interface DailyBounty {
   claimed: boolean;
   rewardBits: number;
   rewardLabel: string;
-  rewardKind: 'bits' | 'sirloin' | 'berries' | 'recovery_medium';
+  rewardKind: 'bits' | 'sirloin' | 'berries' | 'recovery_small' | 'recovery_medium';
   rewardQty: number;
 }
 
@@ -535,6 +535,7 @@ export interface CapsuleRewardResult {
   sirloinGain?: number;
   berryGain?: number;
   vitaminGain?: number;
+  recoverySmallGain?: number;
   recoveryMediumGain?: number;
   charmUnlocked?: KeychainCharmId;
 }

@@ -33,6 +33,14 @@ import { fetchSpireLeaderboard } from '../utils/tamerPlaza';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
+import { PixelRecoveryDiskIcon } from './PixelItemIcons';
+import {
+  HEAL_ITEM_ORDER,
+  HEAL_ITEM_SPECS,
+  HealItemTier,
+  getHealAmountForTier,
+  getRecoveryStockCount,
+} from '../utils/carePacing';
 import { sound, triggerHaptic } from '../utils/audio';
 
 export interface InfinitySpireFinishResult {
@@ -52,6 +60,7 @@ interface InfinitySpireModalProps {
   species?: DigimonSpecies;
   authUser: User | null;
   onCompleteRun: (result: InfinitySpireFinishResult) => void;
+  onUseRecoveryItem?: (tier: HealItemTier, opts?: { inBattle?: boolean }) => boolean;
 }
 
 interface SpireRunBuffs {
@@ -86,6 +95,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   species,
   authUser,
   onCompleteRun,
+  onUseRecoveryItem,
 }) => {
   const [phase, setPhase] = useState<'lobby' | 'combat' | 'rest' | 'summary'>('lobby');
   const [floor, setFloor] = useState<number>(1);
@@ -792,6 +802,79 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     });
   };
 
+  const handleUseSpireRecovery = (tier: HealItemTier) => {
+    if (turnBusy || timingEvent || !playerFighter || !oppFighter || floorCompleteRef.current) return;
+    const stock = getRecoveryStockCount(pet, tier);
+    if (stock <= 0) return;
+
+    const spec = HEAL_ITEM_SPECS[tier];
+    const canRestore = playerFighter.currentHp < playerFighter.maxHp || spec.mpPercent > 0;
+    if (!canRestore) {
+      sound.playAlert();
+      return;
+    }
+
+    if (onUseRecoveryItem && !onUseRecoveryItem(tier, { inBattle: true })) return;
+
+    sound.playMedicine();
+    triggerHaptic('medium');
+
+    const healHp = getHealAmountForTier(tier, playerFighter.maxHp);
+    const actualHeal = Math.max(
+      0,
+      Math.min(playerFighter.maxHp, playerFighter.currentHp + healHp) - playerFighter.currentHp
+    );
+    const maxMp = playerFighter.maxMp || 100;
+    const healMp = spec.mpPercent >= 1 ? maxMp : Math.round(maxMp * spec.mpPercent);
+    const nextMp = Math.min(maxMp, (playerFighter.mp || 0) + healMp);
+    const actualMpGain = Math.max(0, nextMp - (playerFighter.mp || 0));
+
+    const dotRes = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: false });
+    const nextHpAfterDot = Math.max(
+      0,
+      Math.min(playerFighter.maxHp, playerFighter.currentHp + actualHeal) - dotRes.totalDotDamage
+    );
+    const nextPlayer: BattleFighter = {
+      ...playerFighter,
+      currentHp: nextHpAfterDot,
+      mp: nextMp,
+    };
+
+    setPlayerFighter(nextPlayer);
+    setPlayerStatus(dotRes.nextStatus);
+    setPlayerAnim('happy');
+    setCombatLogs((prev) =>
+      [
+        `Used ${spec.name}! +${actualHeal} HP${actualMpGain > 0 ? `, +${actualMpGain} MP` : ''}${
+          dotRes.totalDotDamage > 0 ? ` (-${dotRes.totalDotDamage} DoT)` : ''
+        }`,
+        ...prev,
+      ].slice(0, 6)
+    );
+    setTurnBusy(true);
+
+    window.setTimeout(() => {
+      setPlayerAnim('idle');
+      if (nextHpAfterDot <= 0) {
+        sound.playAlert();
+        finalizeRun(floorsCleared, bitsEarned, floor, perfectHits, assistUses);
+        return;
+      }
+      runEnemyTurn(
+        nextPlayer,
+        oppFighter,
+        dotRes.nextStatus,
+        oppStatus,
+        floorsCleared,
+        bitsEarned,
+        perfectHits,
+        assistUses,
+        miracleUsedThisFloor,
+        1.0
+      );
+    }, 360);
+  };
+
   const handleBuyRestOption = (kind: 'heal' | 'mp' | 'atk' | 'def' | 'crit') => {
     if (!playerFighter) return;
     const cost = kind === 'heal' || kind === 'mp' ? 2 : 3;
@@ -1085,6 +1168,32 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                 </button>
               )}
             </div>
+
+            {/* In-Battle Recovery Disks Pouch */}
+            {HEAL_ITEM_ORDER.some((t) => getRecoveryStockCount(pet, t) > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {HEAL_ITEM_ORDER.map((tier) => {
+                  const stock = getRecoveryStockCount(pet, tier);
+                  if (stock <= 0) return null;
+                  const spec = HEAL_ITEM_SPECS[tier];
+                  const canHeal = playerFighter.currentHp < playerFighter.maxHp || spec.mpPercent > 0;
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      disabled={turnBusy || Boolean(timingEvent) || !canHeal}
+                      onClick={() => handleUseSpireRecovery(tier)}
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/35 text-xs font-chakra font-semibold text-emerald-200 flex items-center gap-1.5 cursor-pointer tabular-nums"
+                    >
+                      <PixelRecoveryDiskIcon tier={tier} className="w-4 h-4" />
+                      <span>
+                        {spec.shortName} (+{spec.hpPercent >= 1 ? '100%' : getHealAmountForTier(tier, playerFighter.maxHp)}) · x{stock}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

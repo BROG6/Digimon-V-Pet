@@ -168,47 +168,47 @@ export function pickSpeciesHabit(params: {
   const typeText = `${params.species?.type || ''} ${params.species?.name || ''}`.toLowerCase();
 
   if (params.isSick) {
-    return { mood: 'sneeze', caption: 'Achoo...! 🤧' };
+    return { mood: 'sneeze', caption: 'Achoo! My nose is all tickly... 🤧' };
   }
   if (params.weather === 'snowy' && Math.random() < 0.55) {
-    return { mood: 'shiver', caption: 'Brrr... snowy breeze! ❄️' };
+    return { mood: 'shiver', caption: 'Brrr... this snowy breeze is chilly! ❄️' };
   }
   if (params.weather === 'sunny' && timeSeg !== 'night' && Math.random() < 0.45) {
-    return { mood: 'bask', caption: 'Soaking up the sunbeams~ ☀️' };
+    return { mood: 'bask', caption: 'Mmm, soaking up the warm sunbeams! ☀️' };
   }
   if (params.energy < 35 || timeSeg === 'night' || (timeSeg === 'morning' && Math.random() < 0.45)) {
     return {
       mood: 'yawn',
-      caption: timeSeg === 'morning' ? '*Big morning stretch~* ☀️' : '*Big sleepy yawn...* 😪',
+      caption: timeSeg === 'morning' ? 'Mmm, big morning stretch! ☀️' : 'Yaaawn... getting a bit sleepy... 😪',
     };
   }
   if (id.includes('agumon') || id.includes('guilmon') || id.includes('greymon') || id.includes('veemon')) {
     return {
       mood: Math.random() < 0.5 ? 'bask' : 'curious',
-      caption: params.hunger < 60 ? '*Sniffs the air for snacks* 🍖' : '*Swishes tail & huffs warm sparks* 🔥',
+      caption: params.hunger < 60 ? 'Ooh, my nose smells snacks nearby! 🍖' : 'Hehe, my tail is sparking nicely today! 🔥',
     };
   }
   if (id.includes('gabumon') || id.includes('garurumon') || id.includes('renamon')) {
     return {
       mood: 'curious',
-      caption: '*Adjusts fur & keeps calm watch* 👀',
+      caption: 'Staying sharp and keeping watch for you! 👀',
     };
   }
   if (id.includes('patamon') || id.includes('biyomon') || typeText.includes('bird') || typeText.includes('angel')) {
     return {
       mood: 'purr',
-      caption: '*Flutters wings happily* ✨',
+      caption: 'Whee! Feeling light as a feather today! ✨',
     };
   }
   if (id.includes('gomamon') || id.includes('tentomon') || id.includes('palmon')) {
     return {
       mood: 'curious',
-      caption: '*Tilts head listening to digital static* 📡',
+      caption: 'Ooh, I hear faint digital static nearby! 📡',
     };
   }
   return Math.random() < 0.5
-    ? { mood: 'yawn', caption: '*Stretches little limbs~* ✨' }
-    : { mood: 'curious', caption: '*Looks around curiously* 👀' };
+    ? { mood: 'yawn', caption: 'Stretch time! Feeling great! ✨' }
+    : { mood: 'curious', caption: 'Hmm, wonder what is happening over there? 👀' };
 }
 
 export interface FurnitureAutonomyGoal {

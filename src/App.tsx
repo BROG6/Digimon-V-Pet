@@ -2865,7 +2865,7 @@ export default function App() {
     });
   };
 
-  const handleUseRecoveryItem = (tier: HealItemTier): boolean => {
+  const handleUseRecoveryItem = (tier: HealItemTier, opts?: { inBattle?: boolean }): boolean => {
     if (!requireAliveAndHatched()) return false;
     const spec = HEAL_ITEM_SPECS[tier];
     const stock = getRecoveryStockCount(pet, tier);
@@ -2875,10 +2875,11 @@ export default function App() {
       return false;
     }
 
+    const inBattle = Boolean(opts?.inBattle);
     const speciesObj = DIGIMON_DATABASE[pet.currentSpeciesId];
     const maxHp = getEffectiveBattleStats(pet, speciesObj).maxHp;
     const curHp = getEffectivePetCurrentHp(pet, maxHp);
-    if (curHp >= maxHp && !(spec.curesSickness && pet.isSick)) {
+    if (!inBattle && curHp >= maxHp && !(spec.curesSickness && pet.isSick)) {
       sound.playButton();
       showNotification('Partner HP is already at 100%!');
       return false;
@@ -2889,16 +2890,20 @@ export default function App() {
     const healedHp = Math.min(maxHp, curHp + healAmt);
     const actualGain = Math.max(0, healedHp - curHp);
 
-    sound.playVictory();
-    triggerHaptic('success');
-    setHudAction({ pose: 'happy', nonce: now + Math.random() });
+    if (!inBattle) {
+      sound.playVictory();
+      triggerHaptic('success');
+      setHudAction({ pose: 'happy', nonce: now + Math.random() });
+    }
 
     setPet((prev) => {
       const prevSpecies = DIGIMON_DATABASE[prev.currentSpeciesId];
       const prevMaxHp = getEffectiveBattleStats(prev, prevSpecies).maxHp;
       const prevCurHp = getEffectivePetCurrentHp(prev, prevMaxHp);
       const nextStock = Math.max(0, getRecoveryStockCount(prev, tier) - 1);
-      const nextHp = Math.min(prevMaxHp, prevCurHp + getHealAmountForTier(tier, prevMaxHp));
+      const nextHp = inBattle
+        ? prev.currentHp
+        : Math.min(prevMaxHp, prevCurHp + getHealAmountForTier(tier, prevMaxHp));
 
       const baseProfile = spec.curesSickness
         ? clearVitaminHistoryProfile(prev.tamerProfile)
@@ -2916,7 +2921,7 @@ export default function App() {
         ...prev,
         [spec.stockField]: nextStock,
         currentHp: nextHp,
-        lastHpRegenAt: now,
+        lastHpRegenAt: inBattle ? prev.lastHpRegenAt : now,
         isSick: spec.curesSickness ? false : prev.isSick,
         sickSince: spec.curesSickness ? undefined : prev.sickSince,
         neglectTicks: spec.curesSickness ? 0 : prev.neglectTicks,
@@ -2928,9 +2933,11 @@ export default function App() {
       };
     });
 
-    showNotification(
-      `Used ${spec.name}! Restored +${actualGain} HP (${healedHp}/${maxHp})${spec.curesSickness && pet.isSick ? ' & cured sickness!' : '.'}`
-    );
+    if (!inBattle) {
+      showNotification(
+        `Used ${spec.name}! Restored +${actualGain} HP (${healedHp}/${maxHp})${spec.curesSickness && pet.isSick ? ' & cured sickness!' : '.'}`
+      );
+    }
     return true;
   };
 
@@ -3356,15 +3363,20 @@ export default function App() {
     }
 
     const itemMinPrices: Partial<Record<ShopItemId, number>> = {
+      meat: 175,
+      meat_bundle: 775,
+      medicine: 375,
+      vitamin: 300,
+      vitamin_bundle: 1325,
       recovery_small: HEAL_ITEM_SPECS.recovery_small.price,
       recovery_medium: HEAL_ITEM_SPECS.recovery_medium.price,
       recovery_large: HEAL_ITEM_SPECS.recovery_large.price,
       recovery_max: HEAL_ITEM_SPECS.recovery_max.price,
-      sirloin: 240,
-      forage_basket: 380,
-      training_chip: 1250,
-      miracle_elixir: 1750,
-      sovereign_core: 3400,
+      sirloin: 1200,
+      forage_basket: 1900,
+      training_chip: 6250,
+      miracle_elixir: 8750,
+      sovereign_core: 17000,
     };
     const effectiveCost = Math.max(cost, itemMinPrices[itemId] ?? 0);
 
@@ -3527,11 +3539,11 @@ export default function App() {
   };
 
   const handleOpenMysteryCapsule = (): CapsuleRewardResult | null => {
-    const CAPSULE_COST = 240;
+    const CAPSULE_COST = 1200;
     const currentPet = petRef.current;
     if (currentPet.digiBits < CAPSULE_COST) {
       sound.playAlert();
-      showNotification('Need 240 Bits to spin the Mystery Capsule Machine!');
+      showNotification('Need 1200 Bits to spin the Mystery Capsule Machine!');
       return null;
     }
 
@@ -3587,9 +3599,9 @@ export default function App() {
         reward = {
           id: spinId,
           title: 'Arena Medic Capsule',
-          subtitle: '+1 Recovery Disk (M) · +2 Vitamins',
+          subtitle: '+1 HP Floppy S · +2 Vitamins',
           rarity: 'Super Rare',
-          recoveryMediumGain: 1,
+          recoverySmallGain: 1,
           vitaminGain: 2,
         };
       }
@@ -3641,6 +3653,7 @@ export default function App() {
         sirloinStock: (prev.sirloinStock ?? 0) + (reward.sirloinGain ?? 0),
         berryStock: (prev.berryStock ?? 0) + (reward.berryGain ?? 0),
         vitaminStock: prev.vitaminStock + (reward.vitaminGain ?? 0),
+        recoverySmallStock: (prev.recoverySmallStock ?? 0) + (reward.recoverySmallGain ?? 0),
         recoveryMediumStock: (prev.recoveryMediumStock ?? 0) + (reward.recoveryMediumGain ?? 0),
         capsuleSpins: (prev.capsuleSpins ?? 0) + 1,
         unlockedCharms: reward.charmUnlocked
@@ -6006,6 +6019,7 @@ export default function App() {
         species={currentSpecies}
         authUser={authUser}
         onCompleteRun={handleSpireComplete}
+        onUseRecoveryItem={handleUseRecoveryItem}
       />
 
       <TamerPlazaModal

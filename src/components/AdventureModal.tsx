@@ -133,7 +133,7 @@ interface AdventureModalProps {
   onClose: () => void;
   onAdventureComplete: (result: AdventureBattleResult) => void;
   onSyncHp?: (remainingHp: number) => void;
-  onUseRecoveryItem?: (tier: HealItemTier) => boolean;
+  onUseRecoveryItem?: (tier: HealItemTier, opts?: { inBattle?: boolean }) => boolean;
   unlockedSpeciesIds?: string[];
   onSelectAssistPartner?: (speciesId: string | null) => void;
   onOpenMemoryCard?: (entry: DigiMemoryEntry) => void;
@@ -2173,13 +2173,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     const spec = HEAL_ITEM_SPECS[tier];
     if (playerFighter.currentHp >= playerFighter.maxHp && spec.mpPercent <= 0) return;
 
-    if (onUseRecoveryItem && !onUseRecoveryItem(tier)) return;
+    if (onUseRecoveryItem && !onUseRecoveryItem(tier, { inBattle: true })) return;
 
     playerActionReadyAtRef.current = Date.now() + 900;
     setIsPlayerTurn(false);
     sound.playMedicine();
     triggerHaptic('medium');
     const healHp = getHealAmountForTier(tier, playerFighter.maxHp);
+    const actualHeal = Math.max(0, Math.min(playerFighter.maxHp, playerFighter.currentHp + healHp) - playerFighter.currentHp);
     const maxMp = playerFighter.maxMp || 60;
     const healMp = spec.mpPercent >= 1 ? maxMp : Math.round(maxMp * spec.mpPercent);
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, { ...playerStatus, defending: false });
@@ -2188,7 +2189,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setPlayerActionAnim('happy');
     showDamagePopup(
       'player',
-      `+${spec.hpPercent >= 1 ? playerFighter.maxHp - playerFighter.currentHp : healHp} HP`,
+      `+${actualHeal > 0 ? actualHeal : healHp} HP`,
       'text-emerald-300 font-extrabold'
     );
 

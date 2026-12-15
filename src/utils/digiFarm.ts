@@ -49,19 +49,19 @@ export const DIGI_FARM_MISSIONS: DigiFarmMissionSpec[] = [
     durationLabel: '2 hours',
     minBits: 175,
     maxBits: 265,
-    lootPreview: '175-265 Bits · Prime Sirloin · Vitamins · Recovery Disk M',
+    lootPreview: '175-265 Bits · Prime Sirloin · Vitamins · Chance of Floppy S / Disk M',
     accentClass: 'text-cyan-300',
     borderClass: 'border-cyan-500/45',
   },
   {
     id: 'sovereign_recon',
     title: 'Sovereign Recon',
-    subtitle: 'Deep-sector scout mission for high-tier Disks & treasure.',
+    subtitle: 'Deep-sector scout mission for rare Disks & treasure.',
     durationMs: 6 * 60 * 60 * 1000,
     durationLabel: '6 hours',
     minBits: 380,
     maxBits: 540,
-    lootPreview: '380-540 Bits · Recovery Disk L/Max · Sirloins · Vitamins',
+    lootPreview: '380-540 Bits · Sirloins · Vitamins · Rare Recovery Disks',
     accentClass: 'text-amber-300',
     borderClass: 'border-amber-500/45',
   },
@@ -189,6 +189,7 @@ export interface FarmClaimResult {
   mushroomGained: number;
   berryGained: number;
   vitaminGained: number;
+  recoverySmallGained: number;
   recoveryMediumGained: number;
   recoveryLargeGained: number;
   recoveryMaxGained: number;
@@ -219,6 +220,7 @@ export function claimFarmExpedition(
   let mushroomGained = 0;
   let berryGained = 0;
   let vitaminGained = 0;
+  let recoverySmallGained = 0;
   let recoveryMediumGained = 0;
   let recoveryLargeGained = 0;
   let recoveryMaxGained = 0;
@@ -230,13 +232,22 @@ export function claimFarmExpedition(
   } else if (mission.id === 'ruins_patrol') {
     sirloinGained = stageMult >= 1.3 ? 2 : 1;
     vitaminGained = 1 + (Math.random() < 0.45 ? 1 : 0);
-    recoveryMediumGained = 1;
     meatGained = 1;
+    if (Math.random() < 0.28 * stageMult) {
+      recoverySmallGained = 1;
+    } else if (Math.random() < 0.14 * stageMult) {
+      recoveryMediumGained = 1;
+    }
   } else {
     sirloinGained = 2;
     vitaminGained = 2;
-    recoveryLargeGained = 1 + (stageMult >= 1.4 && Math.random() < 0.4 ? 1 : 0);
     if (Math.random() < 0.35 * stageMult) {
+      recoveryMediumGained = 1;
+    }
+    if (Math.random() < 0.18 * stageMult) {
+      recoveryLargeGained = 1;
+    }
+    if (Math.random() < 0.08 * stageMult) {
       recoveryMaxGained = 1;
     }
   }
@@ -250,6 +261,7 @@ export function claimFarmExpedition(
     mushroomStock: (pet.mushroomStock ?? 0) + mushroomGained,
     berryStock: (pet.berryStock ?? 0) + berryGained,
     vitaminStock: (pet.vitaminStock ?? 0) + vitaminGained,
+    recoverySmallStock: (pet.recoverySmallStock ?? 0) + recoverySmallGained,
     recoveryMediumStock: (pet.recoveryMediumStock ?? 0) + recoveryMediumGained,
     recoveryLargeStock: (pet.recoveryLargeStock ?? 0) + recoveryLargeGained,
     recoveryMaxStock: (pet.recoveryMaxStock ?? 0) + recoveryMaxGained,
@@ -266,6 +278,7 @@ export function claimFarmExpedition(
   if (mushroomGained > 0) parts.push(`+${mushroomGained} Mushroom`);
   if (berryGained > 0) parts.push(`+${berryGained} Berry`);
   if (vitaminGained > 0) parts.push(`+${vitaminGained} Vitamin`);
+  if (recoverySmallGained > 0) parts.push(`+${recoverySmallGained} Floppy S`);
   if (recoveryMediumGained > 0) parts.push(`+${recoveryMediumGained} Rec-M`);
   if (recoveryLargeGained > 0) parts.push(`+${recoveryLargeGained} Rec-L`);
   if (recoveryMaxGained > 0) parts.push(`+${recoveryMaxGained} Rec-Max`);
@@ -278,6 +291,7 @@ export function claimFarmExpedition(
     mushroomGained,
     berryGained,
     vitaminGained,
+    recoverySmallGained,
     recoveryMediumGained,
     recoveryLargeGained,
     recoveryMaxGained,

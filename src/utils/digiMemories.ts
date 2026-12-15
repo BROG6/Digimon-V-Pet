@@ -2,6 +2,13 @@ import { DigiMemoryEntry, DigimonSpecies, PetState } from '../types/digimon';
 import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from './customSpriteManager';
 
+export interface RenderedPngExport {
+  dataUrl: string;
+  blob: Blob;
+  filename: string;
+  downloaded: boolean;
+}
+
 export function appendDigiMemory(
   pet: PetState,
   entry: Omit<DigiMemoryEntry, 'id' | 'timestamp'> & { timestamp?: number }
@@ -40,21 +47,239 @@ export function appendDigiMemory(
   };
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+function loadImageTag(src: string, useCrossOrigin: boolean): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => finish(null), 5000);
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    if (useCrossOrigin) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => finish(img);
+    img.onerror = () => finish(null);
     img.src = src;
   });
 }
 
-export async function renderDigiMemoryCardDataUrl(params: {
+async function loadImageSafeForCanvas(rawSrc: string): Promise<{
+  img: HTMLImageElement | null;
+  revokeUrl: string | null;
+}> {
+  if (!rawSrc || typeof window === 'undefined') {
+    return { img: null, revokeUrl: null };
+  }
+
+  if (rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')) {
+    const img = await loadImageTag(rawSrc, false);
+    return { img, revokeUrl: null };
+  }
+
+  // Fetching to an ObjectURL keeps the sprite sheet same-origin and untainted on canvas export
+  try {
+    const res = await fetch(rawSrc, { mode: 'cors', credentials: 'same-origin' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const img = await loadImageTag(objUrl, false);
+      if (img) {
+        return { img, revokeUrl: objUrl };
+      }
+      URL.revokeObjectURL(objUrl);
+    }
+  } catch {
+    // Fall through to standard Image load
+  }
+
+  const corsImg = await loadImageTag(rawSrc, true);
+  if (corsImg) {
+    return { img: corsImg, revokeUrl: null };
+  }
+
+  return { img: null, revokeUrl: null };
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const bstr = atob(parts[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    return new Blob([u8arr], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+export async function canvasToPngExport(
+  canvas: HTMLCanvasElement,
+  filename: string
+): Promise<RenderedPngExport | null> {
+  if (typeof document === 'undefined') return null;
+
+  let blob: Blob | null = await new Promise((resolve) => {
+    try {
+      canvas.toBlob((b) => resolve(b), 'image/png');
+    } catch {
+      resolve(null);
+    }
+  });
+
+  let dataUrl = '';
+  try {
+    dataUrl = canvas.toDataURL('image/png');
+  } catch {
+    dataUrl = '';
+  }
+
+  if (!blob && dataUrl) {
+    blob = dataUrlToBlob(dataUrl);
+  }
+  if (!dataUrl && blob) {
+    dataUrl = await blobToDataUrl(blob);
+  }
+  if (!blob && !dataUrl) {
+    return null;
+  }
+  if (!blob) {
+    return null;
+  }
+
+  const downloaded = triggerPngDownload(blob, filename, dataUrl);
+  return {
+    dataUrl,
+    blob,
+    filename,
+    downloaded,
+  };
+}
+
+export function triggerPngDownload(
+  source: Blob | string,
+  filename: string,
+  fallbackDataUrl?: string
+): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    let href = '';
+    let objectUrl: string | null = null;
+    if (source instanceof Blob) {
+      objectUrl = URL.createObjectURL(source);
+      href = objectUrl;
+    } else if (source.startsWith('data:')) {
+      const parsed = dataUrlToBlob(source);
+      if (parsed) {
+        objectUrl = URL.createObjectURL(parsed);
+        href = objectUrl;
+      } else {
+        href = source;
+      }
+    } else {
+      href = source;
+    }
+
+    if (!href && fallbackDataUrl) {
+      href = fallbackDataUrl;
+    }
+    if (!href) return false;
+
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = filename;
+    link.rel = 'noopener noreferrer';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+
+    // Defer anchor removal and URL revocation so Chrome/WebViews have time to initiate the download
+    window.setTimeout(() => {
+      try {
+        if (link.parentNode) link.parentNode.removeChild(link);
+      } catch {}
+    }, 1500);
+
+    if (objectUrl) {
+      window.setTimeout(() => {
+        try {
+          URL.revokeObjectURL(objectUrl!);
+        } catch {}
+      }, 60_000);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function shareOrCopyPngExport(
+  exported: RenderedPngExport,
+  mode: 'share' | 'copy'
+): Promise<'shared' | 'copied' | 'unsupported' | 'failed'> {
+  if (mode === 'share' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([exported.blob], exported.filename, { type: 'image/png' });
+      const canShareFiles =
+        typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : true;
+      if (canShareFiles) {
+        await navigator.share({
+          files: [file],
+          title: exported.filename,
+        });
+        return 'shared';
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'failed';
+      }
+    }
+    return 'unsupported';
+  }
+
+  if (
+    mode === 'copy' &&
+    typeof navigator !== 'undefined' &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.write === 'function' &&
+    typeof ClipboardItem !== 'undefined'
+  ) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': exported.blob }),
+      ]);
+      return 'copied';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  return 'unsupported';
+}
+
+export async function renderDigiMemoryCardExport(params: {
   entry: DigiMemoryEntry;
   species?: DigimonSpecies;
   tamerName?: string;
-}): Promise<string> {
+}): Promise<RenderedPngExport | null> {
   const { entry, species, tamerName } = params;
   const width = 760;
   const height = 440;
@@ -62,7 +287,7 @@ export async function renderDigiMemoryCardDataUrl(params: {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
+  if (!ctx) return null;
 
   const accent = species?.colorTheme || '#38bdf8';
 
@@ -122,27 +347,75 @@ export async function renderDigiMemoryCardDataUrl(params: {
   ctx.fillStyle = glow;
   ctx.fillRect(boxX, boxY, boxSize, boxSize);
 
-  // Draw Digimon sprite frame if available
+  // Draw Digimon sprite frame via isolated scratch canvas so taint can never break export
+  let drewSprite = false;
   const lookupId = species?.spriteId || entry.speciesId;
   const effectiveCfg = getEffectiveSpriteConfig(lookupId) || NEW_DIGIMON_SPRITES[lookupId];
   if (effectiveCfg) {
     const frame = effectiveCfg.frames?.standing?.[0] || effectiveCfg.frames?.walking?.[0];
     const src = normalizeDigidestinedSheetPath(frame?.sheetPath || effectiveCfg.sheetPath);
-    const img = await loadImage(src);
-    if (img && frame && frame.w > 0 && frame.h > 0) {
-      const scale = Math.min((boxSize - 36) / frame.w, (boxSize - 36) / frame.h);
-      const drawW = frame.w * scale;
-      const drawH = frame.h * scale;
-      const dx = boxX + (boxSize - drawW) / 2;
-      const dy = boxY + (boxSize - drawH) / 2;
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      if (species?.spriteFilter) {
-        ctx.filter = species.spriteFilter;
+    const { img, revokeUrl } = await loadImageSafeForCanvas(src);
+    try {
+      if (img && frame && frame.w > 0 && frame.h > 0) {
+        const isRot90 = frame.rotate === 90 || frame.rotate === -90 || frame.rotate === 270;
+        const srcDrawW = Math.max(1, isRot90 ? frame.h : frame.w);
+        const srcDrawH = Math.max(1, isRot90 ? frame.w : frame.h);
+        const scale = Math.min((boxSize - 36) / srcDrawW, (boxSize - 36) / srcDrawH);
+        const drawW = Math.max(1, Math.round(srcDrawW * scale));
+        const drawH = Math.max(1, Math.round(srcDrawH * scale));
+
+        const scratch = document.createElement('canvas');
+        scratch.width = drawW;
+        scratch.height = drawH;
+        const sctx = scratch.getContext('2d');
+        if (sctx) {
+          sctx.imageSmoothingEnabled = false;
+          if (species?.spriteFilter && 'filter' in sctx) {
+            try {
+              sctx.filter = species.spriteFilter;
+            } catch {}
+          }
+          if (frame.rotate) {
+            sctx.save();
+            sctx.translate(drawW * 0.5, drawH * 0.5);
+            sctx.rotate((frame.rotate * Math.PI) / 180);
+            const rw = frame.w * scale;
+            const rh = frame.h * scale;
+            sctx.drawImage(img, frame.x, frame.y, frame.w, frame.h, -rw * 0.5, -rh * 0.5, rw, rh);
+            sctx.restore();
+          } else {
+            sctx.drawImage(img, frame.x, frame.y, frame.w, frame.h, 0, 0, drawW, drawH);
+          }
+          // Verify untainted before blitting to card canvas
+          try {
+            scratch.toDataURL('image/png');
+            const dx = boxX + Math.round((boxSize - drawW) / 2);
+            const dy = boxY + Math.round((boxSize - drawH) / 2);
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(scratch, dx, dy);
+            ctx.restore();
+            drewSprite = true;
+          } catch {
+            drewSprite = false;
+          }
+        }
       }
-      ctx.drawImage(img, frame.x, frame.y, frame.w, frame.h, dx, dy, drawW, drawH);
-      ctx.restore();
+    } finally {
+      if (revokeUrl) {
+        try {
+          URL.revokeObjectURL(revokeUrl);
+        } catch {}
+      }
     }
+  }
+
+  if (!drewSprite) {
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 48px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(entry.digimonName.slice(0, 2).toUpperCase(), boxX + boxSize / 2, boxY + boxSize / 2 + 16);
+    ctx.textAlign = 'left';
   }
 
   // Right-side typography
@@ -154,6 +427,8 @@ export async function renderDigiMemoryCardDataUrl(params: {
       ? 'WEEKLY RAID VICTORY'
       : entry.kind === 'adventure_clear'
       ? 'BIOME EXPEDITION CLEAR'
+      : entry.kind === 'spire_clear'
+      ? 'INFINITY SPIRE MILESTONE'
       : 'COLOSSEUM STREAK';
 
   ctx.fillStyle = accent;
@@ -206,15 +481,15 @@ export async function renderDigiMemoryCardDataUrl(params: {
   ctx.fillText((species?.signatureMove.name || 'SIGNATURE').toUpperCase(), width - 68, 375);
   ctx.textAlign = 'left';
 
-  return canvas.toDataURL('image/png');
+  const slug = entry.digimonName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'digimon';
+  return canvasToPngExport(canvas, `digi-memory-${slug}-${entry.kind}.png`);
 }
 
-export function triggerPngDownload(dataUrl: string, filename: string): void {
-  if (!dataUrl || typeof document === 'undefined') return;
-  const link = document.createElement('a');
-  link.href = dataUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+export async function renderDigiMemoryCardDataUrl(params: {
+  entry: DigiMemoryEntry;
+  species?: DigimonSpecies;
+  tamerName?: string;
+}): Promise<string> {
+  const exported = await renderDigiMemoryCardExport(params);
+  return exported?.dataUrl || '';
 }

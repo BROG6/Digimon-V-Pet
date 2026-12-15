@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Camera, Download, Sparkles, Trophy, X } from 'lucide-react';
+import { Camera, Check, Copy, Download, Share2, Sparkles, Trophy, X } from 'lucide-react';
 import { DigiMemoryEntry, DigimonSpecies, PetState } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
-import { renderDigiMemoryCardDataUrl, triggerPngDownload } from '../utils/digiMemories';
+import {
+  RenderedPngExport,
+  renderDigiMemoryCardExport,
+  shareOrCopyPngExport,
+  triggerPngDownload,
+} from '../utils/digiMemories';
 import { sound } from '../utils/audio';
 
 interface DigiMemoryModalProps {
@@ -35,9 +40,17 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   const prefersReducedMotion = useReducedMotion();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<boolean>(false);
+  const [exportedPng, setExportedPng] = useState<RenderedPngExport | null>(null);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setExportedPng(null);
+      setExportStatus(null);
+      setExportError(null);
+      return;
+    }
     if (initialPreview) {
       setSelectedId(initialPreview.id);
     } else if (memories.length > 0) {
@@ -45,6 +58,9 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
     } else {
       setSelectedId(null);
     }
+    setExportedPng(null);
+    setExportStatus(null);
+    setExportError(null);
   }, [isOpen, initialPreview, memories]);
 
   const activeEntry =
@@ -61,20 +77,36 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
     if (!activeEntry) return;
     sound.playButton();
     setDownloading(true);
+    setExportError(null);
+    setExportStatus(null);
     try {
-      const dataUrl = await renderDigiMemoryCardDataUrl({
+      const result = await renderDigiMemoryCardExport({
         entry: activeEntry,
         species: activeSpecies,
         tamerName: pet.playerName || 'Digidestined',
       });
-      if (dataUrl) {
-        const slug = activeEntry.digimonName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        triggerPngDownload(dataUrl, `digi-memory-${slug}-${activeEntry.kind}.png`);
+      if (!result) {
+        sound.playAlert();
+        setExportError('Could not render PNG card on this device.');
+        return;
       }
+      sound.playSuccess();
+      setExportedPng(result);
+      setExportStatus('PNG ready! Download started — you can also Share, Copy, or save the image below.');
+    } catch {
+      sound.playAlert();
+      setExportError('PNG export encountered an error. Please try again.');
     } finally {
       setDownloading(false);
     }
   };
+
+  const canShareFiles =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const canCopyClipboard =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.clipboard?.write) &&
+    typeof ClipboardItem !== 'undefined';
 
   return (
     <AnimatePresence>
@@ -194,6 +226,86 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
                       <span>{downloading ? 'Rendering Card...' : 'Download PNG Card'}</span>
                     </button>
                   </div>
+
+                  {exportError && (
+                    <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs font-chakra">
+                      {exportError}
+                    </div>
+                  )}
+
+                  {exportedPng && (
+                    <div className="p-3 rounded-xl bg-slate-950/90 border border-cyan-500/40 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-chakra text-emerald-300 flex items-center gap-1.5">
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span>{exportStatus || 'PNG Card Rendered!'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setExportedPng(null)}
+                          className="text-[11px] font-chakra text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          Hide Preview
+                        </button>
+                      </div>
+                      <img
+                        src={exportedPng.dataUrl}
+                        alt={`${activeEntry.digimonName} Digi-Memory PNG Card`}
+                        className="w-full max-w-md mx-auto rounded-xl border border-slate-700 shadow-lg select-all"
+                      />
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <a
+                          href={exportedPng.dataUrl}
+                          download={exportedPng.filename}
+                          onClick={() => {
+                            sound.playButton();
+                            triggerPngDownload(exportedPng.blob, exportedPng.filename, exportedPng.dataUrl);
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Save File</span>
+                        </a>
+                        {canCopyClipboard && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await shareOrCopyPngExport(exportedPng, 'copy');
+                              if (res === 'copied') {
+                                sound.playSuccess();
+                                setExportStatus('Copied PNG image to clipboard!');
+                              } else {
+                                sound.playAlert();
+                                setExportStatus('Clipboard blocked — long-press or right-click the card image to save.');
+                              }
+                            }}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy PNG</span>
+                          </button>
+                        )}
+                        {canShareFiles && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await shareOrCopyPngExport(exportedPng, 'share');
+                              if (res === 'shared') {
+                                sound.playSuccess();
+                                setExportStatus('Shared PNG image!');
+                              } else if (res === 'unsupported') {
+                                setExportStatus('Share not supported here — use Save File or right-click the image.');
+                              }
+                            }}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                            <span>Share</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Saved Memories Grid */}
@@ -213,6 +325,9 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
                             onClick={() => {
                               sound.playButton();
                               setSelectedId(entry.id);
+                              setExportedPng(null);
+                              setExportStatus(null);
+                              setExportError(null);
                             }}
                             className={`p-2.5 rounded-xl border text-left flex items-center gap-3 cursor-pointer transition-colors ${
                               active

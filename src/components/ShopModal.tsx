@@ -79,7 +79,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   if (!isOpen) return null;
 
-  const CAPSULE_COST = 240;
+  const CAPSULE_COST = 1200;
   const handleSpinCapsule = () => {
     if (!onOpenMysteryCapsule || capsuleState === 'shaking') return;
     if (pet.digiBits < CAPSULE_COST) {
@@ -116,7 +116,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Big Meat',
       category: 'Food',
       description: 'Classic Digital Monster meat. Satisfies +25 hunger and adds +2g healthy weight.',
-      price: 35,
+      price: 175,
       rewardText: '+1 Big Meat',
       icon: <PixelMeatIcon className="w-8 h-8" />,
       minTamerRank: 1,
@@ -125,8 +125,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       id: 'meat_bundle',
       name: 'Meat Pack (x5)',
       category: 'Food',
-      description: 'Bulk butcher box of 5 Big Meats for growing Digimon! Saves 20 Bits.',
-      price: 155,
+      description: 'Bulk butcher box of 5 Big Meats for growing Digimon! Saves 100 Bits.',
+      price: 775,
       rewardText: '+5 Big Meats',
       icon: (
         <div className="relative flex items-center justify-center">
@@ -136,7 +136,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </span>
         </div>
       ),
-      discountBadge: 'SAVE 20',
+      discountBadge: 'SAVE 100',
       minTamerRank: 1,
     },
   ];
@@ -165,7 +165,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Digital Antivirus',
       category: 'Healing Items',
       description: 'Emergency antidote formula to cure virus infections and sickness instantly.',
-      price: 75,
+      price: 375,
       rewardText: 'Cures sickness + cleans viruses',
       icon: '🩹',
       minTamerRank: 1,
@@ -175,7 +175,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Digi-Vitamin',
       category: 'Healing Items',
       description: 'Light supplement. Builds Strength, restores +5 Energy, and cures sickness (overusing makes your partner sick!).',
-      price: 60,
+      price: 300,
       rewardText: '+1 Vitamin',
       icon: <PixelVitaminIcon className="w-7 h-7" />,
       minTamerRank: 1,
@@ -185,7 +185,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Vitamin Pack (x5)',
       category: 'Healing Items',
       description: 'Training pack with 5 capsules (+5 Energy each). Pace doses — too many at once causes tummy sickness!',
-      price: 265,
+      price: 1325,
       rewardText: '+5 Vitamins',
       icon: (
         <div className="relative flex items-center justify-center">
@@ -207,7 +207,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Prime Sirloin',
       category: 'Rank 2 Exclusive',
       description: 'Double Meat deluxe steak (+50 Hunger, +4g Weight, +20 Happiness). Also drops from Ultimates & Megas!',
-      price: 240,
+      price: 1200,
       rewardText: '+1 Prime Sirloin (2x Meat)',
       icon: <PixelSirloinIcon className="w-8 h-8" />,
       minTamerRank: 2,
@@ -217,7 +217,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Trail Ration Crate',
       category: 'Rank 2 Exclusive',
       description: 'Explorer bundle containing 2 Digi-Mushrooms & 2 sweet Digi-Berries for quick Energy & Mood.',
-      price: 380,
+      price: 1900,
       rewardText: '+2 Mushrooms & +2 Berries',
       icon: (
         <div className="flex items-center -space-x-1">
@@ -232,7 +232,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Gym Mastery Chip',
       category: 'Rank 3 Exclusive',
       description: 'Instant combat data upload for your active partner. Permanently sharpens RPG battle stats.',
-      price: 1250,
+      price: 6250,
       rewardText: 'Instant: +6 OFF/DEF, +4 SPD/BRN, +2 Effort, +25 EXP',
       icon: '💾',
       minTamerRank: 3,
@@ -243,7 +243,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Royal Miracle Elixir',
       category: 'Rank 4 Exclusive',
       description: 'Golden recovery tonic that fully restores Battle HP, Hunger & Energy, cures sickness, and boosts DP.',
-      price: 1750,
+      price: 8750,
       rewardText: 'Instant: 100% Battle HP, Hunger & Energy, Cure, +30 Happy, +15 DP',
       icon: '⚗️',
       minTamerRank: 4,
@@ -254,7 +254,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       name: 'Sovereign Data Core',
       category: 'Rank 5 Exclusive',
       description: 'Mythic battle kernel crafted for Master Tamers. Dramatically empowers all RPG combat attributes.',
-      price: 3400,
+      price: 17000,
       rewardText: 'Instant: +12 All RPG Stats, +15 STR, +30 DP, +100 EXP',
       icon: '💠',
       minTamerRank: 5,

@@ -155,7 +155,7 @@ interface ColosseumBattleProps {
     statYield?: Partial<BattleStats>
   ) => void;
   onSyncHp?: (remainingHp: number) => void;
-  onUseRecoveryItem?: (tier: HealItemTier) => boolean;
+  onUseRecoveryItem?: (tier: HealItemTier, opts?: { inBattle?: boolean }) => boolean;
   onOpenAdventure?: () => void;
   authUser?: User | null;
   onSignInGoogle?: () => void;
@@ -2359,12 +2359,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setIsPlayerTurn(true);
         return;
       }
-      if (onUseRecoveryItem && !onUseRecoveryItem(tier)) {
+      if (onUseRecoveryItem && !onUseRecoveryItem(tier, { inBattle: true })) {
         setIsSubmittingOnlineMove(false);
         setIsPlayerTurn(true);
         return;
       }
       const healHp = getHealAmountForTier(tier, myOnline.maxHp);
+      const actualHeal = Math.max(0, Math.min(myOnline.maxHp, myOnline.currentHp + healHp) - myOnline.currentHp);
       const healMp = spec.mpPercent >= 1 ? myOnline.maxMp : Math.round(myOnline.maxMp * spec.mpPercent);
       const dot = tickEndOfTurnStatuses(myFighterLocal, { ...myOnlineStatus, defending: false });
       const nextMyHp = Math.max(0, Math.min(myOnline.maxHp, myOnline.currentHp + healHp) - dot.totalDotDamage);
@@ -2392,8 +2393,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         isCrit: false,
         typeMult: 1,
         shieldBroken: false,
-        popupText: `+${spec.hpPercent >= 1 ? myOnline.maxHp - myOnline.currentHp : healHp} HP`,
-        logText: `${myName} used ${spec.name} (+${healHp} HP${healMp > 0 ? `, +${healMp} MP` : ''})!${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+        popupText: `+${actualHeal > 0 ? actualHeal : healHp} HP`,
+        logText: `${myName} used ${spec.name} (+${actualHeal > 0 ? actualHeal : healHp} HP${healMp > 0 ? `, +${healMp} MP` : ''})!${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
         effectTags: [],
       });
     } else {
@@ -3167,7 +3168,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     const spec = HEAL_ITEM_SPECS[tier];
     if (playerFighter.currentHp >= playerFighter.maxHp && spec.mpPercent <= 0) return;
 
-    if (onUseRecoveryItem && !onUseRecoveryItem(tier)) return;
+    if (onUseRecoveryItem && !onUseRecoveryItem(tier, { inBattle: true })) return;
 
     recordRaidPlayerTurn();
     playerActionReadyAtRef.current = Date.now() + 900;
@@ -3175,6 +3176,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     sound.playMedicine();
     triggerHaptic('medium');
     const healHp = getHealAmountForTier(tier, playerFighter.maxHp);
+    const actualHeal = Math.max(0, Math.min(playerFighter.maxHp, playerFighter.currentHp + healHp) - playerFighter.currentHp);
     const maxMp = playerFighter.maxMp || 60;
     const healMp = spec.mpPercent >= 1 ? maxMp : Math.round(maxMp * spec.mpPercent);
 
@@ -3184,7 +3186,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setPlayerActionAnim('happy');
     showDamagePopup(
       'player',
-      `+${spec.hpPercent >= 1 ? playerFighter.maxHp - playerFighter.currentHp : healHp} HP`,
+      `+${actualHeal > 0 ? actualHeal : healHp} HP`,
       'text-emerald-300 font-extrabold'
     );
 

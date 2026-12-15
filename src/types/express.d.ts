@@ -5,6 +5,7 @@ declare module 'express' {
     method: string;
     body: any;
     query: Record<string, any>;
+    params: Record<string, string>;
     originalUrl: string;
   }
 
@@ -14,6 +15,7 @@ declare module 'express' {
     status(code: number): this;
     sendStatus(code: number): any;
     json(body?: any): any;
+    send(body?: any): any;
     sendFile(path: string): any;
     redirect(url: string): any;
   }

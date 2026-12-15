@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Camera, Check, Copy, Download, Share2, Sparkles, Trophy, X } from 'lucide-react';
+import { Camera, Check, Copy, Download, ExternalLink, Share2, Sparkles, Trophy, X } from 'lucide-react';
 import { DigiMemoryEntry, DigimonSpecies, PetState } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
 import {
   RenderedPngExport,
   renderDigiMemoryCardExport,
+  revokePngExport,
+  savePngExportFile,
   shareOrCopyPngExport,
-  triggerPngDownload,
+  uploadPngExportForDirectDownload,
 } from '../utils/digiMemories';
 import { sound } from '../utils/audio';
 
@@ -43,12 +45,17 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   const [exportedPng, setExportedPng] = useState<RenderedPngExport | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const preRenderedRef = useRef<{ key: string; exp: RenderedPngExport } | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setExportedPng(null);
       setExportStatus(null);
       setExportError(null);
+      if (preRenderedRef.current) {
+        revokePngExport(preRenderedRef.current.exp);
+        preRenderedRef.current = null;
+      }
       return;
     }
     if (initialPreview) {
@@ -73,26 +80,100 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
     ? DIGIMON_DATABASE[activeEntry.speciesId] || species
     : species;
 
+  const tamerName = pet.playerName || 'Digidestined';
+
+  useEffect(() => {
+    if (!isOpen || !activeEntry) return;
+    const cacheKey = `${activeEntry.id}|${tamerName}`;
+    if (preRenderedRef.current?.key === cacheKey) return;
+
+    let cancelled = false;
+    void (async () => {
+      const rendered = await renderDigiMemoryCardExport({
+        entry: activeEntry,
+        species: activeSpecies,
+        tamerName,
+        autoTriggerDownload: false,
+      });
+      if (cancelled) {
+        revokePngExport(rendered);
+        return;
+      }
+      if (!rendered) return;
+      if (preRenderedRef.current) {
+        revokePngExport(preRenderedRef.current.exp);
+      }
+      preRenderedRef.current = { key: cacheKey, exp: rendered };
+
+      const serverUrl = await uploadPngExportForDirectDownload(rendered);
+      if (!cancelled && serverUrl && preRenderedRef.current?.key === cacheKey) {
+        preRenderedRef.current.exp = { ...rendered, serverDownloadUrl: serverUrl };
+        setExportedPng((prev) =>
+          prev && prev.filename === rendered.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeEntry, activeSpecies, tamerName]);
+
   const handleDownloadCard = async () => {
     if (!activeEntry) return;
     sound.playButton();
-    setDownloading(true);
     setExportError(null);
     setExportStatus(null);
+
+    const cacheKey = `${activeEntry.id}|${tamerName}`;
+    const cached = preRenderedRef.current?.key === cacheKey ? preRenderedRef.current.exp : null;
+
+    if (cached) {
+      setExportedPng(cached);
+      const mode = await savePngExportFile(cached);
+      sound.playSuccess();
+      setExportStatus(
+        mode === 'picker'
+          ? 'Saved PNG card!'
+          : 'Download started — if blocked by browser preview, use Direct Download or Copy below.'
+      );
+      if (!cached.serverDownloadUrl) {
+        const serverUrl = await uploadPngExportForDirectDownload(cached);
+        if (serverUrl) {
+          const updated = { ...cached, serverDownloadUrl: serverUrl };
+          if (preRenderedRef.current?.key === cacheKey) preRenderedRef.current.exp = updated;
+          setExportedPng(updated);
+        }
+      }
+      return;
+    }
+
+    setDownloading(true);
     try {
       const result = await renderDigiMemoryCardExport({
         entry: activeEntry,
         species: activeSpecies,
-        tamerName: pet.playerName || 'Digidestined',
+        tamerName,
+        autoTriggerDownload: false,
       });
       if (!result) {
         sound.playAlert();
         setExportError('Could not render PNG card on this device.');
         return;
       }
-      sound.playSuccess();
+      preRenderedRef.current = { key: cacheKey, exp: result };
       setExportedPng(result);
-      setExportStatus('PNG ready! Download started — you can also Share, Copy, or save the image below.');
+      await savePngExportFile(result);
+      sound.playSuccess();
+      setExportStatus(
+        'PNG ready! Use Save PNG or Direct Download below if your browser preview blocked auto-download.'
+      );
+      const serverUrl = await uploadPngExportForDirectDownload(result);
+      if (serverUrl) {
+        const updated = { ...result, serverDownloadUrl: serverUrl };
+        if (preRenderedRef.current?.key === cacheKey) preRenderedRef.current.exp = updated;
+        setExportedPng(updated);
+      }
     } catch {
       sound.playAlert();
       setExportError('PNG export encountered an error. Please try again.');
@@ -254,18 +335,37 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
                         className="w-full max-w-md mx-auto rounded-xl border border-slate-700 shadow-lg select-all"
                       />
                       <div className="flex flex-wrap items-center justify-center gap-2">
-                        <a
-                          href={exportedPng.dataUrl}
-                          download={exportedPng.filename}
-                          onClick={() => {
+                        <button
+                          type="button"
+                          onClick={async () => {
                             sound.playButton();
-                            triggerPngDownload(exportedPng.blob, exportedPng.filename, exportedPng.dataUrl);
+                            const mode = await savePngExportFile(exportedPng);
+                            if (mode === 'picker') {
+                              sound.playSuccess();
+                              setExportStatus('Saved PNG file!');
+                            } else if (mode === 'download') {
+                              sound.playSuccess();
+                              setExportStatus('Download triggered — try Direct Download if preview blocks downloads.');
+                            }
                           }}
                           className="min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>Save File</span>
-                        </a>
+                          <span>Save PNG</span>
+                        </button>
+                        {exportedPng.serverDownloadUrl && (
+                          <a
+                            href={exportedPng.serverDownloadUrl}
+                            download={exportedPng.filename}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => sound.playButton()}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>Direct Download</span>
+                          </a>
+                        )}
                         {canCopyClipboard && (
                           <button
                             type="button"

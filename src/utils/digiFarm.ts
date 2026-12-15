@@ -115,10 +115,28 @@ export function getEligibleFarmPartners(
   });
 }
 
+export function isSpeciesOnDigiFarm(pet: PetState, speciesId: string | null | undefined): boolean {
+  if (!speciesId) return false;
+  return (pet.companionSystems?.farmExpeditions || []).some(
+    (slot) => slot.speciesId === speciesId
+  );
+}
+
+export function getActiveBattleAssistSpecies(pet: PetState): DigimonSpecies | undefined {
+  const id = pet.companionSystems?.assistPartnerSpeciesId;
+  if (!id || id === pet.currentSpeciesId) return undefined;
+  if (isSpeciesOnDigiFarm(pet, id)) return undefined;
+  const sp = DIGIMON_DATABASE[id];
+  return sp && sp.stage !== 'egg' ? sp : undefined;
+}
+
 export function getAssistPartnerCandidates(
   pet: PetState,
   unlockedSpeciesIds: string[]
 ): DigimonSpecies[] {
+  const activeFarmIds = new Set(
+    (pet.companionSystems?.farmExpeditions || []).map((slot) => slot.speciesId)
+  );
   const seen = new Set<string>();
   const list: DigimonSpecies[] = [];
 
@@ -128,6 +146,7 @@ export function getAssistPartnerCandidates(
     const sp = DIGIMON_DATABASE[rawId];
     if (!sp || sp.stage === 'egg') continue;
     if (sp.id === pet.currentSpeciesId) continue;
+    if (activeFarmIds.has(sp.id)) continue;
     list.push(sp);
   }
 
@@ -158,11 +177,14 @@ export function dispatchFarmExpedition(
     endsAt: now + mission.durationMs,
     durationMs: mission.durationMs,
   };
+  const currentAssistId = pet.companionSystems?.assistPartnerSpeciesId;
+  const shouldClearAssist = currentAssistId === speciesId;
 
   return {
     ...pet,
     companionSystems: {
       ...(pet.companionSystems || {}),
+      ...(shouldClearAssist ? { assistPartnerSpeciesId: null } : {}),
       farmExpeditions: [...existing, nextSlot].sort((a, b) => a.slotIndex - b.slotIndex),
     },
   };

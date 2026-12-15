@@ -144,6 +144,7 @@ import {
   VITAMIN_ENERGY_GAIN,
   VITAMIN_OVERUSE_HAPPINESS_PENALTY,
   advanceCareState,
+  applySleepDisturbanceToPet,
   applyVitaminDoseToPet,
   clearVitaminHistoryProfile,
   computeFutureCareAlertSchedule,
@@ -256,6 +257,7 @@ import {
 import {
   claimFarmExpedition,
   dispatchFarmExpedition,
+  isSpeciesOnDigiFarm,
   recallFarmExpedition,
 } from './utils/digiFarm';
 import { appendDigiMemory } from './utils/digiMemories';
@@ -511,6 +513,9 @@ export default function App() {
   const [isGalleryHidden, setIsGalleryHidden] = useState<boolean>(() => getHideGalleryButtonPref());
   const [isCareSheetOpen, setIsCareSheetOpen] = useState<boolean>(false);
   const [isMoreSheetOpen, setIsMoreSheetOpen] = useState<boolean>(false);
+  const [moreSheetCategory, setMoreSheetCategory] = useState<
+    'all' | 'battle' | 'partner' | 'social' | 'system'
+  >('all');
   const [isGridModalOpen, setIsGridModalOpen] = useState<boolean>(false);
   const [isGridCustom, setIsGridCustom] = useState<boolean>(() => hasCustomRowRatios(getSavedGridPreset()));
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
@@ -1973,10 +1978,47 @@ export default function App() {
     return true;
   };
 
+  const maybeTriggerSleepDisturbance = (activityLabel: string): boolean => {
+    const cur = petRef.current;
+    if (!cur.isSleeping && !cur.lightsOff) return false;
+    const now = Date.now();
+    const res = applySleepDisturbanceToPet(cur, activityLabel, now);
+    if (!res.disturbed) return false;
+
+    setPet((prev) => applySleepDisturbanceToPet(prev, activityLabel, now).nextPet);
+    const monName = DIGIMON_DATABASE[cur.currentSpeciesId]?.name || 'Partner';
+    sound.playNudgeAnnoyed();
+    triggerHaptic('alert');
+    setHudAction({
+      pose: 'standing',
+      nonce: now + Math.random(),
+      microMood: 'annoyed',
+      speech: res.addedCareMistake
+        ? 'Stop waking me up!! 💢'
+        : `Too sleepy for ${activityLabel}... 😒`,
+    });
+
+    if (res.addedCareMistake) {
+      showNotification(
+        `😠 Woke ${monName} from sleep for ${activityLabel} too many times! Bad mood (-18 Happy) + 1 Care Mistake!`
+      );
+    } else {
+      showNotification(
+        `😒 Disturbed ${monName}'s sleep for ${activityLabel}! Bad mood (-18 Happy · ${res.countInWindow}/3 before Care Mistake)`
+      );
+    }
+    return true;
+  };
+
   const handleOpenBattleMenu = (target: 'colosseum' | 'adventure' = 'colosseum') => {
     if (!requireAliveAndHatched()) return;
-    sound.playButton();
-    triggerHaptic('light');
+    const disturbed = maybeTriggerSleepDisturbance(
+      target === 'adventure' ? 'Adventure' : 'Colosseum'
+    );
+    if (!disturbed) {
+      sound.playButton();
+      triggerHaptic('light');
+    }
     const reason = target === 'adventure' ? 'adventure' : 'battle';
     if (isFloatOverlayActive) {
       setHoldFloatHiddenForBattle(true);
@@ -1996,6 +2038,33 @@ export default function App() {
     } else {
       setIsColosseumOpen(true);
     }
+  };
+
+  const handleOpenDataDash = () => {
+    if (!requireAliveAndHatched()) return;
+    const disturbed = maybeTriggerSleepDisturbance('Data Dash');
+    if (!disturbed) {
+      sound.playButton();
+    }
+    setIsDataDashOpen(true);
+  };
+
+  const handleOpenFoodGame = () => {
+    if (!requireAliveAndHatched()) return;
+    const disturbed = maybeTriggerSleepDisturbance('Meat Catch');
+    if (!disturbed) {
+      sound.playButton();
+    }
+    setIsFoodGameOpen(true);
+  };
+
+  const handleOpenSparringGame = () => {
+    if (!requireAliveAndHatched()) return;
+    const disturbed = maybeTriggerSleepDisturbance('Reflex Sparring');
+    if (!disturbed) {
+      sound.playButton();
+    }
+    setIsSparringOpen(true);
   };
 
   const clearExitSafetyTimer = () => {
@@ -2056,8 +2125,11 @@ export default function App() {
     if (!requireAliveAndHatched()) return;
     if (pendingTrainingNonceRef.current || pendingFloatLaunchRef.current || isTrainingOpen) return;
 
-    sound.playButton();
-    triggerHaptic('light');
+    const disturbed = maybeTriggerSleepDisturbance('Training');
+    if (!disturbed) {
+      sound.playButton();
+      triggerHaptic('light');
+    }
     setIsStatsOpen(false);
     setIsShopOpen(false);
     setIsRoomOpen(false);
@@ -2080,7 +2152,9 @@ export default function App() {
       return;
     }
 
-    const lines = ['Going to Training!', 'Going to Training!', 'Time for Training!'];
+    const lines = disturbed
+      ? ['Too sleepy to train... 💢', 'Ugh, five more minutes...']
+      : ['Going to Training!', 'Going to Training!', 'Time for Training!'];
     const spokenLine = lines[Math.floor(Math.random() * lines.length)];
 
     unlockVoiceAudio();
@@ -3702,8 +3776,13 @@ export default function App() {
   ) => {
     const now = Date.now();
     const spName = DIGIMON_DATABASE[speciesId]?.name || 'Partner';
+    const wasAssist = petRef.current.companionSystems?.assistPartnerSpeciesId === speciesId;
     setPet((prev) => dispatchFarmExpedition(prev, slotIndex, missionId, speciesId, now));
-    showNotification(`🧭 Dispatched ${spName} on Digi-Farm expedition!`);
+    showNotification(
+      wasAssist
+        ? `🧭 Dispatched ${spName} on Digi-Farm expedition (removed from Battle Backup).`
+        : `🧭 Dispatched ${spName} on Digi-Farm expedition!`
+    );
   };
 
   const handleClaimFarm = (slotIndex: number) => {
@@ -3724,6 +3803,14 @@ export default function App() {
   };
 
   const handleSelectAssistPartner = (speciesId: string | null) => {
+    if (speciesId && isSpeciesOnDigiFarm(petRef.current, speciesId)) {
+      const spName = DIGIMON_DATABASE[speciesId]?.name || 'That partner';
+      sound.playAlert();
+      showNotification(
+        `🌾 ${spName} is currently on a Digi-Farm expedition! Recall or wait until it returns to use as Battle Backup.`
+      );
+      return;
+    }
     setPet((prev) => ({
       ...prev,
       companionSystems: {
@@ -5398,349 +5485,452 @@ export default function App() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 250 }}
-              className="fixed bottom-14 left-0 right-0 z-50 max-w-md mx-auto bg-slate-900 border-t-2 border-cyan-500 rounded-t-3xl p-4 shadow-2xl"
+              className="fixed bottom-14 left-0 right-0 z-50 max-w-lg mx-auto bg-slate-900 border-t-2 border-cyan-500 rounded-t-3xl px-4 pt-3 pb-4 shadow-2xl max-h-[82vh] flex flex-col"
             >
-              <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-3" />
-              <div className="flex items-center justify-between mb-3">
+              <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-3 shrink-0" />
+              <div className="flex items-center justify-between mb-3 shrink-0">
                 <h3 className="font-pixel text-xs text-cyan-300 flex items-center gap-1.5">
                   <span>📱</span>
-                  <span>MORE MOBILE FEATURES</span>
+                  <span>FEATURES &amp; TOOLS</span>
                 </h3>
                 <button
                   onClick={() => setIsMoreSheetOpen(false)}
-                  className="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                  aria-label="Close features menu"
+                  className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs font-chakra font-bold">
-                <button
-                  onClick={() => {
-                    setIsMoreSheetOpen(false);
-                    handleOpenBattleMenu('adventure');
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center gap-2.5 text-emerald-300 cursor-pointer"
-                >
-                  <Compass className="w-5 h-5 text-emerald-400 shrink-0" />
-                  <span className="truncate">ADVENTURE MODE</span>
-                </button>
+              {/* Category Filter Bar */}
+              <div
+                role="tablist"
+                aria-label="Feature categories"
+                className="flex items-center gap-1.5 overflow-x-auto pb-2.5 mb-2 border-b border-slate-800 shrink-0"
+              >
+                {(
+                  [
+                    { id: 'all', label: 'All', count: 0 },
+                    { id: 'battle', label: 'Training & Farm', count: readyFarmCount },
+                    { id: 'partner', label: 'Partner & Gear', count: readyMasteryCount },
+                    {
+                      id: 'social',
+                      label: 'Social & Log',
+                      count: readyBountyCount + (unreadDigestToday ? 1 : 0),
+                    },
+                    {
+                      id: 'system',
+                      label: 'System',
+                      count: Capacitor.isNativePlatform() && hasUpdateAvailable ? 1 : 0,
+                    },
+                  ] as const
+                ).map((cat) => {
+                  const active = moreSheetCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        sound.playButton();
+                        setMoreSheetCategory(cat.id);
+                      }}
+                      className={`px-3 py-1.5 min-h-[34px] rounded-xl font-chakra text-[11px] font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer border ${
+                        active
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                          : 'bg-slate-800/80 border-slate-700/70 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      {cat.count > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] leading-none">
+                          {cat.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsInventoryOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
-                >
-                  <Backpack className="w-5 h-5 text-cyan-400 shrink-0" />
-                  <span className="truncate">INVENTORY &amp; RELICS</span>
-                </button>
+              {/* Categorized Scrollable Feature List */}
+              <div className="overflow-y-auto space-y-4 pr-0.5 pb-1">
+                {(moreSheetCategory === 'all' || moreSheetCategory === 'battle') && (
+                  <section className="space-y-2">
+                    <h4 className="px-1 font-pixel text-[9px] tracking-wider text-emerald-300/90 uppercase flex items-center justify-between">
+                      <span>Training Mini-Games &amp; Farm</span>
+                      <span className="text-[10px] font-chakra font-normal text-slate-500 normal-case">
+                        Drills · Runs · Farm
+                      </span>
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-chakra font-bold">
+                      <button
+                        onClick={() => {
+                          setIsMoreSheetOpen(false);
+                          handleOpenFoodGame();
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                      >
+                        <PixelMeatIcon className="w-5 h-5 shrink-0" />
+                        <span className="truncate">MEAT CATCH</span>
+                      </button>
 
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsDigidexOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-sky-950/60 border border-sky-500/40 rounded-2xl flex items-center gap-2.5 text-sky-300 cursor-pointer"
-                >
-                  <BookOpen className="w-5 h-5 text-sky-400 shrink-0" />
-                  <span className="truncate">DIGIDEX GUIDE</span>
-                </button>
+                      <button
+                        onClick={() => {
+                          setIsMoreSheetOpen(false);
+                          handleOpenSparringGame();
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
+                      >
+                        <Dumbbell className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <span className="truncate">REFLEX SPARRING</span>
+                      </button>
 
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsStatsOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
-                >
-                  <Activity className="w-5 h-5 text-amber-400 shrink-0" />
-                  <span className="truncate">RADAR STATS</span>
-                </button>
+                      <button
+                        onClick={() => {
+                          setIsMoreSheetOpen(false);
+                          handleOpenDataDash();
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-sky-950/60 border border-sky-500/40 rounded-2xl flex items-center gap-2.5 text-sky-300 cursor-pointer"
+                      >
+                        <Sparkles className="w-5 h-5 text-sky-400 shrink-0" />
+                        <span className="truncate">DATA DASH</span>
+                      </button>
 
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsTamerRankOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-yellow-950/60 border border-yellow-500/40 rounded-2xl flex items-center gap-2.5 text-yellow-300 cursor-pointer"
-                >
-                  <Award className="w-5 h-5 text-yellow-400 shrink-0" />
-                  <span className="truncate">TAMER RANK</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsBountiesOpen(true);
-                  }}
-                  className="relative p-3 bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
-                >
-                  <ScrollText className="w-5 h-5 text-cyan-400 shrink-0" />
-                  <span className="truncate">DAILY BOUNTIES</span>
-                  {readyBountyCount > 0 && (
-                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
-                      {readyBountyCount}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsDigiFarmOpen(true);
-                  }}
-                  className="relative p-3 bg-slate-800 hover:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center gap-2.5 text-emerald-300 cursor-pointer"
-                >
-                  <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
-                  <span className="truncate">DIGI-FARM</span>
-                  {readyFarmCount > 0 && (
-                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 font-pixel text-[8px] font-bold">
-                      {readyFarmCount}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setActiveMemoryPreview(null);
-                    setIsMemoriesOpen(true);
-                  }}
-                  className="relative p-3 bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-200 cursor-pointer"
-                >
-                  <Camera className="w-5 h-5 text-cyan-400 shrink-0" />
-                  <span className="truncate">DIGI-MEMORIES</span>
-                  {savedMemories.length > 0 && (
-                    <span className="ml-auto text-[10px] font-pixel text-cyan-300">
-                      {savedMemories.length}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    if (!requireAliveAndHatched()) return;
-                    setIsDataDashOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-sky-950/60 border border-sky-500/40 rounded-2xl flex items-center gap-2.5 text-sky-300 cursor-pointer"
-                >
-                  <Sparkles className="w-5 h-5 text-sky-400 shrink-0" />
-                  <span className="truncate">DATA DASH</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setMasteryInitialTab('chips');
-                    setIsMasteryModalOpen(true);
-                  }}
-                  className="relative p-3 bg-slate-800 hover:bg-violet-950/60 border border-violet-500/40 rounded-2xl flex items-center gap-2.5 text-violet-300 cursor-pointer"
-                >
-                  <Layers className="w-5 h-5 text-violet-400 shrink-0" />
-                  <span className="truncate">CHIPS &amp; MASTERY</span>
-                  {readyMasteryCount > 0 && (
-                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
-                      {readyMasteryCount}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    if (!requireAliveAndHatched()) return;
-                    setIsSpireOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-fuchsia-950/60 border border-fuchsia-500/40 rounded-2xl flex items-center gap-2.5 text-fuchsia-300 cursor-pointer"
-                >
-                  <Swords className="w-5 h-5 text-fuchsia-400 shrink-0" />
-                  <span className="truncate">INFINITY SPIRE</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsPlazaOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-teal-950/60 border border-teal-500/40 rounded-2xl flex items-center gap-2.5 text-teal-300 cursor-pointer"
-                >
-                  <Globe className="w-5 h-5 text-teal-400 shrink-0" />
-                  <span className="truncate">TAMER PLAZA</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    handleOpenDigest();
-                  }}
-                  className="relative p-3 bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
-                >
-                  <BookOpen className="w-5 h-5 text-amber-400 shrink-0" />
-                  <span className="truncate">PARTNER JOURNAL</span>
-                  {unreadDigestToday && (
-                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
-                      NEW
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsChatOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-pink-950/60 border border-pink-500/40 rounded-2xl flex items-center gap-2.5 text-pink-300 cursor-pointer"
-                >
-                  <MessageSquare className="w-5 h-5 text-pink-400 shrink-0" />
-                  <span className="truncate">TAMER LOUNGE</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsUpdateModalOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer relative"
-                >
-                  <Download className="w-5 h-5 text-amber-400 shrink-0" />
-                  <span className="truncate">AUTO UPDATER</span>
-                  {Capacitor.isNativePlatform() && hasUpdateAvailable && (
-                    <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                  )}
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    handleCycleDayNight();
-                  }}
-                  className={`p-3 border rounded-2xl flex items-center gap-2.5 cursor-pointer transition-colors ${
-                    isNightMode
-                      ? 'bg-indigo-950/75 hover:bg-indigo-900/80 border-indigo-500/50 text-indigo-200'
-                      : 'bg-slate-800 hover:bg-amber-950/40 border-amber-500/40 text-amber-200'
-                  }`}
-                >
-                  {isNightMode ? (
-                    <Moon className="w-5 h-5 text-indigo-300 shrink-0" />
-                  ) : (
-                    <Sun className="w-5 h-5 text-amber-300 shrink-0" />
-                  )}
-                  <span className="truncate text-xs">
-                    {dayNightPref === 'auto'
-                      ? `CYCLE: AUTO (${isNightMode ? 'NIGHT' : 'DAY'})`
-                      : dayNightPref === 'night'
-                      ? 'CYCLE: NIGHT MODE'
-                      : 'CYCLE: DAY MODE'}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsSettingsOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-200 cursor-pointer"
-                >
-                  <Settings className="w-5 h-5 text-cyan-400 shrink-0" />
-                  <span className="truncate">SETTINGS &amp; SFX</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsEggModalOpen(true);
-                  }}
-                  className="p-3 bg-slate-800 hover:bg-red-950/60 border border-red-500/40 rounded-2xl flex items-center gap-2.5 text-rose-300 cursor-pointer"
-                >
-                  <RotateCcw className="w-5 h-5 text-rose-400 shrink-0" />
-                  <span className="truncate">RESET / HATCH</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    setIsMoreSheetOpen(false);
-                    setIsCloudModalOpen(true);
-                  }}
-                  className={`col-span-2 p-3 border rounded-2xl flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
-                    authUser
-                      ? cloudHasConflict
-                        ? 'bg-amber-950/70 hover:bg-amber-900/75 border-amber-400/70 text-amber-200'
-                        : 'bg-slate-800 hover:bg-cyan-950/60 border-cyan-500/45 text-cyan-200'
-                      : 'bg-slate-800 hover:bg-slate-700 border-slate-600/80 text-slate-100'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {authUser ? (
-                      authUser.photoURL ? (
-                        <img
-                          src={authUser.photoURL}
-                          alt={authUser.displayName || 'Google'}
-                          referrerPolicy="no-referrer"
-                          className="w-6 h-6 rounded-full border border-cyan-400/60 object-cover shrink-0"
-                        />
-                      ) : (
-                        <Cloud className="w-5 h-5 text-cyan-400 shrink-0" />
-                      )
-                    ) : (
-                      <div className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
-                        <GoogleGLogo className="w-4 h-4" />
-                      </div>
-                    )}
-                    <div className="min-w-0 text-left">
-                      <div className="truncate">
-                        {authUser ? 'GOOGLE CLOUD SAVE' : 'SIGN IN WITH GOOGLE'}
-                      </div>
-                      <div className="text-[10px] font-normal text-slate-400 truncate">
-                        {authUser
-                          ? authUser.email || authUser.displayName || 'Cloud backup active'
-                          : 'Back up Digimon, DigiDex & Bits to the cloud'}
-                      </div>
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsDigiFarmOpen(true);
+                        }}
+                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center gap-2.5 text-emerald-300 cursor-pointer"
+                      >
+                        <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
+                        <span className="truncate">DIGI-FARM</span>
+                        {readyFarmCount > 0 && (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-emerald-400 text-slate-950 font-pixel text-[8px] font-bold">
+                            {readyFarmCount}
+                          </span>
+                        )}
+                      </button>
                     </div>
-                  </div>
-                  <span
-                    className={`font-pixel text-[8px] px-2 py-1 rounded-lg border shrink-0 ${
-                      authUser
-                        ? cloudHasConflict
-                          ? 'bg-amber-950 border-amber-400/60 text-amber-300'
-                          : cloudSyncStatus === 'syncing'
-                          ? 'bg-amber-950/80 border-amber-500/50 text-amber-300'
-                          : cloudSyncStatus === 'error'
-                          ? 'bg-rose-950/80 border-rose-500/50 text-rose-300'
-                          : 'bg-emerald-950/80 border-emerald-500/45 text-emerald-300'
-                        : 'bg-cyan-950/80 border-cyan-500/45 text-cyan-300'
-                    }`}
-                  >
-                    {authUser
-                      ? cloudHasConflict
-                        ? 'RESOLVE'
-                        : cloudSyncStatus === 'syncing'
-                        ? 'SYNCING'
-                        : cloudSyncStatus === 'error'
-                        ? 'ISSUE'
-                        : 'SYNCED'
-                      : 'LOGIN'}
-                  </span>
-                </button>
+                  </section>
+                )}
+
+                {(moreSheetCategory === 'all' || moreSheetCategory === 'partner') && (
+                  <section className="space-y-2">
+                    <h4 className="px-1 font-pixel text-[9px] tracking-wider text-cyan-300/90 uppercase flex items-center justify-between">
+                      <span>Partner &amp; Progression</span>
+                      <span className="text-[10px] font-chakra font-normal text-slate-500 normal-case">
+                        Gear · Chips · Guide
+                      </span>
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-chakra font-bold">
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsInventoryOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
+                      >
+                        <Backpack className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <span className="truncate">INVENTORY &amp; RELICS</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setMasteryInitialTab('chips');
+                          setIsMasteryModalOpen(true);
+                        }}
+                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-violet-950/60 border border-violet-500/40 rounded-2xl flex items-center gap-2.5 text-violet-300 cursor-pointer"
+                      >
+                        <Layers className="w-5 h-5 text-violet-400 shrink-0" />
+                        <span className="truncate">CHIPS &amp; MASTERY</span>
+                        {readyMasteryCount > 0 && (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                            {readyMasteryCount}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsStatsOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                      >
+                        <Activity className="w-5 h-5 text-amber-400 shrink-0" />
+                        <span className="truncate">RADAR STATS</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsDigidexOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-sky-950/60 border border-sky-500/40 rounded-2xl flex items-center gap-2.5 text-sky-300 cursor-pointer"
+                      >
+                        <BookOpen className="w-5 h-5 text-sky-400 shrink-0" />
+                        <span className="truncate">DIGIDEX GUIDE</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsTamerRankOpen(true);
+                        }}
+                        className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-yellow-950/60 border border-yellow-500/40 rounded-2xl flex items-center justify-between gap-2.5 text-yellow-300 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Award className="w-5 h-5 text-yellow-400 shrink-0" />
+                          <span className="truncate">TAMER RANK</span>
+                        </div>
+                        <span className="font-pixel text-[9px] text-yellow-200/80 shrink-0">
+                          Rank {tamerRank.rank}
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {(moreSheetCategory === 'all' || moreSheetCategory === 'social') && (
+                  <section className="space-y-2">
+                    <h4 className="px-1 font-pixel text-[9px] tracking-wider text-amber-300/90 uppercase flex items-center justify-between">
+                      <span>Journal &amp; Community</span>
+                      <span className="text-[10px] font-chakra font-normal text-slate-500 normal-case">
+                        Bounties · Memories · Online
+                      </span>
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-chakra font-bold">
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsBountiesOpen(true);
+                        }}
+                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
+                      >
+                        <ScrollText className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <span className="truncate">DAILY BOUNTIES</span>
+                        {readyBountyCount > 0 && (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                            {readyBountyCount}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          handleOpenDigest();
+                        }}
+                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                      >
+                        <BookOpen className="w-5 h-5 text-amber-400 shrink-0" />
+                        <span className="truncate">PARTNER JOURNAL</span>
+                        {unreadDigestToday && (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                            NEW
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setActiveMemoryPreview(null);
+                          setIsMemoriesOpen(true);
+                        }}
+                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-200 cursor-pointer"
+                      >
+                        <Camera className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <span className="truncate">DIGI-MEMORIES</span>
+                        {savedMemories.length > 0 && (
+                          <span className="ml-auto text-[10px] font-pixel text-cyan-300">
+                            {savedMemories.length}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsPlazaOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-teal-950/60 border border-teal-500/40 rounded-2xl flex items-center gap-2.5 text-teal-300 cursor-pointer"
+                      >
+                        <Globe className="w-5 h-5 text-teal-400 shrink-0" />
+                        <span className="truncate">TAMER PLAZA</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsChatOpen(true);
+                        }}
+                        className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-pink-950/60 border border-pink-500/40 rounded-2xl flex items-center gap-2.5 text-pink-300 cursor-pointer"
+                      >
+                        <MessageSquare className="w-5 h-5 text-pink-400 shrink-0" />
+                        <span className="truncate">TAMER LOUNGE</span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {(moreSheetCategory === 'all' || moreSheetCategory === 'system') && (
+                  <section className="space-y-2">
+                    <h4 className="px-1 font-pixel text-[9px] tracking-wider text-slate-400 uppercase flex items-center justify-between">
+                      <span>System &amp; Account</span>
+                      <span className="text-[10px] font-chakra font-normal text-slate-500 normal-case">
+                        Sync · Display · Hatch
+                      </span>
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-chakra font-bold">
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsCloudModalOpen(true);
+                        }}
+                        className={`col-span-2 p-3 min-h-[52px] border rounded-2xl flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                          authUser
+                            ? cloudHasConflict
+                              ? 'bg-amber-950/70 hover:bg-amber-900/75 border-amber-400/70 text-amber-200'
+                              : 'bg-slate-800 hover:bg-cyan-950/60 border-cyan-500/45 text-cyan-200'
+                            : 'bg-slate-800 hover:bg-slate-700 border-slate-600/80 text-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {authUser ? (
+                            authUser.photoURL ? (
+                              <img
+                                src={authUser.photoURL}
+                                alt={authUser.displayName || 'Google'}
+                                referrerPolicy="no-referrer"
+                                className="w-6 h-6 rounded-full border border-cyan-400/60 object-cover shrink-0"
+                              />
+                            ) : (
+                              <Cloud className="w-5 h-5 text-cyan-400 shrink-0" />
+                            )
+                          ) : (
+                            <div className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
+                              <GoogleGLogo className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0 text-left">
+                            <div className="truncate">
+                              {authUser ? 'GOOGLE CLOUD SAVE' : 'SIGN IN WITH GOOGLE'}
+                            </div>
+                            <div className="text-[10px] font-normal text-slate-400 truncate">
+                              {authUser
+                                ? authUser.email || authUser.displayName || 'Cloud backup active'
+                                : 'Back up Digimon, DigiDex & Bits to the cloud'}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`font-pixel text-[8px] px-2 py-1 rounded-lg border shrink-0 ${
+                            authUser
+                              ? cloudHasConflict
+                                ? 'bg-amber-950 border-amber-400/60 text-amber-300'
+                                : cloudSyncStatus === 'syncing'
+                                ? 'bg-amber-950/80 border-amber-500/50 text-amber-300'
+                                : cloudSyncStatus === 'error'
+                                ? 'bg-rose-950/80 border-rose-500/50 text-rose-300'
+                                : 'bg-emerald-950/80 border-emerald-500/45 text-emerald-300'
+                              : 'bg-cyan-950/80 border-cyan-500/45 text-cyan-300'
+                          }`}
+                        >
+                          {authUser
+                            ? cloudHasConflict
+                              ? 'RESOLVE'
+                              : cloudSyncStatus === 'syncing'
+                              ? 'SYNCING'
+                              : cloudSyncStatus === 'error'
+                              ? 'ISSUE'
+                              : 'SYNCED'
+                            : 'LOGIN'}
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          handleCycleDayNight();
+                        }}
+                        className={`p-3 min-h-[48px] border rounded-2xl flex items-center gap-2.5 cursor-pointer transition-colors ${
+                          isNightMode
+                            ? 'bg-indigo-950/75 hover:bg-indigo-900/80 border-indigo-500/50 text-indigo-200'
+                            : 'bg-slate-800 hover:bg-amber-950/40 border-amber-500/40 text-amber-200'
+                        }`}
+                      >
+                        {isNightMode ? (
+                          <Moon className="w-5 h-5 text-indigo-300 shrink-0" />
+                        ) : (
+                          <Sun className="w-5 h-5 text-amber-300 shrink-0" />
+                        )}
+                        <span className="truncate text-xs">
+                          {dayNightPref === 'auto'
+                            ? `CYCLE: AUTO (${isNightMode ? 'NIGHT' : 'DAY'})`
+                            : dayNightPref === 'night'
+                            ? 'CYCLE: NIGHT MODE'
+                            : 'CYCLE: DAY MODE'}
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsSettingsOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-200 cursor-pointer"
+                      >
+                        <Settings className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <span className="truncate">SETTINGS &amp; SFX</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsUpdateModalOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                      >
+                        <Download className="w-5 h-5 text-amber-400 shrink-0" />
+                        <span className="truncate">AUTO UPDATER</span>
+                        {Capacitor.isNativePlatform() && hasUpdateAvailable && (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                            UPDATE
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsEggModalOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-red-950/60 border border-red-500/40 rounded-2xl flex items-center gap-2.5 text-rose-300 cursor-pointer"
+                      >
+                        <RotateCcw className="w-5 h-5 text-rose-400 shrink-0" />
+                        <span className="truncate">RESET / HATCH</span>
+                      </button>
+                    </div>
+                  </section>
+                )}
               </div>
             </motion.div>
           </>
@@ -6006,9 +6196,7 @@ export default function App() {
         species={currentSpecies}
         onOpenFarm={() => setIsDigiFarmOpen(true)}
         onOpenBounties={() => setIsBountiesOpen(true)}
-        onOpenDataDash={() => {
-          if (requireAliveAndHatched()) setIsDataDashOpen(true);
-        }}
+        onOpenDataDash={handleOpenDataDash}
         onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
       />
 

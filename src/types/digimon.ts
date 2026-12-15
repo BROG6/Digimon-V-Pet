@@ -273,6 +273,7 @@ export interface TamerBondProfile {
   lastWeatherSeen?: RoomWeatherTheme;
   milestoneMemories?: BondMemoryEvent[];
   recentVitaminAt?: number[];
+  recentSleepDisturbedAt?: number[];
 }
 
 export interface PetState {

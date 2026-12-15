@@ -839,6 +839,71 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
     }
   });
 
+  // Ephemeral PNG download endpoint so sandboxed iframes and Android WebViews can download via standard HTTP attachment headers
+  interface ExportedPngBufferEntry {
+    buffer: Buffer;
+    filename: string;
+    expiresAt: number;
+  }
+  const exportedPngStore = new Map<string, ExportedPngBufferEntry>();
+  const pruneExportedPngStore = () => {
+    const now = Date.now();
+    for (const [k, v] of exportedPngStore.entries()) {
+      if (v.expiresAt <= now) exportedPngStore.delete(k);
+    }
+    while (exportedPngStore.size > 40) {
+      const oldest = exportedPngStore.keys().next().value;
+      if (!oldest) break;
+      exportedPngStore.delete(oldest);
+    }
+  };
+
+  app.post('/api/export-png', (req, res) => {
+    pruneExportedPngStore();
+    const { dataUrl, filename } = req.body || {};
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+      return res.status(400).json({ ok: false, error: 'Invalid PNG data URL' });
+    }
+    const base64 = dataUrl.slice('data:image/png;base64,'.length);
+    if (base64.length > 7_000_000) {
+      return res.status(413).json({ ok: false, error: 'PNG too large' });
+    }
+    const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length < 16) {
+      return res.status(400).json({ ok: false, error: 'Empty PNG payload' });
+    }
+    const safeName =
+      (typeof filename === 'string' ? filename : 'digipet-export.png')
+        .replace(/[^a-zA-Z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80) || 'digipet-export.png';
+    const finalFilename = safeName.toLowerCase().endsWith('.png') ? safeName : `${safeName}.png`;
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    exportedPngStore.set(id, {
+      buffer,
+      filename: finalFilename,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
+    return res.json({
+      ok: true,
+      id,
+      downloadUrl: `/api/export-png/${id}`,
+    });
+  });
+
+  app.get('/api/export-png/:id', (req, res) => {
+    pruneExportedPngStore();
+    const entry = exportedPngStore.get(String(req.params.id || ''));
+    if (!entry) {
+      return res.status(404).send('PNG export expired. Please generate a fresh snapshot.');
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Disposition', `attachment; filename="${entry.filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Length', String(entry.buffer.length));
+    return res.send(entry.buffer);
+  });
+
   // Setup Vite middleware in development
   if (process.env.NODE_ENV !== 'production') {
     app.get('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {

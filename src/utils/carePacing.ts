@@ -809,4 +809,77 @@ export function applyVitaminDoseToPet(
   };
 }
 
+export const SLEEP_DISTURB_HAPPINESS_PENALTY = 18;
+export const SLEEP_DISTURB_ENERGY_PENALTY = 4;
+export const SLEEP_DISTURB_WINDOW_MS = 12 * 60 * 60 * 1000;
+export const SLEEP_DISTURB_CARE_MISTAKE_THRESHOLD = 3;
 
+export interface SleepDisturbanceResult {
+  nextPet: PetState;
+  disturbed: boolean;
+  countInWindow: number;
+  addedCareMistake: boolean;
+}
+
+export function applySleepDisturbanceToPet(
+  prev: PetState,
+  activityLabel: string,
+  now: number = Date.now()
+): SleepDisturbanceResult {
+  if (!prev.isSleeping && !prev.lightsOff) {
+    return {
+      nextPet: prev,
+      disturbed: false,
+      countInWindow: 0,
+      addedCareMistake: false,
+    };
+  }
+
+  const prevHistory = Array.isArray(prev.tamerProfile?.recentSleepDisturbedAt)
+    ? prev.tamerProfile!.recentSleepDisturbedAt!
+    : [];
+  const nextHistory = [
+    ...prevHistory.filter((t) => typeof t === 'number' && now - t <= SLEEP_DISTURB_WINDOW_MS),
+    now,
+  ];
+  const addedCareMistake = nextHistory.length >= SLEEP_DISTURB_CARE_MISTAKE_THRESHOLD;
+  const countInWindow = nextHistory.length;
+
+  const baseProfile = prev.tamerProfile || {};
+  const nextProfile = {
+    ...baseProfile,
+    recentSleepDisturbedAt: addedCareMistake ? [] : nextHistory,
+    lastInteractionAt: now,
+  };
+
+  return {
+    nextPet: {
+      ...prev,
+      happiness: Math.max(0, prev.happiness - SLEEP_DISTURB_HAPPINESS_PENALTY),
+      energy: Math.max(0, prev.energy - SLEEP_DISTURB_ENERGY_PENALTY),
+      careMistakes: addedCareMistake ? (prev.careMistakes || 0) + 1 : prev.careMistakes || 0,
+      discipline: addedCareMistake
+        ? Math.max(0, (prev.discipline ?? 50) - 5)
+        : prev.discipline ?? 50,
+      tamerProfile: addedCareMistake
+        ? {
+            ...nextProfile,
+            milestoneMemories: [
+              {
+                id: `sleep-disturb-${now}-${Math.random().toString(36).slice(2, 6)}`,
+                kind: 'recovery' as const,
+                summary: `Grumpy from waking during sleep for ${activityLabel}`,
+                timestamp: now,
+              },
+              ...(Array.isArray(nextProfile.milestoneMemories)
+                ? nextProfile.milestoneMemories
+                : []),
+            ].slice(0, 12),
+          }
+        : nextProfile,
+    },
+    disturbed: true,
+    countInWindow,
+    addedCareMistake,
+  };
+}

@@ -28,7 +28,11 @@ import {
   tickEndOfTurnStatuses,
 } from '../utils/battleMechanics';
 import { getChipCombatBonuses, DIGI_CHIP_MAP } from '../utils/digiChipsAndMastery';
-import { getAssistAttributeBonusLabel, resolveAssistStrike } from '../utils/digiFarm';
+import {
+  getActiveBattleAssistSpecies,
+  getAssistAttributeBonusLabel,
+  resolveAssistStrike,
+} from '../utils/digiFarm';
 import { fetchSpireLeaderboard } from '../utils/tamerPlaza';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
@@ -142,12 +146,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     [pet.companionSystems?.equippedChips]
   );
 
-  const assistSpecies = useMemo(() => {
-    const id = pet.companionSystems?.assistPartnerSpeciesId;
-    if (!id || id === pet.currentSpeciesId) return undefined;
-    const sp = DIGIMON_DATABASE[id];
-    return sp && sp.stage !== 'egg' ? sp : undefined;
-  }, [pet.companionSystems?.assistPartnerSpeciesId, pet.currentSpeciesId]);
+  const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
 
   const personalBest = pet.companionSystems?.spireRecord?.bestFloor || 0;
 

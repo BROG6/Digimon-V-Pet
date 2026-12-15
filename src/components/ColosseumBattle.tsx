@@ -70,6 +70,7 @@ import {
 } from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
+  getActiveBattleAssistSpecies,
   getAssistAttributeBonusLabel,
   getAssistPartnerCandidates,
   resolveAssistStrike,
@@ -358,12 +359,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     () => getAssistPartnerCandidates(pet, unlockedSpeciesIds),
     [pet, unlockedSpeciesIds]
   );
-  const assistSpecies = useMemo(() => {
-    const id = pet.companionSystems?.assistPartnerSpeciesId;
-    if (!id || id === pet.currentSpeciesId) return undefined;
-    const sp = DIGIMON_DATABASE[id];
-    return sp && sp.stage !== 'egg' ? sp : undefined;
-  }, [pet.companionSystems?.assistPartnerSpeciesId, pet.currentSpeciesId]);
+  const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
 
   const raidTemplate = useMemo(() => getWeeklyRaidBossTemplate(), [isOpen]);
   const raidProgress = useMemo(() => ensureWeeklyRaidProgress(pet), [pet]);

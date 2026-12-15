@@ -88,6 +88,7 @@ import {
 } from '../utils/digimonVoice';
 import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
+  getActiveBattleAssistSpecies,
   getAssistAttributeBonusLabel,
   getAssistPartnerCandidates,
   resolveAssistStrike,
@@ -394,12 +395,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     () => getAssistPartnerCandidates(pet, unlockedSpeciesIds),
     [pet, unlockedSpeciesIds]
   );
-  const assistSpecies = useMemo(() => {
-    const id = pet.companionSystems?.assistPartnerSpeciesId;
-    if (!id || id === pet.currentSpeciesId) return undefined;
-    const sp = DIGIMON_DATABASE[id];
-    return sp && sp.stage !== 'egg' ? sp : undefined;
-  }, [pet.companionSystems?.assistPartnerSpeciesId, pet.currentSpeciesId]);
+  const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
 
   const prevPlayerHpRef = useRef<number>(0);
   const prevOpponentHpRef = useRef<number>(0);

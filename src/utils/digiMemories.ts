@@ -2,11 +2,15 @@ import { DigiMemoryEntry, DigimonSpecies, PetState } from '../types/digimon';
 import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from './customSpriteManager';
 
+import { resolveSpeakEndpointCandidates } from './appUpdater';
+
 export interface RenderedPngExport {
   dataUrl: string;
+  objectUrl: string;
   blob: Blob;
   filename: string;
   downloaded: boolean;
+  serverDownloadUrl?: string;
 }
 
 export function appendDigiMemory(
@@ -104,15 +108,6 @@ async function loadImageSafeForCanvas(rawSrc: string): Promise<{
   return { img: null, revokeUrl: null };
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => resolve('');
-    reader.readAsDataURL(blob);
-  });
-}
-
 function dataUrlToBlob(dataUrl: string): Blob | null {
   try {
     const parts = dataUrl.split(',');
@@ -131,47 +126,101 @@ function dataUrlToBlob(dataUrl: string): Blob | null {
   }
 }
 
-export async function canvasToPngExport(
-  canvas: HTMLCanvasElement,
-  filename: string
-): Promise<RenderedPngExport | null> {
-  if (typeof document === 'undefined') return null;
+export function revokePngExport(exp: RenderedPngExport | null | undefined): void {
+  if (!exp?.objectUrl) return;
+  try {
+    URL.revokeObjectURL(exp.objectUrl);
+  } catch {}
+}
 
-  let blob: Blob | null = await new Promise((resolve) => {
-    try {
-      canvas.toBlob((b) => resolve(b), 'image/png');
-    } catch {
-      resolve(null);
-    }
-  });
+export function canvasToPngExportSync(
+  canvas: HTMLCanvasElement,
+  filename: string,
+  autoTriggerDownload: boolean = true
+): RenderedPngExport | null {
+  if (typeof document === 'undefined') return null;
 
   let dataUrl = '';
   try {
     dataUrl = canvas.toDataURL('image/png');
   } catch {
-    dataUrl = '';
-  }
-
-  if (!blob && dataUrl) {
-    blob = dataUrlToBlob(dataUrl);
-  }
-  if (!dataUrl && blob) {
-    dataUrl = await blobToDataUrl(blob);
-  }
-  if (!blob && !dataUrl) {
     return null;
   }
-  if (!blob) {
-    return null;
+  if (!dataUrl) return null;
+
+  const blob = dataUrlToBlob(dataUrl);
+  if (!blob) return null;
+
+  let objectUrl = '';
+  try {
+    objectUrl = URL.createObjectURL(blob);
+  } catch {
+    objectUrl = dataUrl;
   }
 
-  const downloaded = triggerPngDownload(blob, filename, dataUrl);
+  const downloaded = autoTriggerDownload
+    ? triggerPngDownload(objectUrl, filename, dataUrl)
+    : false;
+
   return {
     dataUrl,
+    objectUrl,
     blob,
     filename,
     downloaded,
   };
+}
+
+export async function canvasToPngExport(
+  canvas: HTMLCanvasElement,
+  filename: string,
+  autoTriggerDownload: boolean = true
+): Promise<RenderedPngExport | null> {
+  return canvasToPngExportSync(canvas, filename, autoTriggerDownload);
+}
+
+export async function uploadPngExportForDirectDownload(
+  exported: RenderedPngExport
+): Promise<string | null> {
+  if (typeof window === 'undefined' || !exported.dataUrl) return null;
+
+  const endpoints: string[] = [];
+  if (typeof window.location?.origin === 'string' && window.location.origin.startsWith('http')) {
+    endpoints.push('/api/export-png');
+  }
+  try {
+    const speakUrls = resolveSpeakEndpointCandidates();
+    for (const u of speakUrls) {
+      const candidate = u.replace(/\/api\/digimon-speak\/?$/, '/api/export-png');
+      if (candidate && !endpoints.includes(candidate)) {
+        endpoints.push(candidate);
+      }
+    }
+  } catch {}
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dataUrl: exported.dataUrl,
+          filename: exported.filename,
+        }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data?.ok && typeof data.downloadUrl === 'string') {
+        const base = endpoint.startsWith('http')
+          ? endpoint.replace(/\/api\/export-png\/?$/, '')
+          : '';
+        return `${base}${data.downloadUrl}`;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  return null;
 }
 
 export function triggerPngDownload(
@@ -182,15 +231,15 @@ export function triggerPngDownload(
   if (typeof document === 'undefined') return false;
   try {
     let href = '';
-    let objectUrl: string | null = null;
+    let temporaryObjectUrl: string | null = null;
     if (source instanceof Blob) {
-      objectUrl = URL.createObjectURL(source);
-      href = objectUrl;
+      temporaryObjectUrl = URL.createObjectURL(source);
+      href = temporaryObjectUrl;
     } else if (source.startsWith('data:')) {
       const parsed = dataUrlToBlob(source);
       if (parsed) {
-        objectUrl = URL.createObjectURL(parsed);
-        href = objectUrl;
+        temporaryObjectUrl = URL.createObjectURL(parsed);
+        href = temporaryObjectUrl;
       } else {
         href = source;
       }
@@ -209,19 +258,18 @@ export function triggerPngDownload(
     link.rel = 'noopener noreferrer';
     link.style.display = 'none';
     document.body.appendChild(link);
-    link.click();
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
 
-    // Defer anchor removal and URL revocation so Chrome/WebViews have time to initiate the download
     window.setTimeout(() => {
       try {
         if (link.parentNode) link.parentNode.removeChild(link);
       } catch {}
-    }, 1500);
+    }, 2000);
 
-    if (objectUrl) {
+    if (temporaryObjectUrl) {
       window.setTimeout(() => {
         try {
-          URL.revokeObjectURL(objectUrl!);
+          URL.revokeObjectURL(temporaryObjectUrl!);
         } catch {}
       }, 60_000);
     }
@@ -229,6 +277,50 @@ export function triggerPngDownload(
   } catch {
     return false;
   }
+}
+
+export async function savePngExportFile(exported: RenderedPngExport): Promise<'picker' | 'download' | 'failed'> {
+  if (typeof window !== 'undefined') {
+    const picker = (window as unknown as {
+      showSaveFilePicker?: (opts?: {
+        suggestedName?: string;
+        types?: Array<{ description?: string; accept: Record<string, string[]> }>;
+      }) => Promise<{
+        createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }>;
+      }>;
+    }).showSaveFilePicker;
+
+    let isTopWindow = false;
+    try {
+      isTopWindow = window.self === window.top;
+    } catch {
+      isTopWindow = false;
+    }
+
+    if (isTopWindow && typeof picker === 'function') {
+      try {
+        const handle = await picker({
+          suggestedName: exported.filename,
+          types: [{ description: 'PNG Image', accept: { 'image/png': ['.png'] } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(exported.blob);
+        await writable.close();
+        return 'picker';
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return 'failed';
+        }
+      }
+    }
+  }
+
+  const ok = triggerPngDownload(
+    exported.objectUrl || exported.blob,
+    exported.filename,
+    exported.dataUrl
+  );
+  return ok ? 'download' : 'failed';
 }
 
 export async function shareOrCopyPngExport(
@@ -279,8 +371,9 @@ export async function renderDigiMemoryCardExport(params: {
   entry: DigiMemoryEntry;
   species?: DigimonSpecies;
   tamerName?: string;
+  autoTriggerDownload?: boolean;
 }): Promise<RenderedPngExport | null> {
-  const { entry, species, tamerName } = params;
+  const { entry, species, tamerName, autoTriggerDownload = true } = params;
   const width = 760;
   const height = 440;
   const canvas = document.createElement('canvas');
@@ -482,7 +575,11 @@ export async function renderDigiMemoryCardExport(params: {
   ctx.textAlign = 'left';
 
   const slug = entry.digimonName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'digimon';
-  return canvasToPngExport(canvas, `digi-memory-${slug}-${entry.kind}.png`);
+  return canvasToPngExportSync(
+    canvas,
+    `digi-memory-${slug}-${entry.kind}.png`,
+    autoTriggerDownload
+  );
 }
 
 export async function renderDigiMemoryCardDataUrl(params: {

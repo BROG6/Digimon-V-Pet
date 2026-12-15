@@ -55,15 +55,18 @@ import {
   Camera,
   Pencil,
   Download,
+  ExternalLink,
   Copy,
   Share2,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
 import {
   RenderedPngExport,
-  canvasToPngExport,
+  canvasToPngExportSync,
+  revokePngExport,
+  savePngExportFile,
   shareOrCopyPngExport,
-  triggerPngDownload,
+  uploadPngExportForDirectDownload,
 } from '../utils/digiMemories';
 
 const WEATHER_PARTICLES = Array.from({ length: 28 }, (_, idx) => ({
@@ -1838,7 +1841,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       ctx.fillText(`DIGITAL PARTNER MEMORY · ${dateStr}`, 20, 354, 280);
 
       const slug = partnerName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'digimon';
-      const exported = await canvasToPngExport(canvas, `room-snapshot-${slug}.png`);
+      const exported = canvasToPngExportSync(canvas, `room-snapshot-${slug}.png`, false);
       if (!exported) {
         sound.playAlert();
         setInteractMsg('Could not render PNG snapshot.');
@@ -1846,11 +1849,23 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         return;
       }
 
+      if (roomSnapshotExport) {
+        revokePngExport(roomSnapshotExport);
+      }
       setRoomSnapshotExport(exported);
+      await savePngExportFile(exported);
       sound.playSuccess();
       triggerHaptic('success');
-      setInteractMsg('📸 Polaroid snapshot saved!');
-      window.setTimeout(() => setInteractMsg(null), 2600);
+      setInteractMsg('📸 Polaroid snapshot ready! Use Save PNG or Direct Download below.');
+      window.setTimeout(() => setInteractMsg(null), 3200);
+
+      void uploadPngExportForDirectDownload(exported).then((serverUrl) => {
+        if (serverUrl) {
+          setRoomSnapshotExport((prev) =>
+            prev && prev.filename === exported.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
+          );
+        }
+      });
     } catch {
       sound.playAlert();
       setInteractMsg('Snapshot export failed.');
@@ -2587,22 +2602,37 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                     Polaroid Snapshot Ready (Save or Copy PNG)
                   </div>
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                    <a
-                      href={roomSnapshotExport.dataUrl}
-                      download={roomSnapshotExport.filename}
-                      onClick={() => {
+                    <button
+                      type="button"
+                      onClick={async () => {
                         sound.playButton();
-                        triggerPngDownload(
-                          roomSnapshotExport.blob,
-                          roomSnapshotExport.filename,
-                          roomSnapshotExport.dataUrl
-                        );
+                        const mode = await savePngExportFile(roomSnapshotExport);
+                        if (mode === 'picker') {
+                          sound.playSuccess();
+                          setInteractMsg('💾 Polaroid PNG saved!');
+                        } else if (mode === 'download') {
+                          sound.playSuccess();
+                          setInteractMsg('📥 Download started (use Direct Download if preview blocks downloads).');
+                        }
                       }}
                       className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra font-bold text-xs flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Save PNG</span>
-                    </a>
+                    </button>
+                    {roomSnapshotExport.serverDownloadUrl && (
+                      <a
+                        href={roomSnapshotExport.serverDownloadUrl}
+                        download={roomSnapshotExport.filename}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => sound.playButton()}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-chakra font-bold text-xs flex items-center gap-1 cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Direct Download</span>
+                      </a>
+                    )}
                     {typeof navigator !== 'undefined' &&
                       Boolean(navigator.clipboard?.write) &&
                       typeof ClipboardItem !== 'undefined' && (

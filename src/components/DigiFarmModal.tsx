@@ -6,6 +6,7 @@ import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
 import {
   DIGI_FARM_MISSIONS,
+  getActiveBattleAssistSpecies,
   getAssistAttributeBonusLabel,
   getAssistPartnerCandidates,
   getAvailableFarmSlots,
@@ -78,12 +79,10 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
     () => getAssistPartnerCandidates(pet, unlockedSpeciesIds),
     [pet, unlockedSpeciesIds]
   );
-  const currentAssistSpecies: DigimonSpecies | undefined = useMemo(() => {
-    const id = pet.companionSystems?.assistPartnerSpeciesId;
-    if (!id || id === pet.currentSpeciesId) return undefined;
-    const sp = DIGIMON_DATABASE[id];
-    return sp && sp.stage !== 'egg' ? sp : undefined;
-  }, [pet.companionSystems?.assistPartnerSpeciesId, pet.currentSpeciesId]);
+  const currentAssistSpecies: DigimonSpecies | undefined = useMemo(
+    () => getActiveBattleAssistSpecies(pet),
+    [pet]
+  );
 
   const openDispatchPicker = (slotIndex: number) => {
     sound.playButton();
@@ -400,7 +399,13 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                     <span>Tag-Team Assist Partner</span>
                   </div>
                   <p className="text-xs font-chakra text-slate-400 mt-0.5">
-                    Summon once per Adventure or Colosseum battle for a signature strike + attribute buff.
+                    Summon once per Adventure, Colosseum, or Spire battle for a signature strike + attribute buff.
+                    {activeSlots.length > 0 && (
+                      <span className="text-amber-300/90">
+                        {' '}
+                        (Partners out on Digi-Farm patrols cannot serve as battle backup.)
+                      </span>
+                    )}
                   </p>
                 </div>
                 {currentAssistSpecies && (

@@ -48,7 +48,11 @@ import {
   tickEndOfTurnStatuses,
 } from '../utils/battleMechanics';
 import { getChipCombatBonuses } from '../utils/digiChipsAndMastery';
-import { getAssistAttributeBonusLabel, resolveAssistStrike } from '../utils/digiFarm';
+import {
+  getActiveBattleAssistSpecies,
+  getAssistAttributeBonusLabel,
+  resolveAssistStrike,
+} from '../utils/digiFarm';
 import { getRoomWeatherSpec } from '../utils/roomWeather';
 import {
   buildGhostOpponentFighter,
@@ -149,12 +153,7 @@ export const TamerPlazaModal: React.FC<TamerPlazaModalProps> = ({
     [pet.companionSystems?.equippedChips]
   );
 
-  const assistSpecies = useMemo(() => {
-    const assistId = pet.companionSystems?.assistPartnerSpeciesId;
-    if (!assistId) return null;
-    const sp = DIGIMON_DATABASE[assistId];
-    return sp && sp.stage !== 'egg' ? sp : null;
-  }, [pet.companionSystems?.assistPartnerSpeciesId]);
+  const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet) ?? null, [pet]);
 
   const loadDirectory = useCallback(async () => {
     if (!canUseOnlinePlaza) return;

@@ -1011,7 +1011,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
     const bossBase = getBaseBattleStatsForSpecies(bossSpecies);
     const tierOffset = Math.max(0, effectiveRaidTier - 1);
-    const bossScale = raidTemplate.statScale + tierOffset * 0.14;
+    const bossScale = raidTemplate.statScale + tierOffset * 0.16;
     const bossEl = getSpeciesElementType(bossSpecies);
     const bossFighter: BattleFighter = {
       id: 'weekly-raid-boss',
@@ -1022,16 +1022,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: bossEl,
       currentHp: Math.max(1, effectiveRaidHp),
       maxHp: effectiveRaidMaxHp,
-      mp: Math.round(bossBase.maxMp * bossScale),
-      maxMp: Math.round(bossBase.maxMp * bossScale),
-      sp: 20,
-      atk: Math.round(bossBase.offense * bossScale),
-      def: Math.round(bossBase.defense * bossScale),
-      spd: Math.round(bossBase.speed * (0.94 + tierOffset * 0.05)),
+      mp: Math.round(bossBase.maxMp * bossScale * 1.5),
+      maxMp: Math.round(bossBase.maxMp * bossScale * 1.5),
+      sp: 35,
+      atk: Math.round(bossBase.offense * bossScale * 1.12),
+      def: Math.round(bossBase.defense * bossScale * 1.08),
+      spd: Math.round(bossBase.speed * (1.15 + tierOffset * 0.06)),
       brains: Math.round(bossBase.brains * bossScale),
       signatureMove: {
         ...bossSpecies.signatureMove,
-        power: Math.round(bossSpecies.signatureMove.power * 1.1),
+        power: Math.round(bossSpecies.signatureMove.power * (1.35 + tierOffset * 0.08)),
       },
       equippedMoves: getOpponentTechniquesForSpecies(bossSpecies),
       isPlayer: false,
@@ -1811,6 +1811,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         oppStatus: activeOppStatus,
         playerStatus: pStatus,
         oppSpecies,
+        preferSpecialBias: battleMode === 'weekly_raid' ? 0.28 : 0,
       });
 
       if (aiAction.kind === 'shield') {
@@ -1911,6 +1912,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         : undefined;
       const oppMut = getMutatorCombatMods(moveEl);
 
+      const raidDamageMult =
+        battleMode === 'weekly_raid' ? 1.42 + Math.max(0, effectiveRaidTier - 1) * 0.1 : 1.0;
+
       const res = resolveTacticalAttack({
         attacker: of,
         defender: pf,
@@ -1921,8 +1925,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         isSignature,
         isTechnique,
         tacticalEffect: tacticalEff,
-        damageScaleMult: oppMut.damageScaleMult,
-        bonusCritChance: oppMut.bonusCritChance + (battleMode === 'weekly_raid' ? 0.06 : 0),
+        damageScaleMult: oppMut.damageScaleMult * raidDamageMult,
+        bonusCritChance: oppMut.bonusCritChance + (battleMode === 'weekly_raid' ? 0.12 : 0),
       });
 
       const atkSpec = isSignature
@@ -3878,12 +3882,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       {bossSpecies && (
-                        <div className="w-14 h-14 rounded-xl bg-slate-950/90 border border-rose-500/40 flex items-center justify-center shrink-0 overflow-hidden">
+                        <div className="w-16 h-16 rounded-xl bg-gradient-to-b from-rose-950/80 to-slate-950/95 border border-rose-500/50 flex items-center justify-center shrink-0 overflow-hidden shadow-[0_0_16px_rgba(244,63,94,0.2)]">
                           <DigimonSprite
                             species={bossSpecies}
                             action="idle"
                             facing="left"
-                            scale={0.72}
+                            scale={0.86}
                             showMoodIndicator={false}
                           />
                         </div>
@@ -4235,7 +4239,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             {(battleMode === 'offline_cpu' || battleMode === 'weekly_raid') && cpuMatchMeta && cpuMatchMeta.stageGap >= 1 && opponentFighter && (
               <div className="mt-3 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-300 font-pixel text-[9px] animate-pulse">
                 {battleMode === 'weekly_raid'
-                  ? `⚠️ WEEKLY RAID BOSS · TIER ${raidProgress.clears + 1}`
+                  ? `⚠️ WEEKLY RAID BOSS · TIER ${effectiveRaidTier}`
                   : `⚠️ ${opponentFighter.stage.toUpperCase()} STAGE ENCOUNTER!`}
               </div>
             )}
@@ -4384,7 +4388,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-rose-950/75 border border-rose-500/45 text-xs font-chakra tabular-nums">
                 <span className="flex items-center gap-1.5 font-bold text-rose-200">
                   <Skull className="w-3.5 h-3.5 text-rose-400" />
-                  <span>{raidTemplate.eventTitle} · Tier {raidProgress.clears + 1}</span>
+                  <span>{raidTemplate.eventTitle} · Tier {effectiveRaidTier}</span>
                 </span>
                 <div className="flex items-center gap-3">
                   <span className="text-amber-300 font-bold">
@@ -4452,7 +4456,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
             {/* Arena Battle Stage */}
             <div
-              className={`relative w-full h-56 sm:h-64 bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} p-3.5 sm:p-4 flex justify-between items-center overflow-hidden [--battle-dash:125px] sm:[--battle-dash:260px] ${
+              className={`relative w-full ${
+                battleMode === 'weekly_raid'
+                  ? 'h-72 sm:h-80 items-end pt-10 pb-3 sm:pb-4'
+                  : 'h-56 sm:h-64 items-center p-3.5 sm:p-4'
+              } bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} px-3.5 sm:px-4 flex justify-between overflow-hidden [--battle-dash:125px] sm:[--battle-dash:260px] ${
                 arenaShake ? 'battle-arena-shake' : ''
               }`}
             >
@@ -4582,7 +4590,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     species={DIGIMON_DATABASE[playerFighter.speciesId]}
                     action={playerActionAnim}
                     facing="right"
-                    scale={1.0}
+                    scale={battleMode === 'weekly_raid' ? 0.92 : 1.0}
                     showMoodIndicator={false}
                   />
 
@@ -4622,7 +4630,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 0.55, scale: 1 }}
                 transition={{ duration: 0.32, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-                className="hidden sm:flex flex-col items-center z-10"
+                className="hidden sm:flex flex-col items-center self-center z-10"
               >
                 <span className="font-chakra font-bold text-xl text-slate-300">VS</span>
                 <span className="text-[10px] font-chakra uppercase tracking-wider text-slate-300/80">
@@ -4668,8 +4676,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       />
                     </div>
                   </div>
-                  {(opponentFighter.stage !== playerFighter.stage || opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
+                  {(battleMode === 'weekly_raid' || opponentFighter.stage !== playerFighter.stage || opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
                     <div className="flex flex-wrap gap-1 mt-1">
+                      {battleMode === 'weekly_raid' && (
+                        <span className="px-1 py-0.5 rounded border border-rose-400/70 bg-rose-950/90 text-rose-200 text-[9px] font-bold leading-none uppercase">
+                          RAID BOSS
+                        </span>
+                      )}
                       {opponentFighter.stage !== playerFighter.stage && (
                         <span
                           className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none uppercase ${
@@ -4732,11 +4745,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       : ''
                   }`}
                 >
+                  {battleMode === 'weekly_raid' && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-32 sm:w-40 h-6 rounded-full bg-rose-600/30 blur-md pointer-events-none"
+                    />
+                  )}
                   <DigimonSprite
                     species={DIGIMON_DATABASE[opponentFighter.speciesId]}
                     action={opponentActionAnim}
                     facing="left"
-                    scale={1.0}
+                    scale={battleMode === 'weekly_raid' ? 1.55 : 1.0}
                     showMoodIndicator={false}
                   />
 

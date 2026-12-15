@@ -140,57 +140,57 @@ export const WEEKLY_RAID_BOSSES: WeeklyRaidBossTemplate[] = [
     speciesId: 'diablomon',
     eventTitle: 'Clockwork Web Anomaly',
     subtitle: 'Hyper-accelerating cyber threat multiplying inside the network core.',
-    baseHp: 4600,
-    statScale: 1.15,
+    baseHp: 23000,
+    statScale: 1.62,
   },
   {
     speciesId: 'apocalymon',
     eventTitle: 'Darkness Zone Sovereign',
     subtitle: 'Ancient void singularity wielding corrupted Dark Masters data.',
-    baseHp: 5200,
-    statScale: 1.2,
+    baseHp: 26000,
+    statScale: 1.68,
   },
   {
     speciesId: 'machinedramon',
     eventTitle: 'Infinity Cannon Siege',
     subtitle: 'Full-metal Chrome Digizoid titan charging twin Giga Cannons.',
-    baseHp: 5000,
-    statScale: 1.18,
+    baseHp: 25000,
+    statScale: 1.66,
   },
   {
     speciesId: 'piedmon',
     eventTitle: 'Grand Masquerade',
     subtitle: 'Master illusionist commanding four phantom Trump Swords.',
-    baseHp: 4400,
-    statScale: 1.14,
+    baseHp: 22000,
+    statScale: 1.6,
   },
   {
     speciesId: 'malomyotismon',
     eventTitle: 'Crimson Eclipse Raid',
     subtitle: 'Demon Lord unleashing Pandemonium Flame across the Colosseum.',
-    baseHp: 4900,
-    statScale: 1.18,
+    baseHp: 24500,
+    statScale: 1.66,
   },
   {
     speciesId: 'armageddemon',
     eventTitle: 'Cataclysm Swarm Zero',
     subtitle: 'Colossal fusion beast threatening every Digivice sector.',
-    baseHp: 5400,
-    statScale: 1.22,
+    baseHp: 28000,
+    statScale: 1.72,
   },
   {
     speciesId: 'chaosdukemon',
     eventTitle: 'Fallen Hazard Knight',
     subtitle: 'Dark Royal Knight unleashing catastrophic Demon Disaster lances.',
-    baseHp: 4700,
-    statScale: 1.16,
+    baseHp: 23500,
+    statScale: 1.64,
   },
   {
     speciesId: 'metalseadramon',
     eventTitle: 'Abyssal Chrome Surge',
     subtitle: 'Armored deep-net leviathan sweeping the arena with River of Power.',
-    baseHp: 4500,
-    statScale: 1.14,
+    baseHp: 22500,
+    statScale: 1.6,
   },
 ];
 
@@ -254,6 +254,17 @@ export function ensureWeeklyRaidProgress(
     existing.weekKey === weekKey &&
     DIGIMON_DATABASE[existing.bossSpeciesId]
   ) {
+    const expectedMinMaxHp = tpl.baseHp + Math.max(0, existing.clears || 0) * 10000;
+    if (existing.maxHp < expectedMinMaxHp) {
+      const ratio = existing.maxHp > 0 ? Math.max(0, Math.min(1, existing.remainingHp / existing.maxHp)) : 1;
+      const upgradedRemainingHp =
+        existing.remainingHp <= 0 ? expectedMinMaxHp : Math.max(1, Math.round(expectedMinMaxHp * ratio));
+      return {
+        ...existing,
+        maxHp: expectedMinMaxHp,
+        remainingHp: upgradedRemainingHp,
+      };
+    }
     return existing;
   }
 
@@ -296,13 +307,13 @@ export function applyRaidRunProgressToPet(params: {
       : rawRemaining === 0;
   const nextClears = baseRaid.clears + (defeatedBoss ? 1 : 0);
 
-  // If boss defeated, respawn next tier with +1400 Max HP so players can keep fighting
+  // If boss defeated, respawn next tier with +10,000 Max HP so players face an escalating challenge
   const tpl = getWeeklyRaidBossTemplate(now);
   const nextMaxHp =
     typeof params.globalNextMaxHp === 'number'
       ? params.globalNextMaxHp
       : defeatedBoss
-      ? tpl.baseHp + nextClears * 1400
+      ? tpl.baseHp + nextClears * 10000
       : baseRaid.maxHp;
   const nextRemainingHp =
     typeof params.globalNextHp === 'number'
@@ -482,7 +493,7 @@ export interface GlobalWeeklyRaidBossState {
 
 export function getGlobalRaidMaxHp(tpl: WeeklyRaidBossTemplate, tier: number = 1): number {
   const safeTier = Math.max(1, Math.round(tier));
-  return Math.max(1000, tpl.baseHp * 4 + (safeTier - 1) * 5000);
+  return Math.min(9500000, Math.max(100000, tpl.baseHp * 6 + (safeTier - 1) * 50000));
 }
 
 export function createDefaultGlobalRaidBossState(
@@ -530,11 +541,17 @@ export function subscribeGlobalWeeklyRaidBoss(
       }
       const d = snap.data() as Partial<GlobalWeeklyRaidBossState>;
       const tier = Math.max(1, Math.round(typeof d.tier === 'number' ? d.tier : 1));
-      const maxHp = Math.max(100, Math.round(typeof d.maxHp === 'number' ? d.maxHp : getGlobalRaidMaxHp(tpl, tier)));
-      const remainingHp = Math.max(
+      const expectedMaxHp = getGlobalRaidMaxHp(tpl, tier);
+      const storedMaxHp = Math.max(100, Math.round(typeof d.maxHp === 'number' ? d.maxHp : expectedMaxHp));
+      const storedRemainingHp = Math.max(
         1,
-        Math.min(maxHp, Math.round(typeof d.remainingHp === 'number' ? d.remainingHp : maxHp))
+        Math.min(storedMaxHp, Math.round(typeof d.remainingHp === 'number' ? d.remainingHp : storedMaxHp))
       );
+      const maxHp = Math.max(storedMaxHp, expectedMaxHp);
+      const remainingHp =
+        storedMaxHp < expectedMaxHp
+          ? Math.max(1, Math.min(maxHp, Math.round(maxHp * (storedRemainingHp / storedMaxHp))))
+          : storedRemainingHp;
       onData({
         weekKey: typeof d.weekKey === 'string' ? d.weekKey : weekKey,
         bossSpeciesId: typeof d.bossSpeciesId === 'string' ? d.bossSpeciesId : tpl.speciesId,
@@ -623,14 +640,20 @@ export async function applyGlobalRaidDamageTransaction(params: {
 
       const existing = snap.data() as Partial<GlobalWeeklyRaidBossState>;
       const prevTier = Math.max(1, Math.round(typeof existing.tier === 'number' ? existing.tier : 1));
-      const prevMaxHp = Math.max(
+      const expectedTierMaxHp = getGlobalRaidMaxHp(tpl, prevTier);
+      const rawPrevMaxHp = Math.max(
         100,
-        Math.round(typeof existing.maxHp === 'number' ? existing.maxHp : getGlobalRaidMaxHp(tpl, prevTier))
+        Math.round(typeof existing.maxHp === 'number' ? existing.maxHp : expectedTierMaxHp)
       );
-      const prevRem = Math.max(
+      const rawPrevRem = Math.max(
         1,
-        Math.min(prevMaxHp, Math.round(typeof existing.remainingHp === 'number' ? existing.remainingHp : prevMaxHp))
+        Math.min(rawPrevMaxHp, Math.round(typeof existing.remainingHp === 'number' ? existing.remainingHp : rawPrevMaxHp))
       );
+      const prevMaxHp = Math.max(rawPrevMaxHp, expectedTierMaxHp);
+      const prevRem =
+        rawPrevMaxHp < expectedTierMaxHp
+          ? Math.max(1, Math.min(prevMaxHp, Math.round(prevMaxHp * (rawPrevRem / rawPrevMaxHp))))
+          : rawPrevRem;
       const prevTotalDmg = Math.max(
         0,
         Math.round(typeof existing.totalGlobalDamage === 'number' ? existing.totalGlobalDamage : 0)

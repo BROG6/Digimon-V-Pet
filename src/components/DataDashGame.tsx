@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Flame, Heart, Play, Sparkles, Trophy, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Flame, Heart, Play, Trophy, X, Zap } from 'lucide-react';
 import { DigimonSpecies } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
+import {
+  PixelCrestPrism,
+  PixelDataCoreOrb,
+  PixelGoldDigiBit,
+  PixelVirusBug,
+} from './PixelArcadeSprites';
 import { sound, triggerHaptic } from '../utils/audio';
 
 export interface DataDashResult {
@@ -28,8 +34,15 @@ type DashItemKind = 'data_orb' | 'bit_coin' | 'fever_prism' | 'glitch';
 interface DashEntity {
   id: number;
   lane: LaneIndex;
-  y: number; // 0 (top) to 100 (bottom)
+  y: number;
   kind: DashItemKind;
+}
+
+interface DashPopup {
+  id: number;
+  lane: LaneIndex;
+  label: string;
+  tone: 'cyan' | 'amber' | 'pink' | 'rose';
 }
 
 const RUN_DURATION_SEC = 35;
@@ -43,12 +56,15 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
 }) => {
   const [phase, setPhase] = useState<'ready' | 'playing' | 'summary'>('ready');
   const [lane, setLane] = useState<LaneIndex>(1);
+  const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [score, setScore] = useState<number>(0);
   const [orbsCollected, setOrbsCollected] = useState<number>(0);
   const [hearts, setHearts] = useState<number>(3);
   const [timeLeft, setTimeLeft] = useState<number>(RUN_DURATION_SEC);
   const [feverSec, setFeverSec] = useState<number>(0);
+  const [trackOffsetPx, setTrackOffsetPx] = useState<number>(0);
   const [entities, setEntities] = useState<DashEntity[]>([]);
+  const [popups, setPopups] = useState<DashPopup[]>([]);
   const [hitFlash, setHitFlash] = useState<boolean>(false);
   const [finalResult, setFinalResult] = useState<DataDashResult | null>(null);
 
@@ -58,10 +74,23 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
   const heartsRef = useRef<number>(3);
   const feverRef = useRef<number>(0);
   const timeLeftRef = useRef<number>(RUN_DURATION_SEC);
+  const trackOffsetRef = useRef<number>(0);
   const entitiesRef = useRef<DashEntity[]>([]);
   const nextIdRef = useRef<number>(1);
+  const popupIdRef = useRef<number>(1);
   const spawnAccumRef = useRef<number>(0);
   const completedRef = useRef<boolean>(false);
+
+  const pushPopup = useCallback(
+    (targetLane: LaneIndex, label: string, tone: DashPopup['tone']) => {
+      const pid = popupIdRef.current++;
+      setPopups((prev) => [...prev.slice(-4), { id: pid, lane: targetLane, label, tone }]);
+      window.setTimeout(() => {
+        setPopups((prev) => prev.filter((p) => p.id !== pid));
+      }, 580);
+    },
+    []
+  );
 
   const resetRunState = useCallback(() => {
     laneRef.current = 1;
@@ -70,16 +99,20 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
     heartsRef.current = 3;
     feverRef.current = 0;
     timeLeftRef.current = RUN_DURATION_SEC;
+    trackOffsetRef.current = 0;
     entitiesRef.current = [];
     spawnAccumRef.current = 0;
     completedRef.current = false;
     setLane(1);
+    setFacing('right');
     setScore(0);
     setOrbsCollected(0);
     setHearts(3);
     setTimeLeft(RUN_DURATION_SEC);
     setFeverSec(0);
+    setTrackOffsetPx(0);
     setEntities([]);
+    setPopups([]);
     setHitFlash(false);
     setFinalResult(null);
   }, []);
@@ -117,24 +150,32 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
     onGameComplete(res);
   }, [onGameComplete]);
 
-  const shiftLane = useCallback((dir: -1 | 1) => {
-    if (phase !== 'playing') return;
-    const next = Math.max(0, Math.min(2, laneRef.current + dir)) as LaneIndex;
-    if (next !== laneRef.current) {
-      laneRef.current = next;
-      setLane(next);
-      sound.playButton();
-    }
-  }, [phase]);
+  const shiftLane = useCallback(
+    (dir: -1 | 1) => {
+      if (phase !== 'playing') return;
+      const next = Math.max(0, Math.min(2, laneRef.current + dir)) as LaneIndex;
+      if (next !== laneRef.current) {
+        laneRef.current = next;
+        setLane(next);
+        setFacing(dir < 0 ? 'left' : 'right');
+        sound.playButton();
+      }
+    },
+    [phase]
+  );
 
-  const jumpToLane = useCallback((target: LaneIndex) => {
-    if (phase !== 'playing') return;
-    if (target !== laneRef.current) {
-      laneRef.current = target;
-      setLane(target);
-      sound.playButton();
-    }
-  }, [phase]);
+  const jumpToLane = useCallback(
+    (target: LaneIndex) => {
+      if (phase !== 'playing') return;
+      if (target !== laneRef.current) {
+        setFacing(target < laneRef.current ? 'left' : 'right');
+        laneRef.current = target;
+        setLane(target);
+        sound.playButton();
+      }
+    },
+    [phase]
+  );
 
   useEffect(() => {
     if (!isOpen || phase !== 'playing') return;
@@ -170,6 +211,9 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
       const speedPctPerSec = 42 + elapsed * 1.15;
       const spawnIntervalSec = Math.max(0.32, 0.72 - elapsed * 0.009);
 
+      trackOffsetRef.current = (trackOffsetRef.current + dtSec * (feverRef.current > 0 ? 220 : 145)) % 32;
+      setTrackOffsetPx(trackOffsetRef.current);
+
       spawnAccumRef.current += dtSec;
       if (spawnAccumRef.current >= spawnIntervalSec) {
         spawnAccumRef.current = 0;
@@ -202,6 +246,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
             heartsRef.current = Math.max(0, heartsRef.current - 1);
             feverRef.current = 0;
             hurt = true;
+            pushPopup(ent.lane, 'VIRUS -1♥', 'rose');
             sound.playAlert();
             triggerHaptic('heavy');
           } else {
@@ -212,6 +257,11 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
             orbsRef.current += 1;
             if (ent.kind === 'fever_prism') {
               feverRef.current = 6;
+              pushPopup(ent.lane, `2x FEVER +${pts}`, 'pink');
+            } else if (ent.kind === 'bit_coin') {
+              pushPopup(ent.lane, `+${pts} BIT`, 'amber');
+            } else {
+              pushPopup(ent.lane, `+${pts}`, 'cyan');
             }
             sound.playArcadeSuccess();
             triggerHaptic('light');
@@ -223,7 +273,6 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
         }
       }
 
-      // Passive distance score
       scoreRef.current += dtSec * (feverRef.current > 0 ? 12 : 6);
       entitiesRef.current = nextList;
 
@@ -249,24 +298,25 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isOpen, phase, finishRun]);
+  }, [isOpen, phase, finishRun, pushPopup]);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-lg bg-slate-900 border border-cyan-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto space-y-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto android-safe-modal">
+      <div className="w-full max-w-lg bg-slate-900 border-2 border-cyan-500/55 rounded-2xl p-4 sm:p-5 shadow-[0_0_32px_rgba(8,145,178,0.28)] relative my-auto space-y-3.5">
+        {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-1.5 text-cyan-300 text-xs font-chakra font-bold">
-              <Zap className="w-4 h-4 shrink-0" />
-              <span>Arcade Mini-Game</span>
+            <div className="flex items-center gap-1.5 text-cyan-300 font-pixel text-[9px] uppercase tracking-wider">
+              <Zap className="w-3.5 h-3.5 shrink-0" />
+              <span>Net Ocean Highway Drill</span>
             </div>
-            <h3 className="font-chakra font-bold text-white text-xl sm:text-2xl">
-              Data Dash Runner
+            <h3 className="font-chakra font-bold text-white text-xl sm:text-2xl mt-0.5">
+              Digi-Data Dash
             </h3>
             <p className="text-slate-400 text-xs font-chakra">
-              Tap lanes or use arrows to collect Data Orbs and dodge corrupted glitches.
+              Dash lanes to absorb Digi-Core Orbs &amp; dodge Black Gear Viruses.
             </p>
           </div>
           <button
@@ -276,15 +326,15 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
               onClose();
             }}
             aria-label="Close Data Dash"
-            className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* HUD Bar */}
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-950/85 border border-slate-800 text-xs font-chakra tabular-nums">
-          <div className="flex items-center gap-1.5">
+        {/* Pixel Digivice HUD Bar */}
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#071122] border-2 border-cyan-500/35 text-xs font-pixel tabular-nums">
+          <div className="flex items-center gap-1.5" aria-label={`Shield hearts: ${hearts} of 3`}>
             {Array.from({ length: 3 }).map((_, idx) => (
               <Heart
                 key={idx}
@@ -294,31 +344,61 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
               />
             ))}
           </div>
-          <div className="text-amber-300 font-bold">
-            Score: {score.toLocaleString()}
+          <div className="text-amber-300 font-bold text-[11px]">
+            PTS {score.toLocaleString()}
           </div>
           {feverSec > 0 ? (
-            <div className="text-pink-300 font-bold flex items-center gap-1">
+            <div className="text-pink-300 font-bold text-[10px] flex items-center gap-1">
               <Flame className="w-3.5 h-3.5" />
-              <span>2x {feverSec}s</span>
+              <span>2X {feverSec}S</span>
             </div>
           ) : (
-            <div className="text-cyan-300 font-semibold">{timeLeft}s left</div>
+            <div className="text-cyan-300 text-[10px]">{timeLeft}S LEFT</div>
           )}
         </div>
 
         {phase === 'ready' && (
-          <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-4">
-            <div className="flex justify-center">
-              <DigimonSprite species={species} action="walk" scale={2.4} />
+          <div className="p-4 sm:p-5 rounded-xl bg-[#060d1c] border-2 border-slate-800 text-center space-y-4">
+            <div className="relative flex justify-center py-2">
+              <div className="absolute inset-x-10 bottom-1 h-3 rounded-full bg-cyan-500/15 blur-sm" />
+              <div className="[image-rendering:pixelated]">
+                <DigimonSprite species={species} action="walk" scale={2.3} />
+              </div>
             </div>
-            <div className="space-y-1">
-              <p className="text-sm font-chakra font-semibold text-white">
-                High Score: {bestScore.toLocaleString()} pts
+            <div className="space-y-2">
+              <p className="text-xs font-pixel text-amber-300 tabular-nums">
+                RECORD: {bestScore.toLocaleString()} PTS
               </p>
-              <p className="text-xs font-chakra text-slate-400">
-                Cyan Orbs (+20), Gold Coins (+30), and Prism Crystals (2x Score Fever) boost your Speed &amp; Effort. Avoid red glitch blocks!
-              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-left">
+                <div className="p-2 rounded-lg bg-slate-900/90 border border-cyan-500/30 flex items-center gap-2">
+                  <PixelDataCoreOrb className="w-6 h-6 shrink-0" />
+                  <div className="text-[10px] font-chakra">
+                    <div className="font-bold text-cyan-200">Digi-Core</div>
+                    <div className="text-slate-400">+20 pts</div>
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-slate-900/90 border border-amber-500/30 flex items-center gap-2">
+                  <PixelGoldDigiBit className="w-6 h-6 shrink-0" />
+                  <div className="text-[10px] font-chakra">
+                    <div className="font-bold text-amber-200">Gold Bit</div>
+                    <div className="text-slate-400">+30 pts</div>
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-slate-900/90 border border-pink-500/30 flex items-center gap-2">
+                  <PixelCrestPrism className="w-6 h-6 shrink-0" />
+                  <div className="text-[10px] font-chakra">
+                    <div className="font-bold text-pink-200">Crest Soul</div>
+                    <div className="text-slate-400">2x Fever</div>
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-slate-900/90 border border-rose-500/35 flex items-center gap-2">
+                  <PixelVirusBug className="w-6 h-6 shrink-0" />
+                  <div className="text-[10px] font-chakra">
+                    <div className="font-bold text-rose-200">Virus Bug</div>
+                    <div className="text-slate-400">-1 Heart</div>
+                  </div>
+                </div>
+              </div>
             </div>
             <button
               type="button"
@@ -327,7 +407,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
                 resetRunState();
                 setPhase('playing');
               }}
-              className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg"
             >
               <Play className="w-4 h-4" />
               <span>Start Data Dash</span>
@@ -338,65 +418,115 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
         {phase === 'playing' && (
           <div className="space-y-3">
             <div
-              className={`relative h-80 rounded-2xl border overflow-hidden select-none transition-colors ${
+              className={`relative h-80 rounded-xl border-2 overflow-hidden select-none transition-colors ${
                 hitFlash
-                  ? 'bg-rose-950/60 border-rose-500'
+                  ? 'bg-rose-950/75 border-rose-400'
                   : feverSec > 0
-                  ? 'bg-indigo-950/90 border-pink-400/70'
-                  : 'bg-slate-950 border-slate-800'
+                  ? 'bg-[#170b2e] border-pink-400/80'
+                  : 'bg-[#050c1d] border-cyan-500/50'
               }`}
             >
-              {/* 3 Clickable Lanes */}
-              <div className="grid grid-cols-3 h-full">
+              {/* Pixel Cyber Highway Grid & Scrolling Data Lines */}
+              <div
+                className="absolute inset-0 pointer-events-none opacity-35"
+                style={{
+                  backgroundImage:
+                    feverSec > 0
+                      ? 'linear-gradient(to right, rgba(244,114,182,0.22) 2px, transparent 2px), linear-gradient(to bottom, rgba(244,114,182,0.28) 2px, transparent 2px)'
+                      : 'linear-gradient(to right, rgba(34,211,238,0.18) 2px, transparent 2px), linear-gradient(to bottom, rgba(34,211,238,0.24) 2px, transparent 2px)',
+                  backgroundSize: '32px 32px',
+                  backgroundPositionY: `${trackOffsetPx}px`,
+                }}
+              />
+              {/* Subtle CRT Scanline Strip */}
+              <div
+                className="absolute inset-0 pointer-events-none opacity-20"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(0,0,0,0.65) 3px)',
+                }}
+              />
+
+              {/* 3 Clickable Pixel Highway Lanes */}
+              <div className="relative z-10 grid grid-cols-3 h-full">
                 {([0, 1, 2] as LaneIndex[]).map((laneIdx) => (
                   <button
                     key={laneIdx}
                     type="button"
                     onClick={() => jumpToLane(laneIdx)}
                     aria-label={`Move to lane ${laneIdx + 1}`}
-                    className={`relative h-full border-r last:border-r-0 border-slate-800/70 cursor-pointer focus:outline-none ${
-                      lane === laneIdx ? 'bg-cyan-500/5' : 'hover:bg-slate-900/40'
+                    className={`relative h-full border-r-2 last:border-r-0 border-dashed cursor-pointer focus:outline-none transition-colors ${
+                      feverSec > 0 ? 'border-pink-400/35' : 'border-cyan-500/25'
+                    } ${
+                      lane === laneIdx
+                        ? feverSec > 0
+                          ? 'bg-pink-500/10'
+                          : 'bg-cyan-400/10'
+                        : 'hover:bg-slate-900/35'
                     }`}
                   />
                 ))}
               </div>
 
-              {/* Entities */}
+              {/* HD Pixel Digimon Collectibles & Virus Hazards */}
               {entities.map((ent) => {
                 const leftPct = ent.lane * 33.333 + 16.666;
                 return (
                   <div
                     key={ent.id}
                     style={{ left: `${leftPct}%`, top: `${ent.y}%` }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                    className="absolute z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none [image-rendering:pixelated]"
                   >
                     {ent.kind === 'glitch' ? (
-                      <div className="w-9 h-9 rounded-lg bg-rose-600/90 border-2 border-rose-300 shadow-lg flex items-center justify-center text-white font-pixel text-[10px]">
-                        !
-                      </div>
+                      <PixelVirusBug className="w-10 h-10" />
                     ) : ent.kind === 'fever_prism' ? (
-                      <div className="w-8 h-8 rounded-full bg-pink-500/90 border-2 border-pink-200 shadow-lg flex items-center justify-center text-white">
-                        <Sparkles className="w-4 h-4" />
-                      </div>
+                      <PixelCrestPrism className="w-9 h-9" />
                     ) : ent.kind === 'bit_coin' ? (
-                      <div className="w-8 h-8 rounded-full bg-amber-400 border-2 border-yellow-100 shadow-lg flex items-center justify-center text-slate-950 font-chakra font-bold text-xs">
-                        B
-                      </div>
+                      <PixelGoldDigiBit className="w-9 h-9" />
                     ) : (
-                      <div className="w-7 h-7 rounded-full bg-cyan-400 border-2 border-cyan-100 shadow-lg flex items-center justify-center text-slate-950">
-                        <Zap className="w-3.5 h-3.5" />
-                      </div>
+                      <PixelDataCoreOrb className="w-8 h-8" />
                     )}
                   </div>
                 );
               })}
 
-              {/* Player Sprite */}
+              {/* Pixel Score / Hit Popups */}
+              {popups.map((pop) => (
+                <div
+                  key={pop.id}
+                  style={{ left: `${pop.lane * 33.333 + 16.666}%`, top: '66%' }}
+                  className={`absolute z-30 -translate-x-1/2 font-pixel text-[10px] pointer-events-none whitespace-nowrap drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)] ${
+                    pop.tone === 'rose'
+                      ? 'text-rose-400'
+                      : pop.tone === 'pink'
+                      ? 'text-pink-300'
+                      : pop.tone === 'amber'
+                      ? 'text-amber-300'
+                      : 'text-cyan-300'
+                  }`}
+                >
+                  {pop.label}
+                </div>
+              ))}
+
+              {/* Partner Digimon Sprite with Pixel Dash Shadow */}
               <div
                 style={{ left: `${lane * 33.333 + 16.666}%`, top: '82%' }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-100"
+                className="absolute z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-all duration-100 flex flex-col items-center"
               >
-                <DigimonSprite species={species} action="walk" scale={1.75} />
+                <div className="[image-rendering:pixelated]">
+                  <DigimonSprite
+                    species={species}
+                    action={hitFlash ? 'sick' : 'walk'}
+                    facing={facing}
+                    scale={1.8}
+                  />
+                </div>
+                <div
+                  className={`w-12 h-2 -mt-2 rounded-sm ${
+                    feverSec > 0 ? 'bg-pink-400/45' : 'bg-cyan-400/35'
+                  }`}
+                />
               </div>
             </div>
 
@@ -404,7 +534,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
               <button
                 type="button"
                 onClick={() => shiftLane(-1)}
-                className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-700 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Left Lane</span>
@@ -412,7 +542,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
               <button
                 type="button"
                 onClick={() => shiftLane(1)}
-                className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border-2 border-slate-700 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Right Lane</span>
                 <ArrowRight className="w-4 h-4" />
@@ -422,7 +552,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
         )}
 
         {phase === 'summary' && finalResult && (
-          <div className="p-5 rounded-2xl bg-slate-950/85 border border-emerald-500/40 text-center space-y-4">
+          <div className="p-5 rounded-xl bg-slate-950/90 border-2 border-emerald-500/45 text-center space-y-4">
             <div className="flex justify-center">
               <Trophy className="w-10 h-10 text-amber-400" />
             </div>
@@ -431,7 +561,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
                 {finalResult.score.toLocaleString()} Points
               </h4>
               <p className="text-xs font-chakra text-slate-400 mt-0.5">
-                {finalResult.orbsCollected} Data Orbs collected ·{' '}
+                {finalResult.orbsCollected} Data Packets absorbed ·{' '}
                 {finalResult.score > bestScore ? 'New Personal Best!' : `Best: ${bestScore.toLocaleString()}`}
               </p>
             </div>
@@ -457,7 +587,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
                   resetRunState();
                   setPhase('playing');
                 }}
-                className="min-h-[44px] rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-sm cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-chakra font-bold text-sm cursor-pointer"
               >
                 Play Again
               </button>

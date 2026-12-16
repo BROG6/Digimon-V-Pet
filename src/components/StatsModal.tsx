@@ -1084,7 +1084,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-center pt-1 border-t border-slate-800/80 text-[10px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center pt-1 border-t border-slate-800/80 text-[10px]">
                 <div>
                   <span className="text-slate-500 font-pixel">LIFETIME WINS:</span>{' '}
                   <span className="text-emerald-400 font-bold">{pet.battlesWon}</span>
@@ -1096,6 +1096,10 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <div>
                   <span className="text-slate-500 font-pixel">OVERALL WR:</span>{' '}
                   <span className="text-amber-400 font-bold">{winRate}%</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 font-pixel">BATTLE EXP:</span>{' '}
+                  <span className="text-indigo-300 font-bold">{(pet.battleExp ?? 0).toLocaleString()}</span>
                 </div>
               </div>
             </div>
@@ -1372,7 +1376,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 );
               })()}
               <div className="text-[10px] font-pixel text-slate-500 pt-1">
-                PENDULUM V20 TIMERS: Egg 1m · Baby I 10m · Baby II 12h · Rookie 24h · Champion 40h · Ultimate 48h
+                PENDULUM V20 TIMERS: Egg 1m · Baby I 10m · Baby II 12h · Rookie 24h · Champion 40h · Ultimate 72h
               </div>
             </div>
 

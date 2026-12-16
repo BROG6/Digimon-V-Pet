@@ -1,6 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue } from 'motion/react';
-import { PetState, DigimonSpecies, DigiEggInfo, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
+import {
+  AttackElement,
+  DigimonStage,
+  PetState,
+  DigimonSpecies,
+  DigiEggInfo,
+  SpriteMicroMood,
+  VisitorGiftReward,
+} from '../types/digimon';
+import { DIGIMON_DATABASE } from '../data/digidex';
+import {
+  getEffectiveBattleStats,
+  getElementDamageMultiplier,
+  getEquippedBattleMoves,
+  getOpponentTechniquesForSpecies,
+  getSpeciesElementType,
+} from '../data/battleTechniques';
+import {
+  computeColosseumOpponentStats,
+  getStageOrderIndex,
+  pickColosseumCpuOpponent,
+} from '../utils/battleMechanics';
+import { getEffectivePetCurrentHp } from '../utils/carePacing';
 import { DigimonSprite } from './DigimonSprite';
 import {
   PixelMeatIcon,
@@ -29,6 +51,7 @@ import {
   Send,
   LayoutGrid,
   Monitor,
+  Swords,
   X
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
@@ -58,6 +81,65 @@ import {
   pickOffScreenTrigger,
 } from '../utils/petOverlayEngine';
 
+export interface FloatInvasionResult {
+  won: boolean;
+  enemySpeciesId: string;
+  enemyName: string;
+  enemyStage: DigimonStage;
+  remainingHp: number;
+  maxHp: number;
+  damageTaken: number;
+  bitsDelta: number;
+  battleExpGain: number;
+  dpGain: number;
+  happinessDelta: number;
+}
+
+interface FloatInvasionState {
+  id: number;
+  phase: 'intro' | 'fighting' | 'resolved';
+  enemySpecies: DigimonSpecies;
+  enemyName: string;
+  enemyStage: DigimonStage;
+  enemyX: number;
+  enemyY: number;
+  enemyFacing: 'left' | 'right';
+  enemyAction: 'idle' | 'walk' | 'happy' | 'sick';
+  playerHp: number;
+  playerMaxHp: number;
+  startingPlayerHp: number;
+  enemyHp: number;
+  enemyMaxHp: number;
+  playerOffense: number;
+  playerDefense: number;
+  playerSpeed: number;
+  enemyOffense: number;
+  enemyDefense: number;
+  enemySpeed: number;
+  playerElement: AttackElement;
+  enemyElement: AttackElement;
+  playerMoveName: string;
+  playerMovePower: number;
+  playerMoveElement: AttackElement;
+  enemyMoveName: string;
+  enemyMovePower: number;
+  enemyMoveElement: AttackElement;
+  nextAttacker: 'player' | 'enemy';
+  activeStrike: {
+    attacker: 'player' | 'enemy';
+    damage: number;
+    crit: boolean;
+    moveName: string;
+    nonce: number;
+  } | null;
+  playerLunging: boolean;
+  enemyLunging: boolean;
+  playerHurtFlash: boolean;
+  enemyHurtFlash: boolean;
+  won: boolean | null;
+  bannerText: string;
+}
+
 interface FloatingOverlayProps {
   pet: PetState;
   species?: DigimonSpecies;
@@ -78,6 +160,7 @@ interface FloatingOverlayProps {
   onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
   onVisitorGift?: (gift: VisitorGiftReward) => void;
   onRoomPlay?: () => void;
+  onFloatInvasionComplete?: (result: FloatInvasionResult) => void;
   isOverlayActive: boolean;
   onToggleOverlay: () => void;
 }
@@ -174,6 +257,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   onTouchBond,
   onVisitorGift,
   onRoomPlay,
+  onFloatInvasionComplete,
   isOverlayActive,
   onToggleOverlay,
 }) => {
@@ -239,6 +323,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     vy: number;
     rotation: number;
   } | null>(null);
+  const [floatInvasion, setFloatInvasion] = useState<FloatInvasionState | null>(null);
 
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isChatInputOpen, setIsChatInputOpen] = useState<boolean>(false);
@@ -250,6 +335,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const [battery, setBattery] = useState<DeviceBatteryInfo>({ level: 85, charging: false, supported: false });
   const [currentTimeStr, setCurrentTimeStr] = useState<string>('');
   const [isMuted, setIsMuted] = useState<boolean>(sound.getMuted());
+
+  const floatInvasionRef = useRef<FloatInvasionState | null>(null);
+  floatInvasionRef.current = floatInvasion;
+  const onFloatInvasionCompleteRef = useRef(onFloatInvasionComplete);
+  onFloatInvasionCompleteRef.current = onFloatInvasionComplete;
+  const lastInvasionAtRef = useRef<number>(0);
+  const floatOpenedAtRef = useRef<number>(Date.now());
+  const resolvedInvasionIdRef = useRef<number>(0);
 
   const isDraggingRef = useRef<boolean>(false);
   const isMenuOpenRef = useRef<boolean>(false);
@@ -731,9 +824,20 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       pickFlyWaypoint(physicsRef.current);
     }
 
+    if (justActivated) {
+      floatOpenedAtRef.current = Date.now();
+    }
+
     const tick = setInterval(() => {
       const p = physicsRef.current;
-      if (isDraggingRef.current || isMenuOpenRef.current || isChatInputOpen || petVitalsRef.current.isSleeping || Date.now() < eatLockUntilRef.current) {
+      if (
+        isDraggingRef.current ||
+        isMenuOpenRef.current ||
+        isChatInputOpen ||
+        petVitalsRef.current.isSleeping ||
+        Boolean(floatInvasionRef.current) ||
+        Date.now() < eatLockUntilRef.current
+      ) {
         return;
       }
 
@@ -1144,6 +1248,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     if (!isOverlayActive || pet.isDead || pet.isFrozen) {
       setDustMote(null);
       setFloatVisitor(null);
+      setFloatInvasion(null);
       setFloatMicroMood(null);
       return;
     }
@@ -1151,7 +1256,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     const lastSeen = pet.tamerProfile?.lastInteractionAt;
     if (!isPetSleeping && lastSeen && Date.now() - lastSeen > 2 * 60 * 60 * 1000) {
       const welcomeTimer = setTimeout(() => {
-        if (!isDraggingRef.current && !isOffScreenHidden) {
+        if (!isDraggingRef.current && !isOffScreenHidden && !floatInvasionRef.current) {
           sound.playChirp();
           triggerFloatMicroMood('purr', 2200);
           showShortSpeech(
@@ -1182,18 +1287,133 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         isMenuOpenRef.current ||
         isChatInputOpen ||
         isOffScreenHidden ||
+        Boolean(floatInvasionRef.current) ||
         Date.now() < eatLockUntilRef.current
       ) {
         return;
       }
 
+      const now = Date.now();
       const roll = Math.random();
       const w = typeof window !== 'undefined' ? window.innerWidth : 380;
       const h = typeof window !== 'undefined' ? window.innerHeight : 760;
       const rowYs = computeSurfaceRowYs(h, getGridRowRatios(gridPreset));
 
+      // 0. Occasional Wild Digimon Invasion auto-battle (respects cooldown & non-egg/alive HP > 0)
+      const sinceOpenMs = now - floatOpenedAtRef.current;
+      const sinceLastInvasionMs = now - lastInvasionAtRef.current;
+      if (
+        pet.stage !== 'egg' &&
+        !floatVisitor &&
+        !floatBallRef.current &&
+        !floatTossedFoodRef.current &&
+        sinceOpenMs >= 16000 &&
+        sinceLastInvasionMs >= 65000 &&
+        roll < 0.22
+      ) {
+        const playerEffective = getEffectiveBattleStats(pet, species);
+        const startHp = getEffectivePetCurrentHp(pet, playerEffective.maxHp);
+        if (startHp > 0) {
+          let match = pickColosseumCpuOpponent(pet.stage, pet.currentSpeciesId, DIGIMON_DATABASE);
+          if (match.species.stage === 'egg') {
+            match = pickColosseumCpuOpponent('rookie', pet.currentSpeciesId, DIGIMON_DATABASE);
+          }
+          const enemySp = match.species;
+          const enemyStats = computeColosseumOpponentStats({
+            oppSpecies: enemySp,
+            playerEffective,
+            playerSpecies: species,
+          });
+          // Wild ambushers hit authentically hard if partner is under-trained
+          const isUntrainedBonus =
+            match.stageGap >= 0 ? 1.06 : 0.96;
+          const enemyMaxHp = Math.max(45, Math.round(enemyStats.maxHp * isUntrainedBonus));
+          const enemyOffense = Math.max(12, Math.round(enemyStats.offense * isUntrainedBonus));
+          const enemyDefense = Math.max(10, Math.round(enemyStats.defense * isUntrainedBonus));
+          const enemySpeed = Math.max(10, Math.round(enemyStats.speed));
+
+          const p = physicsRef.current;
+          const battleRowY = isFlying
+            ? Math.max(125, Math.min(h - 210, p.posY))
+            : (rowYs[Math.min(p.rowIndex, Math.max(0, rowYs.length - 1))] ?? h - 140) - SPRITE_FOOT_OFFSET;
+          const centerX = w * 0.5;
+          const playerBattleX = Math.max(18, Math.min(w - SPRITE_BOX_WIDTH * 2 - 44, centerX - 118));
+          const enemyBattleX = Math.min(w - SPRITE_BOX_WIDTH - 16, playerBattleX + 132);
+
+          p.petState = 'IDLE';
+          p.posX = playerBattleX;
+          p.posY = battleRowY;
+          xMotion.set(playerBattleX);
+          yMotion.set(battleRowY);
+          setFacing('right');
+          setCurrentAction('idle');
+
+          const playerMoves = getEquippedBattleMoves(pet, species);
+          const pBestMove =
+            playerMoves.find((m) => m.name === species?.signatureMove?.name) ||
+            playerMoves[0];
+          const pMoveName = species?.signatureMove?.name || pBestMove?.name || 'Digi-Strike';
+          const pMovePower = Math.max(38, species?.signatureMove?.power || pBestMove?.power || 48);
+          const pElement = getSpeciesElementType(species);
+          const pMoveElement = pBestMove?.element || pElement;
+
+          const eTechs = getOpponentTechniquesForSpecies(enemySp);
+          const eMoveName = enemySp.signatureMove?.name || eTechs[0]?.name || 'Wild Clash';
+          const eMovePower = Math.max(38, enemySp.signatureMove?.power || enemyStats.sigPower || 48);
+          const eElement = getSpeciesElementType(enemySp);
+          const eMoveElement = eTechs[0]?.element || eElement;
+
+          lastInvasionAtRef.current = now;
+          sound.playAlert();
+          triggerHaptic('heavy');
+          triggerFloatMicroMood('annoyed', 2200);
+          setDustMote(null);
+          showShortSpeech(`⚠️ Wild ${enemySp.name} invaded!`, 2400);
+
+          setFloatInvasion({
+            id: now,
+            phase: 'intro',
+            enemySpecies: enemySp,
+            enemyName: enemySp.name,
+            enemyStage: enemySp.stage,
+            enemyX: enemyBattleX,
+            enemyY: battleRowY,
+            enemyFacing: 'left',
+            enemyAction: 'idle',
+            playerHp: startHp,
+            playerMaxHp: playerEffective.maxHp,
+            startingPlayerHp: startHp,
+            enemyHp: enemyMaxHp,
+            enemyMaxHp,
+            playerOffense: playerEffective.offense,
+            playerDefense: playerEffective.defense,
+            playerSpeed: playerEffective.speed,
+            enemyOffense,
+            enemyDefense,
+            enemySpeed,
+            playerElement: pElement,
+            enemyElement: eElement,
+            playerMoveName: pMoveName,
+            playerMovePower: pMovePower,
+            playerMoveElement: pMoveElement,
+            enemyMoveName: eMoveName,
+            enemyMovePower: eMovePower,
+            enemyMoveElement: eMoveElement,
+            nextAttacker: playerEffective.speed >= enemySpeed ? 'player' : 'enemy',
+            activeStrike: null,
+            playerLunging: false,
+            enemyLunging: false,
+            playerHurtFlash: false,
+            enemyHurtFlash: false,
+            won: null,
+            bannerText: `WILD ${enemySp.name.toUpperCase()} (${enemySp.stage.toUpperCase()}) INVADED!`,
+          });
+          return;
+        }
+      }
+
       // 1. Spawn a friendly Drop-In Visitor (if none active)
-      if (roll < 0.17 && !floatVisitor) {
+      if (roll < 0.32 && !floatVisitor) {
         const plan = pickDropInVisitor(pet.currentSpeciesId, pet.unlockedSpeciesIds, pet.playerName);
         if (plan) {
           const p = physicsRef.current;
@@ -1320,8 +1540,181 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     pet.energy,
     pet.isSick,
     pet.roomWeather,
+    pet.stage,
     species,
   ]);
+
+  // Automatic Invasion Battle Combat Loop in Float Mode
+  useEffect(() => {
+    const invId = floatInvasion?.id;
+    if (!invId || !isOverlayActive) return;
+
+    const introTimer = window.setTimeout(() => {
+      setFloatInvasion((prev) =>
+        prev && prev.id === invId && prev.phase === 'intro'
+          ? { ...prev, phase: 'fighting', bannerText: `AUTO-BATTLE VS ${prev.enemyName.toUpperCase()}!` }
+          : prev
+      );
+    }, 950);
+
+    let clearAfterTimer: number | null = null;
+    let fxResetTimer: number | null = null;
+
+    const combatTick = window.setInterval(() => {
+      const prev = floatInvasionRef.current;
+      if (!prev || prev.id !== invId || prev.phase !== 'fighting') return;
+
+      const isPlayerTurn = prev.nextAttacker === 'player';
+      const atk = isPlayerTurn ? prev.playerOffense : prev.enemyOffense;
+      const def = isPlayerTurn ? prev.enemyDefense : prev.playerDefense;
+      const spd = isPlayerTurn ? prev.playerSpeed : prev.enemySpeed;
+      const moveName = isPlayerTurn ? prev.playerMoveName : prev.enemyMoveName;
+      const power = isPlayerTurn ? prev.playerMovePower : prev.enemyMovePower;
+      const moveEl = isPlayerTurn ? prev.playerMoveElement : prev.enemyMoveElement;
+      const defEl = isPlayerTurn ? prev.enemyElement : prev.playerElement;
+
+      const elMult = getElementDamageMultiplier(moveEl, defEl);
+      const crit = Math.random() < Math.min(0.28, 0.08 + spd / 1200);
+      const variance = 0.9 + Math.random() * 0.22;
+      const rawBase = Math.max(10, atk * 0.68 - def * 0.28) * (0.85 + power / 110);
+      const dmg = Math.max(6, Math.round(rawBase * elMult * (crit ? 1.45 : 1) * variance));
+
+      const nextEnemyHp = isPlayerTurn ? Math.max(0, prev.enemyHp - dmg) : prev.enemyHp;
+      const nextPlayerHp = isPlayerTurn ? prev.playerHp : Math.max(0, prev.playerHp - dmg);
+      const ended = nextEnemyHp <= 0 || nextPlayerHp <= 0;
+      const playerWon = ended ? nextEnemyHp <= 0 : false;
+
+      if (crit) {
+        sound.playBlast();
+        triggerHaptic('heavy');
+      } else {
+        sound.playPunch();
+        triggerHaptic('medium');
+      }
+
+      setCurrentAction(isPlayerTurn ? 'happy' : 'sick');
+
+      if (fxResetTimer !== null) window.clearTimeout(fxResetTimer);
+      fxResetTimer = window.setTimeout(() => {
+        setFloatInvasion((cur) =>
+          cur && cur.id === invId
+            ? {
+                ...cur,
+                playerLunging: false,
+                enemyLunging: false,
+                playerHurtFlash: false,
+                enemyHurtFlash: false,
+                enemyAction: cur.phase === 'resolved' ? (cur.won ? 'sick' : 'happy') : 'idle',
+              }
+            : cur
+        );
+        if (!ended) {
+          setCurrentAction(petVitalsRef.current.isSick ? 'sick' : 'idle');
+        }
+      }, 360);
+
+      if (ended) {
+        const damageTaken = Math.max(0, prev.startingPlayerHp - nextPlayerHp);
+        const enemyIdx = Math.max(1, getStageOrderIndex(prev.enemyStage));
+        const bitsDelta = playerWon ? Math.max(18, 22 + enemyIdx * 14) : 0;
+        const battleExpGain = playerWon ? Math.max(12, 10 + enemyIdx * 7) : 4;
+        const dpGain = playerWon ? 4 + enemyIdx : 1;
+        const happinessDelta = playerWon ? 4 : -12;
+
+        if (resolvedInvasionIdRef.current !== invId) {
+          resolvedInvasionIdRef.current = invId;
+          onFloatInvasionCompleteRef.current?.({
+            won: playerWon,
+            enemySpeciesId: prev.enemySpecies.id,
+            enemyName: prev.enemyName,
+            enemyStage: prev.enemyStage,
+            remainingHp: nextPlayerHp,
+            maxHp: prev.playerMaxHp,
+            damageTaken,
+            bitsDelta,
+            battleExpGain,
+            dpGain,
+            happinessDelta,
+          });
+        }
+
+        if (playerWon) {
+          sound.playVictory();
+          triggerHaptic('success');
+          setCurrentAction('happy');
+          triggerFloatMicroMood('purr', 2600);
+          showShortSpeech(
+            `Beat wild ${prev.enemyName}! +${bitsDelta} Bits (${nextPlayerHp}/${prev.playerMaxHp} HP)`,
+            3800
+          );
+        } else {
+          sound.playFaint();
+          triggerHaptic('heavy');
+          setCurrentAction('sick');
+          triggerFloatMicroMood('annoyed', 2800);
+          showShortSpeech(
+            `Knocked down by ${prev.enemyName}... Heal HP! (0/${prev.playerMaxHp})`,
+            4000
+          );
+        }
+
+        clearAfterTimer = window.setTimeout(() => {
+          setFloatInvasion((cur) => (cur && cur.id === invId ? null : cur));
+          setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+        }, 3400);
+
+        setFloatInvasion({
+          ...prev,
+          phase: 'resolved',
+          won: playerWon,
+          playerHp: nextPlayerHp,
+          enemyHp: nextEnemyHp,
+          enemyAction: playerWon ? 'sick' : 'happy',
+          playerLunging: isPlayerTurn,
+          enemyLunging: !isPlayerTurn,
+          playerHurtFlash: !isPlayerTurn,
+          enemyHurtFlash: isPlayerTurn,
+          activeStrike: {
+            attacker: prev.nextAttacker,
+            damage: dmg,
+            crit,
+            moveName,
+            nonce: Date.now(),
+          },
+          bannerText: playerWon
+            ? `VICTORY! +${bitsDelta} BITS · HP ${nextPlayerHp}/${prev.playerMaxHp}`
+            : `DEFEATED BY ${prev.enemyName.toUpperCase()}! HP 0/${prev.playerMaxHp}`,
+        });
+        return;
+      }
+
+      setFloatInvasion({
+        ...prev,
+        playerHp: nextPlayerHp,
+        enemyHp: nextEnemyHp,
+        nextAttacker: isPlayerTurn ? 'enemy' : 'player',
+        enemyAction: isPlayerTurn ? 'sick' : 'happy',
+        playerLunging: isPlayerTurn,
+        enemyLunging: !isPlayerTurn,
+        playerHurtFlash: !isPlayerTurn,
+        enemyHurtFlash: isPlayerTurn,
+        activeStrike: {
+          attacker: prev.nextAttacker,
+          damage: dmg,
+          crit,
+          moveName,
+          nonce: Date.now(),
+        },
+      });
+    }, 880);
+
+    return () => {
+      window.clearTimeout(introTimer);
+      window.clearInterval(combatTick);
+      if (clearAfterTimer !== null) window.clearTimeout(clearAfterTimer);
+      if (fxResetTimer !== null) window.clearTimeout(fxResetTimer);
+    };
+  }, [floatInvasion?.id, isOverlayActive]);
 
   // Animate digital dust mote gently and let the Digimon catch it if nearby
   useEffect(() => {
@@ -2316,9 +2709,91 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         )}
       </AnimatePresence>
 
+      {/* Wild Invasion Auto-Battle Alert Banner & Invader Sprite */}
+      <AnimatePresence>
+        {floatInvasion && (
+          <>
+            <motion.div
+              key={`invasion-banner-${floatInvasion.id}`}
+              initial={{ opacity: 0, y: -12, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12, scale: 0.92 }}
+              className={`fixed top-[max(calc(env(safe-area-inset-top,0px)+3.5rem),5.75rem)] sm:top-16 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-xl border-2 shadow-2xl flex items-center gap-2 font-pixel text-[9px] sm:text-[10px] tracking-wide whitespace-nowrap max-w-[92vw] truncate ${
+                floatInvasion.phase === 'resolved'
+                  ? floatInvasion.won
+                    ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200'
+                    : 'bg-rose-950/95 border-rose-400 text-rose-200'
+                  : 'bg-rose-950/95 border-amber-400 text-amber-200'
+              }`}
+            >
+              <Swords className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+              <span className="truncate">{floatInvasion.bannerText}</span>
+            </motion.div>
+
+            {/* Invader Digimon Fighter */}
+            <motion.div
+              key={`invasion-enemy-${floatInvasion.id}`}
+              initial={{ x: winW + 40, opacity: 0 }}
+              animate={{
+                x: floatInvasion.enemyX + (floatInvasion.enemyLunging ? -22 : 0),
+                y: floatInvasion.enemyY,
+                opacity: floatInvasion.phase === 'resolved' && floatInvasion.won ? 0.45 : 1,
+                scale: floatInvasion.enemyHurtFlash ? 0.92 : 1,
+              }}
+              exit={{ x: winW + 60, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              className="fixed top-0 left-0 z-30 flex flex-col items-center pointer-events-none select-none"
+            >
+              {/* Enemy Name & HP Bar */}
+              <div className="mb-1 px-2 py-0.5 rounded-lg bg-slate-950/95 border border-rose-500/70 shadow-lg min-w-[96px]">
+                <div className="flex items-center justify-between gap-1.5 text-[9px] font-chakra font-bold text-rose-200 tabular-nums">
+                  <span className="truncate max-w-[64px]">{floatInvasion.enemyName}</span>
+                  <span>
+                    {floatInvasion.enemyHp}/{floatInvasion.enemyMaxHp}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5">
+                  <div
+                    className="h-full bg-gradient-to-r from-rose-500 to-orange-400 transition-all duration-300"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (floatInvasion.enemyHp / Math.max(1, floatInvasion.enemyMaxHp)) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Damage / Attack Popup on Enemy */}
+              <AnimatePresence>
+                {floatInvasion.activeStrike && floatInvasion.activeStrike.attacker === 'player' && (
+                  <motion.div
+                    key={`hit-e-${floatInvasion.activeStrike.nonce}`}
+                    initial={{ opacity: 1, y: 0, scale: 0.7 }}
+                    animate={{ opacity: 0, y: -26, scale: 1.15 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.72 }}
+                    className="absolute -top-7 left-1/2 -translate-x-1/2 font-pixel text-[11px] text-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] whitespace-nowrap z-40"
+                  >
+                    {floatInvasion.activeStrike.crit ? 'CRIT ' : ''}-{floatInvasion.activeStrike.damage}!
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div className={`transition-transform duration-150 ${floatInvasion.enemyHurtFlash ? 'brightness-200 saturate-200' : ''}`}>
+                <DigimonSprite
+                  species={floatInvasion.enemySpecies}
+                  action={floatInvasion.enemyAction}
+                  facing={floatInvasion.enemyFacing}
+                  scale={0.8}
+                />
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* Floating Digimon Companion Hitbox */}
       <motion.div
-        drag={!isOffScreenHidden}
+        drag={!isOffScreenHidden && !floatInvasion}
         dragMomentum={false}
         style={{ x: xMotion, y: yMotion }}
         onDragStart={() => {
@@ -2536,8 +3011,53 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           )}
         </AnimatePresence>
 
+        {/* Player Invasion HP Bar & Damage Popup */}
+        {floatInvasion && !isOffScreenHidden && (
+          <div className="mb-1 px-2 py-0.5 rounded-lg bg-slate-950/95 border border-cyan-400/75 shadow-lg min-w-[96px] z-30 pointer-events-none">
+            <div className="flex items-center justify-between gap-1.5 text-[9px] font-chakra font-bold text-cyan-200 tabular-nums">
+              <span className="truncate max-w-[64px]">{pet.nickname?.trim() || species?.name || 'YOU'}</span>
+              <span>
+                {floatInvasion.playerHp}/{floatInvasion.playerMaxHp}
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  floatInvasion.playerHp / Math.max(1, floatInvasion.playerMaxHp) <= 0.3
+                    ? 'bg-rose-500'
+                    : 'bg-emerald-400'
+                }`}
+                style={{
+                  width: `${Math.max(0, Math.min(100, (floatInvasion.playerHp / Math.max(1, floatInvasion.playerMaxHp)) * 100))}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        <AnimatePresence>
+          {floatInvasion?.activeStrike && floatInvasion.activeStrike.attacker === 'enemy' && (
+            <motion.div
+              key={`hit-p-${floatInvasion.activeStrike.nonce}`}
+              initial={{ opacity: 1, y: 0, scale: 0.7 }}
+              animate={{ opacity: 0, y: -26, scale: 1.15 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.72 }}
+              className="absolute -top-6 left-1/2 -translate-x-1/2 font-pixel text-[11px] text-rose-400 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] whitespace-nowrap z-40 pointer-events-none"
+            >
+              {floatInvasion.activeStrike.crit ? 'CRIT ' : ''}-{floatInvasion.activeStrike.damage}!
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Digimon Sprite (with in-place evolution aura) */}
-        <div className={`relative z-20 transition-all duration-300 ${isEvolvingFlash ? 'scale-125 brightness-150 drop-shadow-[0_0_16px_rgba(250,204,21,0.95)]' : ''}`}>
+        <div
+          className={`relative z-20 transition-all duration-200 ${
+            isEvolvingFlash ? 'scale-125 brightness-150 drop-shadow-[0_0_16px_rgba(250,204,21,0.95)]' : ''
+          } ${floatInvasion?.playerLunging ? 'translate-x-4' : ''} ${
+            floatInvasion?.playerHurtFlash ? 'brightness-200 scale-95' : ''
+          }`}
+        >
           <AnimatePresence>
             {isEvolvingFlash && (
               <motion.div

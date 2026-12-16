@@ -747,22 +747,27 @@ export async function checkForUpdate(optionsOrCustomUrl?: string | {
         }
       }
     } else {
-      // Primary: Query server manifest (/api/app-version or custom manifest URL)
-      const srv = await fetchServerManifest(customUrl);
-      if (srv.manifest) {
+      // Query server manifest AND GitHub Releases in parallel (unless a custom manifest URL is forced)
+      // so auto-checks automatically detect newer GitHub APK releases even if server version.json lags behind.
+      const shouldCheckGitHub = getUseGitHubReleases() && !customUrl;
+      const [srv, gh] = await Promise.all([
+        fetchServerManifest(customUrl),
+        shouldCheckGitHub
+          ? fetchGitHubRelease(githubRepo)
+          : Promise.resolve<{ manifest: UpdateManifest | null; error?: string }>({ manifest: null }),
+      ]);
+
+      const srvVer = srv.manifest ? extractManifestVersion(srv.manifest) : '';
+      const ghVer = gh.manifest ? extractManifestVersion(gh.manifest) : '';
+
+      if (gh.manifest && (!srv.manifest || isVersionNewer(ghVer, srvVer))) {
+        manifest = gh.manifest;
+        source = 'github';
+      } else if (srv.manifest) {
         manifest = srv.manifest;
         source = 'server';
       } else {
-        fetchError = srv.error || 'Server manifest unavailable';
-        // Backup: If GitHub backup mirror is enabled, rescue from GitHub Releases
-        if (getUseGitHubReleases()) {
-          const gh = await fetchGitHubRelease(githubRepo);
-          if (gh.manifest) {
-            manifest = gh.manifest;
-            source = 'github';
-            fetchError = null;
-          }
-        }
+        fetchError = srv.error || gh.error || 'Server manifest unavailable';
       }
     }
 

@@ -70,7 +70,7 @@ export const PENDULUM_V20_EVO_MS: Record<DigimonStage, number> = {
   'in-training': 12 * 3_600_000, // Baby II -> Child (Rookie): 12 hours
   rookie: 24 * 3_600_000, // Child -> Adult (Champion): 24 hours
   champion: 40 * 3_600_000, // Adult -> Perfect (Ultimate): 40 hours
-  ultimate: 48 * 3_600_000, // Perfect -> Ultimate (Mega): 48 hours
+  ultimate: 72 * 3_600_000, // Perfect -> Ultimate (Mega): 72 hours (3 days)
   mega: 0,
 };
 
@@ -246,7 +246,7 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       timerLabel: '12h',
       weightRangeLabel: STAGE_WEIGHT_RANGES['in-training'],
       maxMistakes: 1,
-      minEffort: 7,
+      minEffort: 6,
       minBrains: 24,
     },
     virus: {
@@ -255,9 +255,10 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       archetype: 'virus',
       timerLabel: '12h',
       weightRangeLabel: STAGE_WEIGHT_RANGES['in-training'],
+      minMistakes: 1,
       maxMistakes: 2,
-      minBattles: 8,
-      minOffense: 32,
+      minBattles: 6,
+      minOffense: 30,
     },
     corrupted: {
       stage: 'in-training',
@@ -277,13 +278,12 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       timerLabel: '24h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.rookie,
       maxMistakes: 1,
-      minEffort: 6,
-      minBattles: 8,
+      minEffort: 5,
+      minBattles: 6,
       minWinRate: 60,
       minHp: 200,
       minOffense: 66,
       minDefense: 52,
-      minDiscipline: 55,
     },
     data: {
       stage: 'rookie',
@@ -292,10 +292,10 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       timerLabel: '24h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.rookie,
       maxMistakes: 1,
-      minEffort: 8,
+      minEffort: 6,
+      minBattles: 4,
       weightClass: 'Normal',
-      minBattles: 5,
-      minMp: 105,
+      minMp: 100,
       minSpeed: 64,
       minBrains: 42,
     },
@@ -307,9 +307,10 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       weightRangeLabel: STAGE_WEIGHT_RANGES.rookie,
       minMistakes: 1,
       maxMistakes: 2,
+      minEffort: 4,
+      minBattles: 8,
       weightClass: 'Heavy',
-      minBattles: 12,
-      minHp: 215,
+      minHp: 210,
       minOffense: 74,
     },
     corrupted: {
@@ -330,14 +331,12 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       timerLabel: '40h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.champion,
       maxMistakes: 1,
-      minEffort: 8,
-      minBattles: 15,
-      minWinRate: 65,
-      minHp: 365,
+      minEffort: 6,
+      minBattles: 10,
+      minWinRate: 60,
+      minHp: 360,
       minOffense: 124,
       minDefense: 100,
-      minBrains: 58,
-      minDiscipline: 65,
     },
     data: {
       stage: 'champion',
@@ -346,12 +345,11 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       timerLabel: '40h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.champion,
       maxMistakes: 1,
-      minEffort: 9,
-      weightClass: 'Normal',
-      minBattles: 10,
+      minEffort: 7,
+      minBattles: 8,
       minWinRate: 50,
-      minMp: 160,
-      minDefense: 98,
+      weightClass: 'Normal',
+      minMp: 155,
       minSpeed: 104,
       minBrains: 72,
     },
@@ -363,12 +361,12 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       weightRangeLabel: STAGE_WEIGHT_RANGES.champion,
       minMistakes: 1,
       maxMistakes: 2,
-      weightClass: 'Heavy',
-      minBattles: 18,
+      minEffort: 5,
+      minBattles: 12,
       minWinRate: 50,
-      minHp: 380,
+      weightClass: 'Heavy',
+      minHp: 375,
       minOffense: 134,
-      minDefense: 98,
     },
     corrupted: {
       stage: 'champion',
@@ -385,62 +383,51 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'vaccine',
-      timerLabel: '48h',
+      timerLabel: '72h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       maxMistakes: 1,
-      minEffort: 9,
-      minBattles: 22,
-      minWinRate: 75,
-      minHp: 560,
-      minMp: 180,
-      minOffense: 205,
-      minDefense: 165,
-      minSpeed: 145,
-      minBrains: 88,
-      minDiscipline: 75,
-      minHappiness: 75,
+      minEffort: 6,
+      minBattles: 15,
+      minWinRate: 65,
+      minHp: 540,
+      minOffense: 200,
+      minDefense: 160,
     },
     data: {
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'data',
-      timerLabel: '48h',
+      timerLabel: '72h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       maxMistakes: 1,
-      minEffort: 10,
+      minEffort: 7,
+      minBattles: 12,
+      minWinRate: 55,
       weightClass: 'Normal',
-      minBattles: 15,
-      minWinRate: 60,
-      minHp: 520,
-      minMp: 225,
-      minOffense: 190,
-      minDefense: 158,
-      minSpeed: 156,
-      minBrains: 110,
-      minDiscipline: 65,
+      minMp: 210,
+      minSpeed: 150,
+      minBrains: 100,
     },
     virus: {
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'virus',
-      timerLabel: '48h',
+      timerLabel: '72h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       minMistakes: 1,
       maxMistakes: 2,
+      minEffort: 5,
+      minBattles: 16,
+      minWinRate: 55,
       weightClass: 'Heavy',
-      minEffort: 7,
-      minBattles: 25,
-      minWinRate: 60,
-      minHp: 580,
-      minOffense: 215,
-      minDefense: 165,
-      minSpeed: 142,
+      minHp: 560,
+      minOffense: 210,
     },
     corrupted: {
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'corrupted',
-      timerLabel: '48h',
+      timerLabel: '72h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       minMistakes: 3,
       corruptedFallbackWinRate: 40,
@@ -575,6 +562,12 @@ export function evaluateBranchReadiness(
   const cm = pet.careMistakes || 0;
   const ef = getStageEffort(pet);
   const { total: tb, winRate: wr } = getStageBattleStats(pet);
+  const lifetimeTotal = pet.battlesTotal || 0;
+  const lifetimeWon = pet.battlesWon || 0;
+  const lifetimeWr = lifetimeTotal > 0 ? Math.round((lifetimeWon / lifetimeTotal) * 100) : 0;
+  const veteranBattleCredit = Math.floor(lifetimeTotal / 5);
+  const effectiveBattles = Math.max(tb, veteranBattleCredit);
+  const effectiveWinRate = tb >= 5 ? wr : Math.max(wr, lifetimeWr);
   const wt = getWeightClass(pet.weight || 15, pet.stage);
   const discipline = Math.round(pet.discipline ?? 50);
   const happiness = Math.round(pet.happiness ?? 50);
@@ -639,18 +632,18 @@ export function evaluateBranchReadiness(
   if (typeof req.minBattles === 'number') {
     metrics.push({
       label: 'Battles',
-      current: `${tb}`,
+      current: veteranBattleCredit > tb ? `${tb} (${lifetimeTotal} total)` : `${tb}`,
       target: `≥ ${req.minBattles}`,
-      met: tb >= req.minBattles,
+      met: effectiveBattles >= req.minBattles,
     });
   }
 
   if (typeof req.minWinRate === 'number') {
     metrics.push({
       label: 'Win Rate',
-      current: `${wr}%`,
+      current: `${effectiveWinRate}%`,
       target: `≥ ${req.minWinRate}%`,
-      met: tb > 0 && wr >= req.minWinRate,
+      met: (tb > 0 || lifetimeTotal > 0) && effectiveWinRate >= req.minWinRate,
     });
   }
 
@@ -773,37 +766,64 @@ export function evaluateRaiseArchetype(
     };
   }
 
-  // 2. Virus / Brawler (Checked before Vaccine when intentionally Heavy + 1-2 CM + Battle Brawler)
-  if (virusEval.met) {
+  // 2. Compare qualified core archetypes by Care Mistakes + Specific Stat Specialization
+  const vacMargin =
+    (stats.offense - (stageReqs.vaccine.minOffense || 0)) +
+    (stats.defense - (stageReqs.vaccine.minDefense || 0)) * 1.2 +
+    (stats.maxHp - (stageReqs.vaccine.minHp || 0)) * 0.35 +
+    (wt === 'Normal' ? 4 : 0);
+  const dataMargin =
+    (stats.brains - (stageReqs.data.minBrains || 0)) * 1.35 +
+    (stats.speed - (stageReqs.data.minSpeed || 0)) +
+    (stats.maxMp - (stageReqs.data.minMp || 0)) * 0.5 +
+    (wt === 'Normal' ? 12 : 0);
+  const virusMargin =
+    (stats.offense - (stageReqs.virus.minOffense || 0)) * 1.35 +
+    (stats.maxHp - (stageReqs.virus.minHp || 0)) * 0.4 +
+    (wt === 'Heavy' ? 28 : 0) +
+    cm * 18;
+
+  if (virusEval.met && (cm >= 2 || wt === 'Heavy' || (!vacEval.met && !dataEval.met))) {
     return {
       archetype: 'virus',
-      reason: `Virus / Brawler met (CM ${cm}, TB ${tb}, Weight Heavy, Combat stats ready)`,
+      reason: `Virus / Brawler met (CM ${cm}, HP ${stats.maxHp}, OFF ${stats.offense})`,
       exactMatch: true,
     };
   }
 
-  // 3. Vaccine vs Data specialization check when both qualify
-  if (vacEval.met && dataEval.met) {
-    const dataMargin =
-      (stats.brains - (stageReqs.data.minBrains || 0)) +
-      (stats.speed - (stageReqs.data.minSpeed || 0)) +
-      (stats.maxMp - (stageReqs.data.minMp || 0)) * 0.5;
-    const vacMargin =
-      (stats.offense - (stageReqs.vaccine.minOffense || 0)) +
-      (stats.defense - (stageReqs.vaccine.minDefense || 0)) +
-      (stats.maxHp - (stageReqs.vaccine.minHp || 0)) * 0.35 +
-      ((pet.discipline ?? 50) - (stageReqs.vaccine.minDiscipline || 0)) * 0.5;
-
-    if (wt === 'Normal' && dataMargin > vacMargin) {
+  if (vacEval.met && dataEval.met && virusEval.met) {
+    if (virusMargin >= vacMargin && virusMargin >= dataMargin) {
+      return {
+        archetype: 'virus',
+        reason: `Virus / Brawler met (CM ${cm}, HP/OFF specialized)`,
+        exactMatch: true,
+      };
+    }
+    if (dataMargin > vacMargin) {
       return {
         archetype: 'data',
-        reason: `Data / Tech met (CM ${cm}, EF ${ef}, Normal WT, Tech stats specialized)`,
+        reason: `Data / Tech met (CM ${cm}, MP/SPD/BRN specialized)`,
         exactMatch: true,
       };
     }
     return {
       archetype: 'vaccine',
-      reason: `Vaccine / Holy met (CM ${cm}, EF ${ef}, TB ${tb}, WR ${wr}%, Heroic stats ready)`,
+      reason: `Vaccine / Holy met (CM ${cm}, HP/OFF/DEF specialized)`,
+      exactMatch: true,
+    };
+  }
+
+  if (vacEval.met && dataEval.met) {
+    if (dataMargin > vacMargin) {
+      return {
+        archetype: 'data',
+        reason: `Data / Tech met (CM ${cm}, EF ${ef}, MP/SPD/BRN specialized)`,
+        exactMatch: true,
+      };
+    }
+    return {
+      archetype: 'vaccine',
+      reason: `Vaccine / Holy met (CM ${cm}, EF ${ef}, HP/OFF/DEF specialized)`,
       exactMatch: true,
     };
   }
@@ -811,7 +831,7 @@ export function evaluateRaiseArchetype(
   if (dataEval.met && pet.stage === 'in-training') {
     return {
       archetype: 'data',
-      reason: `Data / Tech met (CM ${cm} <= 1, Effort ${ef} >= 7, Brains ${stats.brains} >= 24)`,
+      reason: `Data / Tech met (CM ${cm} <= 1, Effort ${ef} >= 6, Brains ${stats.brains} >= 24)`,
       exactMatch: true,
     };
   }
@@ -822,7 +842,7 @@ export function evaluateRaiseArchetype(
       reason:
         pet.stage === 'in-training'
           ? `Vaccine High Care met (CM ${cm} <= 1)`
-          : `Vaccine / Holy met (CM ${cm}, EF ${ef}, ${tb} Battles, WR ${wr}%, Stats ready)`,
+          : `Vaccine / Holy met (CM ${cm}, EF ${ef}, HP/OFF/DEF ready)`,
       exactMatch: true,
     };
   }
@@ -830,7 +850,15 @@ export function evaluateRaiseArchetype(
   if (dataEval.met) {
     return {
       archetype: 'data',
-      reason: `Data / Tech met (CM ${cm}, EF ${ef}, Normal WT, Tech stats ready)`,
+      reason: `Data / Tech met (CM ${cm}, EF ${ef}, MP/SPD/BRN ready)`,
+      exactMatch: true,
+    };
+  }
+
+  if (virusEval.met) {
+    return {
+      archetype: 'virus',
+      reason: `Virus / Brawler met (CM ${cm}, HP/OFF ready)`,
       exactMatch: true,
     };
   }

@@ -78,7 +78,7 @@ import { TamerRankModal } from './components/TamerRankModal';
 import { InventoryModal } from './components/InventoryModal';
 import { PwaInstallModal } from './components/PwaInstallModal';
 import { NativePipOverlay } from './components/NativePipOverlay';
-import { FloatingOverlay } from './components/FloatingOverlay';
+import { FloatingOverlay, FloatInvasionResult } from './components/FloatingOverlay';
 import { DigiChat } from './components/DigiChat';
 import { DigimonTalkModal } from './components/DigimonTalkModal';
 import {
@@ -365,7 +365,6 @@ export default function App() {
           ownedSpecialItems: [],
           adventureClearedWave: {},
           battleExp: 0,
-          evolutionLocked: false,
           isDead: false,
           neglectTicks: 0,
           sirloinStock: 0,
@@ -378,6 +377,12 @@ export default function App() {
           rivalRecords: {},
           ...parsed,
           stage: parsed.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || parsed.stage),
+          evolutionLocked:
+            (parsed.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || parsed.stage)) === 'ultimate' &&
+            parsed.evolutionLocked &&
+            Date.now() - (parsed.stageEnteredAt ?? parsed.birthTimestamp ?? Date.now()) < 72 * 3_600_000
+              ? false
+              : Boolean(parsed.evolutionLocked),
           currentHp: typeof parsed.currentHp === 'number' ? Math.max(0, Math.round(parsed.currentHp)) : undefined,
           lastHpRegenAt: parsed.lastHpRegenAt || parsed.lastCareCheck || Date.now(),
           lifetimeBattlesWon: Math.max(parsed.lifetimeBattlesWon ?? 0, parsed.battlesWon ?? 0),
@@ -2630,6 +2635,91 @@ export default function App() {
     showNotification(`🎁 Gift from ${gift.visitorName}: ${gift.label}!`);
   };
 
+  const handleFloatInvasionComplete = (result: FloatInvasionResult) => {
+    if (pet.isDead || pet.isFrozen) return;
+    const now = Date.now();
+    const nextRankProgress = computeTamerRankProgress({
+      battlesWon: result.won ? pet.battlesWon + 1 : pet.battlesWon,
+      lifetimeBattlesWon: result.won ? getLifetimeBattlesWon(pet) + 1 : getLifetimeBattlesWon(pet),
+      adventureClearedWave: pet.adventureClearedWave,
+    });
+    const newEntry: BattleHistoryEntry = {
+      id: `flt-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      opponentName: `${result.enemyName} (Invasion)`,
+      opponentSpeciesId: result.enemySpeciesId,
+      outcome: result.won ? 'win' : 'loss',
+      mode: 'colosseum',
+      timestamp: now,
+    };
+
+    setPet((prev) => {
+      const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
+      const maxHp = getEffectiveBattleStats(prev, speciesObj).maxHp;
+      const nextHp = Math.max(0, Math.min(maxHp, Math.round(result.remainingHp)));
+      const nextStreak = result.won ? (prev.currentWinStreak ?? 0) + 1 : 0;
+      const updatedLifetimeWins = result.won ? getLifetimeBattlesWon(prev) + 1 : getLifetimeBattlesWon(prev);
+
+      let nextProfile = bumpBondScore(prev.tamerProfile, result.won ? 3 : 0, now);
+      if (result.won && nextHp <= maxHp * 0.35) {
+        nextProfile = appendBondMemory(nextProfile, {
+          kind: 'comeback',
+          summary: `Fought off invading ${result.enemyName} in Float Mode`,
+          timestamp: now,
+        });
+      }
+
+      const oppId = result.enemySpeciesId;
+      const existingRec = oppId ? prev.rivalRecords?.[oppId] : undefined;
+      const nextRivalRecords = oppId
+        ? {
+            ...(prev.rivalRecords || {}),
+            [oppId]: {
+              wins: (existingRec?.wins ?? 0) + (result.won ? 1 : 0),
+              losses: (existingRec?.losses ?? 0) + (result.won ? 0 : 1),
+              lastFoughtAt: now,
+            },
+          }
+        : prev.rivalRecords;
+
+      let nextCharms = prev.unlockedCharms;
+      if (updatedLifetimeWins >= 3) {
+        nextCharms = unlockCharmInList(nextCharms, 'trophy');
+      }
+      if (nextRankProgress.rank >= 3) {
+        nextCharms = unlockCharmInList(nextCharms, 'star');
+      }
+
+      return {
+        ...prev,
+        battlesTotal: prev.battlesTotal + 1,
+        battlesWon: result.won ? prev.battlesWon + 1 : prev.battlesWon,
+        lifetimeBattlesWon: updatedLifetimeWins,
+        stageBattlesTotal: (prev.stageBattlesTotal ?? 0) + 1,
+        stageBattlesWon: result.won ? (prev.stageBattlesWon ?? 0) + 1 : (prev.stageBattlesWon ?? 0),
+        digiBits: Math.max(0, prev.digiBits + result.bitsDelta),
+        battleExp: (prev.battleExp ?? 0) + result.battleExpGain,
+        dpPoints: prev.dpPoints + result.dpGain,
+        happiness: Math.max(0, Math.min(100, prev.happiness + result.happinessDelta)),
+        currentHp: nextHp,
+        lastHpRegenAt: now,
+        battleHistory: [newEntry, ...(prev.battleHistory || [])].slice(0, 10),
+        currentWinStreak: nextStreak,
+        rivalRecords: nextRivalRecords,
+        unlockedCharms: nextCharms,
+        dailyBounties: result.won
+          ? advanceDailyBountyState(prev.dailyBounties, 'win_battles', 1, now)
+          : prev.dailyBounties,
+        tamerProfile: nextProfile,
+      };
+    });
+
+    showNotification(
+      result.won
+        ? `⚔️ Repelled wild ${result.enemyName}! +${result.bitsDelta} Bits · HP ${result.remainingHp}/${result.maxHp}`
+        : `💥 Knocked down by invading ${result.enemyName}! HP ${result.remainingHp}/${result.maxHp}`
+    );
+  };
+
   const handleFurnitureAction = (reward: FurnitureTapReward) => {
     if (pet.isDead || pet.isFrozen) return;
     const now = Date.now();
@@ -3940,10 +4030,18 @@ export default function App() {
       lastRunAt: now,
     };
 
+    const spireBattles = Math.max(1, result.floorsCleared);
+    const spireWins = Math.max(0, result.floorsCleared);
+
     let nextPet: PetState = {
       ...current,
       digiBits: current.digiBits + result.bitsEarned,
       battleExp: (current.battleExp ?? 0) + result.battleExpEarned,
+      battlesTotal: current.battlesTotal + spireBattles,
+      battlesWon: current.battlesWon + spireWins,
+      lifetimeBattlesWon: Math.max(current.lifetimeBattlesWon ?? current.battlesWon, current.battlesWon) + spireWins,
+      stageBattlesTotal: (current.stageBattlesTotal ?? 0) + spireBattles,
+      stageBattlesWon: (current.stageBattlesWon ?? 0) + spireWins,
       companionSystems: {
         ...(current.companionSystems || {}),
         spireRecord: nextSpireRecord,
@@ -4012,6 +4110,11 @@ export default function App() {
         ...prev,
         digiBits: prev.digiBits + info.bitsEarned,
         battleExp: (prev.battleExp ?? 0) + info.battleExpEarned,
+        battlesTotal: prev.battlesTotal + 1,
+        battlesWon: prev.battlesWon + 1,
+        lifetimeBattlesWon: Math.max(prev.lifetimeBattlesWon ?? prev.battlesWon, prev.battlesWon) + 1,
+        stageBattlesTotal: (prev.stageBattlesTotal ?? 0) + 1,
+        stageBattlesWon: (prev.stageBattlesWon ?? 0) + 1,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'win_battles', 1, now),
         tamerProfile: bumpBondScore(prev.tamerProfile, 3, now),
       };
@@ -4072,12 +4175,20 @@ export default function App() {
     const current = petRef.current;
     const maxHp = getEffectiveBattleStats(current, speciesObj).maxHp;
     const clampedHp = Math.max(0, Math.min(maxHp, Math.round(payload.remainingHp)));
+    const raidCountedWin = Boolean(txResult?.defeatedBoss) || payload.damageDealt >= 600;
     const preBattlePet: PetState = {
       ...current,
       energy: Math.max(0, current.energy - BATTLE_ENERGY_COST),
       lastEnergyRegenAt: current.energy >= 100 ? now : (current.lastEnergyRegenAt ?? now),
       currentHp: clampedHp,
       lastHpRegenAt: now,
+      battlesTotal: current.battlesTotal + 1,
+      battlesWon: raidCountedWin ? current.battlesWon + 1 : current.battlesWon,
+      lifetimeBattlesWon:
+        Math.max(current.lifetimeBattlesWon ?? current.battlesWon, current.battlesWon) +
+        (raidCountedWin ? 1 : 0),
+      stageBattlesTotal: (current.stageBattlesTotal ?? 0) + 1,
+      stageBattlesWon: raidCountedWin ? (current.stageBattlesWon ?? 0) + 1 : (current.stageBattlesWon ?? 0),
     };
     const raidOutcome = applyRaidRunProgressToPet({
       pet: preBattlePet,
@@ -6316,6 +6427,7 @@ export default function App() {
             dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
           }));
         }}
+        onFloatInvasionComplete={handleFloatInvasionComplete}
         isOverlayActive={!Capacitor.isNativePlatform() && isWebFloatActive && !isColosseumOpen && !isAdventureOpen && !isTrainingOpen}
         onToggleOverlay={() => setIsWebFloatActive(false)}
       />

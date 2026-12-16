@@ -150,12 +150,84 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
   return { versionName: '1.2.2', versionCode: 122 };
 }
 
+let cachedGhManifest: { fetchedAt: number; manifest: any | null } = { fetchedAt: 0, manifest: null };
+
+function isSemverGreater(remoteVer: string, localVer: string): boolean {
+  const parse = (v: string) =>
+    String(v || '')
+      .trim()
+      .replace(/^[vV]/, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => parseInt(n || '0', 10) || 0);
+  const a = parse(remoteVer);
+  const b = parse(localVer);
+  for (let i = 0; i < Math.max(a.length, b.length, 3); i++) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av > bv) return true;
+    if (av < bv) return false;
+  }
+  return false;
+}
+
+async function getLatestGitHubReleaseManifest(): Promise<any | null> {
+  const now = Date.now();
+  if (now - cachedGhManifest.fetchedAt < 2 * 60 * 1000) {
+    return cachedGhManifest.manifest;
+  }
+  try {
+    const res = await fetch('https://api.github.com/repos/BROG6/Digimon-V-Pet/releases/latest', {
+      headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'digipet-server' },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) {
+      cachedGhManifest = { fetchedAt: now, manifest: cachedGhManifest.manifest };
+      return cachedGhManifest.manifest;
+    }
+    const data: any = await res.json();
+    if (data && data.tag_name) {
+      const cleanVer = String(data.tag_name).replace(/^[vV]/, '');
+      const parts = cleanVer.split('.').map((n: string) => parseInt(n, 10) || 0);
+      const code = (parts[0] || 1) * 100 + (parts[1] || 0) * 10 + (parts[2] || 0);
+      const assets = Array.isArray(data.assets) ? data.assets : [];
+      const apkAsset = assets.find((a: any) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
+      const changelogLines =
+        typeof data.body === 'string'
+          ? data.body
+              .split('\n')
+              .map((l: string) => l.trim().replace(/^[-*•]\s*/, ''))
+              .filter((l: string) => l.length > 0 && !l.startsWith('#'))
+              .slice(0, 6)
+          : [];
+      const manifest = {
+        versionName: cleanVer,
+        version: cleanVer,
+        versionCode: code || 124,
+        releaseDate: String(data.published_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+        releaseName: data.name || `GitHub Release ${data.tag_name}`,
+        changelog: changelogLines.length > 0 ? changelogLines : [`Release ${data.tag_name} from GitHub`],
+        apkDownloadUrl: apkAsset?.browser_download_url || 'https://github.com/BROG6/Digimon-V-Pet/releases/latest/download/digipet-latest.apk',
+        apkFileName: apkAsset?.name || `digipet-${data.tag_name}.apk`,
+        apkFileSize: apkAsset?.size ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB` : '19.2 MB',
+        isMandatory: false,
+      };
+      cachedGhManifest = { fetchedAt: now, manifest };
+      return manifest;
+    }
+  } catch {
+    cachedGhManifest = { fetchedAt: now, manifest: cachedGhManifest.manifest };
+  }
+  return cachedGhManifest.manifest;
+}
+
   // API: Get current app version manifest for auto-updater
-  app.get('/api/app-version', (_req, res) => {
+  app.get('/api/app-version', async (_req, res) => {
     try {
       const gradleVer = readGradleVersion();
       const versionFile = path.join(__dirname, 'public', 'version.json');
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      let localManifest: any = null;
       if (fs.existsSync(versionFile)) {
         const content = fs.readFileSync(versionFile, 'utf-8');
         const parsed = JSON.parse(content);
@@ -165,27 +237,34 @@ function readGradleVersion(): { versionName: string; versionCode: number } {
           typeof parsed.apkDownloadUrl === 'string' && parsed.apkDownloadUrl.includes('ais-pre-')
             ? `${activeOrigin.replace(/\/+$/, '')}/api/download-apk`
             : parsed.apkDownloadUrl;
-        return res.json({
+        localManifest = {
           ...parsed,
           apkDownloadUrl: resolvedApkUrl,
           versionName: resolvedVersionName,
           version: resolvedVersionName,
           versionCode: Number(parsed.versionCode) || gradleVer.versionCode,
-        });
+        };
+      } else {
+        localManifest = {
+          versionName: gradleVer.versionName,
+          version: gradleVer.versionName,
+          versionCode: gradleVer.versionCode,
+          releaseDate: new Date().toISOString().slice(0, 10),
+          changelog: [
+            'Proportional Digivice scaling preserving brick aspect ratio with wider LCD roaming',
+            'Upgraded Talk to Digimon AI dialogue powered by Gemini 4 with full species lore & chat history',
+            'Meat Catch mini-game: walking/idle animations, collected vitamins added to stock, apples removed',
+            'Increased floating sprite sizes by 10% across overlays and Picture-in-Picture',
+            'Suppressed update banner on Web builds and automated every-2nd-change GitHub releases',
+          ]
+        };
       }
-      return res.json({
-        versionName: gradleVer.versionName,
-        version: gradleVer.versionName,
-        versionCode: gradleVer.versionCode,
-        releaseDate: new Date().toISOString().slice(0, 10),
-        changelog: [
-          'Proportional Digivice scaling preserving brick aspect ratio with wider LCD roaming',
-          'Upgraded Talk to Digimon AI dialogue powered by Gemini 4 with full species lore & chat history',
-          'Meat Catch mini-game: walking/idle animations, collected vitamins added to stock, apples removed',
-          'Increased floating sprite sizes by 10% across overlays and Picture-in-Picture',
-          'Suppressed update banner on Web builds and automated every-2nd-change GitHub releases',
-        ]
-      });
+
+      const ghManifest = await getLatestGitHubReleaseManifest();
+      if (ghManifest && isSemverGreater(ghManifest.versionName, localManifest.versionName)) {
+        return res.json(ghManifest);
+      }
+      return res.json(localManifest);
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }

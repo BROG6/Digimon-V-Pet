@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Award, HeartPulse, Layers, Lock, Sparkles, X } from 'lucide-react';
 import { CapsuleRewardResult, DigiChipId, PetState, ShopItemId } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
-import { DIGI_CHIPS } from '../utils/digiChipsAndMastery';
+import { SHOP_DIGI_CHIPS } from '../utils/digiChipsAndMastery';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
 import {
   HEAL_ITEM_ORDER,
@@ -607,7 +607,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </button>
                 )}
               </div>
-              {DIGI_CHIPS.map((chip) => {
+              {SHOP_DIGI_CHIPS.map((chip) => {
                 const owned = (pet.companionSystems?.ownedChips || []).includes(chip.id);
                 const equipped = (pet.companionSystems?.equippedChips || []).includes(chip.id);
                 const rankLocked = rankProgress.rank < chip.minTamerRank;

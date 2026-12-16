@@ -5,6 +5,14 @@ import {
   TamerTitleId,
 } from '../types/digimon';
 import { computeTamerRankProgress } from './tamerRank';
+import { resolvePetHatchTrait } from './hatchTraits';
+
+export interface DigiChipCraftCost {
+  baseChipId: DigiChipId;
+  shards: number;
+  cores: number;
+  bits: number;
+}
 
 export interface DigiChipSpec {
   id: DigiChipId;
@@ -16,6 +24,8 @@ export interface DigiChipSpec {
   category: 'Offense' | 'Defense' | 'Utility';
   accentClass: string;
   borderClass: string;
+  craftOnly?: boolean;
+  craftCost?: DigiChipCraftCost;
 }
 
 export const DIGI_CHIPS: DigiChipSpec[] = [
@@ -129,7 +139,101 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     accentClass: 'text-pink-300',
     borderClass: 'border-pink-500/45',
   },
+  // Tier-2 Overclocked Crafted Chips
+  {
+    id: 'vampiric_fang_mk2',
+    name: 'Crimson Fang Mk.II',
+    shortEffect: 'Lifesteal +22% · +6% ATK',
+    description: 'Overclocked drain kernel forged in the Chip Lab. Supersedes Vampiric Fang Chip.',
+    price: 0,
+    minTamerRank: 1,
+    category: 'Utility',
+    accentClass: 'text-rose-200',
+    borderClass: 'border-rose-400/70',
+    craftOnly: true,
+    craftCost: {
+      baseChipId: 'vampiric_fang',
+      shards: 6,
+      cores: 1,
+      bits: 650,
+    },
+  },
+  {
+    id: 'aegis_capacitor_mk2',
+    name: 'Bastion Capacitor Mk.II',
+    shortEffect: 'Shield +40% · +15 MP Guard · +8% DEF',
+    description: 'Fortified guard capacitor forged from Boss Cores. Supersedes Aegis Capacitor Chip.',
+    price: 0,
+    minTamerRank: 1,
+    category: 'Defense',
+    accentClass: 'text-sky-200',
+    borderClass: 'border-sky-400/70',
+    craftOnly: true,
+    craftCost: {
+      baseChipId: 'aegis_capacitor',
+      shards: 6,
+      cores: 1,
+      bits: 700,
+    },
+  },
+  {
+    id: 'crit_surge_mk2',
+    name: 'Hyper-Crit Surge Mk.II',
+    shortEffect: '+18% Crit · +28% Crit DMG',
+    description: 'Precision targeting overclock forged in the Chip Lab. Supersedes Crit Surge Chip.',
+    price: 0,
+    minTamerRank: 2,
+    category: 'Offense',
+    accentClass: 'text-amber-200',
+    borderClass: 'border-amber-400/70',
+    craftOnly: true,
+    craftCost: {
+      baseChipId: 'crit_surge_chip',
+      shards: 8,
+      cores: 1,
+      bits: 850,
+    },
+  },
+  {
+    id: 'elemental_prism_mk2',
+    name: 'Prismatic Matrix Mk.II',
+    shortEffect: 'Adv Hits +30% DMG · +10% Max MP',
+    description: 'Refracts elemental energy into lethal advantage strikes. Supersedes Elemental Prism.',
+    price: 0,
+    minTamerRank: 2,
+    category: 'Offense',
+    accentClass: 'text-violet-200',
+    borderClass: 'border-violet-400/70',
+    craftOnly: true,
+    craftCost: {
+      baseChipId: 'elemental_prism',
+      shards: 8,
+      cores: 1,
+      bits: 900,
+    },
+  },
+  {
+    id: 'titan_plating_mk2',
+    name: 'Chrono-Titan Plating Mk.II',
+    shortEffect: '+25% Max HP · +20% DEF · +6% SPD',
+    description: 'Apex Chrome Digizoid chassis alloy. Supersedes Titan Plating Chip.',
+    price: 0,
+    minTamerRank: 3,
+    category: 'Defense',
+    accentClass: 'text-cyan-200',
+    borderClass: 'border-cyan-400/70',
+    craftOnly: true,
+    craftCost: {
+      baseChipId: 'titan_plating',
+      shards: 10,
+      cores: 2,
+      bits: 1200,
+    },
+  },
 ];
+
+export const SHOP_DIGI_CHIPS = DIGI_CHIPS.filter((c) => !c.craftOnly);
+export const CRAFTABLE_DIGI_CHIPS = DIGI_CHIPS.filter((c) => Boolean(c.craftOnly && c.craftCost));
 
 export const DIGI_CHIP_MAP: Record<DigiChipId, DigiChipSpec> = Object.fromEntries(
   DIGI_CHIPS.map((c) => [c.id, c])
@@ -141,6 +245,7 @@ export function getAvailableChipSlots(tamerRank: number): number {
 
 export interface ChipCombatBonuses {
   hpMult: number;
+  mpMult: number;
   atkMult: number;
   defMult: number;
   spdMult: number;
@@ -158,22 +263,302 @@ export interface ChipCombatBonuses {
 
 export function getChipCombatBonuses(equippedChips?: DigiChipId[]): ChipCombatBonuses {
   const set = new Set<DigiChipId>(equippedChips || []);
+  const hasTitan2 = set.has('titan_plating_mk2');
+  const hasTitan1 = set.has('titan_plating') && !hasTitan2;
+  const hasVamp2 = set.has('vampiric_fang_mk2');
+  const hasVamp1 = set.has('vampiric_fang') && !hasVamp2;
+  const hasAegis2 = set.has('aegis_capacitor_mk2');
+  const hasAegis1 = set.has('aegis_capacitor') && !hasAegis2;
+  const hasCrit2 = set.has('crit_surge_mk2');
+  const hasCrit1 = set.has('crit_surge_chip') && !hasCrit2;
+  const hasPrism2 = set.has('elemental_prism_mk2');
+  const hasPrism1 = set.has('elemental_prism') && !hasPrism2;
+
   return {
-    hpMult: set.has('titan_plating') ? 1.15 : 1.0,
-    atkMult: set.has('overload_circuit') ? 1.16 : 1.0,
+    hpMult: hasTitan2 ? 1.25 : hasTitan1 ? 1.15 : 1.0,
+    mpMult: hasPrism2 ? 1.1 : 1.0,
+    atkMult:
+      (set.has('overload_circuit') ? 1.16 : 1.0) * (hasVamp2 ? 1.06 : 1.0),
     defMult:
-      (set.has('titan_plating') ? 1.12 : 1.0) * (set.has('overload_circuit') ? 0.9 : 1.0),
-    spdMult: set.has('tempo_dynamo') ? 1.1 : 1.0,
-    lifestealPct: set.has('vampiric_fang') ? 0.12 : 0,
-    critChanceBonus: set.has('crit_surge_chip') ? 0.12 : 0,
-    critDamageBonus: set.has('crit_surge_chip') ? 0.15 : 0,
-    superEffectiveBonus: set.has('elemental_prism') ? 0.18 : 0,
-    shieldBonusPct: set.has('aegis_capacitor') ? 0.25 : 0,
-    shieldMpGain: set.has('aegis_capacitor') ? 8 : 0,
+      (hasTitan2 ? 1.2 : hasTitan1 ? 1.12 : 1.0) *
+      (hasAegis2 ? 1.08 : 1.0) *
+      (set.has('overload_circuit') ? 0.9 : 1.0),
+    spdMult:
+      (set.has('tempo_dynamo') ? 1.1 : 1.0) * (hasTitan2 ? 1.06 : 1.0),
+    lifestealPct: hasVamp2 ? 0.22 : hasVamp1 ? 0.12 : 0,
+    critChanceBonus: hasCrit2 ? 0.18 : hasCrit1 ? 0.12 : 0,
+    critDamageBonus: hasCrit2 ? 0.28 : hasCrit1 ? 0.15 : 0,
+    superEffectiveBonus: hasPrism2 ? 0.3 : hasPrism1 ? 0.18 : 0,
+    shieldBonusPct: hasAegis2 ? 0.4 : hasAegis1 ? 0.25 : 0,
+    shieldMpGain: hasAegis2 ? 15 : hasAegis1 ? 8 : 0,
     strikeSpBonus: set.has('tempo_dynamo') ? 8 : 0,
     perfectTimingBonus: set.has('focus_lens') ? 0.12 : 0,
     statusChancePct: set.has('toxic_spark_core') ? 0.22 : 0,
     miracleSurvive: set.has('miracle_reboot'),
+  };
+}
+
+// Battle EXP Combat Mastery Ranks
+export interface BattleExpMasteryRankInfo {
+  tier: number;
+  roman: string;
+  title: string;
+  currentExp: number;
+  minExp: number;
+  nextExp: number | null;
+  progressPct: number;
+  statBoostPct: number;
+  critBonus: number;
+  startMpBonus: number;
+  maxEquippedAttacks: number;
+  unlockNote: string;
+}
+
+const BATTLE_MASTERY_TIERS: Array<{
+  tier: number;
+  roman: string;
+  title: string;
+  minExp: number;
+  statBoostPct: number;
+  critBonus: number;
+  startMpBonus: number;
+  maxEquippedAttacks: number;
+  unlockNote: string;
+}> = [
+  {
+    tier: 1,
+    roman: 'I',
+    title: 'Combat Novice',
+    minExp: 0,
+    statBoostPct: 0,
+    critBonus: 0,
+    startMpBonus: 0,
+    maxEquippedAttacks: 4,
+    unlockNote: 'Reach 250 Battle EXP for +4% combat stats & +8 Start MP.',
+  },
+  {
+    tier: 2,
+    roman: 'II',
+    title: 'Arena Skirmisher',
+    minExp: 250,
+    statBoostPct: 0.04,
+    critBonus: 0.03,
+    startMpBonus: 8,
+    maxEquippedAttacks: 4,
+    unlockNote: 'Reach 750 Battle EXP to unlock a 5th Equipped Attack Slot!',
+  },
+  {
+    tier: 3,
+    roman: 'III',
+    title: 'Seasoned Gladiator',
+    minExp: 750,
+    statBoostPct: 0.08,
+    critBonus: 0.06,
+    startMpBonus: 15,
+    maxEquippedAttacks: 5,
+    unlockNote: '5th Attack Slot unlocked! Reach 1,800 EXP for Tier IV.',
+  },
+  {
+    tier: 4,
+    roman: 'IV',
+    title: 'Cyber Vanguard',
+    minExp: 1800,
+    statBoostPct: 0.12,
+    critBonus: 0.09,
+    startMpBonus: 22,
+    maxEquippedAttacks: 5,
+    unlockNote: 'Reach 3,500 Battle EXP for Apex Tactician (+18% Stats).',
+  },
+  {
+    tier: 5,
+    roman: 'V',
+    title: 'Apex Tactician',
+    minExp: 3500,
+    statBoostPct: 0.18,
+    critBonus: 0.12,
+    startMpBonus: 30,
+    maxEquippedAttacks: 5,
+    unlockNote: 'Maximum Combat Mastery achieved!',
+  },
+];
+
+export function getBattleExpMasteryRank(battleExp?: number): BattleExpMasteryRankInfo {
+  const exp = Math.max(0, Math.round(battleExp ?? 0));
+  let idx = 0;
+  for (let i = 0; i < BATTLE_MASTERY_TIERS.length; i += 1) {
+    if (exp >= BATTLE_MASTERY_TIERS[i].minExp) {
+      idx = i;
+    }
+  }
+  const cur = BATTLE_MASTERY_TIERS[idx];
+  const next = BATTLE_MASTERY_TIERS[idx + 1] || null;
+  const progressPct = next
+    ? Math.max(0, Math.min(100, Math.round(((exp - cur.minExp) / Math.max(1, next.minExp - cur.minExp)) * 100)))
+    : 100;
+
+  return {
+    ...cur,
+    currentExp: exp,
+    nextExp: next ? next.minExp : null,
+    progressPct,
+  };
+}
+
+export function getMaxEquippedAttacksForPet(pet?: Pick<PetState, 'battleExp'>): number {
+  return getBattleExpMasteryRank(pet?.battleExp).maxEquippedAttacks;
+}
+
+export interface CombinedCombatBonuses extends ChipCombatBonuses {
+  brainsMult: number;
+  startMpBonus: number;
+  bitsMult: number;
+  masteryRank: BattleExpMasteryRankInfo;
+}
+
+export function getCombinedCombatBonuses(pet: PetState): CombinedCombatBonuses {
+  const chips = getChipCombatBonuses(pet.companionSystems?.equippedChips);
+  const trait = resolvePetHatchTrait(pet);
+  const mastery = getBattleExpMasteryRank(pet.battleExp);
+  const mMult = 1 + mastery.statBoostPct;
+
+  return {
+    ...chips,
+    hpMult: chips.hpMult * trait.hpMult,
+    mpMult: chips.mpMult * trait.mpMult,
+    atkMult: chips.atkMult * trait.atkMult * mMult,
+    defMult: chips.defMult * trait.defMult * mMult,
+    spdMult: chips.spdMult * trait.spdMult * mMult,
+    brainsMult: trait.brainsMult,
+    critChanceBonus: chips.critChanceBonus + trait.critChanceBonus + mastery.critBonus,
+    critDamageBonus: chips.critDamageBonus + trait.critDamageBonus,
+    startMpBonus: mastery.startMpBonus,
+    bitsMult: trait.bitsMult,
+    masteryRank: mastery,
+  };
+}
+
+// Chip Lab Crafting & Dismantling
+export interface DismantleRecipe {
+  id: 'meat' | 'sirloin' | 'recovery_small' | 'recovery_medium' | 'recovery_large';
+  label: string;
+  costQty: number;
+  shardsGained: number;
+  stockField:
+    | 'bigMeatStock'
+    | 'sirloinStock'
+    | 'recoverySmallStock'
+    | 'recoveryMediumStock'
+    | 'recoveryLargeStock';
+}
+
+export const DISMANTLE_RECIPES: DismantleRecipe[] = [
+  {
+    id: 'meat',
+    label: 'Big Meat x5',
+    costQty: 5,
+    shardsGained: 2,
+    stockField: 'bigMeatStock',
+  },
+  {
+    id: 'sirloin',
+    label: 'Prime Sirloin x2',
+    costQty: 2,
+    shardsGained: 3,
+    stockField: 'sirloinStock',
+  },
+  {
+    id: 'recovery_small',
+    label: 'HP Floppy S x2',
+    costQty: 2,
+    shardsGained: 2,
+    stockField: 'recoverySmallStock',
+  },
+  {
+    id: 'recovery_medium',
+    label: 'Recovery Disk x1',
+    costQty: 1,
+    shardsGained: 3,
+    stockField: 'recoveryMediumStock',
+  },
+  {
+    id: 'recovery_large',
+    label: 'Hyper Disk x1',
+    costQty: 1,
+    shardsGained: 6,
+    stockField: 'recoveryLargeStock',
+  },
+];
+
+export function getCraftMaterials(pet: PetState): { dataShards: number; bossCores: number } {
+  return {
+    dataShards: Math.max(0, Math.round(pet.companionSystems?.dataShards ?? 0)),
+    bossCores: Math.max(0, Math.round(pet.companionSystems?.bossCores ?? 0)),
+  };
+}
+
+export function getChipFamilyRoot(chipId: DigiChipId): DigiChipId {
+  const spec = DIGI_CHIP_MAP[chipId];
+  return spec?.craftCost?.baseChipId || chipId;
+}
+
+export function dismantleItemForShardsOnPet(
+  pet: PetState,
+  recipeId: DismantleRecipe['id']
+): { nextPet: PetState; shardsGained: number; label: string } | null {
+  const recipe = DISMANTLE_RECIPES.find((r) => r.id === recipeId);
+  if (!recipe) return null;
+  const currentStock = Math.max(0, Math.round(Number(pet[recipe.stockField]) || 0));
+  if (currentStock < recipe.costQty) return null;
+
+  const mats = getCraftMaterials(pet);
+  return {
+    nextPet: {
+      ...pet,
+      [recipe.stockField]: currentStock - recipe.costQty,
+      companionSystems: {
+        ...(pet.companionSystems || {}),
+        dataShards: mats.dataShards + recipe.shardsGained,
+      },
+    },
+    shardsGained: recipe.shardsGained,
+    label: recipe.label,
+  };
+}
+
+export function craftDigiChipOnPet(
+  pet: PetState,
+  chipId: DigiChipId
+): { nextPet: PetState; spec: DigiChipSpec } | null {
+  const spec = DIGI_CHIP_MAP[chipId];
+  if (!spec || !spec.craftOnly || !spec.craftCost) return null;
+  const owned = pet.companionSystems?.ownedChips || [];
+  if (owned.includes(chipId)) return null;
+  const { baseChipId, shards, cores, bits } = spec.craftCost;
+  if (!owned.includes(baseChipId)) return null;
+
+  const mats = getCraftMaterials(pet);
+  if (mats.dataShards < shards || mats.bossCores < cores || pet.digiBits < bits) {
+    return null;
+  }
+
+  const prevEquipped = pet.companionSystems?.equippedChips || [];
+  const replacedEquipped = prevEquipped.includes(baseChipId)
+    ? prevEquipped.map((id) => (id === baseChipId ? chipId : id))
+    : prevEquipped;
+
+  return {
+    nextPet: {
+      ...pet,
+      digiBits: pet.digiBits - bits,
+      companionSystems: {
+        ...(pet.companionSystems || {}),
+        dataShards: mats.dataShards - shards,
+        bossCores: mats.bossCores - cores,
+        ownedChips: [...owned, chipId],
+        equippedChips: replacedEquipped,
+      },
+    },
+    spec,
   };
 }
 

@@ -52,8 +52,11 @@ import { getBondProgressInfo } from '../utils/livingCompanion';
 import {
   DIGI_CHIP_MAP,
   getAvailableChipSlots,
+  getBattleExpMasteryRank,
   getEquippedTamerTitleLabel,
+  getMaxEquippedAttacksForPet,
 } from '../utils/digiChipsAndMastery';
+import { resolvePetHatchTrait } from '../utils/hatchTraits';
 
 interface StatsModalProps {
   isOpen: boolean;
@@ -65,7 +68,7 @@ interface StatsModalProps {
   onOpenColosseum?: () => void;
   onOpenDigidex?: () => void;
   onOpenTamerRank?: () => void;
-  onOpenMasteryChips?: (tab?: 'chips' | 'mastery') => void;
+  onOpenMasteryChips?: (tab?: 'chips' | 'lab' | 'mastery') => void;
   onEquipSpecialItem?: (itemId: SpecialItemId | null) => void;
   onToggleEquipAttack?: (moveId: string) => void;
   onUpdatePlayerName?: (name: string) => void;
@@ -204,6 +207,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
 
   // Attack & 6-Stat RPG Profile (Digimon World: Next Order)
   const rpgStats = getEffectiveBattleStats(pet, species);
+  const hatchTrait = resolvePetHatchTrait(pet);
+  const battleMastery = getBattleExpMasteryRank(pet.battleExp);
+  const maxEquippedAttacks = getMaxEquippedAttacksForPet(pet);
   const speciesElement = getSpeciesElementType(species);
   const elementMeta = ATTACK_ELEMENT_META[speciesElement];
   const learnedIds = getLearnedTechniqueIds(pet, species);
@@ -446,6 +452,19 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Partner Hatch Trait Card */}
+            <div className={`p-2.5 rounded-xl border ${hatchTrait.borderClass} text-left`}>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
+                <span className={`font-bold ${hatchTrait.accentClass}`}>
+                  Hatch Trait: {hatchTrait.name}
+                </span>
+                <span className="text-[11px] text-slate-300">{hatchTrait.combatNote}</span>
+              </div>
+              <div className="text-[11px] font-chakra text-slate-400 mt-0.5">
+                {hatchTrait.careNote}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -515,17 +534,31 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         {/* TAB 1: COMBAT STATS */}
         {activeTab === 'combat' && (
           <div className="py-4 space-y-4 shrink-0">
-            {/* Elemental Affinity Summary */}
-            <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
-              <div>
-                <span className="text-slate-400">Elemental Type: </span>
-                <span className="font-bold text-white">{elementMeta.label}</span>
+            {/* Elemental Affinity & Battle EXP Mastery Summary */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-chakra space-y-1">
+                <div>
+                  <span className="text-slate-400">Elemental Type: </span>
+                  <span className="font-bold text-white">{elementMeta.label}</span>
+                </div>
+                <div className="text-slate-300">
+                  <span>1.5x Strong vs: <strong className="text-emerald-300">{elementMeta.beatsLabel}</strong></span>
+                  {elementMeta.weaknessLabel !== 'None' && (
+                    <span> · Weak vs: <strong className="text-rose-300">{elementMeta.weaknessLabel}</strong></span>
+                  )}
+                </div>
               </div>
-              <div className="text-slate-300">
-                <span>1.5x Strong vs: <strong className="text-emerald-300">{elementMeta.beatsLabel}</strong></span>
-                {elementMeta.weaknessLabel !== 'None' && (
-                  <span> · Weak vs: <strong className="text-rose-300">{elementMeta.weaknessLabel}</strong></span>
-                )}
+
+              <div className="p-3 rounded-xl bg-slate-950/80 border border-orange-500/35 text-xs font-chakra space-y-1 tabular-nums">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-orange-300">
+                    Mastery Tier {battleMastery.roman} · {battleMastery.title}
+                  </span>
+                  <span className="text-amber-300 font-bold">{battleMastery.currentExp.toLocaleString()} EXP</span>
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  +{Math.round(battleMastery.statBoostPct * 100)}% ATK/DEF/SPD · +{Math.round(battleMastery.critBonus * 100)}% Crit · {maxEquippedAttacks} Attack Slots
+                </div>
               </div>
             </div>
 
@@ -708,11 +741,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               )}
             </div>
 
-            {/* Learned & Equipped Extra Techniques (Max 4) */}
+            {/* Learned & Equipped Extra Techniques */}
             <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-chakra font-bold text-cyan-300">
-                  Evolution-Line Techniques ({learnedIds.length} Learned · {equippedMoves.length}/{MAX_EQUIPPED_ATTACKS} Equipped)
+                  Evolution-Line Techniques ({learnedIds.length} Learned · {equippedMoves.length}/{maxEquippedAttacks} Equipped)
                 </span>
                 {onOpenTraining && (
                   <button
@@ -732,7 +765,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   const tech = BATTLE_TECHNIQUE_CATALOG.find((m) => m.id === id);
                   if (!tech) return null;
                   const isEq = equippedIdSet.has(tech.id);
-                  const canEquipMore = equippedMoves.length < MAX_EQUIPPED_ATTACKS;
+                  const canEquipMore = equippedMoves.length < maxEquippedAttacks;
                   const techMeta = ATTACK_ELEMENT_META[tech.element];
                   const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
                   return (
@@ -1020,7 +1053,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong className="text-amber-300">Hunger:</strong> -1 heart /{' '}
-                    {Math.round(getStageHungerHeartMs(pet.stage) / 60_000)}m
+                    {Math.round(getStageHungerHeartMs(pet.stage, pet.hatchTrait) / 60_000)}m
                   </span>
                   <span>
                     <strong className="text-cyan-300">Toilet:</strong> every{' '}
@@ -1030,9 +1063,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-slate-300">
                   <span>
                     <strong className="text-indigo-300">Bedtime Schedule:</strong>{' '}
-                    {formatBedtimeLabel(pet.stage)}
+                    {formatBedtimeLabel(pet.stage, pet.hatchTrait)}
                   </span>
-                  <span className="text-slate-400">10m Call Light grace on Empty Hunger / Bedtime</span>
+                  <span className="text-slate-400">10m+ Call Light grace on Empty Hunger / Bedtime</span>
                 </div>
               </div>
             )}

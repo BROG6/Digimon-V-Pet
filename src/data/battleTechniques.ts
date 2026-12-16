@@ -17,6 +17,8 @@ import {
 } from '../utils/roomWeather';
 import { getPhysicalVfxForSpecies, hasClawPhysicalVfx } from './physicalVfxProfiles';
 import { STAGE_BASE_STAT_CURVE } from './speciesStats';
+import { getMaxEquippedAttacksForPet } from '../utils/digiChipsAndMastery';
+import { resolvePetHatchTrait } from '../utils/hatchTraits';
 
 export const MAX_EQUIPPED_ATTACKS = 4;
 
@@ -1982,14 +1984,15 @@ export function getLearnedTechniqueIds(pet: PetState, species?: DigimonSpecies):
 }
 
 export function getEquippedBattleMoves(pet: PetState, species?: DigimonSpecies): BattleMove[] {
+  const maxSlots = getMaxEquippedAttacksForPet(pet);
   const learned = getLearnedTechniqueIds(pet, species);
   const storedEq = Array.isArray(pet.equippedAttackIds)
     ? pet.equippedAttackIds.filter((id) => learned.includes(id))
     : [];
 
-  let finalIds = storedEq.slice(0, MAX_EQUIPPED_ATTACKS);
+  let finalIds = storedEq.slice(0, maxSlots);
   if (pet.equippedAttackIds === undefined && learned.length > 0) {
-    finalIds = learned.slice(0, MAX_EQUIPPED_ATTACKS);
+    finalIds = learned.slice(0, maxSlots);
   }
 
   return finalIds
@@ -2049,6 +2052,11 @@ export function calculateTrainingOutcome(
 
   applyToKey(station.primaryStat, primaryDelta);
   applyToKey(station.secondaryStat, secondaryDelta);
+
+  const hatchTrait = resolvePetHatchTrait(pet);
+  if (hatchTrait.trainBonusStat && hits >= 1) {
+    applyToKey(hatchTrait.trainBonusStat, 1);
+  }
 
   const nextStats: BattleStats = {
     maxHp: current.maxHp + deltas.maxHp,

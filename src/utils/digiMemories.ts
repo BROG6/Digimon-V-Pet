@@ -522,6 +522,8 @@ export async function renderDigiMemoryCardExport(params: {
       ? 'BIOME EXPEDITION CLEAR'
       : entry.kind === 'spire_clear'
       ? 'INFINITY SPIRE MILESTONE'
+      : entry.kind === 'grand_prix_win'
+      ? 'GRAND PRIX CHAMPIONSHIP'
       : 'COLOSSEUM STREAK';
 
   ctx.fillStyle = accent;

@@ -1,4 +1,5 @@
-import { DigimonStage, PetState } from '../types/digimon';
+import { DigimonStage, HatchTraitId, PetState } from '../types/digimon';
+import { HATCH_TRAIT_SPECS, isValidHatchTrait } from './hatchTraits';
 
 export const CARE_MISTAKE_GRACE_MS = 10 * 60_000; // 10 minutes grace window once call activates
 
@@ -198,26 +199,30 @@ function advancePassiveHpRegen(
   return { currentHp: nextHp, lastHpRegenAt: nextAnchor };
 }
 
-export function getStageBedtimeHour(stage: DigimonStage): number | null {
-  return STAGE_BEDTIME_HOUR[stage] ?? null;
+export function getStageBedtimeHour(stage: DigimonStage, hatchTrait?: HatchTraitId): number | null {
+  const base = STAGE_BEDTIME_HOUR[stage] ?? null;
+  if (base === null) return null;
+  const offset = isValidHatchTrait(hatchTrait) ? HATCH_TRAIT_SPECS[hatchTrait].bedtimeHourOffset : 0;
+  return (base + offset + 24) % 24;
 }
 
-export function getEarlySleepStartHour(stage: DigimonStage): number | null {
-  const bedtime = getStageBedtimeHour(stage);
+export function getEarlySleepStartHour(stage: DigimonStage, hatchTrait?: HatchTraitId): number | null {
+  const bedtime = getStageBedtimeHour(stage, hatchTrait);
   if (bedtime === null) return null;
   return (bedtime - EARLY_SLEEP_WINDOW_HOURS + 24) % 24;
 }
 
-export function formatBedtimeLabel(stage: DigimonStage): string {
-  const hr = getStageBedtimeHour(stage);
+export function formatBedtimeLabel(stage: DigimonStage, hatchTrait?: HatchTraitId): string {
+  const hr = getStageBedtimeHour(stage, hatchTrait);
   if (hr === null) return 'N/A (No Fixed Bedtime)';
   if (hr === 0) return '12:00 AM – 7:00 AM';
+  if (hr < WAKE_UP_HOUR) return `${hr}:00 AM – 7:00 AM`;
   const h12 = hr > 12 ? hr - 12 : hr;
   return `${h12}:00 PM – 7:00 AM`;
 }
 
-export function formatEarlyBedtimeLabel(stage: DigimonStage): string {
-  const start = getEarlySleepStartHour(stage);
+export function formatEarlyBedtimeLabel(stage: DigimonStage, hatchTrait?: HatchTraitId): string {
+  const start = getEarlySleepStartHour(stage, hatchTrait);
   if (start === null) return 'Anytime';
   const formatHr = (h: number) => {
     if (h === 0) return '12:00 AM';
@@ -227,12 +232,16 @@ export function formatEarlyBedtimeLabel(stage: DigimonStage): string {
   return `${formatHr(start)} – 7:00 AM`;
 }
 
-export function isWithinSleepWindow(stage: DigimonStage, date: Date = new Date()): boolean {
-  const bedtime = getStageBedtimeHour(stage);
+export function isWithinSleepWindow(
+  stage: DigimonStage,
+  date: Date = new Date(),
+  hatchTrait?: HatchTraitId
+): boolean {
+  const bedtime = getStageBedtimeHour(stage, hatchTrait);
   if (bedtime === null) return false;
   const hour = date.getHours();
-  if (bedtime === 0) {
-    return hour >= 0 && hour < WAKE_UP_HOUR;
+  if (bedtime < WAKE_UP_HOUR) {
+    return hour >= bedtime && hour < WAKE_UP_HOUR;
   }
   return hour >= bedtime || hour < WAKE_UP_HOUR;
 }
@@ -241,18 +250,29 @@ export function isWithinSleepWindow(stage: DigimonStage, date: Date = new Date()
  * Allows putting the Digimon to sleep up to 3 hours prior to its scheduled bedtime
  * and staying asleep all night until 7:00 AM.
  */
-export function isWithinEarlyOrSleepWindow(stage: DigimonStage, date: Date = new Date()): boolean {
-  const earlyStart = getEarlySleepStartHour(stage);
+export function isWithinEarlyOrSleepWindow(
+  stage: DigimonStage,
+  date: Date = new Date(),
+  hatchTrait?: HatchTraitId
+): boolean {
+  const earlyStart = getEarlySleepStartHour(stage, hatchTrait);
   if (earlyStart === null) return false;
   const hour = date.getHours();
+  if (earlyStart < WAKE_UP_HOUR) {
+    return hour >= earlyStart && hour < WAKE_UP_HOUR;
+  }
   return hour >= earlyStart || hour < WAKE_UP_HOUR;
 }
 
-export function getNextBedtimeTimestampMs(stage: DigimonStage, nowMs: number = Date.now()): number {
-  const bedtime = getStageBedtimeHour(stage);
+export function getNextBedtimeTimestampMs(
+  stage: DigimonStage,
+  nowMs: number = Date.now(),
+  hatchTrait?: HatchTraitId
+): number {
+  const bedtime = getStageBedtimeHour(stage, hatchTrait);
   if (bedtime === null) return 0;
   const d = new Date(nowMs);
-  if (isWithinSleepWindow(stage, d)) {
+  if (isWithinSleepWindow(stage, d, hatchTrait)) {
     return nowMs + 5_000;
   }
   const target = new Date(d);
@@ -292,12 +312,19 @@ export interface CareNeedStatus {
   graceRemainingMs: number;
 }
 
-export function getStageHungerHeartMs(stage: DigimonStage): number {
-  return STAGE_HUNGER_HEART_MS[stage] ?? 60 * 60_000;
+export function getStageHungerHeartMs(stage: DigimonStage, hatchTrait?: HatchTraitId): number {
+  const base = STAGE_HUNGER_HEART_MS[stage] ?? 60 * 60_000;
+  const mult = isValidHatchTrait(hatchTrait) ? HATCH_TRAIT_SPECS[hatchTrait].hungerDrainMult : 1;
+  return Math.round(base * mult);
 }
 
 export function getStagePoopIntervalMs(stage: DigimonStage): number {
   return STAGE_POOP_INTERVAL_MS[stage] ?? 60 * 60_000;
+}
+
+export function getEffectiveCareGraceMs(hatchTrait?: HatchTraitId): number {
+  const mult = isValidHatchTrait(hatchTrait) ? HATCH_TRAIT_SPECS[hatchTrait].careGraceMult : 1;
+  return Math.round(CARE_MISTAKE_GRACE_MS * mult);
 }
 
 export function evaluateCareNeeds(pet: PetState, nowMs: number = Date.now()): CareNeedStatus {
@@ -314,20 +341,21 @@ export function evaluateCareNeeds(pet: PetState, nowMs: number = Date.now()): Ca
     };
   }
 
+  const graceMs = getEffectiveCareGraceMs(pet.hatchTrait);
   const isStarving = pet.hunger <= 0;
   const isHungry = pet.hunger <= 25;
   const needsToilet = pet.poopCount > 0;
   const toiletUrgent = pet.poopCount >= 3;
   const toiletFull = pet.poopCount >= 4;
-  const isSleepy = !pet.lightsOff && isWithinSleepWindow(pet.stage, new Date(nowMs));
+  const isSleepy = !pet.lightsOff && isWithinSleepWindow(pet.stage, new Date(nowMs), pet.hatchTrait);
 
   const hungerGrace =
     pet.careCallStartedAt && isStarving
-      ? Math.max(0, pet.careCallStartedAt + CARE_MISTAKE_GRACE_MS - nowMs)
+      ? Math.max(0, pet.careCallStartedAt + graceMs - nowMs)
       : 0;
   const sleepGrace =
     pet.sleepCallStartedAt && isSleepy
-      ? Math.max(0, pet.sleepCallStartedAt + CARE_MISTAKE_GRACE_MS - nowMs)
+      ? Math.max(0, pet.sleepCallStartedAt + graceMs - nowMs)
       : 0;
   const graceRemainingMs =
     hungerGrace > 0 && sleepGrace > 0
@@ -393,9 +421,9 @@ export function advanceCareState(
   }
 
   const nowDate = new Date(now);
-  const inSleepWindow = isWithinSleepWindow(prev.stage, nowDate);
-  const canStayAsleep = isWithinEarlyOrSleepWindow(prev.stage, nowDate);
-  const hasFixedBedtime = getStageBedtimeHour(prev.stage) !== null;
+  const inSleepWindow = isWithinSleepWindow(prev.stage, nowDate, prev.hatchTrait);
+  const canStayAsleep = isWithinEarlyOrSleepWindow(prev.stage, nowDate, prev.hatchTrait);
+  const hasFixedBedtime = getStageBedtimeHour(prev.stage, prev.hatchTrait) !== null;
 
   // Auto-wake at 7:00 AM when morning arrives (early sleepers up to 3h before bedtime stay asleep all night)
   if (prev.lightsOff && hasFixedBedtime && !canStayAsleep) {
@@ -467,7 +495,7 @@ export function advanceCareState(
   const events: CareStepEvents = { ...emptyEvents };
 
   // 1. Hunger Drain (Stage-based 1 heart = 25 points)
-  const heartMs = getStageHungerHeartMs(prev.stage);
+  const heartMs = getStageHungerHeartMs(prev.stage, prev.hatchTrait);
   const msPerHungerPoint = Math.max(1000, heartMs / 25);
   const hungerAnchor = prev.lastHungerDropAt ?? prev.lastCareCheck ?? now;
   const hungerElapsed = Math.max(0, Math.min(now - hungerAnchor, 4 * 3_600_000));
@@ -545,6 +573,7 @@ export function advanceCareState(
   }
 
   // 4. Care Mistakes: 4-Poop overload + 10-Minute Grace Window for Empty Hunger Call Light
+  const careGraceMs = getEffectiveCareGraceMs(prev.hatchTrait);
   let careMistakes = prev.careMistakes;
   let careCallStartedAt = prev.careCallStartedAt;
   if (events.poopHitFour) {
@@ -554,8 +583,8 @@ export function advanceCareState(
   if (hunger === 0) {
     if (!careCallStartedAt) {
       careCallStartedAt = now;
-    } else if (now - careCallStartedAt >= CARE_MISTAKE_GRACE_MS) {
-      const intervalsPassed = Math.max(1, Math.floor((now - careCallStartedAt) / CARE_MISTAKE_GRACE_MS));
+    } else if (now - careCallStartedAt >= careGraceMs) {
+      const intervalsPassed = Math.max(1, Math.floor((now - careCallStartedAt) / careGraceMs));
       careMistakes += Math.min(3, intervalsPassed);
       careCallStartedAt = now;
       events.careMistakeAdded = true;
@@ -564,13 +593,13 @@ export function advanceCareState(
     careCallStartedAt = undefined;
   }
 
-  // 5. 10-Minute Grace Window for Bedtime Call Light when awake inside stage sleep window
+  // 5. Grace Window for Bedtime Call Light when awake inside stage sleep window
   let sleepCallStartedAt = prev.sleepCallStartedAt;
   if (inSleepWindow) {
     if (!sleepCallStartedAt) {
       sleepCallStartedAt = now;
       events.bedtimeCallStarted = true;
-    } else if (now - sleepCallStartedAt >= CARE_MISTAKE_GRACE_MS) {
+    } else if (now - sleepCallStartedAt >= careGraceMs) {
       careMistakes += 1;
       sleepCallStartedAt = now;
       events.careMistakeAdded = true;
@@ -703,7 +732,7 @@ export function computeFutureCareAlertSchedule(
     };
   }
 
-  const heartMs = getStageHungerHeartMs(pet.stage);
+  const heartMs = getStageHungerHeartMs(pet.stage, pet.hatchTrait);
   const msPerPoint = Math.max(1000, heartMs / 25);
   const hungerAnchor = pet.lastHungerDropAt ?? pet.lastCareCheck ?? nowMs;
 
@@ -742,7 +771,7 @@ export function computeFutureCareAlertSchedule(
       : 0;
 
   const bedtimeAtMs =
-    !pet.sleepCallStartedAt ? getNextBedtimeTimestampMs(pet.stage, nowMs) : 0;
+    !pet.sleepCallStartedAt ? getNextBedtimeTimestampMs(pet.stage, nowMs, pet.hatchTrait) : 0;
 
   return {
     hungryAtMs,

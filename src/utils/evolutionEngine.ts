@@ -32,8 +32,8 @@ import {
   getBaseBattleStatsForSpecies,
   getEffectiveBattleStats,
   getLearnedTechniqueIds,
-  MAX_EQUIPPED_ATTACKS,
 } from '../data/battleTechniques';
+import { getMaxEquippedAttacksForPet } from './digiChipsAndMastery';
 import type { EggStageBranches } from '../data/eggsAndMatrix';
 
 export interface EvolutionEligibility {
@@ -1170,7 +1170,7 @@ export function applyEvolutionToPetState(
     : [];
   const nextEquipped = Array.from(new Set([...existingEquipped, ...nextLearned])).slice(
     0,
-    MAX_EQUIPPED_ATTACKS
+    getMaxEquippedAttacksForPet(draftPet)
   );
 
   return {

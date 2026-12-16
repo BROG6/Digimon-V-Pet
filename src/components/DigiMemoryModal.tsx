@@ -29,6 +29,7 @@ const KIND_LABELS: Record<DigiMemoryEntry['kind'], string> = {
   adventure_clear: 'Biome Expedition Clear',
   colosseum_streak: 'Colosseum Triumph',
   spire_clear: 'Infinity Spire Milestone',
+  grand_prix_win: 'Grand Prix Championship',
 };
 
 export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({

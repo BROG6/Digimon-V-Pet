@@ -39,6 +39,7 @@ import {
   DigiChipId,
   TamerTitleId,
 } from '../types/digimon';
+import { isValidHatchTrait } from './hatchTraits';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
 import { loadUnlockedSpeciesIds, saveUnlockedSpeciesIds } from './evolutionEngine';
 import { normalizeRoomWeather } from './roomWeather';
@@ -138,6 +139,7 @@ function safeNonNegInt(val: unknown, fallback: number = 0): number {
 
 const ALLOWED_CLOUD_PET_KEYS = new Set<string>([
   'eggId',
+  'hatchTrait',
   'currentSpeciesId',
   'stage',
   'nickname',
@@ -242,6 +244,7 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
   const sanitized = {
     ...filteredBase,
     eggId: clampStr(pet.eggId, 64, 'egg-courage') || 'egg-courage',
+    ...(isValidHatchTrait(pet.hatchTrait) ? { hatchTrait: pet.hatchTrait } : {}),
     currentSpeciesId: resolveValidSpeciesId(clampStr(pet.currentSpeciesId, 64, 'botamon')),
     stage,
     nickname: clampStr(pet.nickname, 40, ''),
@@ -422,7 +425,8 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
               kind: (m.kind === 'adventure_clear' ||
               m.kind === 'raid_clear' ||
               m.kind === 'colosseum_streak' ||
-              m.kind === 'spire_clear'
+              m.kind === 'spire_clear' ||
+              m.kind === 'grand_prix_win'
                 ? m.kind
                 : 'evolution') as DigiMemoryEntry['kind'],
               title: clampStr(m.title, 60, 'Digi-Memory'),
@@ -459,7 +463,7 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
         ? (cs.ownedChips
             .filter((id): id is string => typeof id === 'string' && id.length > 0)
             .map((id) => id.slice(0, 32))
-            .slice(0, 16) as DigiChipId[])
+            .slice(0, 32) as DigiChipId[])
         : [];
       const cleanEquippedChips = Array.isArray(cs.equippedChips)
         ? (cs.equippedChips
@@ -539,6 +543,10 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
         ...(cleanMastery ? { mastery: cleanMastery } : {}),
         ...(cleanSpire ? { spireRecord: cleanSpire } : {}),
         ...(cleanDigest ? { digest: cleanDigest } : {}),
+        dataShards: safeNonNegInt(cs.dataShards, 0),
+        bossCores: safeNonNegInt(cs.bossCores, 0),
+        grandPrixTitlesWon: safeNonNegInt(cs.grandPrixTitlesWon, 0),
+        grandPrixBestRound: safeNonNegInt(cs.grandPrixBestRound, 0),
       };
     } else {
       delete sanitized.companionSystems;

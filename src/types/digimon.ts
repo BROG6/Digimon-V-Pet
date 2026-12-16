@@ -276,8 +276,17 @@ export interface TamerBondProfile {
   recentSleepDisturbedAt?: number[];
 }
 
+export type HatchTraitId =
+  | 'glutton'
+  | 'stoic'
+  | 'speed_demon'
+  | 'night_owl'
+  | 'brawler'
+  | 'lucky';
+
 export interface PetState {
   eggId: string;
+  hatchTrait?: HatchTraitId;
   currentSpeciesId: string;
   stage: DigimonStage;
   nickname: string;
@@ -389,7 +398,12 @@ export type DigiChipId =
   | 'focus_lens'
   | 'titan_plating'
   | 'overload_circuit'
-  | 'miracle_reboot';
+  | 'miracle_reboot'
+  | 'vampiric_fang_mk2'
+  | 'aegis_capacitor_mk2'
+  | 'crit_surge_mk2'
+  | 'elemental_prism_mk2'
+  | 'titan_plating_mk2';
 
 export type TamerTitleId =
   | 'digital_rookie'
@@ -428,7 +442,7 @@ export interface PartnerDigestState {
 
 export interface DigiMemoryEntry {
   id: string;
-  kind: 'evolution' | 'adventure_clear' | 'raid_clear' | 'colosseum_streak' | 'spire_clear';
+  kind: 'evolution' | 'adventure_clear' | 'raid_clear' | 'colosseum_streak' | 'spire_clear' | 'grand_prix_win';
   title: string;
   subtitle: string;
   speciesId: string;
@@ -451,6 +465,10 @@ export interface CompanionSystemsState {
   mastery?: MasteryProgressState;
   spireRecord?: InfinitySpireRecord;
   digest?: PartnerDigestState;
+  dataShards?: number;
+  bossCores?: number;
+  grandPrixTitlesWon?: number;
+  grandPrixBestRound?: number;
 }
 
 export interface TamerPublicSnapshot {

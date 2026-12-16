@@ -27,7 +27,7 @@ import {
   resolveTacticalAttack,
   tickEndOfTurnStatuses,
 } from '../utils/battleMechanics';
-import { getChipCombatBonuses, DIGI_CHIP_MAP } from '../utils/digiChipsAndMastery';
+import { getCombinedCombatBonuses, DIGI_CHIP_MAP } from '../utils/digiChipsAndMastery';
 import {
   getActiveBattleAssistSpecies,
   getAssistAttributeBonusLabel,
@@ -142,8 +142,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   const runReportedRef = useRef<boolean>(false);
 
   const chipBonuses = useMemo(
-    () => getChipCombatBonuses(pet.companionSystems?.equippedChips),
-    [pet.companionSystems?.equippedChips]
+    () => getCombinedCombatBonuses(pet),
+    [pet]
   );
 
   const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
@@ -178,7 +178,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       if (!species) return;
       const base = getEffectiveBattleStats(pet, species);
       const maxHp = Math.max(40, Math.round(base.maxHp * chipBonuses.hpMult));
-      const maxMp = Math.max(30, base.maxMp);
+      const maxMp = Math.max(30, Math.round(base.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
       const pFighter: BattleFighter = {
         id: 'spire-player',
         name: pet.nickname?.trim() || species.name,
@@ -194,7 +194,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         atk: Math.round(base.offense * chipBonuses.atkMult * (1 + buffs.atkPct)),
         def: Math.round(base.defense * chipBonuses.defMult * (1 + buffs.defPct)),
         spd: Math.round(base.speed * chipBonuses.spdMult),
-        brains: base.brains,
+        brains: Math.round(base.brains * chipBonuses.brainsMult),
         signatureMove: species.signatureMove,
         equippedMoves: getEquippedBattleMoves(pet, species),
         isPlayer: true,
@@ -266,7 +266,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       const result: InfinitySpireFinishResult = {
         highestFloorReached: highestReached,
         floorsCleared: clearedCount,
-        bitsEarned: totalBits,
+        bitsEarned: Math.round(totalBits * chipBonuses.bitsMult),
         battleExpEarned: clearedCount * 14,
         perfectHits: pHits,
         assistUses: aUses,
@@ -275,7 +275,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       setPhase('summary');
       onCompleteRun(result);
     },
-    [onCompleteRun, species]
+    [onCompleteRun, species, chipBonuses.bitsMult]
   );
 
   const runEnemyTurn = useCallback(

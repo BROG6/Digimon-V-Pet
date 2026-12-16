@@ -86,7 +86,7 @@ import {
   getWeeklyRaidBossTemplate,
   subscribeGlobalWeeklyRaidBoss,
 } from '../utils/raidAndMutators';
-import { getChipCombatBonuses } from '../utils/digiChipsAndMastery';
+import { getCombinedCombatBonuses } from '../utils/digiChipsAndMastery';
 import type { User } from 'firebase/auth';
 import {
   cancelWaitingBattleRoom,
@@ -131,6 +131,7 @@ import {
   Sparkles,
   Skull,
   Layers,
+  Award,
 } from 'lucide-react';
 
 export interface WeeklyRaidCompleteSummary {
@@ -169,6 +170,7 @@ interface ColosseumBattleProps {
   }) => Promise<WeeklyRaidCompleteSummary | null> | WeeklyRaidCompleteSummary | null;
   onOpenMemoryCard?: (entry: DigiMemoryEntry) => void;
   onOpenSpire?: () => void;
+  onOpenGrandPrix?: () => void;
   onRecordCombatStats?: (stats: { perfectHits?: number; assistUses?: number }) => void;
 }
 
@@ -286,6 +288,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onRaidComplete,
   onOpenMemoryCard,
   onOpenSpire,
+  onOpenGrandPrix,
   onRecordCombatStats,
 }) => {
   const MAX_RAID_TURNS = 7;
@@ -342,8 +345,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const timingComboRef = useRef<number>(0);
   const perfectHitsRef = useRef<number>(0);
   const chipBonuses = useMemo(
-    () => getChipCombatBonuses(pet.companionSystems?.equippedChips),
-    [pet.companionSystems?.equippedChips]
+    () => getCombinedCombatBonuses(pet),
+    [pet]
   );
 
   // Daily Mutator, Tag-Team Assist & Weekly Raid Boss state
@@ -668,6 +671,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
     const stats = getEffectiveBattleStats(pet, species);
     const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
@@ -681,13 +685,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: stats.maxMp,
-      maxMp: stats.maxMp,
+      mp: chipMaxMp,
+      maxMp: chipMaxMp,
       sp: 0,
       atk: Math.round(stats.offense * chipBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: stats.brains,
+      brains: Math.round(stats.brains * chipBonuses.brainsMult),
       signatureMove: species.signatureMove,
       equippedMoves,
       isPlayer: true,
@@ -811,6 +815,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     if (!species) return null;
     const stats = getEffectiveBattleStats(pet, species);
     const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
@@ -823,13 +828,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: stats.maxMp,
-      maxMp: stats.maxMp,
+      mp: chipMaxMp,
+      maxMp: chipMaxMp,
       sp: 0,
       atk: Math.round(stats.offense * chipBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: stats.brains,
+      brains: Math.round(stats.brains * chipBonuses.brainsMult),
       signatureMove: species.signatureMove,
       equippedMoves,
       isPlayer: true,
@@ -980,6 +985,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     perfectHitsRef.current = 0;
     const stats = getEffectiveBattleStats(pet, species);
     const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
@@ -993,13 +999,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: stats.maxMp,
-      maxMp: stats.maxMp,
+      mp: chipMaxMp,
+      maxMp: chipMaxMp,
       sp: 0,
       atk: Math.round(stats.offense * chipBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: stats.brains,
+      brains: Math.round(stats.brains * chipBonuses.brainsMult),
       signatureMove: species.signatureMove,
       equippedMoves,
       isPlayer: true,
@@ -3315,10 +3321,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     stageGap: activeStageGap,
   });
   const victoryRewards = {
-    bits:
-      battleMode === 'offline_cpu' && mutatorEnabled
-        ? Math.round(baseVictoryRewards.bits * (1 + activeMutator.bonusBitsPct / 100))
-        : baseVictoryRewards.bits,
+    bits: Math.round(
+      baseVictoryRewards.bits *
+        (battleMode === 'offline_cpu' && mutatorEnabled ? 1 + activeMutator.bonusBitsPct / 100 : 1) *
+        chipBonuses.bitsMult
+    ),
     dp: baseVictoryRewards.dp,
   };
   const defeatRewards = getColosseumRewardValues({
@@ -3842,7 +3849,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     onClose();
                     onOpenSpire();
                   }}
-                  className="p-3.5 bg-gradient-to-r from-purple-950/90 to-slate-900 border border-purple-500/40 hover:border-purple-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 sm:col-span-2"
+                  className="p-3.5 bg-gradient-to-r from-purple-950/90 to-slate-900 border border-purple-500/40 hover:border-purple-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center shrink-0">
@@ -3851,7 +3858,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     <div className="min-w-0">
                       <h5 className="font-chakra font-bold text-white text-sm">Infinity Spire Gauntlet</h5>
                       <p className="text-slate-300 text-[11px] truncate">
-                        Endless Climb · Floor 3/6/9 Relics · Best Floor {pet.companionSystems?.spireRecord?.bestFloor || 0}
+                        Endless Climb · Floor 3/6/9 Relics · Best F{pet.companionSystems?.spireRecord?.bestFloor || 0}
                       </p>
                     </div>
                   </div>
@@ -3860,6 +3867,35 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     className="min-h-[40px] px-3 py-1.5 bg-purple-400 hover:bg-purple-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
                   >
                     Climb
+                  </button>
+                </div>
+              )}
+
+              {onOpenGrandPrix && (
+                <div
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenGrandPrix();
+                  }}
+                  className="p-3.5 bg-gradient-to-r from-amber-950/90 to-slate-900 border border-amber-500/40 hover:border-amber-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
+                      <Award className="w-5 h-5 text-amber-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h5 className="font-chakra font-bold text-white text-sm">Colosseum Grand Prix</h5>
+                      <p className="text-slate-300 text-[11px] truncate">
+                        4-Round Knockout · Shards &amp; Boss Core · {pet.companionSystems?.grandPrixTitlesWon || 0} Titles
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="min-h-[40px] px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                  >
+                    Enter Cup
                   </button>
                 </div>
               )}

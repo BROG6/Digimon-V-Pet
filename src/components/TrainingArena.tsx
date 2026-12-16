@@ -17,6 +17,7 @@ import {
   getTechniquePoolForLine,
 } from '../data/battleTechniques';
 import { TRAINING_ENERGY_COST } from '../utils/carePacing';
+import { getMaxEquippedAttacksForPet } from '../utils/digiChipsAndMastery';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon } from './PixelItemIcons';
 import {
@@ -704,6 +705,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   if (!isOpen) return null;
 
   const stats = getEffectiveBattleStats(pet, species);
+  const maxEquippedAttacks = getMaxEquippedAttacksForPet(pet);
   const linePool = getTechniquePoolForLine(pet, species);
   const learnedIds = getLearnedTechniqueIds(pet, species);
   const equippedMoves = getEquippedBattleMoves(pet, species);
@@ -725,7 +727,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                 Digi-Training Gym
               </h3>
               <p className="text-slate-400 text-xs truncate">
-                6 Core Stats · Brains Unlocks Techniques (Max {MAX_EQUIPPED_ATTACKS} Equipped)
+                6 Core Stats · Brains Unlocks Techniques (Max {maxEquippedAttacks} Equipped)
               </p>
             </div>
           </div>
@@ -814,7 +816,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               }`}
             >
               <Swords className="w-3.5 h-3.5" />
-              <span>Loadout ({equippedMoves.length}/{MAX_EQUIPPED_ATTACKS})</span>
+              <span>Loadout ({equippedMoves.length}/{maxEquippedAttacks})</span>
             </button>
           </div>
         )}
@@ -1241,7 +1243,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                 Train <strong className="text-violet-300">Blackboard (Brains)</strong> to discover hidden stage techniques! Older learned attacks are always retained.
               </span>
               <span className="font-bold text-amber-300 tabular-nums shrink-0">
-                Equipped {equippedMoves.length}/{MAX_EQUIPPED_ATTACKS}
+                Equipped {equippedMoves.length}/{maxEquippedAttacks}
               </span>
             </div>
 
@@ -1251,7 +1253,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                 const isEquipped = equippedIds.has(tech.id);
                 const elMeta = ATTACK_ELEMENT_META[tech.element];
                 const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
-                const canEquipMore = equippedMoves.length < MAX_EQUIPPED_ATTACKS;
+                const canEquipMore = equippedMoves.length < maxEquippedAttacks;
                 const isRetained = isLearned && tech.brainsThreshold > 0 && tech.minStage !== pet.stage;
                 const stageLabel = tech.minStage === 'in-training' ? 'IN-TRAINING' : tech.minStage.toUpperCase();
 

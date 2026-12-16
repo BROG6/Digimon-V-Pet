@@ -49,7 +49,6 @@ import {
   getLearnedTechniqueIds,
   getOpponentTechniquesForSpecies,
   getStarterTechniqueIdsForSpecies,
-  MAX_EQUIPPED_ATTACKS,
   PendulumTrainingOutcome,
 } from './data/battleTechniques';
 import { DigiviceHUD } from './components/DigiviceHUD';
@@ -98,6 +97,7 @@ import { DataDashGame, DataDashResult } from './components/DataDashGame';
 import { MasteryAndChipsModal } from './components/MasteryAndChipsModal';
 import { PartnerDigestModal } from './components/PartnerDigestModal';
 import { InfinitySpireModal, InfinitySpireFinishResult } from './components/InfinitySpireModal';
+import { GrandPrixModal, GrandPrixFinishResult } from './components/GrandPrixModal';
 import { TamerPlazaModal, GhostSparWinInfo } from './components/TamerPlazaModal';
 import {
   GridLayoutPresetId,
@@ -271,11 +271,22 @@ import {
   DIGI_CHIP_MAP,
   TAMER_TITLE_MAP,
   MASTERY_CHALLENGES,
+  DismantleRecipe,
   getAvailableChipSlots,
   getMasteryState,
   applyMasteryDelta,
   claimMasteryChallengeOnPet,
+  getMaxEquippedAttacksForPet,
+  getCombinedCombatBonuses,
+  getChipFamilyRoot,
+  craftDigiChipOnPet,
+  dismantleItemForShardsOnPet,
 } from './utils/digiChipsAndMastery';
+import {
+  isValidHatchTrait,
+  rollRandomHatchTrait,
+  resolvePetHatchTrait,
+} from './utils/hatchTraits';
 import { isDigestUnreadToday } from './utils/partnerDigest';
 import { publishTamerSnapshot } from './utils/tamerPlaza';
 
@@ -505,9 +516,10 @@ export default function App() {
   const [activeMemoryPreview, setActiveMemoryPreview] = useState<DigiMemoryEntry | null>(null);
   const [isDataDashOpen, setIsDataDashOpen] = useState<boolean>(false);
   const [isMasteryModalOpen, setIsMasteryModalOpen] = useState<boolean>(false);
-  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'mastery'>('chips');
+  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'lab' | 'mastery'>('chips');
   const [isDigestOpen, setIsDigestOpen] = useState<boolean>(false);
   const [isSpireOpen, setIsSpireOpen] = useState<boolean>(false);
+  const [isGrandPrixOpen, setIsGrandPrixOpen] = useState<boolean>(false);
   const [isPlazaOpen, setIsPlazaOpen] = useState<boolean>(false);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
   const [isNativePipOpen, setIsNativePipOpen] = useState<boolean>(false);
@@ -1577,8 +1589,17 @@ export default function App() {
         sound.playVictory();
         triggerCelebrationBurst([currentEgg.crestColor, '#ffffff', '#fbbf24']);
 
+        const assignedTrait = isValidHatchTrait(petRef.current.hatchTrait)
+          ? petRef.current.hatchTrait!
+          : rollRandomHatchTrait();
+        const traitSpec = resolvePetHatchTrait({
+          eggId: petRef.current.eggId,
+          birthTimestamp: petRef.current.birthTimestamp,
+          hatchTrait: assignedTrait,
+        });
         setPet((prev) => ({
           ...prev,
+          hatchTrait: isValidHatchTrait(prev.hatchTrait) ? prev.hatchTrait : assignedTrait,
           currentSpeciesId: baby1Id,
           stage: 'fresh',
           birthTimestamp: now,
@@ -1605,13 +1626,13 @@ export default function App() {
           ),
           tamerProfile: appendBondMemory(bumpBondScore(prev.tamerProfile, 5, now), {
             kind: 'bond',
-            summary: `Hatched into ${baby1?.name || 'Baby Digimon'}`,
+            summary: `Hatched into ${baby1?.name || 'Baby Digimon'} (${traitSpec.name})`,
             timestamp: now,
           }),
         }));
         setIsHatchingEgg(false);
         eggHatchInProgressRef.current = false;
-        showNotification(`🐣 Hatched into ${baby1?.name || 'Baby Digimon'}!`);
+        showNotification(`🐣 Hatched into ${baby1?.name || 'Baby Digimon'}! Trait: ${traitSpec.name}`);
       }, 2200);
 
       return () => {
@@ -2297,11 +2318,16 @@ export default function App() {
     const baseHappyGain = food === 'meat' ? 10 : food === 'sirloin' ? 20 : food === 'berry' ? 20 : 0;
 
     setPet((prev) => {
-      const nextHunger = Math.min(100, prev.hunger + hungerGain);
+      const trait = resolvePetHatchTrait(prev);
+      const effectiveHungerGain =
+        food === 'meat' || food === 'sirloin'
+          ? Math.round(hungerGain * (1 + trait.foodBonusHungerPct))
+          : hungerGain;
+      const nextHunger = Math.min(100, prev.hunger + effectiveHungerGain);
       const overfed = (food === 'meat' || food === 'sirloin') && prev.hunger >= 95;
       const nextHappiness = forcedByScold
         ? Math.max(0, prev.happiness - 12)
-        : Math.min(100, prev.happiness + baseHappyGain + affinity.bonusHappiness);
+        : Math.min(100, prev.happiness + baseHappyGain + affinity.bonusHappiness + trait.foodBonusHappiness);
       const nextDiscipline = forcedByScold
         ? Math.min(100, (prev.discipline ?? 50) + 10)
         : overfed
@@ -2460,12 +2486,12 @@ export default function App() {
     const now = Date.now();
     const nowDate = new Date(now);
     const monName = pet.nickname?.trim() || currentSpecies?.name || 'Digimon';
-    const hasFixedBedtime = getStageBedtimeHour(pet.stage) !== null;
+    const hasFixedBedtime = getStageBedtimeHour(pet.stage, pet.hatchTrait) !== null;
 
-    if (!pet.lightsOff && hasFixedBedtime && !isWithinEarlyOrSleepWindow(pet.stage, nowDate)) {
+    if (!pet.lightsOff && hasFixedBedtime && !isWithinEarlyOrSleepWindow(pet.stage, nowDate, pet.hatchTrait)) {
       sound.playAlert();
       showNotification(
-        `⏰ ${monName} isn't sleepy yet! Sleep opens ${formatEarlyBedtimeLabel(pet.stage)} (up to 3h before bedtime).`
+        `⏰ ${monName} isn't sleepy yet! Sleep opens ${formatEarlyBedtimeLabel(pet.stage, pet.hatchTrait)} (up to 3h before bedtime).`
       );
       return;
     }
@@ -2654,13 +2680,17 @@ export default function App() {
 
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
-      const maxHp = getEffectiveBattleStats(prev, speciesObj).maxHp;
-      const nextHp = Math.max(0, Math.min(maxHp, Math.round(result.remainingHp)));
+      const baseMaxHp = getEffectiveBattleStats(prev, speciesObj).maxHp;
+      const effectiveMaxHp = Math.max(
+        baseMaxHp,
+        Math.round(baseMaxHp * getCombinedCombatBonuses(prev).hpMult)
+      );
+      const nextHp = Math.max(0, Math.min(effectiveMaxHp, Math.round(result.remainingHp)));
       const nextStreak = result.won ? (prev.currentWinStreak ?? 0) + 1 : 0;
       const updatedLifetimeWins = result.won ? getLifetimeBattlesWon(prev) + 1 : getLifetimeBattlesWon(prev);
 
       let nextProfile = bumpBondScore(prev.tamerProfile, result.won ? 3 : 0, now);
-      if (result.won && nextHp <= maxHp * 0.35) {
+      if (result.won && nextHp <= effectiveMaxHp * 0.35) {
         nextProfile = appendBondMemory(nextProfile, {
           kind: 'comeback',
           summary: `Fought off invading ${result.enemyName} in Float Mode`,
@@ -2689,7 +2719,10 @@ export default function App() {
         nextCharms = unlockCharmInList(nextCharms, 'star');
       }
 
-      return {
+      const nextShards = (prev.companionSystems?.dataShards ?? 0) + (result.dataShardsGain ?? 0);
+      const nextCores = (prev.companionSystems?.bossCores ?? 0) + (result.bossCoreGain ?? 0);
+
+      let updatedPet: PetState = {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
         battlesWon: result.won ? prev.battlesWon + 1 : prev.battlesWon,
@@ -2700,6 +2733,7 @@ export default function App() {
         battleExp: (prev.battleExp ?? 0) + result.battleExpGain,
         dpPoints: prev.dpPoints + result.dpGain,
         happiness: Math.max(0, Math.min(100, prev.happiness + result.happinessDelta)),
+        recoverySmallStock: (prev.recoverySmallStock ?? 0) + (result.recoverySmallGain ?? 0),
         currentHp: nextHp,
         lastHpRegenAt: now,
         battleHistory: [newEntry, ...(prev.battleHistory || [])].slice(0, 10),
@@ -2710,14 +2744,30 @@ export default function App() {
           ? advanceDailyBountyState(prev.dailyBounties, 'win_battles', 1, now)
           : prev.dailyBounties,
         tamerProfile: nextProfile,
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          dataShards: nextShards,
+          bossCores: nextCores,
+        },
       };
+      if ((result.assistsUsed ?? 0) > 0) {
+        updatedPet = applyMasteryDelta(updatedPet, { assistStrike: result.assistsUsed });
+      }
+      return updatedPet;
     });
 
-    showNotification(
-      result.won
-        ? `⚔️ Repelled wild ${result.enemyName}! +${result.bitsDelta} Bits · HP ${result.remainingHp}/${result.maxHp}`
-        : `💥 Knocked down by invading ${result.enemyName}! HP ${result.remainingHp}/${result.maxHp}`
-    );
+    if (result.won && result.isBossRift) {
+      triggerCelebrationBurst(['#d946ef', '#38bdf8', '#fbbf24', '#ffffff']);
+      showNotification(
+        `⚡ Boss Rift Cleared vs ${result.enemyName}! +${result.bitsDelta} Bits, +${result.dataShardsGain ?? 3} Shards, +1 Boss Core!`
+      );
+    } else {
+      showNotification(
+        result.won
+          ? `⚔️ Repelled wild ${result.enemyName}! +${result.bitsDelta} Bits${result.dataShardsGain ? ` · +${result.dataShardsGain} Shard` : ''} · HP ${result.remainingHp}/${result.maxHp}`
+          : `💥 Knocked down by invading ${result.enemyName}! HP ${result.remainingHp}/${result.maxHp}`
+      );
+    }
   };
 
   const handleFurnitureAction = (reward: FurnitureTapReward) => {
@@ -2795,9 +2845,10 @@ export default function App() {
         new Set([...existingLearned, ...outcome.newlyLearnedMoves.map((m) => m.id)])
       );
       const existingEquipped = getEquippedBattleMoves(prev, prevSpecies).map((m) => m.id);
+      const maxSlots = getMaxEquippedAttacksForPet(prev);
       const nextEquipped = [...existingEquipped];
       for (const m of outcome.newlyLearnedMoves) {
-        if (nextEquipped.length < MAX_EQUIPPED_ATTACKS && !nextEquipped.includes(m.id)) {
+        if (nextEquipped.length < maxSlots && !nextEquipped.includes(m.id)) {
           nextEquipped.push(m.id);
         }
       }
@@ -2829,7 +2880,7 @@ export default function App() {
         battleStats: outcome.nextStats,
         currentHp: nextCurrentHp,
         learnedAttackIds: nextLearned,
-        equippedAttackIds: nextEquipped.slice(0, MAX_EQUIPPED_ATTACKS),
+        equippedAttackIds: nextEquipped.slice(0, maxSlots),
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
     });
@@ -2980,7 +3031,7 @@ export default function App() {
           equippedAttackIds: currentEquipped.filter((id) => id !== moveId),
         };
       }
-      if (currentEquipped.length >= MAX_EQUIPPED_ATTACKS) {
+      if (currentEquipped.length >= getMaxEquippedAttacksForPet(prev)) {
         return prev;
       }
       return {
@@ -3133,7 +3184,10 @@ export default function App() {
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const baseBattle = getEffectiveBattleStats(prev, speciesObj);
-      const maxHp = baseBattle.maxHp;
+      const maxHp = Math.max(
+        baseBattle.maxHp,
+        Math.round(baseBattle.maxHp * getCombinedCombatBonuses(prev).hpMult)
+      );
       const nextHp =
         typeof remainingHp === 'number'
           ? Math.max(0, Math.min(maxHp, Math.round(remainingHp)))
@@ -3297,7 +3351,10 @@ export default function App() {
       const shouldAutoEquip = unlockedRelicInfo && prev.eggId === unlockedRelicInfo.eggId;
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const baseBattle = getEffectiveBattleStats(prev, speciesObj);
-      const maxHp = baseBattle.maxHp;
+      const maxHp = Math.max(
+        baseBattle.maxHp,
+        Math.round(baseBattle.maxHp * getCombinedCombatBonuses(prev).hpMult)
+      );
       const nextHp =
         typeof result.remainingHp === 'number'
           ? Math.max(0, Math.min(maxHp, Math.round(result.remainingHp)))
@@ -3972,7 +4029,10 @@ export default function App() {
       showNotification(`Unequipped ${spec.name}.`);
       return;
     }
-    if (equipped.length >= maxSlots) {
+    const familyRoot = getChipFamilyRoot(chipId);
+    const filteredSameFamily = equipped.filter((id) => getChipFamilyRoot(id) !== familyRoot);
+    const swappedSibling = filteredSameFamily.length < equipped.length;
+    if (!swappedSibling && equipped.length >= maxSlots) {
       sound.playAlert();
       showNotification(`Chip Grid full (${maxSlots}/${maxSlots} slots). Unequip one first!`);
       return;
@@ -3981,11 +4041,47 @@ export default function App() {
       ...prev,
       companionSystems: {
         ...(prev.companionSystems || {}),
-        equippedChips: [...(prev.companionSystems?.equippedChips || []), chipId],
+        equippedChips: [
+          ...(prev.companionSystems?.equippedChips || []).filter(
+            (id) => getChipFamilyRoot(id) !== familyRoot
+          ),
+          chipId,
+        ],
       },
     }));
     sound.playHappy();
-    showNotification(`⚡ Equipped ${spec.name} into Digi-Chip Grid!`);
+    showNotification(
+      swappedSibling
+        ? `⚡ Swapped ${spec.name} into Digi-Chip Grid!`
+        : `⚡ Equipped ${spec.name} into Digi-Chip Grid!`
+    );
+  };
+
+  const handleCraftChip = (chipId: DigiChipId) => {
+    const outcome = craftDigiChipOnPet(petRef.current, chipId);
+    if (!outcome) {
+      sound.playAlert();
+      showNotification('Requires base chip, Data Shards, Boss Cores, and Bits to fuse!');
+      return;
+    }
+    setPet(outcome.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#38bdf8', '#c084fc', '#fbbf24', '#ffffff']);
+    showNotification(`🛠️ Fused ${outcome.spec.name}!`);
+  };
+
+  const handleDismantleForShards = (recipeId: DismantleRecipe['id']) => {
+    const outcome = dismantleItemForShardsOnPet(petRef.current, recipeId);
+    if (!outcome) {
+      sound.playAlert();
+      showNotification('Not enough stock to dismantle.');
+      return;
+    }
+    setPet(outcome.nextPet);
+    sound.playSuccess();
+    triggerHaptic('medium');
+    showNotification(`♻️ Dismantled ${outcome.label} for +${outcome.shardsGained} Data Shards!`);
   };
 
   const handleEquipTitle = (titleId: TamerTitleId) => {
@@ -4032,6 +4128,7 @@ export default function App() {
 
     const spireBattles = Math.max(1, result.floorsCleared);
     const spireWins = Math.max(0, result.floorsCleared);
+    const shardBonus = Math.floor(result.floorsCleared / 3);
 
     let nextPet: PetState = {
       ...current,
@@ -4045,6 +4142,7 @@ export default function App() {
       companionSystems: {
         ...(current.companionSystems || {}),
         spireRecord: nextSpireRecord,
+        dataShards: (current.companionSystems?.dataShards ?? 0) + shardBonus,
       },
     };
     nextPet = applyMasteryDelta(nextPet, {
@@ -4075,8 +4173,88 @@ export default function App() {
     }
 
     showNotification(
-      `🗼 Infinity Spire Run Complete (F${result.highestFloorReached})! +${result.bitsEarned} Bits, +${result.battleExpEarned} Battle EXP!`
+      `🗼 Infinity Spire Run Complete (F${result.highestFloorReached})! +${result.bitsEarned} Bits, +${result.battleExpEarned} Battle EXP${shardBonus > 0 ? `, +${shardBonus} Data Shards` : ''}!`
     );
+  };
+
+  const handleGrandPrixComplete = (result: GrandPrixFinishResult) => {
+    const now = Date.now();
+    const gpWins = Math.max(0, result.roundsCleared);
+    const gpBattles = Math.max(1, result.roundsCleared + (result.wonTournament ? 0 : 1));
+    const speciesObj = DIGIMON_DATABASE[petRef.current.currentSpeciesId];
+
+    setPet((prev) => {
+      const sp = DIGIMON_DATABASE[prev.currentSpeciesId];
+      const baseMaxHp = getEffectiveBattleStats(prev, sp).maxHp;
+      const effectiveMaxHp = Math.max(
+        baseMaxHp,
+        Math.round(baseMaxHp * getCombinedCombatBonuses(prev).hpMult)
+      );
+      const nextHp = Math.max(0, Math.min(effectiveMaxHp, Math.round(result.remainingHp)));
+      const prevTitles = prev.companionSystems?.grandPrixTitlesWon ?? 0;
+      const prevBest = prev.companionSystems?.grandPrixBestRound ?? 0;
+
+      let nextPet: PetState = {
+        ...prev,
+        digiBits: prev.digiBits + result.bitsEarned,
+        battleExp: (prev.battleExp ?? 0) + result.battleExpEarned,
+        energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
+        lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
+        currentHp: nextHp,
+        lastHpRegenAt: now,
+        battlesTotal: prev.battlesTotal + gpBattles,
+        battlesWon: prev.battlesWon + gpWins,
+        lifetimeBattlesWon:
+          Math.max(prev.lifetimeBattlesWon ?? prev.battlesWon, prev.battlesWon) + gpWins,
+        stageBattlesTotal: (prev.stageBattlesTotal ?? 0) + gpBattles,
+        stageBattlesWon: (prev.stageBattlesWon ?? 0) + gpWins,
+        dailyBounties:
+          gpWins > 0
+            ? advanceDailyBountyState(prev.dailyBounties, 'win_battles', gpWins, now)
+            : prev.dailyBounties,
+        tamerProfile: bumpBondScore(prev.tamerProfile, result.wonTournament ? 6 : Math.max(1, gpWins * 2), now),
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.dataShardsEarned,
+          bossCores: (prev.companionSystems?.bossCores ?? 0) + result.bossCoresEarned,
+          grandPrixTitlesWon: prevTitles + (result.wonTournament ? 1 : 0),
+          grandPrixBestRound: Math.max(prevBest, result.roundsCleared),
+        },
+      };
+      nextPet = applyMasteryDelta(nextPet, {
+        perfectCombos: result.perfectHits,
+        assistStrike: result.assistUses,
+        elementWin: gpWins > 0 ? result.winElement : undefined,
+      });
+      if (result.wonTournament && sp) {
+        nextPet = appendDigiMemory(nextPet, {
+          kind: 'grand_prix_win',
+          title: 'Colosseum Grand Prix Champion',
+          subtitle: `Swept all 4 knockout rounds defeating ${result.finalOpponentName}`,
+          speciesId: sp.id,
+          digimonName: prev.nickname?.trim() || sp.name,
+          stage: prev.stage,
+          timestamp: now,
+          statSummary: `+${result.bitsEarned} Bits · +${result.dataShardsEarned} Shards`,
+        });
+      }
+      return nextPet;
+    });
+
+    if (result.wonTournament) {
+      sound.playVictory();
+      triggerHaptic('success');
+      triggerCelebrationBurst(['#fbbf24', '#38bdf8', '#f472b6', '#ffffff']);
+      showNotification(
+        `👑 GRAND PRIX CHAMPION! +${result.bitsEarned} Bits, +${result.dataShardsEarned} Shards, +${result.bossCoresEarned} Boss Core!`
+      );
+    } else if (result.roundsCleared > 0) {
+      showNotification(
+        `🏆 Grand Prix R${result.roundsCleared}/4 Cleared (${speciesObj?.name || 'Partner'})! +${result.bitsEarned} Bits, +${result.dataShardsEarned} Shards`
+      );
+    } else {
+      showNotification(`Grand Prix ended in Round 1 against ${result.finalOpponentName}.`);
+    }
   };
 
   const handlePlazaPraiseSent = (info: { targetName: string }) => {
@@ -4198,7 +4376,16 @@ export default function App() {
       globalNextHp: txResult ? txResult.globalState.remainingHp : undefined,
       globalNextMaxHp: txResult ? txResult.globalState.maxHp : undefined,
     });
-    let finalPet = raidOutcome.nextPet;
+    const raidShardsGain = 3;
+    const raidCoresGain = raidOutcome.defeatedBoss ? 1 : 0;
+    let finalPet: PetState = {
+      ...raidOutcome.nextPet,
+      companionSystems: {
+        ...(raidOutcome.nextPet.companionSystems || {}),
+        dataShards: (raidOutcome.nextPet.companionSystems?.dataShards ?? 0) + raidShardsGain,
+        bossCores: (raidOutcome.nextPet.companionSystems?.bossCores ?? 0) + raidCoresGain,
+      },
+    };
     if (raidOutcome.defeatedBoss && speciesObj) {
       const tpl = getWeeklyRaidBossTemplate(now);
       const clearedTierLabel = txResult
@@ -4387,6 +4574,7 @@ export default function App() {
       eggId: egg.id,
       currentSpeciesId: starterSpecies,
       stage: 'egg',
+      hatchTrait: rollRandomHatchTrait(),
       nickname: cleanNickname,
       playerName: playerName !== undefined ? playerName.trim() : (prev.playerName || ''),
       tamerProfile: prev.tamerProfile,
@@ -4490,7 +4678,7 @@ export default function App() {
     const starterMoves = getStarterTechniqueIdsForSpecies(chosen, eggId);
     const stageMoves = getOpponentTechniquesForSpecies(chosen).map((m) => m.id);
     const learnedIds = Array.from(new Set([...starterMoves, ...stageMoves]));
-    const equippedIds = stageMoves.slice(0, MAX_EQUIPPED_ATTACKS);
+    const equippedIds = stageMoves.slice(0, getMaxEquippedAttacksForPet(baseSource));
 
     const sandboxPet: PetState = {
       ...baseSource,
@@ -6209,6 +6397,10 @@ export default function App() {
           setIsColosseumOpen(false);
           setIsSpireOpen(true);
         }}
+        onOpenGrandPrix={() => {
+          setIsColosseumOpen(false);
+          setIsGrandPrixOpen(true);
+        }}
         onRecordCombatStats={handleRecordCombatStats}
       />
 
@@ -6298,6 +6490,8 @@ export default function App() {
         onToggleEquipChip={handleToggleEquipChip}
         onEquipTitle={handleEquipTitle}
         onClaimChallenge={handleClaimMasteryChallenge}
+        onCraftChip={handleCraftChip}
+        onDismantleForShards={handleDismantleForShards}
       />
 
       <PartnerDigestModal
@@ -6318,6 +6512,15 @@ export default function App() {
         species={currentSpecies}
         authUser={authUser}
         onCompleteRun={handleSpireComplete}
+        onUseRecoveryItem={handleUseRecoveryItem}
+      />
+
+      <GrandPrixModal
+        isOpen={isGrandPrixOpen}
+        onClose={() => setIsGrandPrixOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        onCompleteGrandPrix={handleGrandPrixComplete}
         onUseRecoveryItem={handleUseRecoveryItem}
       />
 

@@ -51,10 +51,12 @@ import {
   Send,
   LayoutGrid,
   Monitor,
+  Shield,
   Swords,
   X
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
+import { getCombinedCombatBonuses } from '../utils/digiChipsAndMastery';
 import { fetchDigimonAiDialogue, getContextualQuote, DigimonChatTurn } from '../utils/digimonPersonality';
 import { digimonVoice, resolveDigimonVoiceProfile, unlockVoiceAudio } from '../utils/digimonVoice';
 import {
@@ -93,11 +95,17 @@ export interface FloatInvasionResult {
   battleExpGain: number;
   dpGain: number;
   happinessDelta: number;
+  isBossRift?: boolean;
+  dataShardsGain?: number;
+  bossCoreGain?: number;
+  recoverySmallGain?: number;
+  assistsUsed?: number;
 }
 
 interface FloatInvasionState {
   id: number;
   phase: 'intro' | 'fighting' | 'resolved';
+  isBossRift: boolean;
   enemySpecies: DigimonSpecies;
   enemyName: string;
   enemyStage: DigimonStage;
@@ -125,6 +133,13 @@ interface FloatInvasionState {
   enemyMovePower: number;
   enemyMoveElement: AttackElement;
   nextAttacker: 'player' | 'enemy';
+  playerGuardReady: boolean;
+  lastAssistAt: number;
+  assistsUsed: number;
+  assistFeedbackText: string | null;
+  playerCritBonus: number;
+  playerLifestealPct: number;
+  playerBitsMult: number;
   activeStrike: {
     attacker: 'player' | 'enemy';
     damage: number;
@@ -1311,12 +1326,30 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         sinceLastInvasionMs >= 65000 &&
         roll < 0.22
       ) {
+        const combatBonuses = getCombinedCombatBonuses(pet);
         const playerEffective = getEffectiveBattleStats(pet, species);
-        const startHp = getEffectivePetCurrentHp(pet, playerEffective.maxHp);
+        const playerMaxHp = Math.max(40, Math.round(playerEffective.maxHp * combatBonuses.hpMult));
+        const startHp = Math.min(playerMaxHp, getEffectivePetCurrentHp(pet, playerEffective.maxHp));
         if (startHp > 0) {
+          const isBossRift = Math.random() < 0.22;
           let match = pickColosseumCpuOpponent(pet.stage, pet.currentSpeciesId, DIGIMON_DATABASE);
           if (match.species.stage === 'egg') {
             match = pickColosseumCpuOpponent('rookie', pet.currentSpeciesId, DIGIMON_DATABASE);
+          }
+          if (isBossRift) {
+            const bossCandidates = Object.values(DIGIMON_DATABASE).filter(
+              (s) =>
+                (s.stage === 'mega' || s.stage === 'ultimate') &&
+                s.id !== pet.currentSpeciesId
+            );
+            if (bossCandidates.length > 0) {
+              const bossPick = bossCandidates[Math.floor(Math.random() * bossCandidates.length)];
+              match = {
+                ...match,
+                species: bossPick,
+                stageGap: getStageOrderIndex(bossPick.stage) - getStageOrderIndex(pet.stage),
+              };
+            }
           }
           const enemySp = match.species;
           const enemyStats = computeColosseumOpponentStats({
@@ -1324,13 +1357,12 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             playerEffective,
             playerSpecies: species,
           });
-          // Wild ambushers hit authentically hard if partner is under-trained
-          const isUntrainedBonus =
-            match.stageGap >= 0 ? 1.06 : 0.96;
-          const enemyMaxHp = Math.max(45, Math.round(enemyStats.maxHp * isUntrainedBonus));
-          const enemyOffense = Math.max(12, Math.round(enemyStats.offense * isUntrainedBonus));
-          const enemyDefense = Math.max(10, Math.round(enemyStats.defense * isUntrainedBonus));
-          const enemySpeed = Math.max(10, Math.round(enemyStats.speed));
+          // Wild ambushers & Boss Rifts hit authentically hard if partner is under-trained
+          const difficultyMult = isBossRift ? 1.18 : match.stageGap >= 0 ? 1.06 : 0.96;
+          const enemyMaxHp = Math.max(45, Math.round(enemyStats.maxHp * difficultyMult));
+          const enemyOffense = Math.max(12, Math.round(enemyStats.offense * difficultyMult));
+          const enemyDefense = Math.max(10, Math.round(enemyStats.defense * difficultyMult));
+          const enemySpeed = Math.max(10, Math.round(enemyStats.speed * (isBossRift ? 1.06 : 1.0)));
 
           const p = physicsRef.current;
           const battleRowY = isFlying
@@ -1363,16 +1395,26 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           const eElement = getSpeciesElementType(enemySp);
           const eMoveElement = eTechs[0]?.element || eElement;
 
+          const pAtk = Math.round(playerEffective.offense * combatBonuses.atkMult);
+          const pDef = Math.round(playerEffective.defense * combatBonuses.defMult);
+          const pSpd = Math.round(playerEffective.speed * combatBonuses.spdMult);
+
           lastInvasionAtRef.current = now;
           sound.playAlert();
           triggerHaptic('heavy');
           triggerFloatMicroMood('annoyed', 2200);
           setDustMote(null);
-          showShortSpeech(`⚠️ Wild ${enemySp.name} invaded!`, 2400);
+          showShortSpeech(
+            isBossRift
+              ? `⚠️ BOSS RIFT: ${enemySp.name} tore open! Tap to Assist!`
+              : `⚠️ Wild ${enemySp.name} invaded!`,
+            2600
+          );
 
           setFloatInvasion({
             id: now,
             phase: 'intro',
+            isBossRift,
             enemySpecies: enemySp,
             enemyName: enemySp.name,
             enemyStage: enemySp.stage,
@@ -1381,13 +1423,13 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             enemyFacing: 'left',
             enemyAction: 'idle',
             playerHp: startHp,
-            playerMaxHp: playerEffective.maxHp,
+            playerMaxHp,
             startingPlayerHp: startHp,
             enemyHp: enemyMaxHp,
             enemyMaxHp,
-            playerOffense: playerEffective.offense,
-            playerDefense: playerEffective.defense,
-            playerSpeed: playerEffective.speed,
+            playerOffense: pAtk,
+            playerDefense: pDef,
+            playerSpeed: pSpd,
             enemyOffense,
             enemyDefense,
             enemySpeed,
@@ -1399,14 +1441,23 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             enemyMoveName: eMoveName,
             enemyMovePower: eMovePower,
             enemyMoveElement: eMoveElement,
-            nextAttacker: playerEffective.speed >= enemySpeed ? 'player' : 'enemy',
+            nextAttacker: pSpd >= enemySpeed ? 'player' : 'enemy',
+            playerGuardReady: false,
+            lastAssistAt: 0,
+            assistsUsed: 0,
+            assistFeedbackText: null,
+            playerCritBonus: combatBonuses.critChanceBonus,
+            playerLifestealPct: combatBonuses.lifestealPct,
+            playerBitsMult: combatBonuses.bitsMult,
             activeStrike: null,
             playerLunging: false,
             enemyLunging: false,
             playerHurtFlash: false,
             enemyHurtFlash: false,
             won: null,
-            bannerText: `WILD ${enemySp.name.toUpperCase()} (${enemySp.stage.toUpperCase()}) INVADED!`,
+            bannerText: isBossRift
+              ? `BOSS RIFT: ${enemySp.name.toUpperCase()} (${enemySp.stage.toUpperCase()})!`
+              : `WILD ${enemySp.name.toUpperCase()} (${enemySp.stage.toUpperCase()}) INVADED!`,
           });
           return;
         }
@@ -1574,13 +1625,22 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       const defEl = isPlayerTurn ? prev.enemyElement : prev.playerElement;
 
       const elMult = getElementDamageMultiplier(moveEl, defEl);
-      const crit = Math.random() < Math.min(0.28, 0.08 + spd / 1200);
+      const critChance = Math.min(0.45, 0.08 + spd / 1200 + (isPlayerTurn ? prev.playerCritBonus : 0));
+      const crit = Math.random() < critChance;
       const variance = 0.9 + Math.random() * 0.22;
       const rawBase = Math.max(10, atk * 0.68 - def * 0.28) * (0.85 + power / 110);
-      const dmg = Math.max(6, Math.round(rawBase * elMult * (crit ? 1.45 : 1) * variance));
+      const guardedEnemyHit = !isPlayerTurn && prev.playerGuardReady;
+      const dmg = Math.max(
+        guardedEnemyHit ? 3 : 6,
+        Math.round(rawBase * elMult * (crit ? 1.45 : 1) * variance * (guardedEnemyHit ? 0.4 : 1))
+      );
 
+      const vampHeal =
+        isPlayerTurn && prev.playerLifestealPct > 0 ? Math.round(dmg * prev.playerLifestealPct) : 0;
       const nextEnemyHp = isPlayerTurn ? Math.max(0, prev.enemyHp - dmg) : prev.enemyHp;
-      const nextPlayerHp = isPlayerTurn ? prev.playerHp : Math.max(0, prev.playerHp - dmg);
+      const nextPlayerHp = isPlayerTurn
+        ? Math.min(prev.playerMaxHp, prev.playerHp + vampHeal)
+        : Math.max(0, prev.playerHp - dmg);
       const ended = nextEnemyHp <= 0 || nextPlayerHp <= 0;
       const playerWon = ended ? nextEnemyHp <= 0 : false;
 
@@ -1616,10 +1676,18 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       if (ended) {
         const damageTaken = Math.max(0, prev.startingPlayerHp - nextPlayerHp);
         const enemyIdx = Math.max(1, getStageOrderIndex(prev.enemyStage));
-        const bitsDelta = playerWon ? Math.max(18, 22 + enemyIdx * 14) : 0;
-        const battleExpGain = playerWon ? Math.max(12, 10 + enemyIdx * 7) : 4;
-        const dpGain = playerWon ? 4 + enemyIdx : 1;
-        const happinessDelta = playerWon ? 4 : -12;
+        const baseWinBits = prev.isBossRift ? 48 + enemyIdx * 18 : Math.max(18, 22 + enemyIdx * 14);
+        const bitsDelta = playerWon ? Math.round(baseWinBits * prev.playerBitsMult) : 0;
+        const battleExpGain = playerWon
+          ? prev.isBossRift
+            ? 34 + enemyIdx * 10
+            : Math.max(12, 10 + enemyIdx * 7)
+          : 4;
+        const dpGain = playerWon ? (prev.isBossRift ? 8 + enemyIdx : 4 + enemyIdx) : 1;
+        const happinessDelta = playerWon ? (prev.isBossRift ? 8 : 4) : -12;
+        const dataShardsGain = playerWon ? (prev.isBossRift ? 3 : 1) : 0;
+        const bossCoreGain = playerWon && prev.isBossRift ? 1 : 0;
+        const recoverySmallGain = playerWon && prev.isBossRift ? 1 : 0;
 
         if (resolvedInvasionIdRef.current !== invId) {
           resolvedInvasionIdRef.current = invId;
@@ -1635,6 +1703,11 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             battleExpGain,
             dpGain,
             happinessDelta,
+            isBossRift: prev.isBossRift,
+            dataShardsGain,
+            bossCoreGain,
+            recoverySmallGain,
+            assistsUsed: prev.assistsUsed,
           });
         }
 
@@ -1644,8 +1717,10 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           setCurrentAction('happy');
           triggerFloatMicroMood('purr', 2600);
           showShortSpeech(
-            `Beat wild ${prev.enemyName}! +${bitsDelta} Bits (${nextPlayerHp}/${prev.playerMaxHp} HP)`,
-            3800
+            prev.isBossRift
+              ? `BOSS RIFT CLEARED! +${bitsDelta} Bits, +3 Shards, +1 Core!`
+              : `Beat wild ${prev.enemyName}! +${bitsDelta} Bits (${nextPlayerHp}/${prev.playerMaxHp} HP)`,
+            4000
           );
         } else {
           sound.playFaint();
@@ -1669,6 +1744,8 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           won: playerWon,
           playerHp: nextPlayerHp,
           enemyHp: nextEnemyHp,
+          playerGuardReady: false,
+          assistFeedbackText: guardedEnemyHit ? 'GUARDED! -60%' : null,
           enemyAction: playerWon ? 'sick' : 'happy',
           playerLunging: isPlayerTurn,
           enemyLunging: !isPlayerTurn,
@@ -1682,7 +1759,9 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             nonce: Date.now(),
           },
           bannerText: playerWon
-            ? `VICTORY! +${bitsDelta} BITS · HP ${nextPlayerHp}/${prev.playerMaxHp}`
+            ? prev.isBossRift
+              ? `RIFT CLEARED! +${bitsDelta} BITS · +3 SHARDS · +1 CORE`
+              : `VICTORY! +${bitsDelta} BITS · HP ${nextPlayerHp}/${prev.playerMaxHp}`
             : `DEFEATED BY ${prev.enemyName.toUpperCase()}! HP 0/${prev.playerMaxHp}`,
         });
         return;
@@ -1693,6 +1772,8 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         playerHp: nextPlayerHp,
         enemyHp: nextEnemyHp,
         nextAttacker: isPlayerTurn ? 'enemy' : 'player',
+        playerGuardReady: guardedEnemyHit ? false : prev.playerGuardReady,
+        assistFeedbackText: guardedEnemyHit ? 'GUARDED! -60%' : null,
         enemyAction: isPlayerTurn ? 'sick' : 'happy',
         playerLunging: isPlayerTurn,
         enemyLunging: !isPlayerTurn,
@@ -2011,7 +2092,154 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     triggerSpeech(clean);
   };
 
+  const triggerFloatInvasionAssist = () => {
+    const cur = floatInvasionRef.current;
+    if (!cur || cur.phase !== 'fighting') return;
+    const now = Date.now();
+    if (now - cur.lastAssistAt < 1800) return;
+
+    if (cur.nextAttacker === 'enemy') {
+      sound.playButton();
+      triggerHaptic('light');
+      setFloatInvasion((prev) =>
+        prev && prev.id === cur.id && prev.phase === 'fighting'
+          ? {
+              ...prev,
+              playerGuardReady: true,
+              lastAssistAt: now,
+              assistsUsed: prev.assistsUsed + 1,
+              assistFeedbackText: 'GUARD READY (-60%)!',
+            }
+          : prev
+      );
+      return;
+    }
+
+    const elMult = getElementDamageMultiplier(cur.playerMoveElement, cur.enemyElement);
+    const pulseDmg = Math.max(8, Math.round(cur.playerOffense * 0.42 * elMult));
+    const nextEnemyHp = Math.max(0, cur.enemyHp - pulseDmg);
+    const wonOnPulse = nextEnemyHp <= 0;
+    const nextAssistsUsed = cur.assistsUsed + 1;
+
+    sound.playBlast();
+    triggerHaptic('medium');
+    setCurrentAction('happy');
+
+    if (wonOnPulse) {
+      const damageTaken = Math.max(0, cur.startingPlayerHp - cur.playerHp);
+      const enemyIdx = Math.max(1, getStageOrderIndex(cur.enemyStage));
+      const baseWinBits = cur.isBossRift ? 48 + enemyIdx * 18 : Math.max(18, 22 + enemyIdx * 14);
+      const bitsDelta = Math.round(baseWinBits * cur.playerBitsMult);
+      const battleExpGain = cur.isBossRift ? 34 + enemyIdx * 10 : Math.max(12, 10 + enemyIdx * 7);
+      const dpGain = cur.isBossRift ? 8 + enemyIdx : 4 + enemyIdx;
+      const happinessDelta = cur.isBossRift ? 8 : 4;
+      const dataShardsGain = cur.isBossRift ? 3 : 1;
+      const bossCoreGain = cur.isBossRift ? 1 : 0;
+      const recoverySmallGain = cur.isBossRift ? 1 : 0;
+
+      if (resolvedInvasionIdRef.current !== cur.id) {
+        resolvedInvasionIdRef.current = cur.id;
+        onFloatInvasionCompleteRef.current?.({
+          won: true,
+          enemySpeciesId: cur.enemySpecies.id,
+          enemyName: cur.enemyName,
+          enemyStage: cur.enemyStage,
+          remainingHp: cur.playerHp,
+          maxHp: cur.playerMaxHp,
+          damageTaken,
+          bitsDelta,
+          battleExpGain,
+          dpGain,
+          happinessDelta,
+          isBossRift: cur.isBossRift,
+          dataShardsGain,
+          bossCoreGain,
+          recoverySmallGain,
+          assistsUsed: nextAssistsUsed,
+        });
+      }
+
+      sound.playVictory();
+      triggerHaptic('success');
+      triggerFloatMicroMood('purr', 2600);
+      showShortSpeech(
+        cur.isBossRift
+          ? `ASSIST KO! BOSS RIFT CLEARED! +${bitsDelta} Bits, +3 Shards, +1 Core!`
+          : `Assist KO vs ${cur.enemyName}! +${bitsDelta} Bits`,
+        4000
+      );
+
+      setFloatInvasion((prev) =>
+        prev && prev.id === cur.id
+          ? {
+              ...prev,
+              phase: 'resolved',
+              won: true,
+              enemyHp: 0,
+              lastAssistAt: now,
+              assistsUsed: nextAssistsUsed,
+              assistFeedbackText: 'ASSIST KO!',
+              enemyAction: 'sick',
+              playerLunging: true,
+              enemyHurtFlash: true,
+              activeStrike: {
+                attacker: 'player',
+                damage: pulseDmg,
+                crit: true,
+                moveName: 'Assist Pulse',
+                nonce: now,
+              },
+              bannerText: cur.isBossRift
+                ? `RIFT CLEARED! +${bitsDelta} BITS · +3 SHARDS · +1 CORE`
+                : `VICTORY! +${bitsDelta} BITS · HP ${prev.playerHp}/${prev.playerMaxHp}`,
+            }
+          : prev
+      );
+      window.setTimeout(() => {
+        setFloatInvasion((c) => (c && c.id === cur.id ? null : c));
+        setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+      }, 3400);
+      return;
+    }
+
+    setFloatInvasion((prev) =>
+      prev && prev.id === cur.id && prev.phase === 'fighting'
+        ? {
+            ...prev,
+            enemyHp: nextEnemyHp,
+            lastAssistAt: now,
+            assistsUsed: nextAssistsUsed,
+            assistFeedbackText: `ASSIST PULSE -${pulseDmg}!`,
+            playerLunging: true,
+            enemyHurtFlash: true,
+            enemyAction: 'sick',
+            activeStrike: {
+              attacker: 'player',
+              damage: pulseDmg,
+              crit: false,
+              moveName: 'Assist Pulse',
+              nonce: now,
+            },
+          }
+        : prev
+    );
+    window.setTimeout(() => {
+      setFloatInvasion((prev) =>
+        prev && prev.id === cur.id
+          ? { ...prev, playerLunging: false, enemyHurtFlash: false, enemyAction: 'idle' }
+          : prev
+      );
+      setCurrentAction(petVitalsRef.current.isSick ? 'sick' : 'idle');
+    }, 320);
+  };
+
   const handleSpriteClick = () => {
+    if (floatInvasionRef.current) {
+      if (floatInvasionRef.current.phase === 'fighting') {
+        triggerFloatInvasionAssist();
+      }
+      return;
+    }
     const now = Date.now();
     if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
 
@@ -2723,10 +2951,12 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
                   ? floatInvasion.won
                     ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200'
                     : 'bg-rose-950/95 border-rose-400 text-rose-200'
+                  : floatInvasion.isBossRift
+                  ? 'bg-purple-950/95 border-fuchsia-400 text-fuchsia-200'
                   : 'bg-rose-950/95 border-amber-400 text-amber-200'
               }`}
             >
-              <Swords className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+              <Swords className={`w-3.5 h-3.5 shrink-0 ${floatInvasion.isBossRift ? 'text-fuchsia-300' : 'text-amber-300'}`} />
               <span className="truncate">{floatInvasion.bannerText}</span>
             </motion.div>
 
@@ -2745,16 +2975,30 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               className="fixed top-0 left-0 z-30 flex flex-col items-center pointer-events-none select-none"
             >
               {/* Enemy Name & HP Bar */}
-              <div className="mb-1 px-2 py-0.5 rounded-lg bg-slate-950/95 border border-rose-500/70 shadow-lg min-w-[96px]">
-                <div className="flex items-center justify-between gap-1.5 text-[9px] font-chakra font-bold text-rose-200 tabular-nums">
-                  <span className="truncate max-w-[64px]">{floatInvasion.enemyName}</span>
+              <div
+                className={`mb-1 px-2 py-0.5 rounded-lg bg-slate-950/95 border shadow-lg min-w-[96px] ${
+                  floatInvasion.isBossRift ? 'border-fuchsia-400/85' : 'border-rose-500/70'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between gap-1.5 text-[9px] font-chakra font-bold tabular-nums ${
+                    floatInvasion.isBossRift ? 'text-fuchsia-200' : 'text-rose-200'
+                  }`}
+                >
+                  <span className="truncate max-w-[64px]">
+                    {floatInvasion.isBossRift ? 'RIFT ' : ''}{floatInvasion.enemyName}
+                  </span>
                   <span>
                     {floatInvasion.enemyHp}/{floatInvasion.enemyMaxHp}
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5">
                   <div
-                    className="h-full bg-gradient-to-r from-rose-500 to-orange-400 transition-all duration-300"
+                    className={`h-full transition-all duration-300 ${
+                      floatInvasion.isBossRift
+                        ? 'bg-gradient-to-r from-fuchsia-500 to-purple-400'
+                        : 'bg-gradient-to-r from-rose-500 to-orange-400'
+                    }`}
                     style={{
                       width: `${Math.max(0, Math.min(100, (floatInvasion.enemyHp / Math.max(1, floatInvasion.enemyMaxHp)) * 100))}%`,
                     }}
@@ -2778,7 +3022,15 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
                 )}
               </AnimatePresence>
 
-              <div className={`transition-transform duration-150 ${floatInvasion.enemyHurtFlash ? 'brightness-200 saturate-200' : ''}`}>
+              <div
+                className={`transition-transform duration-150 ${
+                  floatInvasion.enemyHurtFlash ? 'brightness-200 saturate-200' : ''
+                } ${
+                  floatInvasion.isBossRift
+                    ? 'drop-shadow-[0_0_12px_rgba(217,70,239,0.65)]'
+                    : ''
+                }`}
+              >
                 <DigimonSprite
                   species={floatInvasion.enemySpecies}
                   action={floatInvasion.enemyAction}
@@ -3080,6 +3332,43 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             onClick={handleSpriteClick}
           />
         </div>
+
+        {/* Tap-to-Assist Control During Float Invasion */}
+        {floatInvasion && floatInvasion.phase === 'fighting' && !isOffScreenHidden && (
+          <div className="mt-1.5 flex flex-col items-center gap-1 z-40 pointer-events-auto">
+            {floatInvasion.assistFeedbackText && (
+              <div className="px-2 py-0.5 rounded bg-slate-950/90 border border-cyan-400/70 font-pixel text-[8px] text-cyan-200 whitespace-nowrap shadow">
+                {floatInvasion.assistFeedbackText}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerFloatInvasionAssist();
+              }}
+              className={`min-h-[44px] px-3 py-1.5 rounded-xl border font-chakra font-bold text-[11px] shadow-xl flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform whitespace-nowrap ${
+                floatInvasion.playerGuardReady
+                  ? 'bg-sky-500 border-sky-300 text-slate-950'
+                  : floatInvasion.nextAttacker === 'enemy'
+                  ? 'bg-cyan-950/95 hover:bg-cyan-900 border-cyan-400 text-cyan-200'
+                  : 'bg-amber-950/95 hover:bg-amber-900 border-amber-400 text-amber-200'
+              }`}
+            >
+              {floatInvasion.nextAttacker === 'enemy' ? (
+                <>
+                  <Shield className="w-3.5 h-3.5 shrink-0" />
+                  <span>{floatInvasion.playerGuardReady ? 'GUARD SET' : 'ASSIST GUARD'}</span>
+                </>
+              ) : (
+                <>
+                  <Swords className="w-3.5 h-3.5 shrink-0" />
+                  <span>ASSIST PULSE</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* Compact Double-Tap 4-Button Care HUD Below Digimon */}
         <AnimatePresence>

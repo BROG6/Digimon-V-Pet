@@ -101,7 +101,7 @@ import {
   resolveAdventureTimeOfDay,
   saveAdventureTimePref,
 } from '../utils/dayNightCycle';
-import { getChipCombatBonuses } from '../utils/digiChipsAndMastery';
+import { getCombinedCombatBonuses } from '../utils/digiChipsAndMastery';
 import {
   AlertTriangle,
   Bot,
@@ -346,8 +346,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const timingComboRef = useRef<number>(0);
   const perfectHitsRef = useRef<number>(0);
   const chipBonuses = useMemo(
-    () => getChipCombatBonuses(pet.companionSystems?.equippedChips),
-    [pet.companionSystems?.equippedChips]
+    () => getCombinedCombatBonuses(pet),
+    [pet]
   );
   const [autoBattle, setAutoBattle] = useState<boolean>(false);
   const [assistUsedThisBattle, setAssistUsedThisBattle] = useState<boolean>(false);
@@ -646,6 +646,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     perfectHitsRef.current = 0;
     const stats = getEffectiveBattleStats(pet, species);
     const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
     const startingHp = Math.min(
       chipMaxHp,
       Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp) + forkEffectRef.current.hpBoost)
@@ -662,13 +663,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: stats.maxMp,
-      maxMp: stats.maxMp,
+      mp: chipMaxMp,
+      maxMp: chipMaxMp,
       sp: Math.min(100, forkEffectRef.current.bonusSp),
       atk: Math.round(stats.offense * chipBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: stats.brains,
+      brains: Math.round(stats.brains * chipBonuses.brainsMult),
       signatureMove: species.signatureMove,
       equippedMoves,
       isPlayer: true,
@@ -1463,7 +1464,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         strengthGained: activeWave.strengthReward + (isFirstClearOfWave ? 2 : 0),
         dpGained: activeWave.dpReward + (isFirstClearOfWave ? 5 : 0),
         effortGained: activeWave.effortReward,
-        bitsGained: activeWave.bitsReward + supplyCacheBonusBits + (isFirstClearOfWave ? 20 : 0) + forkBonusBits,
+        bitsGained: Math.round(
+          (activeWave.bitsReward + supplyCacheBonusBits + (isFirstClearOfWave ? 20 : 0) + forkBonusBits) *
+            chipBonuses.bitsMult
+        ),
         meatGained: activeWave.meatDrop + supplyCacheBonusMeat,
         vitaminsGained: activeWave.vitaminDrop + supplyCacheBonusVit,
         mushroomGained: walkMushrooms + battleFood.mushroom,

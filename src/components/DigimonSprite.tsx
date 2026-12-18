@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { DigimonSpecies, DigiEggInfo, SpriteMicroMood } from '../types/digimon';
+import { DigimonSpecies, DigiEggInfo, PartnerAuraId, SpriteMicroMood } from '../types/digimon';
 import { 
   YUKIMIBOTAMON_SPRITESHEET_PATH,
   BOTAMON_FRAMES 
@@ -8,6 +8,7 @@ import {
 import { NEW_DIGIMON_SPRITES, SpriteFrame } from '../utils/newDigimonSprites';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
 import { PixelBerryIcon, PixelMeatIcon, PixelMushroomIcon, PixelSirloinIcon, PixelVitaminIcon } from './PixelItemIcons';
+import { PartnerAuraLayer } from './PartnerAuraLayer';
 
 // Cached HTMLImageElement loader so spritesheet frames blit onto native-pixel canvases
 // without reallocating oversized DOM/GPU textures mid-attack.
@@ -439,6 +440,7 @@ interface DigimonSpriteProps {
   canEvolve?: boolean;
   showMoodIndicator?: boolean;
   microMood?: SpriteMicroMood | null;
+  auraId?: PartnerAuraId | null;
   onClick?: () => void;
   className?: string;
 }
@@ -783,6 +785,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   canEvolve,
   showMoodIndicator = true,
   microMood = null,
+  auraId = null,
   onClick,
   className = '',
 }) => {
@@ -1643,6 +1646,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                     }}
                   />
                 )}
+                {!lcdMode && <PartnerAuraLayer auraId={auraId} />}
                 <div className={`relative w-full h-full ${spriteInteractionCss}`}>
                   <PixelSpriteFrame
                     sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
@@ -1780,6 +1784,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                   }}
                 />
               )}
+              {!lcdMode && <PartnerAuraLayer auraId={auraId} />}
               <div className={`relative w-full h-full ${legacyInteractionCss}`}>
                 <PixelSpriteFrame
                   sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
@@ -1850,7 +1855,8 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             : ''
         }`}
       >
-        <svg viewBox="0 0 110 100" className="w-20 h-20 overflow-visible pixel-art">
+        {!lcdMode && <PartnerAuraLayer auraId={auraId} />}
+        <svg viewBox="0 0 110 100" className="relative w-20 h-20 overflow-visible pixel-art">
           <ellipse cx="55" cy="56" rx="24" ry="22" fill={fallbackColor} stroke="#0f172a" strokeWidth="3.5" />
           <ellipse cx="55" cy="62" rx="14" ry="12" fill="#fef08a" stroke="#0f172a" strokeWidth="2" />
           <circle cx="45" cy="48" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="1.5" />

@@ -43,10 +43,12 @@ import {
   getAssistAttributeBonusLabel,
   resolveAssistStrike,
 } from '../utils/digiFarm';
+import { rollRandomSkillScrollId } from '../utils/techniqueMastery';
 import { sound, triggerHaptic } from '../utils/audio';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
+import { getActivePartnerAura } from '../utils/companionAddons';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 
 export interface GrandPrixFinishResult {
@@ -62,6 +64,8 @@ export interface GrandPrixFinishResult {
   perfectHits: number;
   assistUses: number;
   winElement?: AttackElement;
+  skillScrollIds?: string[];
+  moveUsageCounts?: Record<string, number>;
 }
 
 interface GrandPrixRoundEntry {
@@ -212,6 +216,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
   const timingIdRef = useRef<number>(1);
   const roundCompleteRef = useRef<boolean>(false);
   const reportedRef = useRef<boolean>(false);
+  const moveUsageCountsRef = useRef<Record<string, number>>({});
 
   const combatBonuses = useMemo(() => getCombinedCombatBonuses(pet), [pet]);
   const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
@@ -334,6 +339,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
     }) => {
       if (!reportedRef.current) {
         reportedRef.current = true;
+        const skillScrollIds = payload.champion ? [rollRandomSkillScrollId()] : [];
         onCompleteGrandPrix({
           roundsCleared: payload.cleared,
           wonTournament: payload.champion,
@@ -347,6 +353,8 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
           perfectHits: payload.pHits,
           assistUses: payload.aUses,
           winElement: species ? getSpeciesElementType(species) : undefined,
+          skillScrollIds,
+          moveUsageCounts: { ...moveUsageCountsRef.current },
         });
       }
       setPhase('summary');
@@ -362,6 +370,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
     sound.playButton();
     const freshBracket = generateGrandPrixBracket(pet);
     reportedRef.current = false;
+    moveUsageCountsRef.current = {};
     setBracket(freshBracket);
     setRoundIndex(0);
     setRoundsCleared(0);
@@ -708,6 +717,11 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
         bonusCritChance: combatBonuses.critChanceBonus,
         timingDamageMult: timingMult,
       });
+
+      if (isTech && pending.move && !res.dodged) {
+        moveUsageCountsRef.current[pending.move.id] =
+          (moveUsageCountsRef.current[pending.move.id] || 0) + 1;
+      }
 
       let dmg = res.damage;
       if (res.isCrit && combatBonuses.critDamageBonus > 0) {
@@ -1152,7 +1166,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
             <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <div className="w-20 h-20 rounded-2xl bg-slate-900 border border-amber-500/40 flex items-center justify-center shrink-0">
-                  <DigimonSprite species={species} action="idle" scale={1.6} />
+                  <DigimonSprite species={species} action="idle" scale={1.6} auraId={getActivePartnerAura(pet)} />
                 </div>
                 <div>
                   <h4 className="font-chakra font-bold text-white text-lg">
@@ -1274,7 +1288,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
                     />
                   </div>
                   <div className="pt-2 flex justify-center">
-                    <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} />
+                    <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} auraId={getActivePartnerAura(pet)} />
                   </div>
                 </div>
 

@@ -384,8 +384,10 @@ export function evaluateCareNeeds(pet: PetState, nowMs: number = Date.now()): Ca
 export function advanceCareState(
   prev: PetState,
   now: number = Date.now(),
-  effectiveMaxHp?: number
+  effectiveMaxHp?: number,
+  regenMult: number = 1
 ): CareStepResult {
+  const safeRegenMult = Math.max(1, Number.isFinite(regenMult) ? regenMult : 1);
   const resolvedMaxHp = Math.max(1, Math.round(effectiveMaxHp ?? prev.battleStats?.maxHp ?? 100));
   const emptyEvents: CareStepEvents = {
     hungerBecameLow: false,
@@ -425,17 +427,24 @@ export function advanceCareState(
   const canStayAsleep = isWithinEarlyOrSleepWindow(prev.stage, nowDate, prev.hatchTrait);
   const hasFixedBedtime = getStageBedtimeHour(prev.stage, prev.hatchTrait) !== null;
 
+  const sleepEnergyIntervalMs = Math.round(15_000 / safeRegenMult);
+  const sleepHpIntervalMs = Math.round(
+    (prev.isSick ? HP_REGEN_AWAKE_INTERVAL_MS : HP_REGEN_SLEEP_INTERVAL_MS) / safeRegenMult
+  );
+  const awakeHpIntervalMs = Math.round(HP_REGEN_AWAKE_INTERVAL_MS / safeRegenMult);
+  const awakeEnergyIntervalMs = Math.round(ENERGY_AWAKE_REGEN_MS / safeRegenMult);
+
   // Auto-wake at 7:00 AM when morning arrives (early sleepers up to 3h before bedtime stay asleep all night)
   if (prev.lightsOff && hasFixedBedtime && !canStayAsleep) {
     const sleepAnchor = prev.lastCareCheck || now;
     const sleepElapsed = Math.max(0, Math.min(now - sleepAnchor, 12 * 3_600_000));
-    const energyGain = Math.floor((sleepElapsed / 60_000) * 4);
+    const energyGain = Math.floor((sleepElapsed / 60_000) * 4 * safeRegenMult);
     const nextEnergy = Math.min(100, prev.energy + Math.max(10, energyGain));
     const sleepHpResult = advancePassiveHpRegen(
       prev,
       now,
       resolvedMaxHp,
-      prev.isSick ? HP_REGEN_AWAKE_INTERVAL_MS : HP_REGEN_SLEEP_INTERVAL_MS
+      sleepHpIntervalMs
     );
     return {
       nextPet: {
@@ -462,19 +471,19 @@ export function advanceCareState(
   if (prev.lightsOff) {
     const sleepAnchor = prev.lastEnergyRegenAt ?? prev.lastCareCheck ?? now;
     const sleepElapsed = Math.max(0, Math.min(now - sleepAnchor, 12 * 3_600_000));
-    const pointsRecovered = Math.floor(sleepElapsed / 15_000); // +4 Energy/min while sleeping
+    const pointsRecovered = Math.floor(sleepElapsed / sleepEnergyIntervalMs); // +4 Energy/min while sleeping (scaled by regenMult)
     const nextEnergy = pointsRecovered > 0 ? Math.min(100, prev.energy + pointsRecovered) : prev.energy;
     const nextEnergyAnchor =
       nextEnergy >= 100
         ? now
         : pointsRecovered > 0
-        ? sleepAnchor + pointsRecovered * 15_000
+        ? sleepAnchor + pointsRecovered * sleepEnergyIntervalMs
         : sleepAnchor;
     const sleepHpResult = advancePassiveHpRegen(
       prev,
       now,
       resolvedMaxHp,
-      prev.isSick ? HP_REGEN_AWAKE_INTERVAL_MS : HP_REGEN_SLEEP_INTERVAL_MS
+      sleepHpIntervalMs
     );
     return {
       nextPet: {
@@ -516,7 +525,7 @@ export function advanceCareState(
     events.hungerBecameEmpty = true;
   }
 
-  // 2. Slow Passive Energy Regeneration while awake (+1 per 2 min, capped at 100)
+  // 2. Slow Passive Energy Regeneration while awake (+1 per 2 min, scaled by regenMult)
   const energyAnchor = prev.lastEnergyRegenAt ?? prev.lastCareCheck ?? now;
   const energyElapsed = Math.max(0, Math.min(now - energyAnchor, 8 * 3_600_000));
   let energy = prev.energy;
@@ -525,13 +534,13 @@ export function advanceCareState(
     energy = 100;
     lastEnergyRegenAt = now;
   } else {
-    const energyPointsToGain = Math.floor(energyElapsed / ENERGY_AWAKE_REGEN_MS);
+    const energyPointsToGain = Math.floor(energyElapsed / awakeEnergyIntervalMs);
     if (energyPointsToGain > 0) {
       energy = Math.min(100, prev.energy + energyPointsToGain);
       lastEnergyRegenAt =
         energy >= 100 || energyElapsed >= 8 * 3_600_000
           ? now
-          : energyAnchor + energyPointsToGain * ENERGY_AWAKE_REGEN_MS;
+          : energyAnchor + energyPointsToGain * awakeEnergyIntervalMs;
     }
   }
 
@@ -673,8 +682,8 @@ export function advanceCareState(
     ? Math.max(0, (prev.discipline ?? 50) - 5)
     : (prev.discipline ?? 50);
 
-  // Slow out-of-battle HP regen (halved speed when sick)
-  const awakeHpInterval = isSick ? HP_REGEN_AWAKE_INTERVAL_MS * 2 : HP_REGEN_AWAKE_INTERVAL_MS;
+  // Slow out-of-battle HP regen (halved speed when sick, accelerated by regenMult)
+  const awakeHpInterval = isSick ? awakeHpIntervalMs * 2 : awakeHpIntervalMs;
   const awakeHpResult = advancePassiveHpRegen(prev, now, resolvedMaxHp, awakeHpInterval);
 
   return {

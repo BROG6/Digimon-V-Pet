@@ -1,8 +1,23 @@
 import React, { useMemo } from 'react';
-import { BookOpen, Compass, ScrollText, Sparkles, Swords, X, Zap } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Compass,
+  Heart,
+  RefreshCw,
+  ScrollText,
+  Sparkles,
+  Swords,
+  X,
+  Zap,
+} from 'lucide-react';
 import { DigimonSpecies, PetState } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { buildPartnerDigestReport } from '../utils/partnerDigest';
+import {
+  ensurePartnerWish,
+  getActivePartnerAura,
+} from '../utils/companionAddons';
 import { sound } from '../utils/audio';
 
 interface PartnerDigestModalProps {
@@ -14,6 +29,8 @@ interface PartnerDigestModalProps {
   onOpenBounties: () => void;
   onOpenDataDash: () => void;
   onOpenColosseum: () => void;
+  onClaimWish?: () => void;
+  onRerollWish?: () => void;
 }
 
 export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
@@ -25,13 +42,19 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
   onOpenBounties,
   onOpenDataDash,
   onOpenColosseum,
+  onClaimWish,
+  onRerollWish,
 }) => {
   const report = useMemo(
     () => buildPartnerDigestReport(pet, species),
     [pet, species]
   );
+  const partnerWish = useMemo(() => ensurePartnerWish(pet), [pet]);
 
   if (!isOpen) return null;
+
+  const wishReady = !partnerWish.claimed && partnerWish.progress >= partnerWish.target;
+  const wishPct = Math.min(100, Math.round((partnerWish.progress / Math.max(1, partnerWish.target)) * 100));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
@@ -43,7 +66,7 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
               <span>Partner Journal · {report.dateKey}</span>
             </div>
             <h3 className="font-chakra font-bold text-white text-xl sm:text-2xl mt-0.5">
-              Daily Digest &amp; Evolution Recap
+              Daily Digest &amp; Partner Wishes
             </h3>
           </div>
           <button
@@ -62,7 +85,12 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
         {/* Partner Greeting Header */}
         <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex flex-col sm:flex-row items-center gap-4">
           <div className="w-24 h-24 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0">
-            <DigimonSprite species={species} action="happy" scale={1.9} />
+            <DigimonSprite
+              species={species}
+              auraId={getActivePartnerAura(pet)}
+              action="happy"
+              scale={1.9}
+            />
           </div>
           <div className="space-y-1.5 text-center sm:text-left">
             <h4 className="font-chakra font-bold text-white text-lg">
@@ -74,6 +102,84 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
             <p className="text-xs font-chakra text-slate-400">
               {report.weatherLine}
             </p>
+          </div>
+        </div>
+
+        {/* Today's Partner Wish Card */}
+        <div
+          className={`p-4 rounded-2xl border space-y-2.5 ${
+            partnerWish.claimed
+              ? 'bg-emerald-950/25 border-emerald-500/35'
+              : wishReady
+              ? 'bg-pink-950/35 border-amber-400/65 shadow-lg shadow-pink-500/10'
+              : 'bg-pink-950/20 border-pink-500/40'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Heart className="w-4 h-4 text-pink-400 shrink-0" />
+              <span className="font-chakra font-bold text-sm text-white">
+                Partner Wish: {partnerWish.title}
+              </span>
+            </div>
+            <span className="font-pixel text-[10px] text-pink-300 tabular-nums">
+              {partnerWish.progress}/{partnerWish.target}
+            </span>
+          </div>
+          <p className="text-xs font-chakra text-slate-300">{partnerWish.promptText}</p>
+          <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 ${
+                partnerWish.claimed
+                  ? 'bg-emerald-400'
+                  : wishReady
+                  ? 'bg-amber-400'
+                  : 'bg-pink-400'
+              }`}
+              style={{ width: `${wishPct}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] font-chakra text-amber-300 font-semibold">
+              Reward: +15 Mood · +12 Energy · +6 Bond · +2 Shards · +45 Bits
+            </span>
+            <div className="flex items-center gap-2">
+              {!partnerWish.claimed && partnerWish.rerollsUsedToday < 1 && onRerollWish && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onRerollWish();
+                  }}
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-chakra font-bold text-xs flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Reroll (1/day)</span>
+                </button>
+              )}
+              {partnerWish.claimed ? (
+                <span className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-chakra font-bold text-xs flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Fulfilled Today</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!wishReady || !onClaimWish}
+                  onClick={() => {
+                    sound.playSuccess();
+                    onClaimWish?.();
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-xl font-chakra font-bold text-xs cursor-pointer disabled:cursor-not-allowed ${
+                    wishReady
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                      : 'bg-slate-800 text-slate-500'
+                  }`}
+                >
+                  {wishReady ? 'Claim Wish' : 'In Progress'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

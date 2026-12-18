@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Camera, Check, Copy, Download, ExternalLink, Share2, Sparkles, Trophy, X } from 'lucide-react';
+import { Award, Camera, Check, Copy, Download, ExternalLink, Share2, Sparkles, Swords, Trophy, Users, X } from 'lucide-react';
 import { DigiMemoryEntry, DigimonSpecies, PetState } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
@@ -21,6 +21,8 @@ interface DigiMemoryModalProps {
   species?: DigimonSpecies;
   memories: DigiMemoryEntry[];
   initialPreview?: DigiMemoryEntry | null;
+  onSparLegend?: (entryId: string) => void;
+  onSetAssistSpecies?: (speciesId: string) => void;
 }
 
 const KIND_LABELS: Record<DigiMemoryEntry['kind'], string> = {
@@ -30,6 +32,7 @@ const KIND_LABELS: Record<DigiMemoryEntry['kind'], string> = {
   colosseum_streak: 'Colosseum Triumph',
   spire_clear: 'Infinity Spire Milestone',
   grand_prix_win: 'Grand Prix Championship',
+  trial_clear: 'Elemental Trial Victory',
 };
 
 export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
@@ -39,14 +42,18 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   species,
   memories,
   initialPreview = null,
+  onSparLegend,
+  onSetAssistSpecies,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const [viewMode, setViewMode] = useState<'memories' | 'hof'>('memories');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [exportedPng, setExportedPng] = useState<RenderedPngExport | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const preRenderedRef = useRef<{ key: string; exp: RenderedPngExport } | null>(null);
+  const hallOfFame = pet.companionSystems?.hallOfFame || [];
 
   useEffect(() => {
     if (!isOpen) {
@@ -234,7 +241,129 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
               </button>
             </div>
 
-            {!activeEntry ? (
+            {/* Segmented Mode Switch */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setViewMode('memories');
+                }}
+                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  viewMode === 'memories'
+                    ? 'bg-cyan-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Memories ({memories.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setViewMode('hof');
+                }}
+                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  viewMode === 'hof'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>Hall of Fame ({hallOfFame.length})</span>
+              </button>
+            </div>
+
+            {viewMode === 'hof' ? (
+              hallOfFame.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
+                  <Award className="w-12 h-12 text-amber-400/70 mx-auto" />
+                  <h4 className="font-chakra font-bold text-white text-lg">
+                    Hall of Fame Empty
+                  </h4>
+                  <p className="text-slate-400 text-sm font-chakra max-w-md mx-auto">
+                    Raise a Rookie+ partner (or battle/train) and begin a new Digi-Egg generation to enshrine your past partner here. Enshrined legends can be sparred in the Colosseum or summoned as Tag-Team Assists!
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-1">
+                  {hallOfFame.map((entry) => {
+                    const sp = DIGIMON_DATABASE[entry.speciesId];
+                    const isAssist = pet.companionSystems?.assistPartnerSpeciesId === entry.speciesId;
+                    return (
+                      <div
+                        key={entry.id}
+                        className="p-3.5 rounded-2xl bg-slate-950/85 border border-amber-500/35 flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-16 h-16 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                            {sp && (
+                              <DigimonSprite
+                                species={sp}
+                                action="happy"
+                                scale={0.76}
+                                showMoodIndicator={false}
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-pixel text-[8px]">
+                                GEN {entry.generation}
+                              </span>
+                              <span className="font-chakra font-bold text-sm text-white truncate">
+                                {entry.digimonName}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-chakra text-cyan-300 truncate">
+                              {sp?.name || entry.speciesId} · {entry.stage.toUpperCase()}
+                            </div>
+                            <div className="text-[10px] font-chakra text-slate-400 tabular-nums mt-0.5">
+                              {entry.wins}W-{entry.losses}L · HP {entry.stats.maxHp} · ATK {entry.stats.offense} · SPD {entry.stats.speed}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-slate-800/80">
+                          {onSparLegend && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playButton();
+                                onClose();
+                                onSparLegend(entry.id);
+                              }}
+                              className="flex-1 min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-200 font-chakra font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Swords className="w-3.5 h-3.5" />
+                              <span>Spar Legend</span>
+                            </button>
+                          )}
+                          {onSetAssistSpecies && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playSuccess();
+                                onSetAssistSpecies(entry.speciesId);
+                              }}
+                              className={`flex-1 min-h-[36px] px-2.5 py-1.5 rounded-xl border font-chakra font-bold text-xs flex items-center justify-center gap-1 cursor-pointer ${
+                                isAssist
+                                  ? 'bg-emerald-500/20 border-emerald-400/55 text-emerald-200'
+                                  : 'bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-400/50 text-indigo-200'
+                              }`}
+                            >
+                              <Users className="w-3.5 h-3.5" />
+                              <span>{isAssist ? 'Assist Active' : 'Set Assist'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : !activeEntry ? (
               <div className="p-8 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
                 <Trophy className="w-12 h-12 text-slate-500 mx-auto" />
                 <h4 className="font-chakra font-bold text-white text-lg">No Digi-Memories Recorded Yet</h4>

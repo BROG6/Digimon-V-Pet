@@ -365,7 +365,7 @@ export interface PetState {
   companionSystems?: CompanionSystemsState;
 }
 
-export type DigiFarmMissionId = 'forage_run' | 'ruins_patrol' | 'sovereign_recon';
+export type DigiFarmMissionId = 'forage_run' | 'ruins_patrol' | 'sovereign_recon' | 'dark_area_rift';
 
 export interface DigiFarmExpeditionSlot {
   slotIndex: number;
@@ -426,6 +426,8 @@ export interface MasteryProgressState {
   ghostWins: number;
   assistStrikes: number;
   claimedChallengeIds: string[];
+  rhythmBlitzBestScore?: number;
+  rhythmBlitzRuns?: number;
 }
 
 export interface InfinitySpireRecord {
@@ -442,7 +444,14 @@ export interface PartnerDigestState {
 
 export interface DigiMemoryEntry {
   id: string;
-  kind: 'evolution' | 'adventure_clear' | 'raid_clear' | 'colosseum_streak' | 'spire_clear' | 'grand_prix_win';
+  kind:
+    | 'evolution'
+    | 'adventure_clear'
+    | 'raid_clear'
+    | 'colosseum_streak'
+    | 'spire_clear'
+    | 'grand_prix_win'
+    | 'trial_clear';
   title: string;
   subtitle: string;
   speciesId: string;
@@ -450,6 +459,15 @@ export interface DigiMemoryEntry {
   stage: DigimonStage;
   timestamp: number;
   statSummary: string;
+}
+
+export interface LegacySparkState {
+  generation: number;
+  inheritedMoveId?: string | null;
+  bonusStatPct: number; // e.g., 2, 4, 6 ... capped at 20 (%)
+  bonusExpPct: number; // e.g., 5, 10 ... capped at 30 (%)
+  lastLegacyName?: string;
+  lastLegacyStage?: DigimonStage;
 }
 
 export interface CompanionSystemsState {
@@ -469,6 +487,122 @@ export interface CompanionSystemsState {
   bossCores?: number;
   grandPrixTitlesWon?: number;
   grandPrixBestRound?: number;
+  moveProficiency?: Record<string, number>;
+  ownedSkillScrolls?: Record<string, number>;
+  legacySparks?: LegacySparkState;
+  trialsCleared?: number;
+  bestTrialMult?: number;
+  lastWeatherCrystalAt?: number;
+  shellThemeId?: string;
+  lcdThemeId?: string;
+  hallOfFame?: HallOfFameEntry[];
+  hardwareMods?: Partial<Record<HardwareModId, number>>;
+  wantedContracts?: WantedContractsState;
+  unlockedAuras?: PartnerAuraId[];
+  equippedAura?: PartnerAuraId;
+  partnerWish?: PartnerWishState;
+  blackMarketPurchased?: BlackMarketPurchaseState;
+}
+
+export interface HallOfFameEntry {
+  id: string;
+  generation: number;
+  speciesId: string;
+  digimonName: string;
+  stage: DigimonStage;
+  crest: CrestType;
+  element: AttackElement;
+  wins: number;
+  losses: number;
+  trainingCount: number;
+  stats: BattleStats;
+  equippedAttackIds: string[];
+  retiredAt: number;
+  legacyNote?: string;
+}
+
+export type HardwareModId =
+  | 'battle_scanner'
+  | 'vitality_coil'
+  | 'lucky_extractor'
+  | 'training_overdrive';
+
+export type WantedContractCondition =
+  | 'slay_virus'
+  | 'win_no_recovery'
+  | 'win_low_hp'
+  | 'clear_trial'
+  | 'perfect_strikes'
+  | 'win_any_colosseum';
+
+export interface WantedContractEntry {
+  id: string;
+  condition: WantedContractCondition;
+  title: string;
+  description: string;
+  targetSpeciesId: string;
+  target: number;
+  progress: number;
+  claimed: boolean;
+  rewardBits: number;
+  rewardShards: number;
+  rewardCores: number;
+  rewardItem?: 'recovery_large' | 'recovery_max';
+  rewardItemQty?: number;
+  rankLabel: 'B-RANK' | 'A-RANK' | 'S-RANK';
+}
+
+export interface WantedContractsState {
+  dateKey: string;
+  contracts: WantedContractEntry[];
+}
+
+export type PartnerAuraId =
+  | 'none'
+  | 'crest_flame'
+  | 'cyber_grid'
+  | 'dark_miasma'
+  | 'sakura_breeze'
+  | 'lightning_surge';
+
+export type PartnerWishKind =
+  | 'feed_favorite'
+  | 'win_battle'
+  | 'train_stat'
+  | 'room_play'
+  | 'weather_enjoy';
+
+export interface PartnerWishState {
+  id: string;
+  dateKey: string;
+  kind: PartnerWishKind;
+  title: string;
+  promptText: string;
+  target: number;
+  progress: number;
+  claimed: boolean;
+  rerollsUsedToday: number;
+  targetStatKey?: TrainingStatKey;
+  targetWeather?: RoomWeatherTheme;
+}
+
+export interface BlackMarketPurchaseState {
+  dateKey: string;
+  purchasedOfferIds: string[];
+}
+
+export interface RhythmBlitzResult {
+  score: number;
+  hits: number;
+  perfects: number;
+  misses: number;
+  maxCombo: number;
+  brainsGain: number;
+  spdGain: number;
+  bitsGain: number;
+  expGain: number;
+  shardsGained: number;
+  rankLabel: 'S' | 'A' | 'B' | 'C';
 }
 
 export interface TamerPublicSnapshot {
@@ -613,6 +747,7 @@ export interface AdventureBattleResult {
   statYield?: Partial<BattleStats>;
   perfectHits?: number;
   assistUses?: number;
+  moveUsageCounts?: Record<string, number>;
 }
 
 export interface BattleFighter {

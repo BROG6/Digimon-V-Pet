@@ -39,7 +39,15 @@ import {
 } from './TrainingGymSprites';
 import { sound, triggerHaptic } from '../utils/audio';
 import { formatWeatherBonusTag, getRoomWeatherSpec, normalizeRoomWeather } from '../utils/roomWeather';
-import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles } from 'lucide-react';
+import {
+  SKILL_SCROLL_MAP,
+  applyMasteryToMove,
+  getMoveMasteryInfo,
+  getMoveUsageCount,
+  getOwnedSkillScrollCounts,
+} from '../utils/techniqueMastery';
+import { ensurePartnerWish } from '../utils/companionAddons';
+import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Radio, Heart } from 'lucide-react';
 
 interface GymStationVisualProps {
   statKey: TrainingStatKey;
@@ -387,9 +395,11 @@ interface TrainingArenaProps {
   onTrainingComplete: (success: boolean, statKey: TrainingStatKey, hits: number, hyperZoneBoost?: boolean) => void;
   onPendulumTrainingComplete?: (outcome: PendulumTrainingOutcome) => void;
   onToggleEquipAttack?: (moveId: string) => void;
+  onUseSkillScroll?: (scrollId: string) => void;
   onOpenFoodGame: () => void;
   onOpenSparringGame?: () => void;
   onOpenDataDash?: () => void;
+  onOpenRhythmBlitz?: () => void;
 }
 
 export const TrainingArena: React.FC<TrainingArenaProps> = ({
@@ -400,9 +410,11 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   onTrainingComplete,
   onPendulumTrainingComplete,
   onToggleEquipAttack,
+  onUseSkillScroll,
   onOpenFoodGame,
   onOpenSparringGame,
   onOpenDataDash,
+  onOpenRhythmBlitz,
 }) => {
   const [activeTab, setActiveTab] = useState<'menu' | 'punch' | 'pendulum' | 'moves'>('menu');
   const [selectedStat, setSelectedStat] = useState<TrainingStatKey>('offense');
@@ -855,6 +867,24 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               </span>
             </div>
 
+            {(() => {
+              const wish = ensurePartnerWish(pet);
+              if (wish.claimed) return null;
+              return (
+                <div className="px-3 py-2 rounded-xl border bg-pink-950/35 border-pink-500/35 flex items-center justify-between gap-2 text-xs font-chakra text-pink-100">
+                  <span className="flex items-center gap-1.5 min-w-0 truncate">
+                    <Heart className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                    <span className="truncate">
+                      <strong>Partner Wish:</strong> {wish.title}
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-bold text-pink-300 shrink-0 tabular-nums">
+                    {wish.progress}/{wish.target}
+                  </span>
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {GYM_STATIONS.map((station) => {
                 const pref = getStationPreferenceMultiplier(station.id, species);
@@ -903,8 +933,8 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               })}
             </div>
 
-            {/* Minigame Drills: Meat Catch + Reflex Dodge Sparring + Data Dash */}
-            <div className={`grid grid-cols-1 ${onOpenSparringGame && onOpenDataDash ? 'sm:grid-cols-3' : onOpenSparringGame || onOpenDataDash ? 'sm:grid-cols-2' : ''} gap-2.5`}>
+            {/* Minigame Drills: Meat Catch + Reflex Dodge Sparring + Data Dash + Rhythm Blitz */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 onClick={() => {
                   sound.playButton();
@@ -982,6 +1012,34 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                     </div>
                   </div>
                   <span className="bg-fuchsia-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
+                    Play
+                  </span>
+                </button>
+              )}
+
+              {onOpenRhythmBlitz && (
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenRhythmBlitz();
+                  }}
+                  className="w-full p-3.5 bg-slate-800/80 hover:bg-amber-950/40 border border-slate-700 hover:border-amber-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
+                      <Radio className="w-5 h-5 text-amber-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-chakra font-bold text-white text-sm truncate">
+                        A/B/C Rhythm Blitz
+                      </h4>
+                      <p className="text-slate-400 text-xs truncate">
+                        Timing Signals · Brains + SPD + Shards
+                      </p>
+                    </div>
+                  </div>
+                  <span className="bg-amber-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
                     Play
                   </span>
                 </button>
@@ -1235,19 +1293,62 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
           );
         })()}
 
-        {/* VIEW 2: LEARNABLE EVOLUTION-LINE ATTACK LOADOUT (MAX 4) */}
-        {activeTab === 'moves' && (
+        {/* VIEW 2: LEARNABLE EVOLUTION-LINE ATTACK LOADOUT & SKILL SCROLLS */}
+        {activeTab === 'moves' && (() => {
+          const ownedScrolls = getOwnedSkillScrollCounts(pet);
+          const scrollEntries = Object.entries(ownedScrolls).filter(([, qty]) => qty > 0);
+          return (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs font-chakra text-slate-300 px-1 gap-2">
               <span>
-                Train <strong className="text-violet-300">Blackboard (Brains)</strong> to discover hidden stage techniques! Older learned attacks are always retained.
+                Train <strong className="text-violet-300">Blackboard (Brains)</strong> to discover hidden moves! Landing hits ranks moves up to <strong className="text-amber-300">Lv.3 MAX</strong>.
               </span>
               <span className="font-bold text-amber-300 tabular-nums shrink-0">
                 Equipped {equippedMoves.length}/{maxEquippedAttacks}
               </span>
             </div>
 
-            <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
+            {scrollEntries.length > 0 && (
+              <div className="p-2.5 rounded-2xl bg-amber-950/35 border border-amber-500/45 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-chakra font-bold text-amber-300">
+                  <ScrollText className="w-4 h-4 shrink-0" />
+                  <span>Skill Scrolls Ready to Read</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {scrollEntries.map(([scrollId, qty]) => {
+                    const spec = SKILL_SCROLL_MAP[scrollId];
+                    if (!spec) return null;
+                    const alreadyKnown = learnedIds.includes(spec.moveId);
+                    return (
+                      <div
+                        key={scrollId}
+                        className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-2 text-xs font-chakra"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-white truncate">
+                            {spec.name} <span className="text-amber-300 tabular-nums">x{qty}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">{spec.description}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={alreadyKnown || !onUseSkillScroll}
+                          onClick={() => {
+                            sound.playVictory();
+                            onUseSkillScroll?.(scrollId);
+                          }}
+                          className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs shrink-0 cursor-pointer"
+                        >
+                          {alreadyKnown ? 'Known' : 'Learn'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
               {linePool.map((tech) => {
                 const isLearned = learnedIds.includes(tech.id);
                 const isEquipped = equippedIds.has(tech.id);
@@ -1256,6 +1357,9 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                 const canEquipMore = equippedMoves.length < maxEquippedAttacks;
                 const isRetained = isLearned && tech.brainsThreshold > 0 && tech.minStage !== pet.stage;
                 const stageLabel = tech.minStage === 'in-training' ? 'IN-TRAINING' : tech.minStage.toUpperCase();
+                const uses = getMoveUsageCount(pet, tech.id);
+                const masteryInfo = getMoveMasteryInfo(uses);
+                const scaledMove = applyMasteryToMove(tech, uses);
 
                 return (
                   <div
@@ -1289,6 +1393,9 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                             <span className="font-chakra font-bold text-white text-sm">
                               {tech.name}
                             </span>
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold tabular-nums ${masteryInfo.badgeClass}`}>
+                              {masteryInfo.label}
+                            </span>
                             <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold ${elMeta.badgeClass}`}>
                               {elMeta.shortLabel}
                             </span>
@@ -1303,7 +1410,8 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                               </span>
                             )}
                             <span className="text-[11px] font-chakra font-semibold text-slate-300 tabular-nums">
-                              PWR {tech.power} · {tech.mpCost} MP
+                              PWR {scaledMove.power} · {scaledMove.mpCost} MP
+                              {masteryInfo.nextThreshold ? ` (${uses}/${masteryInfo.nextThreshold} hits)` : ''}
                             </span>
                           </div>
                           <p className="text-xs text-slate-400 mt-0.5 leading-snug">
@@ -1347,7 +1455,8 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               })}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* VIEW 3: PUNCH TIMING DRILL FOR SELECTED STATION */}
         {activeTab === 'punch' && (

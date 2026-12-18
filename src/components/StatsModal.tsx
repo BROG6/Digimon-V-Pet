@@ -57,6 +57,8 @@ import {
   getMaxEquippedAttacksForPet,
 } from '../utils/digiChipsAndMastery';
 import { resolvePetHatchTrait } from '../utils/hatchTraits';
+import { applyMasteryToMove, getMoveMasteryInfo, getMoveUsageCount } from '../utils/techniqueMastery';
+import { getLegacyBonusStatPct } from '../utils/legacyAndThemes';
 
 interface StatsModalProps {
   isOpen: boolean;
@@ -465,6 +467,17 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 {hatchTrait.careNote}
               </div>
             </div>
+
+            {((pet.companionSystems?.legacySparks?.generation ?? 1) > 1 || getLegacyBonusStatPct(pet) > 0) && (
+              <div className="p-2.5 rounded-xl border border-amber-400/45 bg-amber-950/35 text-left text-xs font-chakra tabular-nums flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-amber-300">
+                  Legacy Spark Gen {pet.companionSystems?.legacySparks?.generation ?? 1}
+                </span>
+                <span className="text-emerald-300 font-semibold">
+                  +{getLegacyBonusStatPct(pet)}% All Combat Stats
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -768,6 +781,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   const canEquipMore = equippedMoves.length < maxEquippedAttacks;
                   const techMeta = ATTACK_ELEMENT_META[tech.element];
                   const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
+                  const uses = getMoveUsageCount(pet, tech.id);
+                  const masteryInfo = getMoveMasteryInfo(uses);
+                  const scaledMove = applyMasteryToMove(tech, uses);
                   return (
                     <button
                       key={tech.id}
@@ -786,14 +802,18 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-chakra font-bold text-xs truncate">{tech.name}</span>
+                          <span className={`px-1 py-0.5 rounded border text-[9px] font-chakra font-bold tabular-nums ${masteryInfo.badgeClass}`}>
+                            {masteryInfo.label}
+                          </span>
                           {tacticMeta && (
                             <span className={`px-1 py-0.5 rounded border text-[9px] font-chakra font-bold ${tacticMeta.badgeClass}`}>
                               {tacticMeta.shortLabel}
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] font-chakra text-slate-400">
-                          {techMeta.shortLabel} · {tech.power}P · {tech.mpCost} MP
+                        <div className="text-[10px] font-chakra text-slate-400 tabular-nums">
+                          {techMeta.shortLabel} · {scaledMove.power}P · {scaledMove.mpCost} MP
+                          {masteryInfo.nextThreshold ? ` · ${uses}/${masteryInfo.nextThreshold} hits` : ' · Maxed'}
                         </div>
                       </div>
                       {isEq ? (

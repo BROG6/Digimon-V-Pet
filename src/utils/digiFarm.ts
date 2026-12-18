@@ -14,6 +14,7 @@ import {
 } from '../data/battleTechniques';
 import { CombatStatusState, clampStage, getEffectiveDef } from './battleMechanics';
 import { getStageOrderIndex } from './battleMechanics';
+import { SKILL_SCROLL_MAP, grantSkillScrollOnPet, rollRandomSkillScrollId } from './techniqueMastery';
 
 export interface DigiFarmMissionSpec {
   id: DigiFarmMissionId;
@@ -32,36 +33,48 @@ export const DIGI_FARM_MISSIONS: DigiFarmMissionSpec[] = [
   {
     id: 'forage_run',
     title: 'Forage Run',
-    subtitle: 'Gather wild food & Bits near File Island outskirts.',
+    subtitle: 'Gather wild food, Data Shards & Bits near File Island outskirts.',
     durationMs: 30 * 60 * 1000,
     durationLabel: '30 min',
     minBits: 75,
     maxBits: 115,
-    lootPreview: '75-115 Bits · Big Meat · Mushrooms & Berries',
+    lootPreview: '75-115 Bits · Food · +1-2 Data Shards · Rare Scroll',
     accentClass: 'text-emerald-300',
     borderClass: 'border-emerald-500/45',
   },
   {
     id: 'ruins_patrol',
     title: 'Data Ruins Patrol',
-    subtitle: 'Explore ancient vaults for combat supplies & Prime Sirloin.',
+    subtitle: 'Explore ancient vaults for combat supplies, Shards & Sirloin.',
     durationMs: 2 * 60 * 60 * 1000,
     durationLabel: '2 hours',
     minBits: 175,
     maxBits: 265,
-    lootPreview: '175-265 Bits · Prime Sirloin · Vitamins · Chance of Floppy S / Disk M',
+    lootPreview: '175-265 Bits · +2-4 Data Shards · Sirloin · Scroll Chance',
     accentClass: 'text-cyan-300',
     borderClass: 'border-cyan-500/45',
   },
   {
+    id: 'dark_area_rift',
+    title: 'Dark Area Rift',
+    subtitle: 'Brave twisted sectors for Boss Cores & forgotten Skill Scrolls.',
+    durationMs: 4 * 60 * 60 * 1000,
+    durationLabel: '4 hours',
+    minBits: 260,
+    maxBits: 390,
+    lootPreview: '260-390 Bits · +4-7 Data Shards · High Boss Core & Scroll Rate',
+    accentClass: 'text-purple-300',
+    borderClass: 'border-purple-500/45',
+  },
+  {
     id: 'sovereign_recon',
     title: 'Sovereign Recon',
-    subtitle: 'Deep-sector scout mission for rare Disks & treasure.',
+    subtitle: 'Deep-sector scout mission for Boss Cores, Disks & Skill Scrolls.',
     durationMs: 6 * 60 * 60 * 1000,
     durationLabel: '6 hours',
     minBits: 380,
     maxBits: 540,
-    lootPreview: '380-540 Bits · Sirloins · Vitamins · Rare Recovery Disks',
+    lootPreview: '380-540 Bits · +6-9 Data Shards · +1 Boss Core · Skill Scroll Chance',
     accentClass: 'text-amber-300',
     borderClass: 'border-amber-500/45',
   },
@@ -215,6 +228,9 @@ export interface FarmClaimResult {
   recoveryMediumGained: number;
   recoveryLargeGained: number;
   recoveryMaxGained: number;
+  dataShardsGained: number;
+  bossCoresGained: number;
+  skillScrollIds: string[];
   summaryText: string;
   partnerName: string;
 }
@@ -246,23 +262,53 @@ export function claimFarmExpedition(
   let recoveryMediumGained = 0;
   let recoveryLargeGained = 0;
   let recoveryMaxGained = 0;
+  let dataShardsGained = 0;
+  let bossCoresGained = 0;
+  const skillScrollIds: string[] = [];
 
   if (mission.id === 'forage_run') {
     meatGained = stageMult >= 1.3 ? 3 : 2;
     mushroomGained = 1 + (Math.random() < 0.6 ? 1 : 0);
     berryGained = 1 + (Math.random() < 0.65 ? 1 : 0);
+    dataShardsGained = 1 + (Math.random() < 0.4 * stageMult ? 1 : 0);
+    if (Math.random() < 0.08 * stageMult) {
+      skillScrollIds.push(rollRandomSkillScrollId(pet));
+    }
   } else if (mission.id === 'ruins_patrol') {
     sirloinGained = stageMult >= 1.3 ? 2 : 1;
     vitaminGained = 1 + (Math.random() < 0.45 ? 1 : 0);
     meatGained = 1;
+    dataShardsGained = 2 + (stageMult >= 1.3 ? 2 : Math.random() < 0.6 ? 1 : 0);
     if (Math.random() < 0.28 * stageMult) {
       recoverySmallGained = 1;
     } else if (Math.random() < 0.14 * stageMult) {
       recoveryMediumGained = 1;
     }
+    if (Math.random() < 0.16 * stageMult) {
+      bossCoresGained = 1;
+    }
+    if (Math.random() < 0.18 * stageMult) {
+      skillScrollIds.push(rollRandomSkillScrollId(pet));
+    }
+  } else if (mission.id === 'dark_area_rift') {
+    sirloinGained = 1 + (Math.random() < 0.5 ? 1 : 0);
+    vitaminGained = 2;
+    dataShardsGained = 4 + Math.floor(Math.random() * 4);
+    bossCoresGained = Math.random() < 0.62 * stageMult ? 1 : 0;
+    if (Math.random() < 0.3 * stageMult) {
+      recoveryMediumGained = 1;
+    }
+    if (Math.random() < 0.15 * stageMult) {
+      recoveryLargeGained = 1;
+    }
+    if (Math.random() < 0.34 * stageMult) {
+      skillScrollIds.push(rollRandomSkillScrollId(pet));
+    }
   } else {
     sirloinGained = 2;
     vitaminGained = 2;
+    dataShardsGained = 6 + Math.floor(Math.random() * 4);
+    bossCoresGained = 1 + (Math.random() < 0.25 * stageMult ? 1 : 0);
     if (Math.random() < 0.35 * stageMult) {
       recoveryMediumGained = 1;
     }
@@ -272,10 +318,13 @@ export function claimFarmExpedition(
     if (Math.random() < 0.08 * stageMult) {
       recoveryMaxGained = 1;
     }
+    if (Math.random() < 0.42 * stageMult) {
+      skillScrollIds.push(rollRandomSkillScrollId(pet));
+    }
   }
 
   const remainingSlots = slots.filter((s) => s.slotIndex !== slotIndex);
-  const nextPet: PetState = {
+  let nextPet: PetState = {
     ...pet,
     digiBits: (pet.digiBits ?? 0) + bitsGained,
     bigMeatStock: (pet.bigMeatStock ?? 0) + meatGained,
@@ -289,12 +338,23 @@ export function claimFarmExpedition(
     recoveryMaxStock: (pet.recoveryMaxStock ?? 0) + recoveryMaxGained,
     companionSystems: {
       ...(pet.companionSystems || {}),
+      dataShards: (pet.companionSystems?.dataShards ?? 0) + dataShardsGained,
+      bossCores: (pet.companionSystems?.bossCores ?? 0) + bossCoresGained,
       farmExpeditions: remainingSlots,
       totalFarmClaims: (pet.companionSystems?.totalFarmClaims ?? 0) + 1,
     },
   };
 
+  for (const scrollId of skillScrollIds) {
+    nextPet = grantSkillScrollOnPet(nextPet, scrollId, 1);
+  }
+
   const parts: string[] = [`+${bitsGained} Bits`];
+  if (dataShardsGained > 0) parts.push(`+${dataShardsGained} Shards`);
+  if (bossCoresGained > 0) parts.push(`+${bossCoresGained} Boss Core`);
+  for (const sId of skillScrollIds) {
+    parts.push(SKILL_SCROLL_MAP[sId]?.name || 'Skill Scroll');
+  }
   if (meatGained > 0) parts.push(`+${meatGained} Big Meat`);
   if (sirloinGained > 0) parts.push(`+${sirloinGained} Sirloin`);
   if (mushroomGained > 0) parts.push(`+${mushroomGained} Mushroom`);
@@ -317,6 +377,9 @@ export function claimFarmExpedition(
     recoveryMediumGained,
     recoveryLargeGained,
     recoveryMaxGained,
+    dataShardsGained,
+    bossCoresGained,
+    skillScrollIds,
     summaryText: parts.join(' · '),
     partnerName: sp?.name || 'Partner',
   };

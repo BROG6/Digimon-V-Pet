@@ -8,12 +8,14 @@ import {
   BattleMove,
   BattleStats,
   DigiMemoryEntry,
+  HallOfFameEntry,
   WeeklyRaidProgress,
 } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import {
   ATTACK_ELEMENT_META,
   AttackVisualSpec,
+  BATTLE_TECHNIQUE_CATALOG,
   TACTICAL_EFFECT_META,
   classifyAttackVisual,
   getBaseBattleStatsForSpecies,
@@ -26,6 +28,7 @@ import {
   getSpeciesElementType,
   mapMoveTypeToElement,
 } from '../data/battleTechniques';
+import { getActivePartnerAura, getHardwareModBonuses } from '../utils/companionAddons';
 import {
   CombatStatusState,
   chooseSmartAiAction,
@@ -132,6 +135,7 @@ import {
   Skull,
   Layers,
   Award,
+  Radio,
 } from 'lucide-react';
 
 export interface WeeklyRaidCompleteSummary {
@@ -171,7 +175,19 @@ interface ColosseumBattleProps {
   onOpenMemoryCard?: (entry: DigiMemoryEntry) => void;
   onOpenSpire?: () => void;
   onOpenGrandPrix?: () => void;
-  onRecordCombatStats?: (stats: { perfectHits?: number; assistUses?: number }) => void;
+  onOpenTrials?: () => void;
+  initialSparLegendId?: string | null;
+  onConsumeInitialSparLegend?: () => void;
+  onRecordCombatStats?: (stats: {
+    perfectHits?: number;
+    assistUses?: number;
+    moveUsageCounts?: Record<string, number>;
+    won?: boolean;
+    enemySpeciesId?: string;
+    enemyAttribute?: string;
+    recoveryUsed?: number;
+    remainingHpPct?: number;
+  }) => void;
 }
 
 type ColosseumArenaId =
@@ -289,6 +305,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onOpenMemoryCard,
   onOpenSpire,
   onOpenGrandPrix,
+  onOpenTrials,
+  initialSparLegendId = null,
+  onConsumeInitialSparLegend,
   onRecordCombatStats,
 }) => {
   const MAX_RAID_TURNS = 7;
@@ -344,10 +363,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const [timingComboStreak, setTimingComboStreak] = useState<number>(0);
   const timingComboRef = useRef<number>(0);
   const perfectHitsRef = useRef<number>(0);
+  const recoveryUsedCountRef = useRef<number>(0);
+  const moveUsageCountsRef = useRef<Record<string, number>>({});
   const chipBonuses = useMemo(
     () => getCombinedCombatBonuses(pet),
     [pet]
   );
+  const modBonuses = useMemo(() => getHardwareModBonuses(pet), [pet]);
 
   // Daily Mutator, Tag-Team Assist & Weekly Raid Boss state
   const [mutatorEnabled, setMutatorEnabled] = useState<boolean>(true);
@@ -358,10 +380,23 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     moveName: string;
     bonusLabel: string;
   } | null>(null);
-  const assistCandidates = useMemo(
-    () => getAssistPartnerCandidates(pet, unlockedSpeciesIds),
-    [pet, unlockedSpeciesIds]
-  );
+  const assistCandidates = useMemo(() => {
+    const base = getAssistPartnerCandidates(pet, unlockedSpeciesIds);
+    const seen = new Set(base.map((s) => s.id));
+    const farmIds = new Set((pet.companionSystems?.farmExpeditions || []).map((slot) => slot.speciesId));
+    const extra: DigimonSpecies[] = [];
+    for (const entry of pet.companionSystems?.hallOfFame || []) {
+      if (seen.has(entry.speciesId) || entry.speciesId === pet.currentSpeciesId || farmIds.has(entry.speciesId)) {
+        continue;
+      }
+      const sp = DIGIMON_DATABASE[entry.speciesId];
+      if (sp && sp.stage !== 'egg') {
+        seen.add(sp.id);
+        extra.push(sp);
+      }
+    }
+    return [...base, ...extra];
+  }, [pet, unlockedSpeciesIds]);
   const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
 
   const raidTemplate = useMemo(() => getWeeklyRaidBossTemplate(), [isOpen]);
@@ -932,6 +967,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setActiveTimingEvent(null);
     timingComboRef.current = 0;
     perfectHitsRef.current = 0;
+    recoveryUsedCountRef.current = 0;
     setTimingComboStreak(0);
     setAssistUsedThisBattle(false);
     setActiveAssistFlash(null);
@@ -945,6 +981,146 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setIsPlayerTurn(openingFirstTurnRef.current);
     }, 1100);
   };
+
+  const handleStartLegendSpar = (legend: HallOfFameEntry) => {
+    if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
+      sound.playAlert();
+      return;
+    }
+    const oppSpecies = DIGIMON_DATABASE[legend.speciesId];
+    if (!oppSpecies) return;
+
+    unlockVoiceAudio();
+    sound.playButton();
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
+    setPlayerActionAnim('idle');
+    setOpponentActionAnim('idle');
+    setBattleMode('offline_cpu');
+    setOnlineRoomId(null);
+    setOnlineRole(null);
+    setOnlineRoom(null);
+    setRoomCode('');
+    setOnlineError(null);
+    setActiveTimingEvent(null);
+    timingComboRef.current = 0;
+    perfectHitsRef.current = 0;
+    recoveryUsedCountRef.current = 0;
+    setTimingComboStreak(0);
+    setAssistUsedThisBattle(false);
+    setActiveAssistFlash(null);
+
+    const stats = getEffectiveBattleStats(pet, species);
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
+    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
+    const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
+    const equippedMoves = getEquippedBattleMoves(pet, species);
+    const playerEl = getSpeciesElementType(species);
+
+    const player: BattleFighter = {
+      id: 'player-fighter',
+      name: pet.nickname || species.name,
+      speciesId: species.id,
+      stage: pet.stage,
+      crest: species.crest || 'courage',
+      element: playerEl,
+      currentHp: startingHp,
+      maxHp: chipMaxHp,
+      mp: chipMaxMp,
+      maxMp: chipMaxMp,
+      sp: 0,
+      atk: Math.round(stats.offense * chipBonuses.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult),
+      brains: Math.round(stats.brains * chipBonuses.brainsMult),
+      signatureMove: species.signatureMove,
+      equippedMoves,
+      isPlayer: true,
+    };
+
+    const recordedMoves = (legend.equippedAttackIds || [])
+      .map((id) => BATTLE_TECHNIQUE_CATALOG.find((m) => m.id === id))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m));
+    const oppMoves =
+      recordedMoves.length > 0 ? recordedMoves : getOpponentTechniquesForSpecies(oppSpecies);
+    const oppEl = getSpeciesElementType(oppSpecies);
+    const opponent: BattleFighter = {
+      id: 'hall-of-fame-spar',
+      name: `${legend.digimonName} [G${legend.generation}]`,
+      speciesId: oppSpecies.id,
+      stage: oppSpecies.stage,
+      crest: oppSpecies.crest,
+      element: oppEl,
+      currentHp: Math.max(40, Math.round(legend.stats.maxHp)),
+      maxHp: Math.max(40, Math.round(legend.stats.maxHp)),
+      mp: Math.max(30, Math.round(legend.stats.maxMp)),
+      maxMp: Math.max(30, Math.round(legend.stats.maxMp)),
+      sp: 20,
+      atk: Math.max(10, Math.round(legend.stats.offense)),
+      def: Math.max(8, Math.round(legend.stats.defense)),
+      spd: Math.max(8, Math.round(legend.stats.speed)),
+      brains: Math.max(8, Math.round(legend.stats.brains)),
+      signatureMove: oppSpecies.signatureMove,
+      equippedMoves: oppMoves,
+      isPlayer: false,
+    };
+
+    const gap = getStageOrderIndex(oppSpecies.stage) - getStageOrderIndex(pet.stage);
+    setCpuMatchMeta({
+      stageGap: gap,
+      isCrossStage: gap !== 0,
+      tierLabel: `HALL OF FAME SPAR · GEN ${legend.generation}`,
+    });
+
+    const chosenArena = resolveChosenArena();
+    setArenaTheme(chosenArena);
+    prevPlayerHpRef.current = player.currentHp;
+    prevOpponentHpRef.current = opponent.currentHp;
+    playerCriticalSpokenRef.current = false;
+    opponentCriticalSpokenRef.current = false;
+    setPlayerStatus(createInitialCombatStatus());
+    setOpponentStatus(createInitialCombatStatus());
+    setTurnTick(0);
+
+    const opening = determineOpeningTurn(player.name, player.spd, opponent.name, opponent.spd);
+    openingFirstTurnRef.current = opening.playerFirst;
+    setPlayerFighter(player);
+    setOpponentFighter(opponent);
+    preloadBattleVfxSheets([player.speciesId, opponent.speciesId]);
+    setBattleLogs([
+      {
+        id: 'hof-start-spd',
+        text: opening.logText,
+        type: 'special',
+      },
+      {
+        id: 'hof-start-1',
+        text: `Hall of Fame Spar [${chosenArena.name}]: ${player.name} vs retired Gen-${legend.generation} Legend ${legend.digimonName}!`,
+        type: 'action',
+      },
+    ]);
+
+    setMatchState('matching');
+    setTimeout(() => {
+      setMatchState('battling');
+      if (!openingFirstTurnRef.current) {
+        playerActionReadyAtRef.current = Date.now() + 250;
+      }
+      setIsPlayerTurn(openingFirstTurnRef.current);
+    }, 1100);
+  };
+
+  useEffect(() => {
+    if (!isOpen || !initialSparLegendId) return;
+    const legend = (pet.companionSystems?.hallOfFame || []).find(
+      (entry) => entry.id === initialSparLegendId
+    );
+    onConsumeInitialSparLegend?.();
+    if (legend && persistentCurrentHp > 0 && hasEnoughEnergy) {
+      handleStartLegendSpar(legend);
+    }
+  }, [isOpen, initialSparLegendId]);
 
   const handleStartWeeklyRaid = () => {
     if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
@@ -983,6 +1159,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     raidReportedRef.current = false;
 
     perfectHitsRef.current = 0;
+    recoveryUsedCountRef.current = 0;
     const stats = getEffectiveBattleStats(pet, species);
     const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
     const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
@@ -2366,6 +2543,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setIsPlayerTurn(true);
         return;
       }
+      recoveryUsedCountRef.current += 1;
       const healHp = getHealAmountForTier(tier, myOnline.maxHp);
       const actualHeal = Math.max(0, Math.min(myOnline.maxHp, myOnline.currentHp + healHp) - myOnline.currentHp);
       const healMp = spec.mpPercent >= 1 ? myOnline.maxMp : Math.round(myOnline.maxMp * spec.mpPercent);
@@ -2919,6 +3097,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       bonusCritChance: mutMods.bonusCritChance + chipBonuses.critChanceBonus,
     });
 
+    if (!res.dodged) {
+      moveUsageCountsRef.current[move.id] = (moveUsageCountsRef.current[move.id] || 0) + 1;
+    }
+
     strikeTimingRef.current = 'none';
     if (!res.dodged) {
       setActiveTimingEvent({
@@ -3171,6 +3353,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     if (playerFighter.currentHp >= playerFighter.maxHp && spec.mpPercent <= 0) return;
 
     if (onUseRecoveryItem && !onUseRecoveryItem(tier, { inBattle: true })) return;
+    recoveryUsedCountRef.current += 1;
 
     recordRaidPlayerTurn();
     playerActionReadyAtRef.current = Date.now() + 900;
@@ -3364,7 +3547,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     onRecordCombatStats?.({
       perfectHits: perfectHitsRef.current,
       assistUses: assistUsedThisBattle ? 1 : 0,
+      moveUsageCounts: { ...moveUsageCountsRef.current },
+      won: true,
+      enemySpeciesId: opponentFighter?.speciesId,
+      enemyAttribute: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId]?.attribute : undefined,
+      recoveryUsed: recoveryUsedCountRef.current,
+      remainingHpPct:
+        playerFighter && playerFighter.maxHp > 0
+          ? playerFighter.currentHp / playerFighter.maxHp
+          : 1,
     });
+    moveUsageCountsRef.current = {};
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
@@ -3398,7 +3591,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     onRecordCombatStats?.({
       perfectHits: perfectHitsRef.current,
       assistUses: assistUsedThisBattle ? 1 : 0,
+      moveUsageCounts: { ...moveUsageCountsRef.current },
+      won: false,
+      enemySpeciesId: opponentFighter?.speciesId,
+      enemyAttribute: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId]?.attribute : undefined,
+      recoveryUsed: recoveryUsedCountRef.current,
+      remainingHpPct: 0,
     });
+    moveUsageCountsRef.current = {};
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
@@ -3434,8 +3634,21 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     onRecordCombatStats?.({
       perfectHits: perfectHitsRef.current,
       assistUses: assistUsedThisBattle ? 1 : 0,
+      moveUsageCounts: { ...moveUsageCountsRef.current },
+      won,
+      enemySpeciesId: opponentFighter?.speciesId,
+      enemyAttribute: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId]?.attribute : undefined,
+      recoveryUsed: recoveryUsedCountRef.current,
+      remainingHpPct:
+        playerFighter && playerFighter.maxHp > 0
+          ? playerFighter.currentHp / playerFighter.maxHp
+          : won
+          ? 1
+          : 0,
     });
     perfectHitsRef.current = 0;
+    recoveryUsedCountRef.current = 0;
+    moveUsageCountsRef.current = {};
     clearOnlineTimers();
     setMatchState('lobby');
     setOnlineRoomId(null);
@@ -3899,6 +4112,35 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   </button>
                 </div>
               )}
+
+              {onOpenTrials && (
+                <div
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenTrials();
+                  }}
+                  className="p-3.5 bg-gradient-to-r from-rose-950/90 to-slate-900 border border-rose-500/40 hover:border-rose-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0">
+                      <Flame className="w-5 h-5 text-rose-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h5 className="font-chakra font-bold text-white text-sm">Elemental Trials</h5>
+                      <p className="text-slate-300 text-[11px] truncate">
+                        Stake Handicaps · Multiplied Shards &amp; Scrolls · {pet.companionSystems?.trialsCleared || 0} Cleared
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="min-h-[40px] px-3 py-1.5 bg-rose-400 hover:bg-rose-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                  >
+                    Enter Trial
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* WEEKLY RAID BOSS SECTOR */}
@@ -4060,6 +4302,42 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                         </div>
                       )
                     )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* HALL OF FAME SPARRING */}
+            {(() => {
+              const legends = (pet.companionSystems?.hallOfFame || []).slice(0, 6);
+              if (legends.length === 0) return null;
+              return (
+                <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/35 via-slate-950/85 to-slate-950 border border-amber-500/35 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-chakra">
+                    <span className="font-bold text-amber-200 flex items-center gap-1.5">
+                      <Award className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Hall of Fame Sparring</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">Challenge your retired champions</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {legends.map((leg) => (
+                      <button
+                        key={leg.id}
+                        type="button"
+                        disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
+                        onClick={() => handleStartLegendSpar(leg)}
+                        className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-amber-950/60 border border-amber-500/35 hover:border-amber-400/70 disabled:opacity-45 text-xs font-chakra flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">
+                          G{leg.generation}
+                        </span>
+                        <span className="font-bold text-white">{leg.digimonName}</span>
+                        <span className="text-[10px] text-slate-300 tabular-nums">
+                          {leg.stats.offense} ATK
+                        </span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               );
@@ -4625,6 +4903,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     action={playerActionAnim}
                     facing="right"
                     scale={battleMode === 'weekly_raid' ? 0.92 : 1.0}
+                    auraId={getActivePartnerAura(pet)}
                     showMoodIndicator={false}
                   />
 
@@ -4710,8 +4989,60 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       />
                     </div>
                   </div>
-                  {(battleMode === 'weekly_raid' || opponentFighter.stage !== playerFighter.stage || opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
+                  {(modBonuses.scannerLevel >= 1 || battleMode === 'weekly_raid' || opponentFighter.stage !== playerFighter.stage || opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
                     <div className="flex flex-wrap gap-1 mt-1">
+                      {modBonuses.scannerLevel >= 1 && (() => {
+                        const radarWeaks = (
+                          ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
+                        )
+                          .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
+                          .map((el) => ATTACK_ELEMENT_META[el].shortLabel);
+                        const spdDiff = getEffectiveSpeed(playerFighter, playerStatus) - getEffectiveSpeed(opponentFighter, opponentStatus);
+                        return (
+                          <>
+                            <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded border border-cyan-400/60 bg-cyan-950/90 text-cyan-200 text-[9px] font-bold leading-none">
+                              <Radio className="w-2.5 h-2.5" />
+                              RADAR Lv.{modBonuses.scannerLevel}
+                            </span>
+                            {radarWeaks.length > 0 && (
+                              <span className="px-1 py-0.5 rounded border border-emerald-500/50 bg-emerald-950/85 text-emerald-300 text-[9px] font-bold leading-none">
+                                WEAK: {radarWeaks.slice(0, 2).join('/')}
+                              </span>
+                            )}
+                            <span className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none ${
+                              spdDiff >= 0
+                                ? 'border-sky-500/45 bg-sky-950/80 text-sky-200'
+                                : 'border-orange-500/45 bg-orange-950/80 text-orange-200'
+                            }`}>
+                              {spdDiff >= 0 ? `OUTSPD +${spdDiff}` : `SLOWER ${spdDiff}`}
+                            </span>
+                            {modBonuses.scannerLevel >= 2 && (
+                              <span className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none ${
+                                opponentFighter.sp >= sigSpCost
+                                  ? 'border-rose-400/80 bg-rose-950/90 text-rose-200'
+                                  : opponentStatus.charged
+                                  ? 'border-amber-400/80 bg-amber-950/90 text-amber-200'
+                                  : (opponentFighter.mp ?? 0) >= 24
+                                  ? 'border-cyan-500/50 bg-slate-900 text-cyan-300'
+                                  : 'border-slate-700 bg-slate-900 text-slate-400'
+                              }`}>
+                                {opponentFighter.sp >= sigSpCost
+                                  ? 'INTENT: SIG'
+                                  : opponentStatus.charged
+                                  ? 'INTENT: CHARGED'
+                                  : (opponentFighter.mp ?? 0) >= 24
+                                  ? 'INTENT: TECH'
+                                  : 'INTENT: STRIKE'}
+                              </span>
+                            )}
+                            {modBonuses.scannerLevel >= 3 && (
+                              <span className="px-1 py-0.5 rounded border border-violet-400/50 bg-violet-950/85 text-violet-200 text-[9px] font-bold leading-none">
+                                {opponentFighter.atk}A/{opponentFighter.def}D
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                       {battleMode === 'weekly_raid' && (
                         <span className="px-1 py-0.5 rounded border border-rose-400/70 bg-rose-950/90 text-rose-200 text-[9px] font-bold leading-none uppercase">
                           RAID BOSS
@@ -4728,7 +5059,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                           {opponentFighter.stage}
                         </span>
                       )}
-                      {opponentFighter.sp >= 50 && (
+                      {opponentFighter.sp >= 50 && modBonuses.scannerLevel < 2 && (
                         <span className="px-1 py-0.5 rounded border border-amber-400/70 bg-amber-950/90 text-amber-300 text-[9px] font-bold leading-none">
                           SIG READY
                         </span>
@@ -4736,11 +5067,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       {(() => {
                         const rec = pet.rivalRecords?.[opponentFighter.speciesId];
                         if (!rec || rec.wins + rec.losses <= 0) return null;
-                        const weakList = (
-                          ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
-                        )
-                          .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
-                          .map((el) => ATTACK_ELEMENT_META[el].shortLabel);
+                        const weakList =
+                          modBonuses.scannerLevel >= 1
+                            ? []
+                            : (
+                                ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
+                              )
+                                .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
+                                .map((el) => ATTACK_ELEMENT_META[el].shortLabel);
                         return (
                           <>
                             <span className="px-1 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 text-[9px] font-bold leading-none">

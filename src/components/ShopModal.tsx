@@ -1,8 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, HeartPulse, Layers, Lock, Sparkles, X } from 'lucide-react';
+import { Award, Check, Clock, HeartPulse, Layers, Lock, Sparkles, X } from 'lucide-react';
 import { CapsuleRewardResult, DigiChipId, PetState, ShopItemId } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { SHOP_DIGI_CHIPS } from '../utils/digiChipsAndMastery';
+import {
+  getDailyBlackMarketOffers,
+  getPurchasedBlackMarketOfferIds,
+} from '../utils/companionAddons';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
 import {
   HEAL_ITEM_ORDER,
@@ -31,6 +35,7 @@ interface ShopModalProps {
   onOpenMysteryCapsule?: () => CapsuleRewardResult | null;
   onBuyChip?: (chipId: DigiChipId) => void;
   onOpenMasteryChips?: () => void;
+  onBuyBlackMarket?: (offerId: string) => void;
 }
 
 interface ShopCatalogItem {
@@ -55,6 +60,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onOpenMysteryCapsule,
   onBuyChip,
   onOpenMasteryChips,
+  onBuyBlackMarket,
 }) => {
   const [capsuleState, setCapsuleState] = useState<'idle' | 'shaking' | 'revealed'>('idle');
   const [lastCapsuleReward, setLastCapsuleReward] = useState<CapsuleRewardResult | null>(null);
@@ -559,6 +565,73 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               )}
             </div>
           )}
+
+          {onBuyBlackMarket && (() => {
+            const { offers } = getDailyBlackMarketOffers();
+            const purchasedIds = getPurchasedBlackMarketOfferIds(pet);
+            return (
+              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-950 via-purple-950/30 to-slate-950 border border-amber-500/45 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-pixel text-[9px] text-amber-300 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-amber-400" />
+                    <span>24H SECRET BLACK MARKET</span>
+                  </span>
+                  <span className="text-[10px] font-chakra text-slate-400">
+                    1 purchase per deal today
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {offers.map((offer) => {
+                    const bought = purchasedIds.includes(offer.id);
+                    const canAfford = pet.digiBits >= offer.priceBits;
+                    return (
+                      <div
+                        key={offer.id}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 ${
+                          bought
+                            ? 'bg-slate-900/50 border-slate-800 opacity-70'
+                            : 'bg-slate-900/90 border-amber-500/30'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-pixel text-[8px] px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200">
+                              {offer.badgeText}
+                            </span>
+                            <span className="font-chakra font-bold text-sm text-white truncate">
+                              {offer.title}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-chakra text-slate-300 mt-0.5">
+                            {offer.description}
+                          </p>
+                        </div>
+                        {bought ? (
+                          <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-pixel text-[9px] flex items-center gap-1 shrink-0">
+                            <Check className="w-3 h-3" />
+                            <span>SOLD</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => {
+                              sound.playSuccess();
+                              onBuyBlackMarket(offer.id);
+                            }}
+                            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-chakra font-bold text-xs shrink-0 whitespace-nowrap tabular-nums cursor-pointer"
+                          >
+                            {offer.priceBits} Bits{' '}
+                            <span className="line-through opacity-60 text-[10px]">{offer.regularBits}</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="space-y-2.5">
             <div className="font-pixel text-[9px] text-amber-300 px-1 pt-1 border-t border-slate-800/80 flex items-center gap-1.5">

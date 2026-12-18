@@ -24,6 +24,7 @@ import {
   rollWalkFoodDiscoveries,
 } from '../data/adventureZones';
 import { DIGIMON_DATABASE, SPECIAL_ITEMS } from '../data/digidex';
+import { getActivePartnerAura } from '../utils/companionAddons';
 import {
   ATTACK_ELEMENT_META,
   AttackVisualSpec,
@@ -387,6 +388,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const [vitaminsUsed, setVitaminsUsed] = useState<number>(0);
   const [lastResult, setLastResult] = useState<AdventureBattleResult | null>(null);
   const completionReportedRef = useRef<boolean>(false);
+  const moveUsageCountsRef = useRef<Record<string, number>>({});
   const [battleVoiceEnabled, setBattleVoiceEnabled] = useState<boolean>(() => isBattleVoiceCriesEnabled());
   const [timePref, setTimePref] = useState<AdventureTimePreference>(() => loadAdventureTimePref());
   const [clockTick, setClockTick] = useState<number>(0);
@@ -1484,8 +1486,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         statYield,
         perfectHits: perfectHitsRef.current,
         assistUses: assistUsedThisBattle ? 1 : 0,
+        moveUsageCounts: { ...moveUsageCountsRef.current },
       };
 
+      moveUsageCountsRef.current = {};
       triggerAdventureKoSequence(true, result);
       return;
     } else if (playerFighter.currentHp <= 0) {
@@ -1512,8 +1516,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         opponentSpeciesId: opponentFighter.speciesId,
         perfectHits: perfectHitsRef.current,
         assistUses: assistUsedThisBattle ? 1 : 0,
+        moveUsageCounts: { ...moveUsageCountsRef.current },
       };
 
+      moveUsageCountsRef.current = {};
       triggerAdventureKoSequence(false, result, selectedZone.id);
       return;
     }
@@ -1889,6 +1895,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       damageScaleMult: stageMods.playerDamageMult * (1 + forkEffectRef.current.bonusDmg),
       bonusCritChance: forkEffectRef.current.bonusCrit + chipBonuses.critChanceBonus,
     });
+
+    if (!res.dodged) {
+      moveUsageCountsRef.current[move.id] = (moveUsageCountsRef.current[move.id] || 0) + 1;
+    }
 
     strikeTimingRef.current = 'none';
     if (!res.dodged) {
@@ -2540,7 +2550,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   <div className="flex items-center gap-3 min-w-0">
                     {species && (
                       <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center overflow-hidden shrink-0">
-                        <DigimonSprite species={species} action="idle" scale={0.62} />
+                        <DigimonSprite species={species} action="idle" scale={0.62} auraId={getActivePartnerAura(pet)} />
                       </div>
                     )}
                     <div className="min-w-0">
@@ -2909,7 +2919,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 <div className="relative z-10 h-32 w-full flex items-end justify-between px-4 sm:px-10 pb-3">
                   {/* Player walking smoothly in place over scrolling parallax terrain */}
                   <div className="flex flex-col items-center">
-                    <DigimonSprite species={species} action="walk" facing="right" scale={0.95} />
+                    <DigimonSprite species={species} action="walk" facing="right" scale={0.95} auraId={getActivePartnerAura(pet)} />
                   </div>
 
                   {/* Trail food pickup on the path before reaching enemy */}
@@ -3159,6 +3169,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       action={playerActionAnim}
                       facing="right"
                       scale={1.0}
+                      auraId={getActivePartnerAura(pet)}
                       showMoodIndicator={false}
                     />
 

@@ -6,6 +6,9 @@ import {
 } from '../types/digimon';
 import { computeTamerRankProgress } from './tamerRank';
 import { resolvePetHatchTrait } from './hatchTraits';
+import { getLegacyBonusStatPct } from './legacyAndThemes';
+import { getRoomFurnitureSynergies } from './roomWeather';
+import { getHardwareModBonuses } from './hardwareMods';
 
 export interface DigiChipCraftCost {
   baseChipId: DigiChipId;
@@ -419,20 +422,27 @@ export function getCombinedCombatBonuses(pet: PetState): CombinedCombatBonuses {
   const chips = getChipCombatBonuses(pet.companionSystems?.equippedChips);
   const trait = resolvePetHatchTrait(pet);
   const mastery = getBattleExpMasteryRank(pet.battleExp);
+  const hwMods = getHardwareModBonuses(pet);
   const mMult = 1 + mastery.statBoostPct;
+  const legacyPct = getLegacyBonusStatPct(pet);
+  const lMult = 1 + legacyPct / 100;
 
   return {
     ...chips,
-    hpMult: chips.hpMult * trait.hpMult,
-    mpMult: chips.mpMult * trait.mpMult,
-    atkMult: chips.atkMult * trait.atkMult * mMult,
-    defMult: chips.defMult * trait.defMult * mMult,
-    spdMult: chips.spdMult * trait.spdMult * mMult,
-    brainsMult: trait.brainsMult,
-    critChanceBonus: chips.critChanceBonus + trait.critChanceBonus + mastery.critBonus,
+    hpMult: chips.hpMult * trait.hpMult * lMult,
+    mpMult: chips.mpMult * trait.mpMult * lMult,
+    atkMult: chips.atkMult * trait.atkMult * mMult * lMult,
+    defMult: chips.defMult * trait.defMult * mMult * lMult,
+    spdMult: chips.spdMult * trait.spdMult * mMult * lMult,
+    brainsMult: trait.brainsMult * lMult,
+    critChanceBonus:
+      chips.critChanceBonus + trait.critChanceBonus + mastery.critBonus + hwMods.critBonus,
     critDamageBonus: chips.critDamageBonus + trait.critDamageBonus,
     startMpBonus: mastery.startMpBonus,
-    bitsMult: trait.bitsMult,
+    bitsMult:
+      trait.bitsMult *
+      getRoomFurnitureSynergies(pet.placedFurniture).battleBitsMult *
+      hwMods.bitsMult,
     masteryRank: mastery,
   };
 }
@@ -775,6 +785,7 @@ export function applyMasteryDelta(
     perfectCombos?: number;
     elementWin?: string;
     dataDashScore?: number;
+    rhythmBlitzScore?: number;
     plazaVisit?: number;
     ghostWin?: number;
     assistStrike?: number;
@@ -791,6 +802,11 @@ export function applyMasteryDelta(
     elementWins: nextElements,
     dataDashBestScore: Math.max(prev.dataDashBestScore, delta.dataDashScore || 0),
     dataDashRuns: prev.dataDashRuns + (delta.dataDashScore !== undefined ? 1 : 0),
+    rhythmBlitzBestScore: Math.max(
+      prev.rhythmBlitzBestScore || 0,
+      delta.rhythmBlitzScore || 0
+    ),
+    rhythmBlitzRuns: (prev.rhythmBlitzRuns || 0) + (delta.rhythmBlitzScore !== undefined ? 1 : 0),
     plazaVisits: prev.plazaVisits + (delta.plazaVisit || 0),
     ghostWins: prev.ghostWins + (delta.ghostWin || 0),
     assistStrikes: prev.assistStrikes + (delta.assistStrike || 0),

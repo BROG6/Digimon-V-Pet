@@ -200,3 +200,121 @@ export function advanceDynamicWeather(
     },
   };
 }
+
+export type FurnitureSynergyId = 'dojo_gym' | 'cozy_sanctuary' | 'royal_hall';
+
+export interface FurnitureSynergySpec {
+  id: FurnitureSynergyId;
+  name: string;
+  bonusText: string;
+  requiredCount: number;
+  itemIds: string[];
+  accentClass: string;
+}
+
+export const FURNITURE_SYNERGY_SETS: FurnitureSynergySpec[] = [
+  {
+    id: 'dojo_gym',
+    name: 'Dojo Gym Set',
+    bonusText: '+10% Training Stat Gains',
+    requiredCount: 2,
+    itemIds: ['punching-bag', 'neon-arcade-cab', 'digivice-pedestal'],
+    accentClass: 'text-orange-300 border-orange-500/45 bg-orange-950/40',
+  },
+  {
+    id: 'cozy_sanctuary',
+    name: 'Cozy Sanctuary Set',
+    bonusText: '+50% HP/Energy Regen · +3 Room Mood',
+    requiredCount: 2,
+    itemIds: ['cozy-cushion', 'meat-grill', 'egg-incubator'],
+    accentClass: 'text-emerald-300 border-emerald-500/45 bg-emerald-950/40',
+  },
+  {
+    id: 'royal_hall',
+    name: 'Royal Trophy Hall Set',
+    bonusText: '+12% Battle Bits Earned',
+    requiredCount: 2,
+    itemIds: ['colosseum-trophy', 'crest-banner', 'knight-statue', 'sovereign-throne'],
+    accentClass: 'text-amber-300 border-amber-500/45 bg-amber-950/40',
+  },
+];
+
+export interface RoomFurnitureSynergySummary {
+  activeSets: FurnitureSynergySpec[];
+  progressBySet: Array<{ spec: FurnitureSynergySpec; matchedCount: number; active: boolean }>;
+  trainingGainMult: number;
+  regenMult: number;
+  roomPlayMoodBonus: number;
+  battleBitsMult: number;
+}
+
+export function getRoomFurnitureSynergies(
+  placedFurniture?: Array<{ furnitureId: string }>
+): RoomFurnitureSynergySummary {
+  const placedUniqueIds = new Set((placedFurniture || []).map((f) => f.furnitureId));
+  const progressBySet = FURNITURE_SYNERGY_SETS.map((spec) => {
+    const matchedCount = spec.itemIds.filter((id) => placedUniqueIds.has(id)).length;
+    return {
+      spec,
+      matchedCount,
+      active: matchedCount >= spec.requiredCount,
+    };
+  });
+
+  const activeSets = progressBySet.filter((p) => p.active).map((p) => p.spec);
+  const activeIds = new Set(activeSets.map((s) => s.id));
+
+  return {
+    activeSets,
+    progressBySet,
+    trainingGainMult: activeIds.has('dojo_gym') ? 1.1 : 1.0,
+    regenMult: activeIds.has('cozy_sanctuary') ? 1.5 : 1.0,
+    roomPlayMoodBonus: activeIds.has('cozy_sanctuary') ? 3 : 0,
+    battleBitsMult: activeIds.has('royal_hall') ? 1.12 : 1.0,
+  };
+}
+
+export const WEATHER_CRYSTAL_COOLDOWN_MS = 10 * 60_000; // 10 minutes
+
+export function canSpawnWeatherCrystal(pet: PetState, nowMs: number = Date.now()): boolean {
+  if (pet.stage === 'egg' || pet.isDead || pet.isFrozen) return false;
+  const lastClaim = pet.companionSystems?.lastWeatherCrystalAt ?? 0;
+  return nowMs - lastClaim >= WEATHER_CRYSTAL_COOLDOWN_MS;
+}
+
+export function getWeatherCrystalRewardSpec(weather?: RoomWeatherTheme | string | null, isNight = false): {
+  label: string;
+  shards: number;
+  bits: number;
+  happiness: number;
+  icon: string;
+} {
+  const w = normalizeRoomWeather(weather);
+  const nightBonusShard = isNight ? 1 : 0;
+  if (w === 'rainy') {
+    return {
+      label: isNight ? 'Starlit Storm Crystal' : 'Storm Prism Shard',
+      shards: 1 + nightBonusShard,
+      bits: 18,
+      happiness: 4,
+      icon: '💧',
+    };
+  }
+  if (w === 'snowy') {
+    return {
+      label: isNight ? 'Aurora Frost Crystal' : 'Frost Crystal Shard',
+      shards: 1 + nightBonusShard,
+      bits: 18,
+      happiness: 4,
+      icon: '❄️',
+    };
+  }
+  return {
+    label: isNight ? 'Starlight Meteor Shard' : 'Solar Amber Crystal',
+    shards: 1 + nightBonusShard,
+    bits: 15,
+    happiness: 4,
+    icon: isNight ? '🌠' : '✨',
+  };
+}
+

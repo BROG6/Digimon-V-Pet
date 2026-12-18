@@ -38,6 +38,16 @@ import {
   DigiMemoryEntry,
   DigiChipId,
   TamerTitleId,
+  HallOfFameEntry,
+  HardwareModId,
+  WantedContractEntry,
+  WantedContractCondition,
+  PartnerAuraId,
+  PartnerWishState,
+  PartnerWishKind,
+  CrestType,
+  AttackElement,
+  TrainingStatKey,
 } from '../types/digimon';
 import { isValidHatchTrait } from './hatchTraits';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
@@ -407,7 +417,9 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
             .slice(0, 4)
             .map((e, idx) => ({
               slotIndex: clampInt(e.slotIndex, 0, 3, idx),
-              missionId: (e.missionId === 'ruins_patrol' || e.missionId === 'sovereign_recon'
+              missionId: (e.missionId === 'ruins_patrol' ||
+              e.missionId === 'sovereign_recon' ||
+              e.missionId === 'dark_area_rift'
                 ? e.missionId
                 : 'forage_run') as DigiFarmMissionId,
               speciesId: resolveValidSpeciesId(clampStr(e.speciesId, 64, 'agumon')),
@@ -426,7 +438,8 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
               m.kind === 'raid_clear' ||
               m.kind === 'colosseum_streak' ||
               m.kind === 'spire_clear' ||
-              m.kind === 'grand_prix_win'
+              m.kind === 'grand_prix_win' ||
+              m.kind === 'trial_clear'
                 ? m.kind
                 : 'evolution') as DigiMemoryEntry['kind'],
               title: clampStr(m.title, 60, 'Digi-Memory'),
@@ -499,6 +512,12 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
                   .map((id) => id.slice(0, 40))
                   .slice(0, 24)
               : [],
+            ...(typeof rawMastery.rhythmBlitzBestScore === 'number'
+              ? { rhythmBlitzBestScore: safeNonNegInt(rawMastery.rhythmBlitzBestScore, 0) }
+              : {}),
+            ...(typeof rawMastery.rhythmBlitzRuns === 'number'
+              ? { rhythmBlitzRuns: safeNonNegInt(rawMastery.rhythmBlitzRuns, 0) }
+              : {}),
           }
         : undefined;
 
@@ -526,6 +545,39 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
           }
         : undefined;
 
+      const cleanMoveProficiency: Record<string, number> = {};
+      if (isPlainObject(cs.moveProficiency)) {
+        for (const [mId, count] of Object.entries(cs.moveProficiency).slice(0, 150)) {
+          if (mId) cleanMoveProficiency[mId.slice(0, 48)] = clampInt(count, 0, 999, 0);
+        }
+      }
+
+      const cleanOwnedScrolls: Record<string, number> = {};
+      if (isPlainObject(cs.ownedSkillScrolls)) {
+        for (const [sId, qty] of Object.entries(cs.ownedSkillScrolls).slice(0, 16)) {
+          const cleanQty = clampInt(qty, 0, 99, 0);
+          if (sId && cleanQty > 0) cleanOwnedScrolls[sId.slice(0, 48)] = cleanQty;
+        }
+      }
+
+      const rawLegacy = isPlainObject(cs.legacySparks) ? cs.legacySparks : null;
+      const cleanLegacy = rawLegacy
+        ? {
+            generation: clampInt(rawLegacy.generation, 1, 999, 1),
+            ...(typeof rawLegacy.inheritedMoveId === 'string' && rawLegacy.inheritedMoveId.length > 0
+              ? { inheritedMoveId: clampStr(rawLegacy.inheritedMoveId, 48, '') }
+              : { inheritedMoveId: null }),
+            bonusStatPct: clampInt(rawLegacy.bonusStatPct, 0, 20, 0),
+            bonusExpPct: clampInt(rawLegacy.bonusExpPct, 0, 30, 0),
+            ...(typeof rawLegacy.lastLegacyName === 'string' && rawLegacy.lastLegacyName.length > 0
+              ? { lastLegacyName: clampStr(rawLegacy.lastLegacyName, 40, '') }
+              : {}),
+            ...(VALID_STAGES.includes(rawLegacy.lastLegacyStage as DigimonStage)
+              ? { lastLegacyStage: rawLegacy.lastLegacyStage as DigimonStage }
+              : {}),
+          }
+        : undefined;
+
       sanitized.companionSystems = {
         ...(typeof cs.assistPartnerSpeciesId === 'string' && cs.assistPartnerSpeciesId.length > 0
           ? { assistPartnerSpeciesId: resolveValidSpeciesId(clampStr(cs.assistPartnerSpeciesId, 64, '')) }
@@ -547,6 +599,153 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
         bossCores: safeNonNegInt(cs.bossCores, 0),
         grandPrixTitlesWon: safeNonNegInt(cs.grandPrixTitlesWon, 0),
         grandPrixBestRound: safeNonNegInt(cs.grandPrixBestRound, 0),
+        moveProficiency: cleanMoveProficiency,
+        ownedSkillScrolls: cleanOwnedScrolls,
+        ...(cleanLegacy ? { legacySparks: cleanLegacy } : {}),
+        trialsCleared: safeNonNegInt(cs.trialsCleared, 0),
+        bestTrialMult: clampNum(cs.bestTrialMult, 1, 10, 1),
+        ...(typeof cs.lastWeatherCrystalAt === 'number'
+          ? { lastWeatherCrystalAt: safeNonNegInt(cs.lastWeatherCrystalAt, 0) }
+          : {}),
+        ...(typeof cs.shellThemeId === 'string' && cs.shellThemeId.length > 0
+          ? { shellThemeId: clampStr(cs.shellThemeId, 32, 'brick-red') }
+          : {}),
+        ...(typeof cs.lcdThemeId === 'string' && cs.lcdThemeId.length > 0
+          ? { lcdThemeId: clampStr(cs.lcdThemeId, 32, 'classic') }
+          : {}),
+        hallOfFame: Array.isArray(cs.hallOfFame)
+          ? cs.hallOfFame
+              .filter(isPlainObject)
+              .slice(0, 24)
+              .map((h): HallOfFameEntry => {
+                const rawStats = isPlainObject(h.stats) ? h.stats : {};
+                return {
+                  id: clampStr(h.id, 64, `hof-${now}`),
+                  generation: clampInt(h.generation, 1, 999, 1),
+                  speciesId: resolveValidSpeciesId(clampStr(h.speciesId, 64, 'agumon')),
+                  digimonName: clampStr(h.digimonName, 40, 'Partner'),
+                  stage: VALID_STAGES.includes(h.stage as DigimonStage)
+                    ? (h.stage as DigimonStage)
+                    : 'rookie',
+                  crest: clampStr(h.crest, 24, 'courage') as CrestType,
+                  element: clampStr(h.element, 20, 'neutral') as AttackElement,
+                  wins: safeNonNegInt(h.wins, 0),
+                  losses: safeNonNegInt(h.losses, 0),
+                  trainingCount: safeNonNegInt(h.trainingCount, 0),
+                  stats: {
+                    maxHp: clampInt(rawStats.maxHp, 10, 99999, 100),
+                    maxMp: clampInt(rawStats.maxMp, 10, 9999, 50),
+                    offense: clampInt(rawStats.offense, 1, 9999, 20),
+                    defense: clampInt(rawStats.defense, 1, 9999, 20),
+                    speed: clampInt(rawStats.speed, 1, 9999, 20),
+                    brains: clampInt(rawStats.brains, 1, 9999, 20),
+                  },
+                  equippedAttackIds: Array.isArray(h.equippedAttackIds)
+                    ? h.equippedAttackIds
+                        .filter((id): id is string => typeof id === 'string' && id.length > 0)
+                        .map((id) => id.slice(0, 48))
+                        .slice(0, 5)
+                    : [],
+                  retiredAt: safeNonNegInt(h.retiredAt, now),
+                  ...(typeof h.legacyNote === 'string' && h.legacyNote.length > 0
+                    ? { legacyNote: clampStr(h.legacyNote, 96, '') }
+                    : {}),
+                };
+              })
+          : [],
+        hardwareMods: (() => {
+          const out: Partial<Record<HardwareModId, number>> = {};
+          if (isPlainObject(cs.hardwareMods)) {
+            const validMods: HardwareModId[] = [
+              'battle_scanner',
+              'vitality_coil',
+              'lucky_extractor',
+              'training_overdrive',
+            ];
+            for (const mId of validMods) {
+              if (typeof cs.hardwareMods[mId] === 'number') {
+                out[mId] = clampInt(cs.hardwareMods[mId], 0, 3, 0);
+              }
+            }
+          }
+          return out;
+        })(),
+        ...(isPlainObject(cs.wantedContracts)
+          ? {
+              wantedContracts: {
+                dateKey: clampStr(cs.wantedContracts.dateKey, 16, ''),
+                contracts: Array.isArray(cs.wantedContracts.contracts)
+                  ? cs.wantedContracts.contracts
+                      .filter(isPlainObject)
+                      .slice(0, 3)
+                      .map((c): WantedContractEntry => ({
+                        id: clampStr(c.id, 48, 'wc'),
+                        condition: clampStr(c.condition, 32, 'slay_virus') as WantedContractCondition,
+                        title: clampStr(c.title, 64, 'Wanted Bounty'),
+                        description: clampStr(c.description, 160, ''),
+                        targetSpeciesId: resolveValidSpeciesId(clampStr(c.targetSpeciesId, 64, 'devimon')),
+                        target: Math.max(1, clampInt(c.target, 1, 50, 1)),
+                        progress: clampInt(c.progress, 0, 50, 0),
+                        claimed: Boolean(c.claimed),
+                        rewardBits: safeNonNegInt(c.rewardBits, 50),
+                        rewardShards: safeNonNegInt(c.rewardShards, 2),
+                        rewardCores: safeNonNegInt(c.rewardCores, 0),
+                        ...(c.rewardItem === 'recovery_large' || c.rewardItem === 'recovery_max'
+                          ? {
+                              rewardItem: c.rewardItem,
+                              rewardItemQty: Math.max(1, clampInt(c.rewardItemQty, 1, 10, 1)),
+                            }
+                          : {}),
+                        rankLabel:
+                          c.rankLabel === 'S-RANK' || c.rankLabel === 'A-RANK' ? c.rankLabel : 'B-RANK',
+                      }))
+                  : [],
+              },
+            }
+          : {}),
+        unlockedAuras: Array.isArray(cs.unlockedAuras)
+          ? (cs.unlockedAuras
+              .filter((a): a is string => typeof a === 'string' && a.length > 0)
+              .map((a) => a.slice(0, 32))
+              .slice(0, 12) as PartnerAuraId[])
+          : ['none'],
+        ...(typeof cs.equippedAura === 'string' && cs.equippedAura.length > 0
+          ? { equippedAura: clampStr(cs.equippedAura, 32, 'none') as PartnerAuraId }
+          : { equippedAura: 'none' as PartnerAuraId }),
+        ...(isPlainObject(cs.partnerWish)
+          ? {
+              partnerWish: {
+                id: clampStr(cs.partnerWish.id, 48, 'wish'),
+                dateKey: clampStr(cs.partnerWish.dateKey, 16, ''),
+                kind: clampStr(cs.partnerWish.kind, 32, 'win_battle') as PartnerWishKind,
+                title: clampStr(cs.partnerWish.title, 64, 'Partner Wish'),
+                promptText: clampStr(cs.partnerWish.promptText, 160, ''),
+                target: Math.max(1, clampInt(cs.partnerWish.target, 1, 20, 1)),
+                progress: clampInt(cs.partnerWish.progress, 0, 20, 0),
+                claimed: Boolean(cs.partnerWish.claimed),
+                rerollsUsedToday: clampInt(cs.partnerWish.rerollsUsedToday, 0, 3, 0),
+                ...(typeof cs.partnerWish.targetStatKey === 'string'
+                  ? { targetStatKey: clampStr(cs.partnerWish.targetStatKey, 16, 'offense') as TrainingStatKey }
+                  : {}),
+                ...(VALID_WEATHERS.includes(cs.partnerWish.targetWeather as RoomWeatherTheme)
+                  ? { targetWeather: cs.partnerWish.targetWeather as RoomWeatherTheme }
+                  : {}),
+              } as PartnerWishState,
+            }
+          : {}),
+        ...(isPlainObject(cs.blackMarketPurchased)
+          ? {
+              blackMarketPurchased: {
+                dateKey: clampStr(cs.blackMarketPurchased.dateKey, 16, ''),
+                purchasedOfferIds: Array.isArray(cs.blackMarketPurchased.purchasedOfferIds)
+                  ? cs.blackMarketPurchased.purchasedOfferIds
+                      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+                      .map((id) => id.slice(0, 48))
+                      .slice(0, 10)
+                  : [],
+              },
+            }
+          : {}),
       };
     } else {
       delete sanitized.companionSystems;

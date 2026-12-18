@@ -3,6 +3,7 @@ import {
   Bell,
   BellOff,
   BookOpen,
+  Check,
   Cloud,
   Download,
   ExternalLink,
@@ -24,10 +25,23 @@ import {
 import { Capacitor } from '@capacitor/core';
 import type { User } from 'firebase/auth';
 import { ATTACK_ELEMENT_META } from '../data/battleTechniques';
-import { AttackElement } from '../types/digimon';
+import { AttackElement, PartnerAuraId, PetState } from '../types/digimon';
 import { sound } from '../utils/audio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import { DayNightPreference } from '../utils/dayNightCycle';
+import {
+  DIGIVICE_SHELL_SPECS,
+  LCD_THEME_SPECS,
+  getActiveLcdThemeSpec,
+  getActiveShellThemeId,
+  isLcdThemeUnlocked,
+  isShellThemeUnlocked,
+} from '../utils/legacyAndThemes';
+import {
+  PARTNER_AURA_SPECS,
+  getActivePartnerAura,
+  isPartnerAuraUnlocked,
+} from '../utils/companionAddons';
 import { CloudSyncStatus, GoogleGLogo } from './CloudSaveModal';
 
 interface SettingsModalProps {
@@ -59,6 +73,10 @@ interface SettingsModalProps {
   freePlayStage?: string;
   onExitFreePlay?: () => void;
   onMakeFreePlayPermanent?: () => void;
+  pet?: PetState;
+  onSelectShellTheme?: (shellId: string) => void;
+  onSelectLcdTheme?: (lcdId: string) => void;
+  onSelectAura?: (auraId: PartnerAuraId) => void;
 }
 
 const PREVIEW_ELEMENTS: AttackElement[] = [
@@ -103,6 +121,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   freePlayStage = '',
   onExitFreePlay,
   onMakeFreePlayPermanent,
+  pet,
+  onSelectShellTheme,
+  onSelectLcdTheme,
+  onSelectAura,
 }) => {
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
   const [confirmPermanent, setConfirmPermanent] = useState<boolean>(false);
@@ -504,6 +526,209 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     OPEN
                   </span>
                 </button>
+              )}
+            </section>
+          )}
+
+          {/* Digivice Shells & LCD Palettes */}
+          {pet && (onSelectShellTheme || onSelectLcdTheme) && (
+            <section className="rounded-2xl bg-slate-950/75 border border-cyan-500/35 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-pixel text-[10px] text-cyan-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                  DIGIVICE SHELLS &amp; LCD PALETTES
+                </span>
+              </div>
+
+              {onSelectShellTheme && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-chakra font-bold text-slate-300">
+                    Hardware Shells ({DIGIVICE_SHELL_SPECS.filter((s) => isShellThemeUnlocked(s.id, pet)).length}/
+                    {DIGIVICE_SHELL_SPECS.length} Unlocked)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {DIGIVICE_SHELL_SPECS.map((shell) => {
+                      const unlocked = isShellThemeUnlocked(shell.id, pet);
+                      const active = getActiveShellThemeId(pet) === shell.id;
+                      return (
+                        <button
+                          key={shell.id}
+                          type="button"
+                          onClick={() => {
+                            if (!unlocked) {
+                              sound.playAlert();
+                              return;
+                            }
+                            sound.playButton();
+                            onSelectShellTheme(shell.id);
+                          }}
+                          className={`p-2 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                            active
+                              ? 'bg-slate-800 border-amber-400 text-white cursor-pointer'
+                              : unlocked
+                              ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-200 cursor-pointer'
+                              : 'bg-slate-950 border-slate-900 text-slate-500 opacity-75 cursor-not-allowed'
+                          }`}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full border border-white/40 shrink-0 flex items-center justify-center"
+                            style={{ backgroundColor: shell.colorHex }}
+                          >
+                            {active ? (
+                              <Check className="w-2.5 h-2.5 text-white drop-shadow" />
+                            ) : !unlocked ? (
+                              <Lock className="w-2.5 h-2.5 text-white drop-shadow" />
+                            ) : null}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-chakra font-bold truncate">
+                              {shell.shortName}
+                              {shell.prestige ? ' ★' : ''}
+                            </div>
+                            {!unlocked && (
+                              <div className="text-[9px] font-chakra text-amber-300/80 truncate">
+                                {shell.unlockHint}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {onSelectLcdTheme && (
+                <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+                  <div className="text-[11px] font-chakra font-bold text-slate-300">
+                    LCD Screen Themes ({LCD_THEME_SPECS.filter((l) => isLcdThemeUnlocked(l.id, pet)).length}/
+                    {LCD_THEME_SPECS.length} Unlocked)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {LCD_THEME_SPECS.map((lcd) => {
+                      const unlocked = isLcdThemeUnlocked(lcd.id, pet);
+                      const active = getActiveLcdThemeSpec(pet).id === lcd.id;
+                      return (
+                        <button
+                          key={lcd.id}
+                          type="button"
+                          onClick={() => {
+                            if (!unlocked) {
+                              sound.playAlert();
+                              return;
+                            }
+                            sound.playButton();
+                            onSelectLcdTheme(lcd.id);
+                          }}
+                          className={`p-2 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                            active
+                              ? 'bg-slate-800 border-cyan-400 text-white cursor-pointer'
+                              : unlocked
+                              ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-200 cursor-pointer'
+                              : 'bg-slate-950 border-slate-900 text-slate-500 opacity-75 cursor-not-allowed'
+                          }`}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-md border border-white/30 shrink-0 flex items-center justify-center"
+                            style={{ backgroundColor: lcd.previewHex }}
+                          >
+                            {active ? (
+                              <Check className="w-2.5 h-2.5 text-slate-950" />
+                            ) : !unlocked ? (
+                              <Lock className="w-2.5 h-2.5 text-white drop-shadow" />
+                            ) : null}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-chakra font-bold truncate">
+                              {lcd.name}
+                            </div>
+                            <div className="text-[9px] font-chakra text-slate-400 truncate">
+                              {unlocked ? lcd.description : lcd.unlockHint}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {onSelectAura && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between text-[11px] font-chakra font-bold text-slate-300">
+                    <span>
+                      Partner Pixel Auras ({PARTNER_AURA_SPECS.filter((a) => isPartnerAuraUnlocked(a.id, pet)).length}/
+                      {PARTNER_AURA_SPECS.length} Unlocked)
+                    </span>
+                    <span className="text-[10px] text-cyan-300 tabular-nums">
+                      {pet.companionSystems?.dataShards ?? 0}S · {pet.companionSystems?.bossCores ?? 0}C
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {PARTNER_AURA_SPECS.map((aura) => {
+                      const unlocked = isPartnerAuraUnlocked(aura.id, pet);
+                      const active = getActivePartnerAura(pet) === aura.id;
+                      const cost = aura.craftCost;
+                      const canCraft = Boolean(
+                        !unlocked &&
+                          cost &&
+                          (pet.companionSystems?.dataShards ?? 0) >= cost.shards &&
+                          (pet.companionSystems?.bossCores ?? 0) >= cost.cores &&
+                          pet.digiBits >= cost.bits
+                      );
+                      return (
+                        <button
+                          key={aura.id}
+                          type="button"
+                          onClick={() => {
+                            if (!unlocked && !canCraft) {
+                              sound.playAlert();
+                              return;
+                            }
+                            sound.playSuccess();
+                            onSelectAura(aura.id);
+                          }}
+                          className={`p-2 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                            active
+                              ? 'bg-slate-800 border-pink-400 text-white cursor-pointer'
+                              : unlocked || canCraft
+                              ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-200 cursor-pointer'
+                              : 'bg-slate-950 border-slate-900 text-slate-500 opacity-80 cursor-not-allowed'
+                          }`}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full border border-white/40 shrink-0 flex items-center justify-center"
+                            style={{
+                              background: `radial-gradient(circle, ${aura.secondaryHex} 0%, ${aura.previewHex} 100%)`,
+                            }}
+                          >
+                            {active ? (
+                              <Check className="w-2.5 h-2.5 text-slate-950" />
+                            ) : !unlocked && !canCraft ? (
+                              <Lock className="w-2.5 h-2.5 text-white drop-shadow" />
+                            ) : null}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] font-chakra font-bold truncate">
+                              {aura.name}
+                            </div>
+                            <div className="text-[9px] font-chakra truncate">
+                              {unlocked ? (
+                                <span className="text-slate-400">{aura.description}</span>
+                              ) : canCraft && cost ? (
+                                <span className="text-cyan-300 font-semibold">
+                                  Forge ({cost.shards}S{cost.cores > 0 ? `·${cost.cores}C` : ''}·{cost.bits}B)
+                                </span>
+                              ) : (
+                                <span className="text-amber-300/80">{aura.unlockHint}</span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </section>
           )}

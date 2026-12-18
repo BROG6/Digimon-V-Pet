@@ -6,14 +6,16 @@ import {
   Layers,
   Lock,
   RefreshCw,
+  ScrollText,
   ShoppingBag,
+  Sliders,
   Sparkles,
   Swords,
   Trophy,
   X,
   Zap,
 } from 'lucide-react';
-import { DigiChipId, PetState, TamerTitleId } from '../types/digimon';
+import { DigiChipId, HardwareModId, PetState, TamerTitleId } from '../types/digimon';
 import {
   CRAFTABLE_DIGI_CHIPS,
   DIGI_CHIPS,
@@ -30,18 +32,30 @@ import {
 } from '../utils/digiChipsAndMastery';
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
+import {
+  SKILL_SCROLLS,
+  getMoveMasteryInfo,
+  getOwnedSkillScrollCounts,
+} from '../utils/techniqueMastery';
+import {
+  HARDWARE_MOD_SPECS,
+  getHardwareModBonuses,
+  getHardwareModLevel,
+} from '../utils/hardwareMods';
 
 interface MasteryAndChipsModalProps {
   isOpen: boolean;
   onClose: () => void;
   pet: PetState;
-  initialTab?: 'chips' | 'lab' | 'mastery';
+  initialTab?: 'chips' | 'lab' | 'mods' | 'mastery';
   onBuyChip: (chipId: DigiChipId) => void;
   onToggleEquipChip: (chipId: DigiChipId) => void;
   onEquipTitle: (titleId: TamerTitleId) => void;
   onClaimChallenge: (challengeId: string) => void;
   onCraftChip?: (chipId: DigiChipId) => void;
+  onCraftSkillScroll?: (scrollId: string) => void;
   onDismantleForShards?: (recipeId: DismantleRecipe['id']) => void;
+  onUpgradeMod?: (modId: HardwareModId) => void;
 }
 
 export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
@@ -54,9 +68,12 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
   onEquipTitle,
   onClaimChallenge,
   onCraftChip,
+  onCraftSkillScroll,
   onDismantleForShards,
+  onUpgradeMod,
 }) => {
-  const [tab, setTab] = useState<'chips' | 'lab' | 'mastery'>(initialTab);
+  const [tab, setTab] = useState<'chips' | 'lab' | 'mods' | 'mastery'>(initialTab);
+  const hwBonuses = useMemo(() => getHardwareModBonuses(pet), [pet]);
   const tamerRank = useMemo(() => computeTamerRankProgress(pet).rank, [pet]);
   const maxSlots = getAvailableChipSlots(tamerRank);
   const ownedChips = pet.companionSystems?.ownedChips || [];
@@ -66,6 +83,11 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
   const equippedTitle = pet.companionSystems?.equippedTitle || 'digital_rookie';
   const battleMastery = useMemo(() => getBattleExpMasteryRank(pet.battleExp), [pet.battleExp]);
   const craftMats = useMemo(() => getCraftMaterials(pet), [pet]);
+  const ownedScrollCounts = useMemo(() => getOwnedSkillScrollCounts(pet), [pet]);
+  const masteredMoveCount = useMemo(() => {
+    const prof = pet.companionSystems?.moveProficiency || {};
+    return Object.values(prof).filter((uses) => getMoveMasteryInfo(uses).level >= 2).length;
+  }, [pet.companionSystems?.moveProficiency]);
 
   React.useEffect(() => {
     if (isOpen) setTab(initialTab);
@@ -107,14 +129,14 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
         </div>
 
         {/* Segmented Tabs */}
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
           <button
             type="button"
             onClick={() => {
               sound.playButton();
               setTab('chips');
             }}
-            className={`flex-1 min-h-[42px] px-2.5 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'chips'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-300 hover:text-white'
@@ -128,7 +150,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               sound.playButton();
               setTab('lab');
             }}
-            className={`flex-1 min-h-[42px] px-2.5 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
               tab === 'lab'
                 ? 'bg-cyan-500 text-slate-950'
                 : 'text-slate-300 hover:text-white'
@@ -141,9 +163,24 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
             type="button"
             onClick={() => {
               sound.playButton();
+              setTab('mods');
+            }}
+            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+              tab === 'mods'
+                ? 'bg-emerald-500 text-slate-950'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
+            <span>Mods ({hwBonuses.totalModLevels}/12)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playButton();
               setTab('mastery');
             }}
-            className={`flex-1 min-h-[42px] px-2.5 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'mastery'
                 ? 'bg-amber-500 text-slate-950'
                 : 'text-slate-300 hover:text-white'
@@ -426,6 +463,62 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               </div>
             </div>
 
+            {/* Skill Scroll Synthesis */}
+            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-amber-500/35 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
+                <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                  <ScrollText className="w-4 h-4 shrink-0" />
+                  <span>Skill Scroll Synthesis (Cross-Element Techniques)</span>
+                </span>
+                <span className="text-slate-400">Read crafted scrolls in Training Arena &rarr; Moves</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {SKILL_SCROLLS.map((scroll) => {
+                  const alreadyKnown = (pet.learnedAttackIds || []).includes(scroll.moveId);
+                  const bagQty = ownedScrollCounts[scroll.id] || 0;
+                  const canAfford =
+                    craftMats.dataShards >= scroll.craftShards &&
+                    pet.digiBits >= scroll.craftBits &&
+                    Boolean(onCraftSkillScroll);
+                  return (
+                    <div
+                      key={scroll.id}
+                      className={`p-3 rounded-xl border flex flex-col justify-between gap-2 text-xs font-chakra ${scroll.accentClass}`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-white">{scroll.name}</span>
+                          {alreadyKnown ? (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10px] font-bold">
+                              Known
+                            </span>
+                          ) : bagQty > 0 ? (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold tabular-nums">
+                              Bag: {bagQty}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-snug">{scroll.description}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canAfford || alreadyKnown}
+                        onClick={() => {
+                          sound.playArcadeSuccess();
+                          onCraftSkillScroll?.(scroll.id);
+                        }}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs cursor-pointer tabular-nums"
+                      >
+                        {alreadyKnown
+                          ? 'Already Learned'
+                          : `Craft (${scroll.craftShards} Shards · ${scroll.craftBits} Bits)`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Dismantle Excess Supplies */}
             <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs font-chakra">
@@ -465,6 +558,108 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'mods' && (
+          <div className="space-y-4">
+            {/* Material Stock Banner */}
+            <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-emerald-500/35 grid grid-cols-3 gap-2.5 text-center tabular-nums">
+              <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
+                <div className="text-[11px] font-chakra text-cyan-300 font-bold">Data Shards</div>
+                <div className="font-chakra font-bold text-white text-lg">{craftMats.dataShards}</div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
+                <div className="text-[11px] font-chakra text-rose-300 font-bold">Boss Cores</div>
+                <div className="font-chakra font-bold text-white text-lg">{craftMats.bossCores}</div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
+                <div className="text-[11px] font-chakra text-amber-300 font-bold">DigiBits</div>
+                <div className="font-chakra font-bold text-white text-lg">{pet.digiBits.toLocaleString()}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {HARDWARE_MOD_SPECS.map((mod) => {
+                const level = getHardwareModLevel(pet, mod.id);
+                const isMax = level >= 3;
+                const nextCost = !isMax ? mod.levels[level] : null;
+                const canAfford = Boolean(
+                  nextCost &&
+                    onUpgradeMod &&
+                    craftMats.dataShards >= nextCost.shards &&
+                    craftMats.bossCores >= nextCost.cores &&
+                    pet.digiBits >= nextCost.bits
+                );
+
+                return (
+                  <div
+                    key={mod.id}
+                    className={`p-3.5 rounded-2xl bg-slate-950/80 border flex flex-col justify-between gap-3 ${mod.borderClass}`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`font-chakra font-bold text-sm ${mod.accentClass}`}>
+                          {mod.name}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-lg border text-[10px] font-pixel tabular-nums ${mod.badgeClass}`}>
+                          Lv.{level}/3
+                        </span>
+                      </div>
+                      <div className="text-xs font-chakra font-semibold text-white">
+                        {mod.tagline}
+                      </div>
+                      <p className="text-[11px] font-chakra text-slate-400 leading-relaxed">
+                        {mod.description}
+                      </p>
+
+                      {/* Level Tier Pips */}
+                      <div className="space-y-1 pt-1">
+                        {mod.levels.map((lv) => {
+                          const unlocked = level >= lv.level;
+                          return (
+                            <div
+                              key={lv.level}
+                              className={`text-[11px] font-chakra px-2 py-1 rounded-lg border flex items-center justify-between gap-2 ${
+                                unlocked
+                                  ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                                  : 'bg-slate-900/70 border-slate-800 text-slate-400'
+                              }`}
+                            >
+                              <span className="font-bold">Lv.{lv.level}</span>
+                              <span className="truncate">{lv.summary}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {isMax ? (
+                      <div className="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5">
+                        <Check className="w-4 h-4" />
+                        <span>MAX LEVEL INSTALLED</span>
+                      </div>
+                    ) : nextCost ? (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => {
+                          sound.playArcadeSuccess();
+                          onUpgradeMod?.(mod.id);
+                        }}
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer tabular-nums"
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>
+                          Upgrade Lv.{nextCost.level} ({nextCost.shards}S
+                          {nextCost.cores > 0 ? ` · ${nextCost.cores}C` : ''} · {nextCost.bits}B)
+                        </span>
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -527,10 +722,15 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                 </div>
               </div>
 
-              <p className="text-[11px] font-chakra text-slate-300 flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>{battleMastery.unlockNote}</span>
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-chakra text-slate-300">
+                <span className="flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>{battleMastery.unlockNote}</span>
+                </span>
+                <span className="text-cyan-300 font-semibold tabular-nums">
+                  Mastered Moves (Lv.2+): {masteredMoveCount} · Trials Cleared: {pet.companionSystems?.trialsCleared ?? 0}
+                </span>
+              </div>
             </div>
 
             {/* Title Selector */}

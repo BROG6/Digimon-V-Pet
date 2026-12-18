@@ -37,6 +37,7 @@ import { fetchSpireLeaderboard } from '../utils/tamerPlaza';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
+import { getActivePartnerAura } from '../utils/companionAddons';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 import {
   HEAL_ITEM_ORDER,
@@ -45,6 +46,7 @@ import {
   getHealAmountForTier,
   getRecoveryStockCount,
 } from '../utils/carePacing';
+import { rollRandomSkillScrollId } from '../utils/techniqueMastery';
 import { sound, triggerHaptic } from '../utils/audio';
 
 export interface InfinitySpireFinishResult {
@@ -55,6 +57,8 @@ export interface InfinitySpireFinishResult {
   perfectHits: number;
   assistUses: number;
   winElement?: string;
+  skillScrollIds?: string[];
+  moveUsageCounts?: Record<string, number>;
 }
 
 interface InfinitySpireModalProps {
@@ -140,6 +144,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   const timingIdRef = useRef<number>(1);
   const floorCompleteRef = useRef<boolean>(false);
   const runReportedRef = useRef<boolean>(false);
+  const moveUsageCountsRef = useRef<Record<string, number>>({});
 
   const chipBonuses = useMemo(
     () => getCombinedCombatBonuses(pet),
@@ -247,6 +252,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     sound.playButton();
     const freshBuffs: SpireRunBuffs = { atkPct: 0, defPct: 0, critBonus: 0, timingBonus: 0 };
     runReportedRef.current = false;
+    moveUsageCountsRef.current = {};
     setFloor(1);
     setSpireTokens(0);
     setFloorsCleared(0);
@@ -263,6 +269,11 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     (clearedCount: number, totalBits: number, highestReached: number, pHits: number, aUses: number) => {
       if (runReportedRef.current) return;
       runReportedRef.current = true;
+      const scrollCount = Math.floor(clearedCount / 3);
+      const skillScrollIds: string[] = [];
+      for (let i = 0; i < scrollCount; i++) {
+        skillScrollIds.push(rollRandomSkillScrollId());
+      }
       const result: InfinitySpireFinishResult = {
         highestFloorReached: highestReached,
         floorsCleared: clearedCount,
@@ -271,6 +282,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         perfectHits: pHits,
         assistUses: aUses,
         winElement: species ? getSpeciesElementType(species) : undefined,
+        skillScrollIds,
+        moveUsageCounts: { ...moveUsageCountsRef.current },
       };
       setPhase('summary');
       onCompleteRun(result);
@@ -565,6 +578,11 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         bonusCritChance: chipBonuses.critChanceBonus + runBuffs.critBonus,
         timingDamageMult: timingMult,
       });
+
+      if (isTech && pending.move && !res.dodged) {
+        moveUsageCountsRef.current[pending.move.id] =
+          (moveUsageCountsRef.current[pending.move.id] || 0) + 1;
+      }
 
       let dmg = res.damage;
       if (res.isCrit && chipBonuses.critDamageBonus > 0) {
@@ -939,7 +957,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
             <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <div className="w-20 h-20 rounded-2xl bg-slate-900 border border-purple-500/40 flex items-center justify-center shrink-0">
-                  <DigimonSprite species={species} action="idle" scale={1.6} />
+                  <DigimonSprite species={species} action="idle" scale={1.6} auraId={getActivePartnerAura(pet)} />
                 </div>
                 <div>
                   <h4 className="font-chakra font-bold text-white text-lg">
@@ -1054,7 +1072,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                     />
                   </div>
                   <div className="pt-2 flex justify-center">
-                    <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} />
+                    <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} auraId={getActivePartnerAura(pet)} />
                   </div>
                 </div>
 

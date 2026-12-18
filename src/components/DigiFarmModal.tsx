@@ -150,12 +150,20 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
               <span className="text-slate-300">
                 Active Slots: <strong className="text-white">{activeSlots.length}/{totalSlots}</strong>{' '}
                 {tamerRank < 3 && (
-                  <span className="text-slate-400">(3rd slot unlocks at Tamer Rank 3)</span>
+                  <span className="text-slate-400">(3rd slot at Rank 3)</span>
                 )}
               </span>
-              <span className="text-emerald-300 font-semibold">
-                Completed Expeditions: {pet.companionSystems?.totalFarmClaims ?? 0}
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-cyan-300 font-semibold">
+                  Shards: <strong>{pet.companionSystems?.dataShards ?? 0}</strong>
+                </span>
+                <span className="text-rose-300 font-semibold">
+                  Cores: <strong>{pet.companionSystems?.bossCores ?? 0}</strong>
+                </span>
+                <span className="text-emerald-300 font-semibold">
+                  Completed: {pet.companionSystems?.totalFarmClaims ?? 0}
+                </span>
+              </div>
             </div>
 
             {/* Expedition Slot Cards */}
@@ -309,7 +317,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                 </div>
 
                 {/* Mission Selection */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {DIGI_FARM_MISSIONS.map((m) => {
                     const active = selectedMissionId === m.id;
                     return (

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
+import { getActivePartnerAura } from '../utils/companionAddons';
 import { DigimonSprite } from './DigimonSprite';
 import {
   PixelCloud,
@@ -32,9 +33,13 @@ import {
   pickSpeciesHabit,
 } from '../utils/livingCompanion';
 import {
+  FURNITURE_SYNERGY_SETS,
   ROOM_WEATHER_ORDER,
   ROOM_WEATHER_SPECS,
+  canSpawnWeatherCrystal,
+  getRoomFurnitureSynergies,
   getRoomWeatherSpec,
+  getWeatherCrystalRewardSpec,
   normalizeRoomWeather,
 } from '../utils/roomWeather';
 import {
@@ -46,6 +51,7 @@ import {
   Sun,
   CloudRain,
   Snowflake,
+  Sparkles,
   Lock,
   Award,
   ChevronLeft,
@@ -185,6 +191,7 @@ interface DigiRoomProps {
   onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
   onVisitorGift?: (gift: VisitorGiftReward) => void;
   onFurnitureAction?: (reward: FurnitureTapReward) => void;
+  onClaimWeatherCrystal?: () => void;
 }
 
 const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
@@ -575,6 +582,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   onTouchBond,
   onVisitorGift,
   onFurnitureAction,
+  onClaimWeatherCrystal,
 }) => {
   const [activeTab, setActiveTab] = useState<'room' | 'shop' | 'themes'>('room');
   const [interactMsg, setInteractMsg] = useState<string | null>(null);
@@ -703,6 +711,9 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const isRoomSleepy = !pet.lightsOff && isWithinSleepWindow(pet.stage);
   const roomCanEvolve = checkEvolutionEligibility(pet, species).goalsMet;
   const activeWeatherForAutonomy = normalizeRoomWeather(weather ?? pet.roomWeather);
+  const furnitureSynergies = getRoomFurnitureSynergies(pet.placedFurniture);
+  const weatherCrystalSpec = getWeatherCrystalRewardSpec(activeWeatherForAutonomy, isNightTime);
+  const weatherCrystalReady = Boolean(onClaimWeatherCrystal && canSpawnWeatherCrystal(pet));
 
   useEffect(() => {
     return () => {
@@ -2416,6 +2427,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                     isInjured={isRoomInjured}
                     canEvolve={roomCanEvolve}
                     microMood={roomMicroMood}
+                    auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
                     showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
                   />
                 </div>
@@ -2449,6 +2461,38 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   className="w-6 h-1.5 -mt-0.5 rounded-full bg-black/35 blur-[1.5px] pointer-events-none"
                 />
               </div>
+            )}
+
+            {/* Interactive Collectible Weather Crystal */}
+            {weatherCrystalReady && !isEditRoomMode && !isLaserMode && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  sound.playSuccess();
+                  triggerHaptic('success');
+                  onClaimWeatherCrystal?.();
+                  setInteractMsg(
+                    `${weatherCrystalSpec.icon} ${weatherCrystalSpec.label}: +${weatherCrystalSpec.shards} Shards, +${weatherCrystalSpec.bits} Bits, +${weatherCrystalSpec.happiness} Mood!`
+                  );
+                  window.setTimeout(() => setInteractMsg(null), 3200);
+                }}
+                style={{
+                  left: activeWeatherForAutonomy === 'rainy' ? '22%' : activeWeatherForAutonomy === 'snowy' ? '76%' : '74%',
+                  top: '77%',
+                  zIndex: getRoomDepthZIndex(77),
+                }}
+                title={`Tap to harvest ${weatherCrystalSpec.label}!`}
+                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group cursor-pointer"
+              >
+                <span className="mb-1 px-2 py-0.5 rounded-full bg-slate-950/90 border border-cyan-400/70 text-[10px] font-chakra font-bold text-cyan-200 whitespace-nowrap shadow-md">
+                  {weatherCrystalSpec.icon} {weatherCrystalSpec.label}
+                </span>
+                <span className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cyan-400/90 via-indigo-400/85 to-fuchsia-400/90 border-2 border-white/80 shadow-[0_0_16px_rgba(34,211,238,0.8)] flex items-center justify-center animate-bounce group-hover:scale-110 transition-transform">
+                  <Sparkles className="w-4 h-4 text-slate-950" />
+                </span>
+                <span className="w-7 h-1.5 mt-0.5 rounded-full bg-black/40 blur-[1.5px]" />
+              </button>
             )}
 
             {/* Interactive Press-and-Hold Holo-Laser Dot */}
@@ -2584,10 +2628,36 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   <span className="text-slate-400 truncate">
                     {isEditRoomMode
                       ? '🛠️ Edit Mode: Drag furniture to move or tap an item to remove.'
-                      : `${activeWeatherSpec.icon} ${activeWeatherSpec.happinessEffectLabel.split('·')[0].trim()} · Tap furniture for perks or toss a toy!`}
+                      : `${activeWeatherSpec.icon} ${activeWeatherSpec.trainingEffectLabel} · Tap furniture for perks!`}
                   </span>
                 )}
               </div>
+            </div>
+
+            {/* Room Furniture Set Synergies Strip */}
+            <div className="px-2.5 py-2 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-chakra">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-slate-400 font-bold mr-0.5">Room Set Buffs:</span>
+                {furnitureSynergies.progressBySet.map(({ spec, matchedCount, active }) => (
+                  <span
+                    key={spec.id}
+                    title={`${spec.name}: ${spec.bonusText} (${matchedCount}/${spec.requiredCount} unique items placed)`}
+                    className={`px-2 py-0.5 rounded-lg border font-semibold tabular-nums ${
+                      active
+                        ? spec.accentClass
+                        : 'bg-slate-900/70 border-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {spec.name.replace(' Set', '')} {matchedCount}/{spec.requiredCount}
+                    {active ? ` · ${spec.bonusText}` : ''}
+                  </span>
+                ))}
+              </div>
+              {weatherCrystalReady && (
+                <span className="text-cyan-300 font-bold">
+                  {weatherCrystalSpec.icon} Crystal Ready in Room!
+                </span>
+              )}
             </div>
 
             {roomSnapshotExport && (
@@ -2727,6 +2797,18 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                             <span>RANK {reqRank}</span>
                           </span>
                         )}
+                        {(() => {
+                          const setSpec = FURNITURE_SYNERGY_SETS.find((s) => s.itemIds.includes(item.id));
+                          if (!setSpec) return null;
+                          return (
+                            <span
+                              title={setSpec.bonusText}
+                              className={`font-chakra text-[10px] font-bold px-1.5 py-0.5 rounded border ${setSpec.accentClass}`}
+                            >
+                              {setSpec.name.replace(' Set', '')}
+                            </span>
+                          );
+                        })()}
                       </div>
                       <p className="text-slate-400 text-xs mt-0.5">{item.description}</p>
                       <div className="text-amber-400 font-pixel text-[10px] mt-1 tabular-nums">

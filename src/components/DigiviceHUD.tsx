@@ -22,6 +22,7 @@ import {
   pickSpeciesHabit,
   pickSpontaneousCheckInQuote,
 } from '../utils/livingCompanion';
+import { getActivePartnerAura } from '../utils/companionAddons';
 import { 
   Heart, 
   Scale, 
@@ -36,8 +37,16 @@ import {
   ShoppingBag,
   ExternalLink,
   Snowflake,
-  RotateCw
+  RotateCw,
+  Lock,
+  Sliders,
 } from 'lucide-react';
+import {
+  DIGIVICE_SHELL_SPECS,
+  getActiveLcdThemeSpec,
+  getActiveShellThemeId,
+  isShellThemeUnlocked,
+} from '../utils/legacyAndThemes';
 
 interface DigiviceHUDProps {
   pet: PetState;
@@ -86,6 +95,8 @@ interface DigiviceHUDProps {
   onTouchBond?: (kind: 'rub' | 'poke' | 'dangle', bondGain: number) => void;
   onVisitorGift?: (gift: VisitorGiftReward) => void;
   onSelectCharm?: (charmId: KeychainCharmId) => void;
+  onSelectShellTheme?: (shellId: string) => void;
+  onOpenCustomization?: () => void;
 }
 
 const KEYCHAIN_CHARMS: Array<{
@@ -264,6 +275,54 @@ export const SHELL_STYLES = [
     btnShadow: '#000000', 
     colorHex: '#b45309' 
   },
+  {
+    id: 'sovereign-gold',
+    name: 'Sovereign Crest Gold (Prestige)',
+    bg: 'bg-gradient-to-br from-[#facc15] via-[#ca8a04] to-[#713f12]',
+    border: 'border-[#422006]',
+    mortar: '#422006',
+    cageColor: '#fef08a',
+    btnBg: 'bg-gradient-to-b from-[#f8fafc] to-[#cbd5e1]',
+    btnBorder: 'border-[#64748b]',
+    btnShadow: '#334155',
+    colorHex: '#eab308',
+  },
+  {
+    id: 'crimson-x',
+    name: 'Crimson-X Overclock (Prestige)',
+    bg: 'bg-gradient-to-br from-[#e11d48] via-[#9f1239] to-[#4c0519]',
+    border: 'border-[#2d0210]',
+    mortar: '#2d0210',
+    cageColor: '#fda4af',
+    btnBg: 'bg-gradient-to-b from-[#38bdf8] to-[#0284c7]',
+    btnBorder: 'border-[#0369a1]',
+    btnShadow: '#0c4a6e',
+    colorHex: '#be123c',
+  },
+  {
+    id: 'dark-obsidian',
+    name: 'Dark Area Obsidian (Prestige)',
+    bg: 'bg-gradient-to-br from-[#312e81] via-[#1e1b4b] to-[#09090b]',
+    border: 'border-[#020617]',
+    mortar: '#020617',
+    cageColor: '#a78bfa',
+    btnBg: 'bg-gradient-to-b from-[#a855f7] to-[#6b21a8]',
+    btnBorder: 'border-[#3b0764]',
+    btnShadow: '#1e1b4b',
+    colorHex: '#1e1b4b',
+  },
+  {
+    id: 'holo-prism',
+    name: 'Holo-Prism Chrome (Prestige)',
+    bg: 'bg-gradient-to-br from-[#06b6d4] via-[#6366f1] to-[#ec4899]',
+    border: 'border-[#083344]',
+    mortar: '#0f172a',
+    cageColor: '#f8fafc',
+    btnBg: 'bg-gradient-to-b from-[#f472b6] to-[#db2777]',
+    btnBorder: 'border-[#831843]',
+    btnShadow: '#500724',
+    colorHex: '#06b6d4',
+  },
 ];
 
 export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
@@ -302,14 +361,28 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   onTouchBond,
   onVisitorGift,
   onSelectCharm,
+  onSelectShellTheme,
+  onOpenCustomization,
 }) => {
-  const [shellIndex, setShellIndex] = useState<number>(0);
+  const [shellIndex, setShellIndex] = useState<number>(() => {
+    const activeId = getActiveShellThemeId(pet);
+    const idx = SHELL_STYLES.findIndex((s) => s.id === activeId);
+    return idx >= 0 ? idx : 0;
+  });
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
   const [activeSubMenu, setActiveSubMenu] = useState<'screen' | 'stats' | 'food' | 'lights' | 'heal'>('screen');
   const [selectedFood, setSelectedFood] = useState<FoodKind>(() => pet.lastFedFood || 'meat');
   const [statsPage, setStatsPage] = useState<number>(0);
   const [isCharmMenuOpen, setIsCharmMenuOpen] = useState<boolean>(false);
   const [charmJingleNonce, setCharmJingleNonce] = useState<number>(0);
+
+  useEffect(() => {
+    const activeId = getActiveShellThemeId(pet);
+    const idx = SHELL_STYLES.findIndex((s) => s.id === activeId);
+    if (idx >= 0) {
+      setShellIndex(idx);
+    }
+  }, [pet.companionSystems?.shellThemeId]);
 
   useEffect(() => {
     if (pet.lastFedFood) {
@@ -1236,21 +1309,51 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     <div ref={containerRef} className="w-full flex flex-col items-center justify-center py-1 sm:py-2 px-0 select-none">
       
       {/* AUTHENTIC DIGIVICE TOY COLORWAYS SELECTOR */}
-      <div className="flex items-center justify-center gap-2 mt-1 mb-2.5 px-2">
-        {SHELL_STYLES.map((shell, idx) => (
+      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1 mb-2.5 px-2">
+        {SHELL_STYLES.map((shell, idx) => {
+          const unlocked = isShellThemeUnlocked(shell.id, pet);
+          const spec = DIGIVICE_SHELL_SPECS.find((s) => s.id === shell.id);
+          return (
+            <button
+              key={shell.id}
+              onClick={() => {
+                if (!unlocked) {
+                  sound.playAlert();
+                  onOpenCustomization?.();
+                  return;
+                }
+                sound.playButton();
+                setShellIndex(idx);
+                onSelectShellTheme?.(shell.id);
+              }}
+              title={unlocked ? shell.name : `Locked: ${spec?.unlockHint || 'Prestige Shell'}`}
+              style={{ backgroundColor: shell.colorHex }}
+              className={`relative w-4 h-4 rounded-full border-2 transition-transform cursor-pointer shadow-sm flex items-center justify-center ${
+                shellIndex === idx
+                  ? 'scale-125 border-white ring-2 ring-amber-400'
+                  : unlocked
+                  ? 'border-black/50 opacity-75 hover:opacity-100 hover:scale-110'
+                  : 'border-slate-700 opacity-45 hover:opacity-75'
+              }`}
+            >
+              {!unlocked && <Lock className="w-2 h-2 text-white drop-shadow" />}
+            </button>
+          );
+        })}
+        {onOpenCustomization && (
           <button
-            key={shell.id}
+            type="button"
             onClick={() => {
               sound.playButton();
-              setShellIndex(idx);
+              onOpenCustomization();
             }}
-            title={shell.name}
-            style={{ backgroundColor: shell.colorHex }}
-            className={`w-4 h-4 rounded-full border-2 transition-transform cursor-pointer shadow-sm ${
-              shellIndex === idx ? 'scale-125 border-white ring-2 ring-amber-400' : 'border-black/50 opacity-75 hover:opacity-100 hover:scale-110'
-            }`}
-          />
-        ))}
+            title="Customize Digivice Shells & LCD Palettes"
+            className="ml-1 px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[10px] font-chakra font-bold text-cyan-300 flex items-center gap-1 cursor-pointer"
+          >
+            <Sliders className="w-2.5 h-2.5" />
+            <span>Themes</span>
+          </button>
+        )}
       </div>
 
       {/* QUICK STATUS BAR: DIGIBITS & EVOLUTION BADGE (OUTSIDE THE TOY CASING) */}
@@ -1386,13 +1489,16 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             </div>
 
             {/* THE LCD SCREEN WINDOW (FULL-COLOR DIGITAL WORLD LANDSCAPE) */}
+            {(() => {
+              const activeLcd = getActiveLcdThemeSpec(pet);
+              return (
             <div 
               className={`absolute top-3 bottom-3 left-3 right-7 rounded-lg border-2 border-[#090d16] p-1.5 sm:p-2 overflow-hidden flex flex-col justify-between shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] z-20 transition-colors duration-700 ${
                 isLightsOff
                   ? 'bg-[#081813]'
                   : isNightTime
-                  ? 'bg-gradient-to-b from-[#0b1120] via-[#1e1b4b] 58% to-[#064e3b]'
-                  : 'bg-gradient-to-b from-[#38bdf8] via-[#7dd3fc] 55% to-[#16a34a]'
+                  ? `${activeLcd.nightBgClass} ${activeLcd.screenToneClass}`
+                  : `${activeLcd.dayBgClass} ${activeLcd.screenToneClass}`
               }`}
             >
               {/* Landscape Pixel Art Elements (Daytime Digital World Hills & Grass) */}
@@ -1707,6 +1813,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           facing={pet.stage === 'egg' || pet.isDead ? 'right' : facing}
                           lcdMode={false}
                           scale={0.92}
+                          auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
                           hunger={pet.hunger}
                           happiness={pet.happiness}
                           energy={pet.energy}
@@ -2062,6 +2169,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
               </div>
 
             </div>
+              );
+            })()}
 
           </div>
 

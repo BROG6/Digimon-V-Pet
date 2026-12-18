@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { DIGI_EGGS, DIGIMON_DATABASE } from '../data/digidex';
-import { DigiEggInfo } from '../types/digimon';
+import { BATTLE_TECHNIQUE_CATALOG } from '../data/battleTechniques';
+import { DigiEggInfo, PetState } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { sound } from '../utils/audio';
+import { buildNextLegacySparks } from '../utils/legacyAndThemes';
 import { Sparkles, Check, Shield, X } from 'lucide-react';
 
 interface EggSelectionModalProps {
   isOpen: boolean;
+  pet?: PetState;
   currentPlayerName?: string;
   onClose?: () => void;
   onSelectEgg: (egg: DigiEggInfo, nickname: string, playerName: string) => void;
@@ -15,6 +18,7 @@ interface EggSelectionModalProps {
 
 export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
   isOpen,
+  pet,
   currentPlayerName = '',
   onClose,
   onSelectEgg,
@@ -92,6 +96,39 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
           <p className="text-slate-400 text-xs sm:text-sm mt-1 max-w-2xl mx-auto">
             Your Digi-Egg incubates on the Digivice screen for 1 minute before hatching, then follows Pendulum Ver. 20th timings across 4 Raise Archetypes!
           </p>
+          {(() => {
+            if (!pet) return null;
+            const currentLegacy = pet.companionSystems?.legacySparks;
+            const nextPreview = buildNextLegacySparks(pet, DIGIMON_DATABASE[pet.currentSpeciesId]);
+            const hasAny =
+              (currentLegacy?.generation ?? 1) > 1 ||
+              nextPreview.legacySparks.generation > 1 ||
+              nextPreview.hatchExpGrant > 0;
+            if (!hasAny) return null;
+            const inheritedMove = nextPreview.legacySparks.inheritedMoveId
+              ? BATTLE_TECHNIQUE_CATALOG.find((m) => m.id === nextPreview.legacySparks.inheritedMoveId)
+              : null;
+            return (
+              <div className="mt-3 max-w-2xl mx-auto px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-950/50 via-indigo-950/60 to-amber-950/50 border border-amber-400/45 text-xs font-chakra text-amber-100 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 tabular-nums">
+                <span className="font-bold text-amber-300">
+                  Legacy Spark Gen {nextPreview.legacySparks.generation}
+                </span>
+                <span>
+                  Permanent Combat Stats: <strong className="text-emerald-300">+{nextPreview.legacySparks.bonusStatPct}%</strong>
+                </span>
+                {nextPreview.hatchExpGrant > 0 && (
+                  <span>
+                    Head-Start EXP: <strong className="text-cyan-300">+{nextPreview.hatchExpGrant}</strong>
+                  </span>
+                )}
+                {inheritedMove && (
+                  <span>
+                    Inherited Technique: <strong className="text-white">{inheritedMove.name}</strong>
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* 15 Digi-Eggs Grid */}

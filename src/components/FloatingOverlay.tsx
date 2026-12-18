@@ -23,6 +23,7 @@ import {
   pickColosseumCpuOpponent,
 } from '../utils/battleMechanics';
 import { getEffectivePetCurrentHp } from '../utils/carePacing';
+import { getActivePartnerAura } from '../utils/companionAddons';
 import { DigimonSprite } from './DigimonSprite';
 import {
   PixelMeatIcon,
@@ -3329,6 +3330,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             facing={facing}
             microMood={floatMicroMood}
             scale={0.8}
+            auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
             onClick={handleSpriteClick}
           />
         </div>

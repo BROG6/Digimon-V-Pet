@@ -12,6 +12,7 @@ import {
 } from '../types/digimon';
 import {
   formatWeatherBonusTag,
+  getRoomFurnitureSynergies,
   getRoomWeatherSpec,
   getWeatherTrainingMultiplier,
 } from '../utils/roomWeather';
@@ -19,6 +20,8 @@ import { getPhysicalVfxForSpecies, hasClawPhysicalVfx } from './physicalVfxProfi
 import { STAGE_BASE_STAT_CURVE } from './speciesStats';
 import { getMaxEquippedAttacksForPet } from '../utils/digiChipsAndMastery';
 import { resolvePetHatchTrait } from '../utils/hatchTraits';
+import { applyMasteryToMove } from '../utils/techniqueMastery';
+import { getHardwareModBonuses } from '../utils/hardwareMods';
 
 export const MAX_EQUIPPED_ATTACKS = 4;
 
@@ -1348,6 +1351,79 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     soundType: 'laser',
     description: 'Divine cathedral light fortifying Defense while purifying Dark foes.',
   },
+  // Collectible Cross-Element Skill Scroll Techniques
+  {
+    id: 'scroll-solar-flare',
+    name: 'Solar Flare Burst',
+    element: 'fire',
+    power: 86,
+    mpCost: 25,
+    brainsThreshold: 9999,
+    minStage: 'fresh',
+    tacticalEffect: 'burn',
+    soundType: 'blast',
+    description: 'Secret Fire scroll igniting targets with intense solar heat.',
+  },
+  {
+    id: 'scroll-glacier-lance',
+    name: 'Glacier Lance',
+    element: 'ice',
+    power: 84,
+    mpCost: 24,
+    brainsThreshold: 9999,
+    minStage: 'fresh',
+    tacticalEffect: 'chill',
+    soundType: 'laser',
+    description: 'Secret Ice scroll impaling rivals in permafrost.',
+  },
+  {
+    id: 'scroll-volt-tempest',
+    name: 'Volt Tempest',
+    element: 'air',
+    power: 82,
+    mpCost: 23,
+    brainsThreshold: 9999,
+    minStage: 'fresh',
+    tacticalEffect: 'boost_spd',
+    soundType: 'laser',
+    description: 'Secret Air scroll accelerating the user while calling down thunder.',
+  },
+  {
+    id: 'scroll-gaia-thorn',
+    name: 'Gaia Thorn',
+    element: 'nature',
+    power: 80,
+    mpCost: 23,
+    brainsThreshold: 9999,
+    minStage: 'fresh',
+    tacticalEffect: 'drain',
+    soundType: 'blast',
+    description: 'Secret Nature scroll binding foes with life-draining roots.',
+  },
+  {
+    id: 'scroll-seraph-judgment',
+    name: 'Seraph Halo',
+    element: 'holy',
+    power: 88,
+    mpCost: 26,
+    brainsThreshold: 9999,
+    minStage: 'fresh',
+    tacticalEffect: 'pierce',
+    soundType: 'laser',
+    description: 'Secret Holy scroll piercing through enemy Shields and Chrome armor.',
+  },
+  {
+    id: 'scroll-abyss-nova',
+    name: 'Abyss Nova',
+    element: 'dark',
+    power: 88,
+    mpCost: 26,
+    brainsThreshold: 9999,
+    minStage: 'fresh',
+    tacticalEffect: 'break_def',
+    soundType: 'howl',
+    description: 'Secret Dark scroll detonating gravity waves that shatter Defense.',
+  },
 ];
 
 const STAGE_ORDER_INDEX: Record<DigimonStage, number> = {
@@ -1995,9 +2071,11 @@ export function getEquippedBattleMoves(pet: PetState, species?: DigimonSpecies):
     finalIds = learned.slice(0, maxSlots);
   }
 
+  const proficiency = pet.companionSystems?.moveProficiency || {};
   return finalIds
     .map((id) => MOVE_BY_ID[id])
-    .filter((m): m is LearnableBattleMove => Boolean(m));
+    .filter((m): m is LearnableBattleMove => Boolean(m))
+    .map((m) => applyMasteryToMove(m, proficiency[m.id]));
 }
 
 export interface TrainingGainOutcome {
@@ -2020,16 +2098,18 @@ export function calculateTrainingOutcome(
   const { multiplier: prefMult, label: prefLabel } = getStationPreferenceMultiplier(statKey, species);
   const weatherPrimaryMult = getWeatherTrainingMultiplier(pet.roomWeather, station.primaryStat);
   const weatherSecondaryMult = getWeatherTrainingMultiplier(pet.roomWeather, station.secondaryStat);
+  const roomTrainingMult = getRoomFurnitureSynergies(pet.placedFurniture).trainingGainMult;
+  const hwTrainingMult = getHardwareModBonuses(pet).trainingMult;
   const weatherLabel = formatWeatherBonusTag(pet.roomWeather, station.primaryStat);
   const hitMult = hits >= 3 ? 1.25 : hits === 2 ? 1.0 : hits === 1 ? 0.78 : 0.55;
 
   const primaryDelta = Math.max(
     1,
-    Math.round(station.basePrimaryGain * stageMult * prefMult * hitMult * weatherPrimaryMult)
+    Math.round(station.basePrimaryGain * stageMult * prefMult * hitMult * weatherPrimaryMult * roomTrainingMult * hwTrainingMult)
   );
   const secondaryDelta = Math.max(
     1,
-    Math.round(station.baseSecondaryGain * stageMult * prefMult * hitMult * weatherSecondaryMult)
+    Math.round(station.baseSecondaryGain * stageMult * prefMult * hitMult * weatherSecondaryMult * roomTrainingMult * hwTrainingMult)
   );
 
   const deltas: BattleStats = {
@@ -2160,9 +2240,11 @@ export function calculatePendulumTrainingOutcome(
 
   const weatherSpec = getRoomWeatherSpec(pet.roomWeather);
   const weatherMult = getWeatherTrainingMultiplier(pet.roomWeather, statKey);
-  hpGain = Math.max(1, Math.round(hpGain * weatherMult));
-  mpGain = Math.max(1, Math.round(mpGain * weatherMult));
-  coreGain = Math.max(1, Math.round(coreGain * weatherMult));
+  const roomTrainingMult = getRoomFurnitureSynergies(pet.placedFurniture).trainingGainMult;
+  const hwTrainingMult = getHardwareModBonuses(pet).trainingMult;
+  hpGain = Math.max(1, Math.round(hpGain * weatherMult * roomTrainingMult * hwTrainingMult));
+  mpGain = Math.max(1, Math.round(mpGain * weatherMult * roomTrainingMult * hwTrainingMult));
+  coreGain = Math.max(1, Math.round(coreGain * weatherMult * roomTrainingMult * hwTrainingMult));
 
   const deltas: BattleStats = {
     maxHp: statKey === 'hp' ? hpGain : 0,

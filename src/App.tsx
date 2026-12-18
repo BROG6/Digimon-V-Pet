@@ -21,6 +21,9 @@ import {
   DigiFarmMissionId,
   DigiMemoryEntry,
   DigiChipId,
+  HardwareModId,
+  PartnerAuraId,
+  RhythmBlitzResult,
   TamerTitleId,
   TamerGuestbookGift,
 } from './types/digimon';
@@ -42,6 +45,7 @@ import {
   SPECIAL_ITEMS,
 } from './data/digidex';
 import {
+  BATTLE_TECHNIQUE_CATALOG,
   calculateTrainingOutcome,
   getBaseBattleStatsForSpecies,
   getEffectiveBattleStats,
@@ -94,10 +98,12 @@ import { FreePlayDigidexModal } from './components/FreePlayDigidexModal';
 import { DailyBountiesModal } from './components/DailyBountiesModal';
 import { ReflexSparringGame, ReflexSparringResult } from './components/ReflexSparringGame';
 import { DataDashGame, DataDashResult } from './components/DataDashGame';
+import { RhythmBlitzGame } from './components/RhythmBlitzGame';
 import { MasteryAndChipsModal } from './components/MasteryAndChipsModal';
 import { PartnerDigestModal } from './components/PartnerDigestModal';
 import { InfinitySpireModal, InfinitySpireFinishResult } from './components/InfinitySpireModal';
 import { GrandPrixModal, GrandPrixFinishResult } from './components/GrandPrixModal';
+import { ColosseumTrialsModal, TrialFinishResult } from './components/ColosseumTrialsModal';
 import { TamerPlazaModal, GhostSparWinInfo } from './components/TamerPlazaModal';
 import {
   GridLayoutPresetId,
@@ -181,7 +187,10 @@ import {
 import {
   advanceDynamicWeather,
   advanceWeatherHappiness,
+  canSpawnWeatherCrystal,
+  getRoomFurnitureSynergies,
   getRoomWeatherSpec,
+  getWeatherCrystalRewardSpec,
   normalizeRoomWeather,
   rollNextWeatherChangeIntervalMs,
 } from './utils/roomWeather';
@@ -253,6 +262,7 @@ import {
   Cloud,
   ScrollText,
   Globe,
+  Radio,
 } from 'lucide-react';
 import {
   claimFarmExpedition,
@@ -289,6 +299,36 @@ import {
 } from './utils/hatchTraits';
 import { isDigestUnreadToday } from './utils/partnerDigest';
 import { publishTamerSnapshot } from './utils/tamerPlaza';
+import {
+  SKILL_SCROLL_MAP,
+  craftSkillScrollOnPet,
+  grantSkillScrollOnPet,
+  recordMoveProficiencyOnPet,
+  useSkillScrollOnPet,
+} from './utils/techniqueMastery';
+import {
+  DIGIVICE_SHELL_SPECS,
+  LCD_THEME_SPECS,
+  buildNextLegacySparks,
+  getLegacyBonusExpMult,
+  isLcdThemeUnlocked,
+  isShellThemeUnlocked,
+} from './utils/legacyAndThemes';
+import {
+  advancePartnerWish,
+  advanceWantedContractsFromBattle,
+  appendHallOfFameEntry,
+  claimPartnerWishOnPet,
+  claimWantedContractOnPet,
+  craftOrUnlockAuraOnPet,
+  createHallOfFameEntry,
+  ensureTodayWantedContracts,
+  getActivePartnerAura,
+  getHardwareModBonuses,
+  purchaseBlackMarketOfferOnPet,
+  rerollPartnerWishOnPet,
+  upgradeHardwareModOnPet,
+} from './utils/companionAddons';
 
 const STORAGE_KEY = 'digipet_vpet_save_v1';
 const FREEPLAY_BACKUP_KEY = 'digipet_freeplay_backup_v1';
@@ -515,11 +555,14 @@ export default function App() {
   const [isMemoriesOpen, setIsMemoriesOpen] = useState<boolean>(false);
   const [activeMemoryPreview, setActiveMemoryPreview] = useState<DigiMemoryEntry | null>(null);
   const [isDataDashOpen, setIsDataDashOpen] = useState<boolean>(false);
+  const [isRhythmBlitzOpen, setIsRhythmBlitzOpen] = useState<boolean>(false);
+  const [pendingSparLegendId, setPendingSparLegendId] = useState<string | null>(null);
   const [isMasteryModalOpen, setIsMasteryModalOpen] = useState<boolean>(false);
-  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'lab' | 'mastery'>('chips');
+  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'lab' | 'mods' | 'mastery'>('chips');
   const [isDigestOpen, setIsDigestOpen] = useState<boolean>(false);
   const [isSpireOpen, setIsSpireOpen] = useState<boolean>(false);
   const [isGrandPrixOpen, setIsGrandPrixOpen] = useState<boolean>(false);
+  const [isTrialsOpen, setIsTrialsOpen] = useState<boolean>(false);
   const [isPlazaOpen, setIsPlazaOpen] = useState<boolean>(false);
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
   const [isNativePipOpen, setIsNativePipOpen] = useState<boolean>(false);
@@ -1275,7 +1318,9 @@ export default function App() {
           prev,
           DIGIMON_DATABASE[prev.currentSpeciesId]
         ).maxHp;
-        const res = advanceCareState(prev, now, effectiveMaxHp);
+        const { regenMult } = getRoomFurnitureSynergies(prev.placedFurniture);
+        const modRegenMult = getHardwareModBonuses(prev).regenMult;
+        const res = advanceCareState(prev, now, effectiveMaxHp, regenMult * modRegenMult);
         lastStepEventsRef.current = res.events;
         const weatherStep = advanceDynamicWeather(res.nextPet, now);
         return advanceWeatherHappiness(weatherStep.nextPet, now);
@@ -1597,39 +1642,57 @@ export default function App() {
           birthTimestamp: petRef.current.birthTimestamp,
           hatchTrait: assignedTrait,
         });
-        setPet((prev) => ({
-          ...prev,
-          hatchTrait: isValidHatchTrait(prev.hatchTrait) ? prev.hatchTrait : assignedTrait,
-          currentSpeciesId: baby1Id,
-          stage: 'fresh',
-          birthTimestamp: now,
-          stageEnteredAt: now,
-          evoGoalMetAt: undefined,
-          evolutionLocked: false,
-          hunger: 90,
-          energy: 100,
-          happiness: 100,
-          isSick: false,
-          sickSince: undefined,
-          neglectTicks: 0,
-          careCallStartedAt: undefined,
-          sleepCallStartedAt: undefined,
-          battleStats: undefined,
-          learnedAttackIds: undefined,
-          equippedAttackIds: undefined,
-          lastCareCheck: now,
-          lastHungerDropAt: now,
-          lastPoopAt: now,
-          unlockedSpeciesIds: recordUnlockedSpeciesId(baby1Id, prev.unlockedSpeciesIds || []),
-          unlockedCharms: Array.from(
-            new Set<KeychainCharmId>([...(prev.unlockedCharms || ['crest']), 'egg'])
-          ),
-          tamerProfile: appendBondMemory(bumpBondScore(prev.tamerProfile, 5, now), {
-            kind: 'bond',
-            summary: `Hatched into ${baby1?.name || 'Baby Digimon'} (${traitSpec.name})`,
-            timestamp: now,
-          }),
-        }));
+        setPet((prev) => {
+          const inheritedMoveId = prev.companionSystems?.legacySparks?.inheritedMoveId || null;
+          const validInheritedMove =
+            inheritedMoveId && BATTLE_TECHNIQUE_CATALOG.some((m) => m.id === inheritedMoveId)
+              ? inheritedMoveId
+              : null;
+          const babyStarters = baby1 ? getStarterTechniqueIdsForSpecies(baby1, prev.eggId) : [];
+          const hatchLearned = validInheritedMove
+            ? Array.from(new Set([...babyStarters, validInheritedMove]))
+            : undefined;
+          const hatchEquipped = validInheritedMove
+            ? Array.from(new Set([...babyStarters, validInheritedMove])).slice(
+                0,
+                getMaxEquippedAttacksForPet(prev)
+              )
+            : undefined;
+
+          return {
+            ...prev,
+            hatchTrait: isValidHatchTrait(prev.hatchTrait) ? prev.hatchTrait : assignedTrait,
+            currentSpeciesId: baby1Id,
+            stage: 'fresh',
+            birthTimestamp: now,
+            stageEnteredAt: now,
+            evoGoalMetAt: undefined,
+            evolutionLocked: false,
+            hunger: 90,
+            energy: 100,
+            happiness: 100,
+            isSick: false,
+            sickSince: undefined,
+            neglectTicks: 0,
+            careCallStartedAt: undefined,
+            sleepCallStartedAt: undefined,
+            battleStats: undefined,
+            learnedAttackIds: hatchLearned,
+            equippedAttackIds: hatchEquipped,
+            lastCareCheck: now,
+            lastHungerDropAt: now,
+            lastPoopAt: now,
+            unlockedSpeciesIds: recordUnlockedSpeciesId(baby1Id, prev.unlockedSpeciesIds || []),
+            unlockedCharms: Array.from(
+              new Set<KeychainCharmId>([...(prev.unlockedCharms || ['crest']), 'egg'])
+            ),
+            tamerProfile: appendBondMemory(bumpBondScore(prev.tamerProfile, 5, now), {
+              kind: 'bond',
+              summary: `Hatched into ${baby1?.name || 'Baby Digimon'} (${traitSpec.name})`,
+              timestamp: now,
+            }),
+          };
+        });
         setIsHatchingEgg(false);
         eggHatchInProgressRef.current = false;
         showNotification(`🐣 Hatched into ${baby1?.name || 'Baby Digimon'}! Trait: ${traitSpec.name}`);
@@ -1649,6 +1712,9 @@ export default function App() {
       isFoodGameOpen ||
       isColosseumOpen ||
       isAdventureOpen ||
+      isSpireOpen ||
+      isGrandPrixOpen ||
+      isTrialsOpen ||
       isEvolutionModalOpen ||
       isEggModalOpen
     ) {
@@ -1671,6 +1737,9 @@ export default function App() {
     isFoodGameOpen,
     isColosseumOpen,
     isAdventureOpen,
+    isSpireOpen,
+    isGrandPrixOpen,
+    isTrialsOpen,
     isEvolutionModalOpen,
     isEggModalOpen,
   ]);
@@ -2093,6 +2162,15 @@ export default function App() {
     setIsSparringOpen(true);
   };
 
+  const handleOpenRhythmBlitz = () => {
+    if (!requireAliveAndHatched()) return;
+    const disturbed = maybeTriggerSleepDisturbance('Rhythm Blitz');
+    if (!disturbed) {
+      sound.playButton();
+    }
+    setIsRhythmBlitzOpen(true);
+  };
+
   const clearExitSafetyTimer = () => {
     if (exitSafetyTimerRef.current !== null) {
       window.clearTimeout(exitSafetyTimerRef.current);
@@ -2338,7 +2416,7 @@ export default function App() {
         (food === 'meat' && (affinity.level === 'favorite' || prev.hunger >= 80)) ||
         affinity.level === 'favorite';
 
-      return {
+      const nextFeedPet: PetState = {
         ...prev,
         bigMeatStock: food === 'meat' ? Math.max(0, prev.bigMeatStock - 1) : prev.bigMeatStock,
         sirloinStock:
@@ -2361,6 +2439,7 @@ export default function App() {
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'feed_favorite', 1, now),
         unlockedCharms: shouldUnlockMeat ? unlockCharmInList(prev.unlockedCharms, 'meat') : prev.unlockedCharms,
       };
+      return advancePartnerWish(nextFeedPet, 'feed_favorite', undefined, now).nextPet;
     });
 
     if (forcedByScold) {
@@ -2575,13 +2654,16 @@ export default function App() {
     sound.playHappy();
     setHudAction({ pose: 'happy', nonce: Date.now() + Math.random() });
     const now = Date.now();
-    setPet((prev) => ({
-      ...prev,
-      happiness: Math.min(100, prev.happiness + 15),
-      discipline: Math.min(100, (prev.discipline ?? 50) + 2),
-      tamerProfile: bumpBondScore(prev.tamerProfile, 4, now, { countAsPraise: true }),
-      dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
-    }));
+    setPet((prev) => {
+      const praised: PetState = {
+        ...prev,
+        happiness: Math.min(100, prev.happiness + 15),
+        discipline: Math.min(100, (prev.discipline ?? 50) + 2),
+        tamerProfile: bumpBondScore(prev.tamerProfile, 4, now, { countAsPraise: true }),
+        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
+      };
+      return advancePartnerWish(praised, 'room_play', undefined, now).nextPet;
+    });
     showNotification(`Praised ${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'}! ❤️ (+15 Happiness, +2 Discipline)`);
   };
 
@@ -2632,12 +2714,13 @@ export default function App() {
         kind === 'rub'
           ? advanceDailyBountyState(afterPlay, 'clean_care', 1, now)
           : afterPlay;
-      return {
+      const nextTouchPet: PetState = {
         ...prev,
         happiness: kind === 'rub' ? Math.min(100, prev.happiness + 3) : prev.happiness,
         tamerProfile: bumpBondScore(prev.tamerProfile, bondGain, now, { countAsPraise: kind === 'rub' }),
         dailyBounties: nextBounties,
       };
+      return advancePartnerWish(nextTouchPet, 'room_play', undefined, now).nextPet;
     });
   };
 
@@ -2722,6 +2805,10 @@ export default function App() {
       const nextShards = (prev.companionSystems?.dataShards ?? 0) + (result.dataShardsGain ?? 0);
       const nextCores = (prev.companionSystems?.bossCores ?? 0) + (result.bossCoreGain ?? 0);
 
+      const hwMods = getHardwareModBonuses(prev);
+      const scaledInvasionExp = Math.round(
+        result.battleExpGain * getLegacyBonusExpMult(prev) * hwMods.expMult
+      );
       let updatedPet: PetState = {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
@@ -2730,7 +2817,7 @@ export default function App() {
         stageBattlesTotal: (prev.stageBattlesTotal ?? 0) + 1,
         stageBattlesWon: result.won ? (prev.stageBattlesWon ?? 0) + 1 : (prev.stageBattlesWon ?? 0),
         digiBits: Math.max(0, prev.digiBits + result.bitsDelta),
-        battleExp: (prev.battleExp ?? 0) + result.battleExpGain,
+        battleExp: (prev.battleExp ?? 0) + scaledInvasionExp,
         dpPoints: prev.dpPoints + result.dpGain,
         happiness: Math.max(0, Math.min(100, prev.happiness + result.happinessDelta)),
         recoverySmallStock: (prev.recoverySmallStock ?? 0) + (result.recoverySmallGain ?? 0),
@@ -2753,6 +2840,18 @@ export default function App() {
       if ((result.assistsUsed ?? 0) > 0) {
         updatedPet = applyMasteryDelta(updatedPet, { assistStrike: result.assistsUsed });
       }
+      updatedPet = advanceWantedContractsFromBattle(
+        updatedPet,
+        {
+          won: result.won,
+          enemySpeciesId: result.enemySpeciesId,
+          remainingHpPct: effectiveMaxHp > 0 ? nextHp / effectiveMaxHp : 0,
+        },
+        now
+      ).nextPet;
+      if (result.won) {
+        updatedPet = advancePartnerWish(updatedPet, 'win_battle', undefined, now).nextPet;
+      }
       return updatedPet;
     });
 
@@ -2773,19 +2872,22 @@ export default function App() {
   const handleFurnitureAction = (reward: FurnitureTapReward) => {
     if (pet.isDead || pet.isFrozen) return;
     const now = Date.now();
-    setPet((prev) => ({
-      ...prev,
-      hunger: reward.hungerDelta ? Math.min(100, prev.hunger + reward.hungerDelta) : prev.hunger,
-      happiness: reward.happinessDelta
-        ? Math.min(100, prev.happiness + reward.happinessDelta)
-        : prev.happiness,
-      energy: reward.energyDelta ? Math.min(100, prev.energy + reward.energyDelta) : prev.energy,
-      strength: reward.strengthDelta ? prev.strength + reward.strengthDelta : prev.strength,
-      battleExp: reward.expDelta ? (prev.battleExp ?? 0) + reward.expDelta : prev.battleExp,
-      digiBits: reward.bitsDelta ? prev.digiBits + reward.bitsDelta : prev.digiBits,
-      tamerProfile: bumpBondScore(prev.tamerProfile, reward.bondDelta, now),
-      dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
-    }));
+    setPet((prev) => {
+      const { roomPlayMoodBonus } = getRoomFurnitureSynergies(prev.placedFurniture);
+      const totalMoodGain = (reward.happinessDelta ?? 0) + roomPlayMoodBonus;
+      const nextFurnPet: PetState = {
+        ...prev,
+        hunger: reward.hungerDelta ? Math.min(100, prev.hunger + reward.hungerDelta) : prev.hunger,
+        happiness: totalMoodGain > 0 ? Math.min(100, prev.happiness + totalMoodGain) : prev.happiness,
+        energy: reward.energyDelta ? Math.min(100, prev.energy + reward.energyDelta) : prev.energy,
+        strength: reward.strengthDelta ? prev.strength + reward.strengthDelta : prev.strength,
+        battleExp: reward.expDelta ? (prev.battleExp ?? 0) + reward.expDelta : prev.battleExp,
+        digiBits: reward.bitsDelta ? prev.digiBits + reward.bitsDelta : prev.digiBits,
+        tamerProfile: bumpBondScore(prev.tamerProfile, reward.bondDelta, now),
+        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
+      };
+      return advancePartnerWish(nextFurnPet, 'room_play', undefined, now).nextPet;
+    });
   };
 
   const notificationTimerRef = useRef<number | null>(null);
@@ -2861,7 +2963,7 @@ export default function App() {
           ? Math.min(outcome.nextStats.maxHp, prev.currentHp + maxHpGain)
           : prev.currentHp;
 
-      return {
+      const trainedPet: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
@@ -2883,6 +2985,7 @@ export default function App() {
         equippedAttackIds: nextEquipped.slice(0, maxSlots),
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
+      return advancePartnerWish(trainedPet, 'train_stat', { statKey }, now).nextPet;
     });
 
     const statGainSummary = [
@@ -2922,7 +3025,7 @@ export default function App() {
         typeof prev.currentHp === 'number'
           ? Math.min(outcome.nextStats.maxHp, prev.currentHp + maxHpGain)
           : prev.currentHp;
-      return {
+      const pendPet: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
@@ -2939,6 +3042,7 @@ export default function App() {
         currentHp: nextCurrentHp,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
+      return advancePartnerWish(pendPet, 'train_stat', { statKey: outcome.statKey }, now).nextPet;
     });
 
     const gainAmount =
@@ -2966,7 +3070,7 @@ export default function App() {
         speed: base.speed + result.speedGain,
         offense: base.offense + result.offenseGain,
       };
-      return {
+      const sparPet: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
@@ -2979,6 +3083,7 @@ export default function App() {
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
+      return advancePartnerWish(sparPet, 'train_stat', { statKey: 'speed' }, now).nextPet;
     });
     showNotification(
       `⚡ Reflex Sparring Complete! +${result.speedGain} SPD, +${result.offenseGain} OFF, +${result.bitsEarned} Bits (Combo x${result.bestCombo})`
@@ -2995,6 +3100,7 @@ export default function App() {
         speed: base.speed + result.speedGain,
         offense: base.offense + result.offenseGain,
       };
+      const hwMods = getHardwareModBonuses(prev);
       const updated: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
@@ -3003,17 +3109,69 @@ export default function App() {
         energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         digiBits: prev.digiBits + result.bitsEarned,
-        battleExp: (prev.battleExp ?? 0) + result.battleExpGain,
+        battleExp:
+          (prev.battleExp ?? 0) +
+          Math.round(result.battleExpGain * getLegacyBonusExpMult(prev) * hwMods.expMult),
         dpPoints: prev.dpPoints + Math.max(4, Math.round(result.score / 30)),
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
-      return applyMasteryDelta(updated, { dataDashScore: result.score });
+      const afterMastery = applyMasteryDelta(updated, { dataDashScore: result.score });
+      return advancePartnerWish(afterMastery, 'train_stat', { statKey: 'speed' }, now).nextPet;
     });
     sound.playVictory();
     triggerHaptic('success');
     showNotification(
       `💨 Data Dash Complete! Score ${result.score} · +${result.speedGain} SPD, +${result.offenseGain} OFF, +${result.bitsEarned} Bits!`
+    );
+  };
+
+  const handleRhythmBlitzComplete = (result: RhythmBlitzResult) => {
+    const now = Date.now();
+    const hwNow = getHardwareModBonuses(petRef.current);
+    const displayBrains = Math.max(1, Math.round(result.brainsGain * hwNow.trainingMult));
+    const displaySpeed = Math.max(1, Math.round(result.spdGain * hwNow.trainingMult));
+    const effortGain = result.rankLabel === 'S' ? 2 : 1;
+    const happinessGain = result.rankLabel === 'S' ? 12 : result.rankLabel === 'A' ? 9 : 6;
+    setPet((prev) => {
+      const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
+      const base = getEffectiveBattleStats(prev, speciesObj);
+      const hwMods = getHardwareModBonuses(prev);
+      const brainsGain = Math.max(1, Math.round(result.brainsGain * hwMods.trainingMult));
+      const speedGain = Math.max(1, Math.round(result.spdGain * hwMods.trainingMult));
+      const expGain = Math.round(
+        result.expGain * getLegacyBonusExpMult(prev) * hwMods.expMult
+      );
+      const nextStats = {
+        ...base,
+        brains: base.brains + brainsGain,
+        speed: base.speed + speedGain,
+      };
+      const updated: PetState = {
+        ...prev,
+        trainingCount: prev.trainingCount + 1,
+        stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
+        effort: Math.min(10, (prev.effort ?? 0) + effortGain),
+        energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
+        lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
+        happiness: Math.min(100, prev.happiness + happinessGain),
+        digiBits: prev.digiBits + result.bitsGain,
+        battleExp: (prev.battleExp ?? 0) + expGain,
+        dpPoints: prev.dpPoints + Math.max(5, Math.round(result.score / 28)),
+        battleStats: nextStats,
+        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.shardsGained,
+        },
+      };
+      const afterMastery = applyMasteryDelta(updated, { rhythmBlitzScore: result.score });
+      return advancePartnerWish(afterMastery, 'train_stat', { statKey: 'brains' }, now).nextPet;
+    });
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(
+      `🎵 Rhythm Blitz Score ${result.score}! +${displayBrains} BRN, +${displaySpeed} SPD, +${result.bitsGain} Bits${result.shardsGained > 0 ? `, +${result.shardsGained} Shards` : ''}!`
     );
   };
 
@@ -3256,6 +3414,10 @@ export default function App() {
         nextCharms = unlockCharmInList(nextCharms, 'star');
       }
 
+      const hwMods = getHardwareModBonuses(prev);
+      const bonusShard =
+        won && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
+
       let nextPetState: PetState = {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
@@ -3278,7 +3440,18 @@ export default function App() {
           ? advanceDailyBountyState(prev.dailyBounties, 'win_battles', 1, now)
           : prev.dailyBounties,
         tamerProfile: nextProfile,
+        ...(bonusShard > 0
+          ? {
+              companionSystems: {
+                ...(prev.companionSystems || {}),
+                dataShards: (prev.companionSystems?.dataShards ?? 0) + bonusShard,
+              },
+            }
+          : {}),
       };
+      if (won) {
+        nextPetState = advancePartnerWish(nextPetState, 'win_battle', undefined, now).nextPet;
+      }
       if (won && nextStreak > 0 && nextStreak % 5 === 0 && speciesObj) {
         nextPetState = appendDigiMemory(nextPetState, {
           kind: 'colosseum_streak',
@@ -3310,17 +3483,54 @@ export default function App() {
   const handleRecordCombatStats = ({
     perfectHits,
     assistUses,
+    moveUsageCounts,
+    won,
+    enemySpeciesId,
+    enemyAttribute,
+    recoveryUsed,
+    remainingHpPct,
   }: {
     perfectHits?: number;
     assistUses?: number;
+    moveUsageCounts?: Record<string, number>;
+    won?: boolean;
+    enemySpeciesId?: string;
+    enemyAttribute?: string;
+    recoveryUsed?: number;
+    remainingHpPct?: number;
   }) => {
-    if (!perfectHits && !assistUses) return;
-    setPet((prev) =>
-      applyMasteryDelta(prev, {
-        perfectCombos: perfectHits || 0,
-        assistStrike: assistUses || 0,
-      })
-    );
+    const hasMoveUses = Boolean(moveUsageCounts && Object.keys(moveUsageCounts).length > 0);
+    const hasContractMeta = won !== undefined || (perfectHits ?? 0) > 0;
+    if (!perfectHits && !assistUses && !hasMoveUses && !hasContractMeta) return;
+    const now = Date.now();
+    setPet((prev) => {
+      let nextPet = prev;
+      if (perfectHits || assistUses) {
+        nextPet = applyMasteryDelta(nextPet, {
+          perfectCombos: perfectHits || 0,
+          assistStrike: assistUses || 0,
+        });
+      }
+      if (hasMoveUses) {
+        nextPet = recordMoveProficiencyOnPet(nextPet, moveUsageCounts).nextPet;
+      }
+      if (hasContractMeta) {
+        nextPet = advanceWantedContractsFromBattle(
+          nextPet,
+          {
+            won: Boolean(won),
+            enemySpeciesId,
+            enemyAttribute,
+            recoveryUsed,
+            remainingHpPct,
+            perfectHits,
+            isColosseum: true,
+          },
+          now
+        ).nextPet;
+      }
+      return nextPet;
+    });
   };
 
   const handleAdventureComplete = (result: AdventureBattleResult) => {
@@ -3432,6 +3642,13 @@ export default function App() {
         nextCharms = unlockCharmInList(nextCharms, 'star');
       }
 
+      const hwMods = getHardwareModBonuses(prev);
+      const advExp = Math.round(
+        (result.strengthGained * 10 + result.dpGained) * getLegacyBonusExpMult(prev) * hwMods.expMult
+      );
+      const advBonusShard =
+        result.won && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
+
       let nextPetState: PetState = {
         ...prev,
         battlesTotal: prev.battlesTotal + 1,
@@ -3441,7 +3658,7 @@ export default function App() {
         stageBattlesWon: result.won ? (prev.stageBattlesWon ?? 0) + 1 : (prev.stageBattlesWon ?? 0),
         strength: prev.strength + result.strengthGained,
         dpPoints: prev.dpPoints + result.dpGained,
-        battleExp: (prev.battleExp ?? 0) + result.strengthGained * 10 + result.dpGained,
+        battleExp: (prev.battleExp ?? 0) + advExp,
         effort: Math.min(10, (prev.effort ?? 0) + result.effortGained),
         digiBits: prev.digiBits + result.bitsGained,
         bigMeatStock: Math.max(0, prev.bigMeatStock - result.meatUsed) + result.meatGained,
@@ -3468,6 +3685,14 @@ export default function App() {
           ? advanceDailyBountyState(prev.dailyBounties, 'win_battles', 1, now)
           : prev.dailyBounties,
         tamerProfile: nextProfile,
+        ...(advBonusShard > 0
+          ? {
+              companionSystems: {
+                ...(prev.companionSystems || {}),
+                dataShards: (prev.companionSystems?.dataShards ?? 0) + advBonusShard,
+              },
+            }
+          : {}),
       };
       if (result.won && result.waveNumber === 6 && speciesObj) {
         const zoneName =
@@ -3488,6 +3713,22 @@ export default function App() {
           perfectCombos: result.perfectHits || 0,
           assistStrike: result.assistUses || 0,
         });
+      }
+      if (result.moveUsageCounts && Object.keys(result.moveUsageCounts).length > 0) {
+        nextPetState = recordMoveProficiencyOnPet(nextPetState, result.moveUsageCounts).nextPet;
+      }
+      nextPetState = advanceWantedContractsFromBattle(
+        nextPetState,
+        {
+          won: result.won,
+          enemySpeciesId: result.opponentSpeciesId,
+          perfectHits: result.perfectHits,
+          remainingHpPct: maxHp > 0 ? finalHp / maxHp : 0,
+        },
+        now
+      ).nextPet;
+      if (result.won) {
+        nextPetState = advancePartnerWish(nextPetState, 'win_battle', undefined, now).nextPet;
       }
       return nextPetState;
     });
@@ -3916,6 +4157,106 @@ export default function App() {
     showNotification(`📜 Bounty Claimed! ${res.rewardText}`);
   };
 
+  const handleClaimWantedContract = (contractId: string) => {
+    const res = claimWantedContractOnPet(petRef.current, contractId, Date.now());
+    if (!res) {
+      sound.playAlert();
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    if (res.contract.rewardCores > 0) {
+      triggerCelebrationBurst(['#fbbf24', '#f43f5e', '#38bdf8', '#ffffff']);
+    }
+    showNotification(
+      `🎯 Wanted Contract Claimed! +${res.contract.rewardBits} Bits, +${res.contract.rewardShards} Shards${res.contract.rewardCores > 0 ? `, +${res.contract.rewardCores} Boss Core` : ''}`
+    );
+  };
+
+  const handleBuyBlackMarket = (offerId: string) => {
+    const res = purchaseBlackMarketOfferOnPet(petRef.current, offerId, Date.now());
+    if (!res) {
+      sound.playAlert();
+      showNotification('Need more Digi-Bits or deal already claimed today.');
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(`🕶️ Black Market Deal: Acquired ${res.offer.title}!`);
+  };
+
+  const handleUpgradeHardwareMod = (modId: HardwareModId) => {
+    const res = upgradeHardwareModOnPet(petRef.current, modId);
+    if (!res) {
+      sound.playAlert();
+      showNotification('Need more Data Shards, Boss Cores, or Digi-Bits to upgrade!');
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#22d3ee', '#fbbf24', '#c084fc', '#ffffff']);
+    showNotification(`🔧 Upgraded ${res.spec.name} to Lv.${res.nextLevel}!`);
+  };
+
+  const handleSelectAura = (auraId: PartnerAuraId) => {
+    if (auraId === 'none') {
+      setPet((prev) => ({
+        ...prev,
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          equippedAura: 'none',
+        },
+      }));
+      sound.playButton();
+      showNotification('Cleared Partner Pixel Aura.');
+      return;
+    }
+    const res = craftOrUnlockAuraOnPet(petRef.current, auraId);
+    if (!res) {
+      sound.playAlert();
+      showNotification('Complete the milestone or gather enough Shards/Cores/Bits to forge this Aura!');
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(`✨ Equipped ${res.spec.name} Pixel Aura!`);
+  };
+
+  const handleClaimPartnerWish = () => {
+    const res = claimPartnerWishOnPet(petRef.current, Date.now());
+    if (!res) {
+      sound.playAlert();
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#ec4899', '#fbbf24', '#38bdf8', '#ffffff']);
+    showNotification('💖 Partner Wish Granted! +15 Mood, +12 Energy, +6 Bond, +2 Shards & +45 Bits!');
+  };
+
+  const handleRerollPartnerWish = () => {
+    const res = rerollPartnerWishOnPet(petRef.current, Date.now());
+    if (!res) {
+      sound.playAlert();
+      showNotification('Already used today’s free Partner Wish reroll.');
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playButton();
+    showNotification(`🔄 New Partner Wish: ${res.wish.title}`);
+  };
+
+  const handleSparHallOfFameLegend = (entryId: string) => {
+    setIsMemoriesOpen(false);
+    setPendingSparLegendId(entryId);
+    handleOpenBattleMenu('colosseum');
+  };
+
   const handleDispatchFarm = (
     slotIndex: number,
     missionId: DigiFarmMissionId,
@@ -4129,11 +4470,18 @@ export default function App() {
     const spireBattles = Math.max(1, result.floorsCleared);
     const spireWins = Math.max(0, result.floorsCleared);
     const shardBonus = Math.floor(result.floorsCleared / 3);
+    const hwMods = getHardwareModBonuses(current);
+    const spireLuckyShard =
+      spireWins > 0 && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
+    const scaledSpireExp = Math.round(
+      result.battleExpEarned * getLegacyBonusExpMult(current) * hwMods.expMult
+    );
+    const scrollDrops = (result.skillScrollIds || []).filter((id) => Boolean(SKILL_SCROLL_MAP[id]));
 
     let nextPet: PetState = {
       ...current,
       digiBits: current.digiBits + result.bitsEarned,
-      battleExp: (current.battleExp ?? 0) + result.battleExpEarned,
+      battleExp: (current.battleExp ?? 0) + scaledSpireExp,
       battlesTotal: current.battlesTotal + spireBattles,
       battlesWon: current.battlesWon + spireWins,
       lifetimeBattlesWon: Math.max(current.lifetimeBattlesWon ?? current.battlesWon, current.battlesWon) + spireWins,
@@ -4142,14 +4490,32 @@ export default function App() {
       companionSystems: {
         ...(current.companionSystems || {}),
         spireRecord: nextSpireRecord,
-        dataShards: (current.companionSystems?.dataShards ?? 0) + shardBonus,
+        dataShards: (current.companionSystems?.dataShards ?? 0) + shardBonus + spireLuckyShard,
       },
     };
+    for (const scrollId of scrollDrops) {
+      nextPet = grantSkillScrollOnPet(nextPet, scrollId, 1);
+    }
     nextPet = applyMasteryDelta(nextPet, {
       perfectCombos: result.perfectHits,
       assistStrike: result.assistUses,
       elementWin: result.floorsCleared > 0 ? result.winElement : undefined,
     });
+    if (result.moveUsageCounts && Object.keys(result.moveUsageCounts).length > 0) {
+      nextPet = recordMoveProficiencyOnPet(nextPet, result.moveUsageCounts).nextPet;
+    }
+    nextPet = advanceWantedContractsFromBattle(
+      nextPet,
+      {
+        won: spireWins > 0,
+        perfectHits: result.perfectHits,
+        isSpire: true,
+      },
+      now
+    ).nextPet;
+    if (spireWins > 0) {
+      nextPet = advancePartnerWish(nextPet, 'win_battle', undefined, now).nextPet;
+    }
     if (result.highestFloorReached >= 3 && speciesObj) {
       nextPet = appendDigiMemory(nextPet, {
         kind: 'spire_clear',
@@ -4172,8 +4538,12 @@ export default function App() {
       }).catch(() => {});
     }
 
+    const scrollNote =
+      scrollDrops.length > 0
+        ? ` · 📜 Found ${scrollDrops.map((id) => SKILL_SCROLL_MAP[id]?.name).filter(Boolean).join(', ')}`
+        : '';
     showNotification(
-      `🗼 Infinity Spire Run Complete (F${result.highestFloorReached})! +${result.bitsEarned} Bits, +${result.battleExpEarned} Battle EXP${shardBonus > 0 ? `, +${shardBonus} Data Shards` : ''}!`
+      `🗼 Infinity Spire Run Complete (F${result.highestFloorReached})! +${result.bitsEarned} Bits, +${scaledSpireExp} Battle EXP${shardBonus > 0 ? `, +${shardBonus} Data Shards` : ''}${scrollNote}!`
     );
   };
 
@@ -4182,6 +4552,11 @@ export default function App() {
     const gpWins = Math.max(0, result.roundsCleared);
     const gpBattles = Math.max(1, result.roundsCleared + (result.wonTournament ? 0 : 1));
     const speciesObj = DIGIMON_DATABASE[petRef.current.currentSpeciesId];
+    const gpScrolls = (result.skillScrollIds || []).filter((id) => Boolean(SKILL_SCROLL_MAP[id]));
+    const gpHwMods = getHardwareModBonuses(petRef.current);
+    const scaledGpExp = Math.round(
+      result.battleExpEarned * getLegacyBonusExpMult(petRef.current) * gpHwMods.expMult
+    );
 
     setPet((prev) => {
       const sp = DIGIMON_DATABASE[prev.currentSpeciesId];
@@ -4193,11 +4568,16 @@ export default function App() {
       const nextHp = Math.max(0, Math.min(effectiveMaxHp, Math.round(result.remainingHp)));
       const prevTitles = prev.companionSystems?.grandPrixTitlesWon ?? 0;
       const prevBest = prev.companionSystems?.grandPrixBestRound ?? 0;
+      const hwMods = getHardwareModBonuses(prev);
+      const gpBonusShard =
+        gpWins > 0 && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
 
       let nextPet: PetState = {
         ...prev,
         digiBits: prev.digiBits + result.bitsEarned,
-        battleExp: (prev.battleExp ?? 0) + result.battleExpEarned,
+        battleExp:
+          (prev.battleExp ?? 0) +
+          Math.round(result.battleExpEarned * getLegacyBonusExpMult(prev) * hwMods.expMult),
         energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         currentHp: nextHp,
@@ -4215,17 +4595,36 @@ export default function App() {
         tamerProfile: bumpBondScore(prev.tamerProfile, result.wonTournament ? 6 : Math.max(1, gpWins * 2), now),
         companionSystems: {
           ...(prev.companionSystems || {}),
-          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.dataShardsEarned,
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.dataShardsEarned + gpBonusShard,
           bossCores: (prev.companionSystems?.bossCores ?? 0) + result.bossCoresEarned,
           grandPrixTitlesWon: prevTitles + (result.wonTournament ? 1 : 0),
           grandPrixBestRound: Math.max(prevBest, result.roundsCleared),
         },
       };
+      for (const scrollId of gpScrolls) {
+        nextPet = grantSkillScrollOnPet(nextPet, scrollId, 1);
+      }
       nextPet = applyMasteryDelta(nextPet, {
         perfectCombos: result.perfectHits,
         assistStrike: result.assistUses,
         elementWin: gpWins > 0 ? result.winElement : undefined,
       });
+      if (result.moveUsageCounts && Object.keys(result.moveUsageCounts).length > 0) {
+        nextPet = recordMoveProficiencyOnPet(nextPet, result.moveUsageCounts).nextPet;
+      }
+      nextPet = advanceWantedContractsFromBattle(
+        nextPet,
+        {
+          won: gpWins > 0,
+          perfectHits: result.perfectHits,
+          remainingHpPct: effectiveMaxHp > 0 ? nextHp / effectiveMaxHp : 0,
+          isGrandPrix: true,
+        },
+        now
+      ).nextPet;
+      if (gpWins > 0) {
+        nextPet = advancePartnerWish(nextPet, 'win_battle', undefined, now).nextPet;
+      }
       if (result.wonTournament && sp) {
         nextPet = appendDigiMemory(nextPet, {
           kind: 'grand_prix_win',
@@ -4241,20 +4640,238 @@ export default function App() {
       return nextPet;
     });
 
+    const scrollTag =
+      gpScrolls.length > 0
+        ? ` · 📜 ${gpScrolls.map((id) => SKILL_SCROLL_MAP[id]?.name).filter(Boolean).join(', ')}`
+        : '';
     if (result.wonTournament) {
       sound.playVictory();
       triggerHaptic('success');
       triggerCelebrationBurst(['#fbbf24', '#38bdf8', '#f472b6', '#ffffff']);
       showNotification(
-        `👑 GRAND PRIX CHAMPION! +${result.bitsEarned} Bits, +${result.dataShardsEarned} Shards, +${result.bossCoresEarned} Boss Core!`
+        `👑 GRAND PRIX CHAMPION! +${result.bitsEarned} Bits, +${scaledGpExp} EXP, +${result.dataShardsEarned} Shards, +${result.bossCoresEarned} Boss Core${scrollTag}!`
       );
     } else if (result.roundsCleared > 0) {
       showNotification(
-        `🏆 Grand Prix R${result.roundsCleared}/4 Cleared (${speciesObj?.name || 'Partner'})! +${result.bitsEarned} Bits, +${result.dataShardsEarned} Shards`
+        `🏆 Grand Prix R${result.roundsCleared}/4 Cleared (${speciesObj?.name || 'Partner'})! +${result.bitsEarned} Bits, +${result.dataShardsEarned} Shards${scrollTag}`
       );
     } else {
       showNotification(`Grand Prix ended in Round 1 against ${result.finalOpponentName}.`);
     }
+  };
+
+  const handleTrialComplete = (result: TrialFinishResult) => {
+    const now = Date.now();
+    const trialBattles = Math.max(1, result.wavesCleared + (result.won ? 0 : 1));
+    const speciesObj = DIGIMON_DATABASE[petRef.current.currentSpeciesId];
+    const unlockedScrollName =
+      result.unlockedScrollId && SKILL_SCROLL_MAP[result.unlockedScrollId]
+        ? SKILL_SCROLL_MAP[result.unlockedScrollId].name
+        : null;
+    const trialHwMods = getHardwareModBonuses(petRef.current);
+    const scaledExp = Math.round(
+      result.battleExpEarned * getLegacyBonusExpMult(petRef.current) * trialHwMods.expMult
+    );
+
+    setPet((prev) => {
+      const sp = DIGIMON_DATABASE[prev.currentSpeciesId];
+      const baseMaxHp = getEffectiveBattleStats(prev, sp).maxHp;
+      const effectiveMaxHp = Math.max(
+        baseMaxHp,
+        Math.round(baseMaxHp * getCombinedCombatBonuses(prev).hpMult)
+      );
+      const nextHp = Math.max(0, Math.min(effectiveMaxHp, Math.round(result.remainingHp)));
+      const prevClears = prev.companionSystems?.trialsCleared ?? 0;
+      const prevBestMult = prev.companionSystems?.bestTrialMult ?? 1;
+      const hwMods = getHardwareModBonuses(prev);
+      const trialBonusShard =
+        result.won && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
+
+      let nextPet: PetState = {
+        ...prev,
+        digiBits: prev.digiBits + result.bitsEarned,
+        battleExp:
+          (prev.battleExp ?? 0) +
+          Math.round(result.battleExpEarned * getLegacyBonusExpMult(prev) * hwMods.expMult),
+        energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
+        lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
+        currentHp: nextHp,
+        lastHpRegenAt: now,
+        battlesTotal: prev.battlesTotal + trialBattles,
+        battlesWon: prev.battlesWon + result.wavesCleared,
+        lifetimeBattlesWon:
+          Math.max(prev.lifetimeBattlesWon ?? prev.battlesWon, prev.battlesWon) + result.wavesCleared,
+        stageBattlesTotal: (prev.stageBattlesTotal ?? 0) + trialBattles,
+        stageBattlesWon: (prev.stageBattlesWon ?? 0) + result.wavesCleared,
+        dailyBounties:
+          result.wavesCleared > 0
+            ? advanceDailyBountyState(prev.dailyBounties, 'win_battles', result.wavesCleared, now)
+            : prev.dailyBounties,
+        tamerProfile: bumpBondScore(
+          prev.tamerProfile,
+          result.won ? 6 : Math.max(1, result.wavesCleared * 2),
+          now
+        ),
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.shardsEarned + trialBonusShard,
+          bossCores: (prev.companionSystems?.bossCores ?? 0) + result.bossCoresEarned,
+          trialsCleared: prevClears + (result.won ? 1 : 0),
+          bestTrialMult: Math.max(prevBestMult, result.won ? result.multiplier : 1),
+        },
+      };
+      if (result.unlockedScrollId) {
+        nextPet = grantSkillScrollOnPet(nextPet, result.unlockedScrollId, 1);
+      }
+      nextPet = applyMasteryDelta(nextPet, {
+        perfectCombos: result.perfectHits,
+        assistStrike: result.assistUses,
+        elementWin: result.wavesCleared > 0 ? result.winElement : undefined,
+      });
+      if (result.moveUsageCounts && Object.keys(result.moveUsageCounts).length > 0) {
+        nextPet = recordMoveProficiencyOnPet(nextPet, result.moveUsageCounts).nextPet;
+      }
+      nextPet = advanceWantedContractsFromBattle(
+        nextPet,
+        {
+          won: result.won,
+          enemySpeciesId: result.bossSpeciesId,
+          perfectHits: result.perfectHits,
+          remainingHpPct: effectiveMaxHp > 0 ? nextHp / effectiveMaxHp : 0,
+          isTrial: true,
+        },
+        now
+      ).nextPet;
+      if (result.won) {
+        nextPet = advancePartnerWish(nextPet, 'win_battle', undefined, now).nextPet;
+      }
+      if (result.won && sp) {
+        nextPet = appendDigiMemory(nextPet, {
+          kind: 'trial_clear',
+          title: `Elemental Trial (${result.elementId.toUpperCase()} · ${result.multiplier.toFixed(2)}x)`,
+          subtitle: `Conquered Trial Boss ${result.bossName} with ${result.modifiers.length} handicap${result.modifiers.length === 1 ? '' : 's'}`,
+          speciesId: sp.id,
+          digimonName: prev.nickname?.trim() || sp.name,
+          stage: prev.stage,
+          timestamp: now,
+          statSummary: `+${result.shardsEarned} Shards · +${result.bossCoresEarned} Cores · +${result.bitsEarned} Bits`,
+        });
+      }
+      return nextPet;
+    });
+
+    if (result.won) {
+      sound.playVictory();
+      triggerHaptic('success');
+      triggerCelebrationBurst(['#fbbf24', '#f97316', '#38bdf8', '#ffffff']);
+      showNotification(
+        `⚡ Trial Cleared (${result.multiplier.toFixed(2)}x)! +${result.shardsEarned} Shards, +${result.bossCoresEarned} Core, +${scaledExp} EXP${unlockedScrollName ? ` · 📜 ${unlockedScrollName}` : ''}!`
+      );
+    } else if (result.wavesCleared > 0) {
+      showNotification(
+        `🔥 Trial Wave ${result.wavesCleared}/3 (${speciesObj?.name || 'Partner'}): +${result.bitsEarned} Bits, +${result.shardsEarned} Shards.`
+      );
+    } else {
+      showNotification(`Defeated in Elemental Trial against ${result.bossName}.`);
+    }
+  };
+
+  const handleUseSkillScroll = (scrollId: string) => {
+    const current = petRef.current;
+    const maxSlots = getMaxEquippedAttacksForPet(current);
+    const res = useSkillScrollOnPet(current, scrollId, maxSlots);
+    if (!res) {
+      sound.playAlert();
+      showNotification('No Skill Scroll charges remaining.');
+      return;
+    }
+    if (res.alreadyKnown) {
+      sound.playButton();
+      showNotification(`${res.spec.moveName} is already learned by this partner!`);
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playEvolution();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#38bdf8', '#fbbf24', '#ffffff']);
+    showNotification(`📜 Mastered Scroll Technique: ${res.spec.moveName}!`);
+  };
+
+  const handleCraftSkillScroll = (scrollId: string) => {
+    const res = craftSkillScrollOnPet(petRef.current, scrollId);
+    if (!res) {
+      sound.playAlert();
+      showNotification('Need more Data Shards or Digi-Bits to scribe that Skill Scroll!');
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(`📜 Scribed ${res.spec.name}! Read it in Training → Moves.`);
+  };
+
+  const handleClaimWeatherCrystal = () => {
+    const current = petRef.current;
+    const now = Date.now();
+    if (!canSpawnWeatherCrystal(current, now)) {
+      sound.playButton();
+      return;
+    }
+    const weather = normalizeRoomWeather(current.roomWeather);
+    const spec = getWeatherCrystalRewardSpec(weather, isNightMode);
+    setPet((prev) => ({
+      ...prev,
+      digiBits: prev.digiBits + spec.bits,
+      happiness: Math.min(100, prev.happiness + spec.happiness),
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        dataShards: (prev.companionSystems?.dataShards ?? 0) + spec.shards,
+        lastWeatherCrystalAt: now,
+      },
+    }));
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(
+      `${spec.icon} Harvested ${spec.label}! +${spec.shards} Data Shard${spec.shards > 1 ? 's' : ''}, +${spec.bits} Bits, +${spec.happiness} Mood!`
+    );
+  };
+
+  const handleSelectShellTheme = (shellId: string) => {
+    const spec = DIGIVICE_SHELL_SPECS.find((s) => s.id === shellId);
+    if (!spec) return;
+    if (!isShellThemeUnlocked(shellId, petRef.current)) {
+      sound.playAlert();
+      showNotification(`🔒 Unlock ${spec.name}: ${spec.unlockHint}`);
+      return;
+    }
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        shellThemeId: shellId,
+      },
+    }));
+    sound.playHappy();
+    showNotification(`📟 Switched Digivice Shell to ${spec.shortName}!`);
+  };
+
+  const handleSelectLcdTheme = (lcdId: string) => {
+    const spec = LCD_THEME_SPECS.find((l) => l.id === lcdId);
+    if (!spec) return;
+    if (!isLcdThemeUnlocked(lcdId, petRef.current)) {
+      sound.playAlert();
+      showNotification(`🔒 Unlock ${spec.name}: ${spec.unlockHint}`);
+      return;
+    }
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        lcdThemeId: lcdId,
+      },
+    }));
+    sound.playHappy();
+    showNotification(`🖥️ Switched LCD Theme to ${spec.name}!`);
   };
 
   const handlePlazaPraiseSent = (info: { targetName: string }) => {
@@ -4494,16 +5111,19 @@ export default function App() {
     const spec = getRoomWeatherSpec(normalized);
     const now = Date.now();
     lastNotifiedWeatherRef.current = normalized;
-    setPet((prev) => ({
-      ...prev,
-      roomWeather: normalized,
-      lastWeatherHappinessAt: now,
-      nextWeatherChangeAt: now + rollNextWeatherChangeIntervalMs(),
-      tamerProfile: {
-        ...(prev.tamerProfile || {}),
-        lastWeatherSeen: normalized,
-      },
-    }));
+    setPet((prev) => {
+      const nextWeatherPet: PetState = {
+        ...prev,
+        roomWeather: normalized,
+        lastWeatherHappinessAt: now,
+        nextWeatherChangeAt: now + rollNextWeatherChangeIntervalMs(),
+        tamerProfile: {
+          ...(prev.tamerProfile || {}),
+          lastWeatherSeen: normalized,
+        },
+      };
+      return advancePartnerWish(nextWeatherPet, 'weather_enjoy', { weather: normalized }, now).nextPet;
+    });
     showNotification(`${spec.icon} Room weather set to ${spec.label} (${spec.trainingEffectLabel})`);
   };
 
@@ -4570,84 +5190,102 @@ export default function App() {
     setIsHatchingEgg(false);
     setRefusedFood(null);
 
-    setPet((prev) => ({
-      eggId: egg.id,
-      currentSpeciesId: starterSpecies,
-      stage: 'egg',
-      hatchTrait: rollRandomHatchTrait(),
-      nickname: cleanNickname,
-      playerName: playerName !== undefined ? playerName.trim() : (prev.playerName || ''),
-      tamerProfile: prev.tamerProfile,
-      birthTimestamp: now,
-      stageEnteredAt: now,
-      evoGoalMetAt: undefined,
-      evolutionLocked: false,
-      isDead: false,
-      diedAt: undefined,
-      deathReason: undefined,
-      sickSince: undefined,
-      neglectTicks: 0,
-      hunger: 90,
-      energy: 100,
-      happiness: 100,
-      discipline: 50,
-      weight: 12,
-      strength: 15,
-      dpPoints: 20,
-      effort: 0,
-      isSick: false,
-      isSleeping: false,
-      lightsOff: false,
-      isFrozen: false,
-      frozenAt: undefined,
-      poopCount: 0,
-      careMistakes: 0,
-      battlesWon: 0,
-      battlesTotal: 0,
-      lifetimeBattlesWon: getLifetimeBattlesWon(prev),
-      trainingCount: 0,
-      stageBattlesWon: 0,
-      stageBattlesTotal: 0,
-      stageTrainingCount: 0,
-      equippedSpecialItem: null,
-      ownedSpecialItems: prev.ownedSpecialItems || [],
-      digiBits: Math.max(100, prev.digiBits),
-      bigMeatStock: Math.max(8, prev.bigMeatStock),
-      sirloinStock: prev.sirloinStock ?? 0,
-      mushroomStock: prev.mushroomStock ?? 0,
-      berryStock: prev.berryStock ?? 0,
-      recoverySmallStock: prev.recoverySmallStock ?? 0,
-      recoveryMediumStock: prev.recoveryMediumStock ?? 0,
-      recoveryLargeStock: prev.recoveryLargeStock ?? 0,
-      recoveryMaxStock: prev.recoveryMaxStock ?? 0,
-      vitaminStock: Math.max(5, prev.vitaminStock),
-      activeRoomTheme: prev.activeRoomTheme || 'file-island',
-      roomWeather: normalizeRoomWeather(prev.roomWeather),
-      lastWeatherHappinessAt: now,
-      placedFurniture: prev.placedFurniture?.length
-        ? prev.placedFurniture
-        : [{ instanceId: 'init-1', furnitureId: 'meat-grill', x: 28, y: 68 }],
-      lastCareCheck: now,
-      lastHungerDropAt: now,
-      lastPoopAt: now,
-      lastHpRegenAt: now,
-      currentHp: undefined,
-      careCallStartedAt: undefined,
-      sleepCallStartedAt: undefined,
-      battleStats: undefined,
-      learnedAttackIds: undefined,
-      equippedAttackIds: undefined,
-      adventureClearedWave: prev.adventureClearedWave || {},
-      battleExp: prev.battleExp ?? 0,
-      battleHistory: prev.battleHistory || [],
-      currentWinStreak: prev.currentWinStreak ?? 0,
-      rivalRecords: prev.rivalRecords || {},
-      dailyBounties: ensureTodayDailyBounties(prev.dailyBounties, now),
-      unlockedCharms: prev.unlockedCharms?.length ? prev.unlockedCharms : ['crest'],
-      equippedCharm: prev.equippedCharm || 'crest',
-      capsuleSpins: prev.capsuleSpins ?? 0,
-      unlockedSpeciesIds: loadUnlockedSpeciesIds(prev.unlockedSpeciesIds || []),
-    }));
+    const prevSnapshot = petRef.current;
+    const prevLegacyOutcome = buildNextLegacySparks(
+      prevSnapshot,
+      DIGIMON_DATABASE[prevSnapshot.currentSpeciesId]
+    );
+
+    setPet((prev) => {
+      const prevSpeciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
+      const { legacySparks, hatchExpGrant } = buildNextLegacySparks(prev, prevSpeciesObj);
+      const hofEntry = createHallOfFameEntry(prev, prevSpeciesObj, now);
+      const nextHallOfFame = appendHallOfFameEntry(prev.companionSystems?.hallOfFame, hofEntry);
+
+      return {
+        eggId: egg.id,
+        currentSpeciesId: starterSpecies,
+        stage: 'egg',
+        hatchTrait: rollRandomHatchTrait(),
+        nickname: cleanNickname,
+        playerName: playerName !== undefined ? playerName.trim() : (prev.playerName || ''),
+        tamerProfile: prev.tamerProfile,
+        birthTimestamp: now,
+        stageEnteredAt: now,
+        evoGoalMetAt: undefined,
+        evolutionLocked: false,
+        isDead: false,
+        diedAt: undefined,
+        deathReason: undefined,
+        sickSince: undefined,
+        neglectTicks: 0,
+        hunger: 90,
+        energy: 100,
+        happiness: 100,
+        discipline: 50,
+        weight: 12,
+        strength: 15,
+        dpPoints: 20,
+        effort: 0,
+        isSick: false,
+        isSleeping: false,
+        lightsOff: false,
+        isFrozen: false,
+        frozenAt: undefined,
+        poopCount: 0,
+        careMistakes: 0,
+        battlesWon: 0,
+        battlesTotal: 0,
+        lifetimeBattlesWon: getLifetimeBattlesWon(prev),
+        trainingCount: 0,
+        stageBattlesWon: 0,
+        stageBattlesTotal: 0,
+        stageTrainingCount: 0,
+        equippedSpecialItem: null,
+        ownedSpecialItems: prev.ownedSpecialItems || [],
+        digiBits: Math.max(100, prev.digiBits),
+        bigMeatStock: Math.max(8, prev.bigMeatStock),
+        sirloinStock: prev.sirloinStock ?? 0,
+        mushroomStock: prev.mushroomStock ?? 0,
+        berryStock: prev.berryStock ?? 0,
+        recoverySmallStock: prev.recoverySmallStock ?? 0,
+        recoveryMediumStock: prev.recoveryMediumStock ?? 0,
+        recoveryLargeStock: prev.recoveryLargeStock ?? 0,
+        recoveryMaxStock: prev.recoveryMaxStock ?? 0,
+        vitaminStock: Math.max(5, prev.vitaminStock),
+        activeRoomTheme: prev.activeRoomTheme || 'file-island',
+        roomWeather: normalizeRoomWeather(prev.roomWeather),
+        lastWeatherHappinessAt: now,
+        placedFurniture: prev.placedFurniture?.length
+          ? prev.placedFurniture
+          : [{ instanceId: 'init-1', furnitureId: 'meat-grill', x: 28, y: 68 }],
+        lastCareCheck: now,
+        lastHungerDropAt: now,
+        lastPoopAt: now,
+        lastHpRegenAt: now,
+        currentHp: undefined,
+        careCallStartedAt: undefined,
+        sleepCallStartedAt: undefined,
+        battleStats: undefined,
+        learnedAttackIds: undefined,
+        equippedAttackIds: undefined,
+        adventureClearedWave: prev.adventureClearedWave || {},
+        battleExp: (prev.battleExp ?? 0) + hatchExpGrant,
+        battleHistory: prev.battleHistory || [],
+        currentWinStreak: prev.currentWinStreak ?? 0,
+        rivalRecords: prev.rivalRecords || {},
+        dailyBounties: ensureTodayDailyBounties(prev.dailyBounties, now),
+        unlockedCharms: prev.unlockedCharms?.length ? prev.unlockedCharms : ['crest'],
+        equippedCharm: prev.equippedCharm || 'crest',
+        capsuleSpins: prev.capsuleSpins ?? 0,
+        unlockedSpeciesIds: loadUnlockedSpeciesIds(prev.unlockedSpeciesIds || []),
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          legacySparks,
+          hallOfFame: nextHallOfFame,
+        },
+      };
+    });
     if (isFreePlayActive) {
       try {
         localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
@@ -4657,7 +5295,13 @@ export default function App() {
       setFreePlayBackupPet(null);
     }
     setIsEggModalOpen(false);
-    showNotification(`🥚 Selected Egg #${String(egg.eggNumber).padStart(2, '0')} (${egg.crestName})! Hatches in 1 minute.`);
+    const legacyNote =
+      prevLegacyOutcome.legacySparks.bonusStatPct > 0
+        ? ` ✨ Legacy Spark Gen ${prevLegacyOutcome.legacySparks.generation} (+${prevLegacyOutcome.legacySparks.bonusStatPct}% All Stats)!`
+        : '';
+    showNotification(
+      `🥚 Selected Egg #${String(egg.eggNumber).padStart(2, '0')} (${egg.crestName})! Hatches in 1 minute.${legacyNote}`
+    );
   };
 
   const handleSelectFreePlaySpecies = (chosen: DigimonSpecies) => {
@@ -4825,9 +5469,10 @@ export default function App() {
   const careNeeds = evaluateCareNeeds(pet, evoNowMs);
   const tamerRank = computeTamerRankProgress(pet);
   const dailyBountiesState = ensureTodayDailyBounties(pet.dailyBounties, evoNowMs);
-  const readyBountyCount = dailyBountiesState.bounties.filter(
-    (b) => !b.claimed && b.progress >= b.target
-  ).length;
+  const wantedContractsState = ensureTodayWantedContracts(pet, evoNowMs);
+  const readyBountyCount =
+    dailyBountiesState.bounties.filter((b) => !b.claimed && b.progress >= b.target).length +
+    wantedContractsState.contracts.filter((c) => !c.claimed && c.progress >= c.target).length;
   const claimedBountyCount = dailyBountiesState.bounties.filter((b) => b.claimed).length;
   const readyFarmCount = (pet.companionSystems?.farmExpeditions || []).filter(
     (s) => evoNowMs >= s.endsAt
@@ -5539,6 +6184,8 @@ export default function App() {
           onTouchBond={handleTouchBond}
           onVisitorGift={handleVisitorGift}
           onSelectCharm={handleSelectCharm}
+          onSelectShellTheme={handleSelectShellTheme}
+          onOpenCustomization={() => setIsSettingsOpen(true)}
         />
 
         {/* Quick Care Actions Ribbon */}
@@ -5897,11 +6544,22 @@ export default function App() {
 
                       <button
                         onClick={() => {
+                          setIsMoreSheetOpen(false);
+                          handleOpenRhythmBlitz();
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-fuchsia-950/60 border border-fuchsia-500/40 rounded-2xl flex items-center gap-2.5 text-fuchsia-300 cursor-pointer"
+                      >
+                        <Radio className="w-5 h-5 text-fuchsia-400 shrink-0" />
+                        <span className="truncate">RHYTHM BLITZ</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
                           sound.playButton();
                           setIsMoreSheetOpen(false);
                           setIsDigiFarmOpen(true);
                         }}
-                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center gap-2.5 text-emerald-300 cursor-pointer"
+                        className="col-span-2 relative p-3 min-h-[48px] bg-slate-800 hover:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center gap-2.5 text-emerald-300 cursor-pointer"
                       >
                         <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
                         <span className="truncate">DIGI-FARM</span>
@@ -6332,6 +6990,7 @@ export default function App() {
       {/* MODALS */}
       <EggSelectionModal
         isOpen={isEggModalOpen}
+        pet={pet}
         currentPlayerName={pet.playerName}
         onClose={() => setIsEggModalOpen(false)}
         onSelectEgg={handleSelectNewEgg}
@@ -6345,6 +7004,7 @@ export default function App() {
         onTrainingComplete={handleTrainingComplete}
         onPendulumTrainingComplete={handlePendulumTrainingComplete}
         onToggleEquipAttack={handleToggleEquipAttack}
+        onUseSkillScroll={handleUseSkillScroll}
         onOpenFoodGame={() => setIsFoodGameOpen(true)}
         onOpenSparringGame={() => {
           setIsTrainingOpen(false);
@@ -6353,6 +7013,10 @@ export default function App() {
         onOpenDataDash={() => {
           setIsTrainingOpen(false);
           setIsDataDashOpen(true);
+        }}
+        onOpenRhythmBlitz={() => {
+          setIsTrainingOpen(false);
+          setIsRhythmBlitzOpen(true);
         }}
       />
 
@@ -6369,6 +7033,15 @@ export default function App() {
         onClose={() => setIsDataDashOpen(false)}
         bestScore={masteryState.dataDashBestScore}
         onGameComplete={handleDataDashComplete}
+      />
+
+      <RhythmBlitzGame
+        species={currentSpecies}
+        auraId={getActivePartnerAura(pet)}
+        isOpen={isRhythmBlitzOpen}
+        onClose={() => setIsRhythmBlitzOpen(false)}
+        bestScore={masteryState.rhythmBlitzBestScore ?? 0}
+        onGameComplete={handleRhythmBlitzComplete}
       />
 
       <FoodCatchGame
@@ -6401,6 +7074,12 @@ export default function App() {
           setIsColosseumOpen(false);
           setIsGrandPrixOpen(true);
         }}
+        onOpenTrials={() => {
+          setIsColosseumOpen(false);
+          setIsTrialsOpen(true);
+        }}
+        initialSparLegendId={pendingSparLegendId}
+        onConsumeInitialSparLegend={() => setPendingSparLegendId(null)}
         onRecordCombatStats={handleRecordCombatStats}
       />
 
@@ -6436,6 +7115,7 @@ export default function App() {
         onTouchBond={handleTouchBond}
         onVisitorGift={handleVisitorGift}
         onFurnitureAction={handleFurnitureAction}
+        onClaimWeatherCrystal={handleClaimWeatherCrystal}
       />
 
       <DigidexModal
@@ -6475,6 +7155,7 @@ export default function App() {
         onOpenTamerRank={() => setIsTamerRankOpen(true)}
         onOpenMysteryCapsule={handleOpenMysteryCapsule}
         onBuyChip={handleBuyChip}
+        onBuyBlackMarket={handleBuyBlackMarket}
         onOpenMasteryChips={() => {
           setMasteryInitialTab('chips');
           setIsMasteryModalOpen(true);
@@ -6491,7 +7172,9 @@ export default function App() {
         onEquipTitle={handleEquipTitle}
         onClaimChallenge={handleClaimMasteryChallenge}
         onCraftChip={handleCraftChip}
+        onCraftSkillScroll={handleCraftSkillScroll}
         onDismantleForShards={handleDismantleForShards}
+        onUpgradeMod={handleUpgradeHardwareMod}
       />
 
       <PartnerDigestModal
@@ -6503,6 +7186,8 @@ export default function App() {
         onOpenBounties={() => setIsBountiesOpen(true)}
         onOpenDataDash={handleOpenDataDash}
         onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
+        onClaimWish={handleClaimPartnerWish}
+        onRerollWish={handleRerollPartnerWish}
       />
 
       <InfinitySpireModal
@@ -6524,6 +7209,15 @@ export default function App() {
         onUseRecoveryItem={handleUseRecoveryItem}
       />
 
+      <ColosseumTrialsModal
+        isOpen={isTrialsOpen}
+        onClose={() => setIsTrialsOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        onCompleteTrial={handleTrialComplete}
+        onUseRecoveryItem={handleUseRecoveryItem}
+      />
+
       <TamerPlazaModal
         isOpen={isPlazaOpen}
         onClose={() => setIsPlazaOpen(false)}
@@ -6540,6 +7234,7 @@ export default function App() {
         onClose={() => setIsBountiesOpen(false)}
         pet={pet}
         onClaimBounty={handleClaimDailyBounty}
+        onClaimContract={handleClaimWantedContract}
       />
 
       <DigiFarmModal
@@ -6563,6 +7258,8 @@ export default function App() {
         species={currentSpecies}
         memories={savedMemories}
         initialPreview={activeMemoryPreview}
+        onSparLegend={handleSparHallOfFameLegend}
+        onSetAssistSpecies={handleSelectAssistPartner}
       />
 
       <TamerRankModal
@@ -6625,10 +7322,13 @@ export default function App() {
         onVisitorGift={handleVisitorGift}
         onRoomPlay={() => {
           const now = Date.now();
-          setPet((prev) => ({
-            ...prev,
-            dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
-          }));
+          setPet((prev) => {
+            const played: PetState = {
+              ...prev,
+              dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'room_play', 1, now),
+            };
+            return advancePartnerWish(played, 'room_play', undefined, now).nextPet;
+          });
         }}
         onFloatInvasionComplete={handleFloatInvasionComplete}
         isOverlayActive={!Capacitor.isNativePlatform() && isWebFloatActive && !isColosseumOpen && !isAdventureOpen && !isTrainingOpen}
@@ -6808,6 +7508,10 @@ export default function App() {
         freePlayStage={pet.stage}
         onExitFreePlay={handleExitFreePlay}
         onMakeFreePlayPermanent={handleMakeFreePlayPermanent}
+        pet={pet}
+        onSelectShellTheme={handleSelectShellTheme}
+        onSelectLcdTheme={handleSelectLcdTheme}
+        onSelectAura={handleSelectAura}
       />
 
       <FreePlayDigidexModal

@@ -23,6 +23,7 @@ import {
   pickSpontaneousCheckInQuote,
 } from '../utils/livingCompanion';
 import { getActivePartnerAura } from '../utils/companionAddons';
+import { isXOverclockActive } from '../utils/tamerExpansionEngine';
 import { 
   Heart, 
   Scale, 
@@ -1814,6 +1815,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           lcdMode={false}
                           scale={0.92}
                           auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
+                          isOverclocked={pet.stage !== 'egg' && !pet.isDead && isXOverclockActive(pet)}
                           hunger={pet.hunger}
                           happiness={pet.happiness}
                           energy={pet.energy}

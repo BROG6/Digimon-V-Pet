@@ -29,6 +29,10 @@ import {
   BentoRecipeId,
   FirewallBreakerResult,
   ScrapbookCardEntry,
+  AssistStanceId,
+  BattleDirectiveId,
+  CrestMasteryNodeId,
+  DigitalFishingResult,
 } from './types/digimon';
 import {
   appendBondMemory,
@@ -103,6 +107,7 @@ import { ReflexSparringGame, ReflexSparringResult } from './components/ReflexSpa
 import { DataDashGame, DataDashResult } from './components/DataDashGame';
 import { RhythmBlitzGame } from './components/RhythmBlitzGame';
 import { FirewallBreakerGame } from './components/FirewallBreakerGame';
+import { DigitalLakeFishingGame } from './components/DigitalLakeFishingGame';
 import { MasteryAndChipsModal } from './components/MasteryAndChipsModal';
 import { PartnerDigestModal } from './components/PartnerDigestModal';
 import { InfinitySpireModal, InfinitySpireFinishResult } from './components/InfinitySpireModal';
@@ -268,6 +273,7 @@ import {
   Globe,
   Radio,
   ShieldAlert,
+  Anchor,
 } from 'lucide-react';
 import {
   claimFarmExpedition,
@@ -345,6 +351,18 @@ import {
   saveScrapbookCardOnPet,
   scanVirusOutbreakOnPet,
 } from './utils/tamerFeaturesEngine';
+import {
+  consumeXOverclockBattleCharge,
+  getActiveBattleDirectives,
+  getAssistStanceSpec,
+  getBattleDirectiveModifiers,
+  getCrestMasteryBonuses,
+  recordAssistBondOnPet,
+  replyToPostcardOnPet,
+  toggleBattleDirectiveOnPet,
+  triggerXOverclockOnPet,
+  unlockCrestNodeOnPet,
+} from './utils/tamerExpansionEngine';
 
 const STORAGE_KEY = 'digipet_vpet_save_v1';
 const FREEPLAY_BACKUP_KEY = 'digipet_freeplay_backup_v1';
@@ -573,10 +591,11 @@ export default function App() {
   const [isDataDashOpen, setIsDataDashOpen] = useState<boolean>(false);
   const [isRhythmBlitzOpen, setIsRhythmBlitzOpen] = useState<boolean>(false);
   const [isFirewallBreakerOpen, setIsFirewallBreakerOpen] = useState<boolean>(false);
+  const [isFishingOpen, setIsFishingOpen] = useState<boolean>(false);
   const [pendingSparLegendId, setPendingSparLegendId] = useState<string | null>(null);
   const [pendingOutbreakBattle, setPendingOutbreakBattle] = useState<boolean>(false);
   const [isMasteryModalOpen, setIsMasteryModalOpen] = useState<boolean>(false);
-  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'lab' | 'mods' | 'mastery'>('chips');
+  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'lab' | 'mods' | 'crest' | 'mastery'>('chips');
   const [isDigestOpen, setIsDigestOpen] = useState<boolean>(false);
   const [isSpireOpen, setIsSpireOpen] = useState<boolean>(false);
   const [isGrandPrixOpen, setIsGrandPrixOpen] = useState<boolean>(false);
@@ -2204,6 +2223,15 @@ export default function App() {
     setIsFirewallBreakerOpen(true);
   };
 
+  const handleOpenFishingGame = () => {
+    if (!requireAliveAndHatched()) return;
+    const disturbed = maybeTriggerSleepDisturbance('Digital Lake Fishing');
+    if (!disturbed) {
+      sound.playButton();
+    }
+    setIsFishingOpen(true);
+  };
+
   const clearExitSafetyTimer = () => {
     if (exitSafetyTimerRef.current !== null) {
       window.clearTimeout(exitSafetyTimerRef.current);
@@ -3298,6 +3326,51 @@ export default function App() {
     );
   };
 
+  const handleFishingComplete = (result: DigitalFishingResult) => {
+    const now = Date.now();
+    setPet((prev) => {
+      const prevRec = prev.companionSystems?.fishingRecord;
+      return {
+        ...prev,
+        digiBits: prev.digiBits + result.bitsGain,
+        sirloinStock: (prev.sirloinStock ?? 0) + result.sirloinGain,
+        bigMeatStock: prev.bigMeatStock + result.meatGain,
+        mushroomStock: (prev.mushroomStock ?? 0) + result.mushroomGain,
+        berryStock: (prev.berryStock ?? 0) + result.berryGain,
+        happiness: Math.min(100, prev.happiness + 6),
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.shardsGain,
+          bossCores: (prev.companionSystems?.bossCores ?? 0) + result.coresGain,
+          fishingRecord: {
+            bestScore: Math.max(prevRec?.bestScore ?? 0, result.score),
+            totalCatches: (prevRec?.totalCatches ?? 0) + result.catches,
+            rareCatches: (prevRec?.rareCatches ?? 0) + result.rareCatches,
+            unlockedSecretBento: Boolean(
+              prevRec?.unlockedSecretBento || result.unlockedSecretBento
+            ),
+            lastFishedAt: now,
+          },
+        },
+      };
+    });
+    if (result.coresGain > 0 || result.unlockedSecretBento) {
+      sound.playVictory();
+      triggerHaptic('success');
+      triggerCelebrationBurst(['#22d3ee', '#fbbf24', '#f43f5e', '#ffffff']);
+    } else {
+      sound.playSuccess();
+      triggerHaptic('medium');
+    }
+    showNotification(
+      `🎣 Digital Lake (${result.score} pts): +${result.bitsGain} Bits${
+        result.shardsGain > 0 ? `, +${result.shardsGain} Shards` : ''
+      }${result.coresGain > 0 ? `, +${result.coresGain} Boss Core!` : ''}${
+        result.unlockedSecretBento ? ' · Unlocked Lakefront Sushi Platter!' : ''
+      }`
+    );
+  };
+
   const handleToggleEquipAttack = (moveId: string) => {
     setPet((prev) => {
       const prevSpecies = DIGIMON_DATABASE[prev.currentSpeciesId];
@@ -3538,8 +3611,17 @@ export default function App() {
       }
 
       const hwMods = getHardwareModBonuses(prev);
+      const crestTree = getCrestMasteryBonuses(prev);
+      const dirMods = getBattleDirectiveModifiers(getActiveBattleDirectives(prev));
       const bonusShard =
         won && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
+      const dirShards = won ? dirMods.bonusShardsOnWin : 0;
+      const dirCore =
+        won && dirMods.bonusCoreChanceOnWin > 0 && Math.random() < dirMods.bonusCoreChanceOnWin ? 1 : 0;
+      const healedFinalHp =
+        won && finalHp > 0 && crestTree.postBattleHealPct > 0
+          ? Math.min(maxHp, finalHp + Math.max(1, Math.round(maxHp * crestTree.postBattleHealPct)))
+          : finalHp;
 
       let nextPetState: PetState = {
         ...prev,
@@ -3553,7 +3635,7 @@ export default function App() {
         energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         battleStats: nextBattleStats,
-        currentHp: finalHp,
+        currentHp: healedFinalHp,
         lastHpRegenAt: now,
         battleHistory: [newEntry, ...(prev.battleHistory || [])].slice(0, 10),
         currentWinStreak: nextStreak,
@@ -3563,16 +3645,18 @@ export default function App() {
           ? advanceDailyBountyState(prev.dailyBounties, 'win_battles', 1, now)
           : prev.dailyBounties,
         tamerProfile: nextProfile,
-        ...(bonusShard > 0
+        ...(bonusShard + dirShards > 0 || dirCore > 0
           ? {
               companionSystems: {
                 ...(prev.companionSystems || {}),
-                dataShards: (prev.companionSystems?.dataShards ?? 0) + bonusShard,
+                dataShards: (prev.companionSystems?.dataShards ?? 0) + bonusShard + dirShards,
+                bossCores: (prev.companionSystems?.bossCores ?? 0) + dirCore,
               },
             }
           : {}),
       };
       nextPetState = consumeMealBuffBattleCharge(nextPetState);
+      nextPetState = consumeXOverclockBattleCharge(nextPetState);
       if (won) {
         nextPetState = bumpRaisingHabit(nextPetState, 'colosseumWins', 1);
         nextPetState = advancePartnerWish(nextPetState, 'win_battle', undefined, now).nextPet;
@@ -3635,6 +3719,13 @@ export default function App() {
           perfectCombos: perfectHits || 0,
           assistStrike: assistUses || 0,
         });
+      }
+      if (assistUses && assistUses > 0 && nextPet.companionSystems?.assistPartnerSpeciesId) {
+        nextPet = recordAssistBondOnPet(
+          nextPet,
+          nextPet.companionSystems.assistPartnerSpeciesId,
+          won ? 2 : 1
+        );
       }
       if (hasMoveUses) {
         nextPet = recordMoveProficiencyOnPet(nextPet, moveUsageCounts).nextPet;
@@ -3768,11 +3859,16 @@ export default function App() {
       }
 
       const hwMods = getHardwareModBonuses(prev);
+      const crestTree = getCrestMasteryBonuses(prev);
       const advExp = Math.round(
         (result.strengthGained * 10 + result.dpGained) * getLegacyBonusExpMult(prev) * hwMods.expMult
       );
       const advBonusShard =
         result.won && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
+      const healedFinalHp =
+        result.won && finalHp > 0 && crestTree.postBattleHealPct > 0
+          ? Math.min(maxHp, finalHp + Math.max(1, Math.round(maxHp * crestTree.postBattleHealPct)))
+          : finalHp;
 
       let nextPetState: PetState = {
         ...prev,
@@ -3794,7 +3890,7 @@ export default function App() {
         energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         battleStats: nextBattleStats,
-        currentHp: finalHp,
+        currentHp: healedFinalHp,
         lastHpRegenAt: now,
         ownedSpecialItems: nextRelics,
         equippedSpecialItem: shouldAutoEquip ? result.unlockedRelicId : prev.equippedSpecialItem,
@@ -3839,6 +3935,13 @@ export default function App() {
           assistStrike: result.assistUses || 0,
         });
       }
+      if ((result.assistUses || 0) > 0 && nextPetState.companionSystems?.assistPartnerSpeciesId) {
+        nextPetState = recordAssistBondOnPet(
+          nextPetState,
+          nextPetState.companionSystems.assistPartnerSpeciesId,
+          result.won ? 2 : 1
+        );
+      }
       if (result.moveUsageCounts && Object.keys(result.moveUsageCounts).length > 0) {
         nextPetState = recordMoveProficiencyOnPet(nextPetState, result.moveUsageCounts).nextPet;
       }
@@ -3848,11 +3951,12 @@ export default function App() {
           won: result.won,
           enemySpeciesId: result.opponentSpeciesId,
           perfectHits: result.perfectHits,
-          remainingHpPct: maxHp > 0 ? finalHp / maxHp : 0,
+          remainingHpPct: maxHp > 0 ? healedFinalHp / maxHp : 0,
         },
         now
       ).nextPet;
       nextPetState = consumeMealBuffBattleCharge(nextPetState);
+      nextPetState = consumeXOverclockBattleCharge(nextPetState);
       if (result.won) {
         nextPetState = bumpRaisingHabit(nextPetState, 'colosseumWins', 1);
         nextPetState = advancePartnerWish(nextPetState, 'win_battle', undefined, now).nextPet;
@@ -4518,6 +4622,60 @@ export default function App() {
     );
   };
 
+  const handleSelectAssistStance = (stanceId: AssistStanceId) => {
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        assistStance: stanceId,
+      },
+    }));
+    const spec = getAssistStanceSpec(stanceId);
+    sound.playButton();
+    showNotification(`🛡️ Tag-Team Stance: ${spec.name} (${spec.shortLabel})`);
+  };
+
+  const handleToggleBattleDirective = (directiveId: BattleDirectiveId) => {
+    setPet((prev) => toggleBattleDirectiveOnPet(prev, directiveId));
+  };
+
+  const handleTriggerOverclock = () => {
+    const outcome = triggerXOverclockOnPet(petRef.current);
+    if (!outcome) {
+      sound.playAlert();
+      showNotification('Requires 1 Boss Core + 3 Data Shards (and an active partner) to trigger X-Overclock.');
+      return;
+    }
+    setPet(outcome.nextPet);
+    sound.playEvolution();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#f43f5e', '#fbbf24', '#ffffff']);
+    showNotification(`⚡ X-OVERCLOCK AWAKENED! Active for ${outcome.state.activeBattles} battles!`);
+  };
+
+  const handleUnlockCrestNode = (nodeId: CrestMasteryNodeId) => {
+    const outcome = unlockCrestNodeOnPet(petRef.current, nodeId);
+    if (!outcome) {
+      sound.playAlert();
+      showNotification('Not enough Boss Cores or Data Shards to unlock this Crest node.');
+      return;
+    }
+    setPet(outcome.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#fbbf24', '#38bdf8', '#c084fc', '#ffffff']);
+    showNotification(`🌟 Unlocked ${outcome.node.name} (${outcome.node.shortEffect})!`);
+  };
+
+  const handleReplyPostcard = (optionId: string) => {
+    const outcome = replyToPostcardOnPet(petRef.current, currentSpecies, optionId);
+    if (!outcome) return;
+    setPet(outcome.nextPet);
+    sound.playHappy();
+    triggerHaptic('medium');
+    showNotification(outcome.replyLine);
+  };
+
   const handleBuyChip = (chipId: DigiChipId) => {
     const spec = DIGI_CHIP_MAP[chipId];
     if (!spec) return;
@@ -4677,6 +4835,12 @@ export default function App() {
     const spireWins = Math.max(0, result.floorsCleared);
     const shardBonus = Math.floor(result.floorsCleared / 3);
     const hwMods = getHardwareModBonuses(current);
+    const dirMods = getBattleDirectiveModifiers(getActiveBattleDirectives(current));
+    const spireDirShards = spireWins > 0 ? dirMods.bonusShardsOnWin : 0;
+    const spireDirCore =
+      spireWins > 0 && dirMods.bonusCoreChanceOnWin > 0 && Math.random() < dirMods.bonusCoreChanceOnWin
+        ? 1
+        : 0;
     const spireLuckyShard =
       spireWins > 0 && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
     const scaledSpireExp = Math.round(
@@ -4696,7 +4860,8 @@ export default function App() {
       companionSystems: {
         ...(current.companionSystems || {}),
         spireRecord: nextSpireRecord,
-        dataShards: (current.companionSystems?.dataShards ?? 0) + shardBonus + spireLuckyShard,
+        dataShards: (current.companionSystems?.dataShards ?? 0) + shardBonus + spireLuckyShard + spireDirShards,
+        bossCores: (current.companionSystems?.bossCores ?? 0) + spireDirCore,
       },
     };
     for (const scrollId of scrollDrops) {
@@ -4707,6 +4872,13 @@ export default function App() {
       assistStrike: result.assistUses,
       elementWin: result.floorsCleared > 0 ? result.winElement : undefined,
     });
+    if (result.assistUses > 0 && nextPet.companionSystems?.assistPartnerSpeciesId) {
+      nextPet = recordAssistBondOnPet(
+        nextPet,
+        nextPet.companionSystems.assistPartnerSpeciesId,
+        spireWins > 0 ? 2 : 1
+      );
+    }
     if (result.moveUsageCounts && Object.keys(result.moveUsageCounts).length > 0) {
       nextPet = recordMoveProficiencyOnPet(nextPet, result.moveUsageCounts).nextPet;
     }
@@ -4719,6 +4891,7 @@ export default function App() {
       },
       now
     ).nextPet;
+    nextPet = consumeXOverclockBattleCharge(nextPet);
     if (spireWins > 0) {
       nextPet = advancePartnerWish(nextPet, 'win_battle', undefined, now).nextPet;
     }
@@ -4744,12 +4917,13 @@ export default function App() {
       }).catch(() => {});
     }
 
+    const totalShards = shardBonus + spireLuckyShard + spireDirShards;
     const scrollNote =
       scrollDrops.length > 0
         ? ` · 📜 Found ${scrollDrops.map((id) => SKILL_SCROLL_MAP[id]?.name).filter(Boolean).join(', ')}`
         : '';
     showNotification(
-      `🗼 Infinity Spire Run Complete (F${result.highestFloorReached})! +${result.bitsEarned} Bits, +${scaledSpireExp} Battle EXP${shardBonus > 0 ? `, +${shardBonus} Data Shards` : ''}${scrollNote}!`
+      `🗼 Infinity Spire Run Complete (F${result.highestFloorReached})! +${result.bitsEarned} Bits, +${scaledSpireExp} Battle EXP${totalShards > 0 ? `, +${totalShards} Data Shards` : ''}${spireDirCore > 0 ? `, +${spireDirCore} Boss Core!` : ''}${scrollNote}!`
     );
   };
 
@@ -5201,14 +5375,14 @@ export default function App() {
     });
     const raidShardsGain = 3;
     const raidCoresGain = raidOutcome.defeatedBoss ? 1 : 0;
-    let finalPet: PetState = {
+    let finalPet: PetState = consumeXOverclockBattleCharge({
       ...raidOutcome.nextPet,
       companionSystems: {
         ...(raidOutcome.nextPet.companionSystems || {}),
         dataShards: (raidOutcome.nextPet.companionSystems?.dataShards ?? 0) + raidShardsGain,
         bossCores: (raidOutcome.nextPet.companionSystems?.bossCores ?? 0) + raidCoresGain,
       },
-    };
+    });
     if (raidOutcome.defeatedBoss && speciesObj) {
       const tpl = getWeeklyRaidBossTemplate(now);
       const clearedTierLabel = txResult
@@ -5491,6 +5665,8 @@ export default function App() {
           hallOfFame: nextHallOfFame,
           raisingStats: {},
           activeMealBuff: null,
+          overclockState: null,
+          bedtimePostcard: null,
         },
       };
     });
@@ -6766,13 +6942,21 @@ export default function App() {
                           setIsMoreSheetOpen(false);
                           handleOpenFirewallBreaker();
                         }}
-                        className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-rose-950/60 border border-rose-500/40 rounded-2xl flex items-center gap-2.5 text-rose-300 cursor-pointer"
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-rose-950/60 border border-rose-500/40 rounded-2xl flex items-center gap-2.5 text-rose-300 cursor-pointer"
                       >
                         <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
-                        <span className="truncate">FIREWALL BREAKER</span>
-                        <span className="ml-auto text-[10px] text-rose-300/80 font-chakra">
-                          BRN · DEF · Shards
-                        </span>
+                        <span className="truncate">FIREWALL</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setIsMoreSheetOpen(false);
+                          handleOpenFishingGame();
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
+                      >
+                        <Anchor className="w-5 h-5 text-cyan-400 shrink-0" />
+                        <span className="truncate">LAKE FISHING</span>
                       </button>
 
                       <button
@@ -7244,6 +7428,10 @@ export default function App() {
           setIsTrainingOpen(false);
           setIsFirewallBreakerOpen(true);
         }}
+        onOpenFishing={() => {
+          setIsTrainingOpen(false);
+          handleOpenFishingGame();
+        }}
       />
 
       <ReflexSparringGame
@@ -7277,6 +7465,14 @@ export default function App() {
         onClose={() => setIsFirewallBreakerOpen(false)}
         bestScore={masteryState.firewallBestScore ?? 0}
         onGameComplete={handleFirewallBreakerComplete}
+      />
+
+      <DigitalLakeFishingGame
+        isOpen={isFishingOpen}
+        onClose={() => setIsFishingOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        onComplete={handleFishingComplete}
       />
 
       <FoodCatchGame
@@ -7318,6 +7514,7 @@ export default function App() {
         initialOutbreakMode={pendingOutbreakBattle}
         onConsumeInitialOutbreak={() => setPendingOutbreakBattle(false)}
         onVirusOutbreakVictory={handleVirusOutbreakVictory}
+        onToggleBattleDirective={handleToggleBattleDirective}
         onRecordCombatStats={handleRecordCombatStats}
       />
 
@@ -7414,6 +7611,8 @@ export default function App() {
         onCraftSkillScroll={handleCraftSkillScroll}
         onDismantleForShards={handleDismantleForShards}
         onUpgradeMod={handleUpgradeHardwareMod}
+        onTriggerOverclock={handleTriggerOverclock}
+        onUnlockCrestNode={handleUnlockCrestNode}
       />
 
       <PartnerDigestModal
@@ -7427,6 +7626,7 @@ export default function App() {
         onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
         onClaimWish={handleClaimPartnerWish}
         onRerollWish={handleRerollPartnerWish}
+        onReplyPostcard={handleReplyPostcard}
       />
 
       <InfinitySpireModal
@@ -7437,6 +7637,7 @@ export default function App() {
         authUser={authUser}
         onCompleteRun={handleSpireComplete}
         onUseRecoveryItem={handleUseRecoveryItem}
+        onToggleBattleDirective={handleToggleBattleDirective}
       />
 
       <GrandPrixModal
@@ -7485,6 +7686,7 @@ export default function App() {
         onClaimExpedition={handleClaimFarm}
         onRecallExpedition={handleRecallFarm}
         onSelectAssistPartner={handleSelectAssistPartner}
+        onSelectAssistStance={handleSelectAssistStance}
         onChallengeOutbreak={handleChallengeOutbreak}
         onScanOutbreak={handleScanOutbreak}
       />

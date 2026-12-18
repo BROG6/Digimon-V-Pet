@@ -71,7 +71,7 @@ interface StatsModalProps {
   onOpenColosseum?: () => void;
   onOpenDigidex?: () => void;
   onOpenTamerRank?: () => void;
-  onOpenMasteryChips?: (tab?: 'chips' | 'lab' | 'mastery') => void;
+  onOpenMasteryChips?: (tab?: 'chips' | 'lab' | 'mods' | 'crest' | 'mastery') => void;
   onEquipSpecialItem?: (itemId: SpecialItemId | null) => void;
   onToggleEquipAttack?: (moveId: string) => void;
   onUpdatePlayerName?: (name: string) => void;

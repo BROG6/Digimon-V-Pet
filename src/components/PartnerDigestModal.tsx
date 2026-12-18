@@ -4,6 +4,7 @@ import {
   Check,
   Compass,
   Heart,
+  Mail,
   RefreshCw,
   ScrollText,
   Sparkles,
@@ -18,6 +19,7 @@ import {
   ensurePartnerWish,
   getActivePartnerAura,
 } from '../utils/companionAddons';
+import { ensurePartnerPostcard, isXOverclockActive } from '../utils/tamerExpansionEngine';
 import { sound } from '../utils/audio';
 
 interface PartnerDigestModalProps {
@@ -31,6 +33,7 @@ interface PartnerDigestModalProps {
   onOpenColosseum: () => void;
   onClaimWish?: () => void;
   onRerollWish?: () => void;
+  onReplyPostcard?: (optionId: string) => void;
 }
 
 export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
@@ -44,12 +47,14 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
   onOpenColosseum,
   onClaimWish,
   onRerollWish,
+  onReplyPostcard,
 }) => {
   const report = useMemo(
     () => buildPartnerDigestReport(pet, species),
     [pet, species]
   );
   const partnerWish = useMemo(() => ensurePartnerWish(pet), [pet]);
+  const postcard = useMemo(() => ensurePartnerPostcard(pet, species), [pet, species]);
 
   if (!isOpen) return null;
 
@@ -88,6 +93,7 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
             <DigimonSprite
               species={species}
               auraId={getActivePartnerAura(pet)}
+              isOverclocked={isXOverclockActive(pet)}
               action="happy"
               scale={1.9}
             />
@@ -182,6 +188,49 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Partner Bedtime / Daily Postcard */}
+        {postcard && (
+          <div className="p-4 rounded-2xl bg-indigo-950/30 border border-indigo-500/45 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-indigo-300 shrink-0" />
+                <span className="font-chakra font-bold text-sm text-white">
+                  {postcard.headline}
+                </span>
+              </div>
+              <span className="text-[11px] font-chakra font-bold text-indigo-300">
+                {postcard.repliedOptionId ? 'Replied (+8 Bond · +1 Shard)' : 'Reply for +8 Bond & +1 Shard'}
+              </span>
+            </div>
+            <p className="text-xs font-chakra text-slate-200 leading-relaxed italic">
+              &ldquo;{postcard.body}&rdquo;
+            </p>
+            {postcard.repliedOptionId ? (
+              <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-xs font-chakra text-emerald-200">
+                {postcard.options.find((o) => o.id === postcard.repliedOptionId)?.replyLine ||
+                  'Your partner smiled warmly at your message!'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {postcard.options.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!onReplyPostcard}
+                    onClick={() => {
+                      sound.playSuccess();
+                      onReplyPostcard?.(opt.id);
+                    }}
+                    className="min-h-[40px] px-3 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/50 text-indigo-100 font-chakra font-bold text-xs cursor-pointer transition-colors"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Summary Metrics Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-chakra">

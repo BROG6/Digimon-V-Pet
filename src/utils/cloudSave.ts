@@ -50,6 +50,10 @@ import {
   TrainingStatKey,
   BentoRecipeId,
   ScrapbookCardEntry,
+  CrestMasteryNodeId,
+  AssistStanceId,
+  BattleDirectiveId,
+  PartnerPostcardOption,
 } from '../types/digimon';
 import { isValidHatchTrait } from './hatchTraits';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
@@ -833,6 +837,85 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
                 rewardShards: safeNonNegInt(cs.virusOutbreak.rewardShards, 4),
                 rewardCores: safeNonNegInt(cs.virusOutbreak.rewardCores, 1),
                 nextSpawnAt: safeNonNegInt(cs.virusOutbreak.nextSpawnAt, now + 10800000),
+              },
+            }
+          : {}),
+        ...(isPlainObject(cs.overclockState)
+          ? {
+              overclockState: {
+                activeBattles: clampInt(cs.overclockState.activeBattles, 0, 20, 0),
+                atkPct: clampInt(cs.overclockState.atkPct, 0, 50, 18),
+                defPct: clampInt(cs.overclockState.defPct, 0, 50, 15),
+                spdPct: clampInt(cs.overclockState.spdPct, 0, 50, 16),
+                multiHitPct: clampInt(cs.overclockState.multiHitPct, 0, 100, 32),
+                triggeredCount: safeNonNegInt(cs.overclockState.triggeredCount, 0),
+              },
+            }
+          : {}),
+        crestMasteryNodes: Array.isArray(cs.crestMasteryNodes)
+          ? (cs.crestMasteryNodes
+              .filter((id): id is string => typeof id === 'string' && id.length > 0)
+              .map((id) => id.slice(0, 32))
+              .slice(0, 10) as CrestMasteryNodeId[])
+          : [],
+        assistStance:
+          cs.assistStance === 'medic' ||
+          cs.assistStance === 'aegis' ||
+          cs.assistStance === 'breaker'
+            ? (cs.assistStance as AssistStanceId)
+            : 'vanguard',
+        assistAffinity: (() => {
+          const out: Record<string, number> = {};
+          if (isPlainObject(cs.assistAffinity)) {
+            for (const [spId, xp] of Object.entries(cs.assistAffinity).slice(0, 24)) {
+              const cleanVal = safeNonNegInt(xp, 0);
+              if (spId && cleanVal > 0) out[spId.slice(0, 64)] = Math.min(999, cleanVal);
+            }
+          }
+          return out;
+        })(),
+        activeBattleDirectives: Array.isArray(cs.activeBattleDirectives)
+          ? (cs.activeBattleDirectives
+              .filter(
+                (id): id is BattleDirectiveId =>
+                  id === 'no_recovery' || id === 'glass_cannon' || id === 'hyper_blitz'
+              )
+              .slice(0, 3))
+          : [],
+        ...(isPlainObject(cs.fishingRecord)
+          ? {
+              fishingRecord: {
+                bestScore: safeNonNegInt(cs.fishingRecord.bestScore, 0),
+                totalCatches: safeNonNegInt(cs.fishingRecord.totalCatches, 0),
+                rareCatches: safeNonNegInt(cs.fishingRecord.rareCatches, 0),
+                ...(typeof cs.fishingRecord.unlockedSecretBento === 'boolean'
+                  ? { unlockedSecretBento: cs.fishingRecord.unlockedSecretBento }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(isPlainObject(cs.bedtimePostcard)
+          ? {
+              bedtimePostcard: {
+                id: clampStr(cs.bedtimePostcard.id, 64, `post-${now}`),
+                dateKey: clampStr(cs.bedtimePostcard.dateKey, 16, ''),
+                headline: clampStr(cs.bedtimePostcard.headline, 80, 'Evening Postcard'),
+                body: clampStr(cs.bedtimePostcard.body, 280, ''),
+                options: Array.isArray(cs.bedtimePostcard.options)
+                  ? cs.bedtimePostcard.options
+                      .filter(isPlainObject)
+                      .slice(0, 3)
+                      .map((opt, idx): PartnerPostcardOption => ({
+                        id: clampStr(opt.id, 32, `opt-${idx}`),
+                        label: clampStr(opt.label, 48, 'Reply'),
+                        replyLine: clampStr(opt.replyLine, 140, 'Thank you!'),
+                      }))
+                  : [],
+                ...(typeof cs.bedtimePostcard.repliedOptionId === 'string' &&
+                cs.bedtimePostcard.repliedOptionId.length > 0
+                  ? { repliedOptionId: clampStr(cs.bedtimePostcard.repliedOptionId, 32, '') }
+                  : { repliedOptionId: null }),
+                generatedAt: safeNonNegInt(cs.bedtimePostcard.generatedAt, now),
               },
             }
           : {}),

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
-import { Flame, Layers, Shield, Sparkles, Swords, Trophy, Users, X, Zap } from 'lucide-react';
+import { Flame, Layers, Shield, Skull, Sparkles, Swords, Trophy, Users, X, Zap } from 'lucide-react';
 import {
+  BattleDirectiveId,
   BattleFighter,
   BattleMove,
   DigimonSpecies,
@@ -28,11 +29,19 @@ import {
   tickEndOfTurnStatuses,
 } from '../utils/battleMechanics';
 import { getCombinedCombatBonuses, DIGI_CHIP_MAP } from '../utils/digiChipsAndMastery';
+import { getActiveBattleAssistSpecies } from '../utils/digiFarm';
 import {
-  getActiveBattleAssistSpecies,
-  getAssistAttributeBonusLabel,
-  resolveAssistStrike,
-} from '../utils/digiFarm';
+  BATTLE_DIRECTIVES,
+  getActiveBattleDirectives,
+  getAssistAffinityInfo,
+  getAssistStanceSpec,
+  getBattleDirectiveModifiers,
+  getCrestMasteryBonuses,
+  getDiscountedMpCost,
+  getXOverclockBonuses,
+  isXOverclockActive,
+  resolveEnhancedAssistStrike,
+} from '../utils/tamerExpansionEngine';
 import { fetchSpireLeaderboard } from '../utils/tamerPlaza';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
@@ -69,6 +78,7 @@ interface InfinitySpireModalProps {
   authUser: User | null;
   onCompleteRun: (result: InfinitySpireFinishResult) => void;
   onUseRecoveryItem?: (tier: HealItemTier, opts?: { inBattle?: boolean }) => boolean;
+  onToggleBattleDirective?: (directiveId: BattleDirectiveId) => void;
 }
 
 interface SpireRunBuffs {
@@ -104,6 +114,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   authUser,
   onCompleteRun,
   onUseRecoveryItem,
+  onToggleBattleDirective,
 }) => {
   const [phase, setPhase] = useState<'lobby' | 'combat' | 'rest' | 'summary'>('lobby');
   const [floor, setFloor] = useState<number>(1);
@@ -149,6 +160,13 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   const chipBonuses = useMemo(
     () => getCombinedCombatBonuses(pet),
     [pet]
+  );
+  const overclockBonuses = useMemo(() => getXOverclockBonuses(pet), [pet]);
+  const crestTreeBonuses = useMemo(() => getCrestMasteryBonuses(pet), [pet]);
+  const activeDirectives = useMemo(() => getActiveBattleDirectives(pet), [pet]);
+  const directiveMods = useMemo(
+    () => getBattleDirectiveModifiers(activeDirectives),
+    [activeDirectives]
   );
 
   const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
@@ -196,9 +214,9 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         mp: carryMp === null ? maxMp : Math.max(0, Math.min(maxMp, carryMp)),
         maxMp,
         sp: carrySp,
-        atk: Math.round(base.offense * chipBonuses.atkMult * (1 + buffs.atkPct)),
-        def: Math.round(base.defense * chipBonuses.defMult * (1 + buffs.defPct)),
-        spd: Math.round(base.speed * chipBonuses.spdMult),
+        atk: Math.round(base.offense * chipBonuses.atkMult * (1 + buffs.atkPct) * overclockBonuses.atkMult),
+        def: Math.round(base.defense * chipBonuses.defMult * (1 + buffs.defPct) * overclockBonuses.defMult * crestTreeBonuses.defMult),
+        spd: Math.round(base.speed * chipBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
         brains: Math.round(base.brains * chipBonuses.brainsMult),
         signatureMove: species.signatureMove,
         equippedMoves: getEquippedBattleMoves(pet, species),
@@ -220,9 +238,9 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         mp: Math.max(40, Math.round(base.maxMp * scale)),
         maxMp: Math.max(40, Math.round(base.maxMp * scale)),
         sp: 0,
-        atk: Math.max(12, Math.round(base.offense * scale * 0.9)),
+        atk: Math.max(12, Math.round(base.offense * scale * 0.9 * directiveMods.enemyAtkMult)),
         def: Math.max(10, Math.round(base.defense * scale * 0.85)),
-        spd: Math.max(10, Math.round(base.speed * scale * 0.88)),
+        spd: Math.max(10, Math.round(base.speed * scale * 0.88 * directiveMods.enemySpdMult)),
         brains: Math.max(10, Math.round(base.brains * scale * 0.85)),
         signatureMove: oppSp.signatureMove,
         equippedMoves: getOpponentTechniquesForSpecies(oppSp),
@@ -241,7 +259,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         `Floor ${targetFloor}: ${oFighter.name} appeared!`,
       ]);
     },
-    [pet, species, chipBonuses]
+    [pet, species, chipBonuses, overclockBonuses, crestTreeBonuses, directiveMods]
   );
 
   const handleStartRun = () => {
@@ -277,8 +295,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       const result: InfinitySpireFinishResult = {
         highestFloorReached: highestReached,
         floorsCleared: clearedCount,
-        bitsEarned: Math.round(totalBits * chipBonuses.bitsMult),
-        battleExpEarned: clearedCount * 14,
+        bitsEarned: Math.round(totalBits * chipBonuses.bitsMult * directiveMods.bitsMult),
+        battleExpEarned: Math.round(clearedCount * 14 * directiveMods.expMult),
         perfectHits: pHits,
         assistUses: aUses,
         winElement: species ? getSpeciesElementType(species) : undefined,
@@ -288,7 +306,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       setPhase('summary');
       onCompleteRun(result);
     },
-    [onCompleteRun, species, chipBonuses.bitsMult]
+    [onCompleteRun, species, chipBonuses.bitsMult, directiveMods.bitsMult, directiveMods.expMult]
   );
 
   const runEnemyTurn = useCallback(
@@ -412,10 +430,10 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
               : undefined,
         });
 
-        const rawDmg = Math.max(0, Math.round(res.damage * guardMult));
+        const rawDmg = Math.max(0, Math.round(res.damage * guardMult * directiveMods.enemyDmgMult));
         let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
         let miracleTriggered = false;
-        if (finalPlayerHp === 0 && chipBonuses.miracleSurvive && !usedMiracle) {
+        if (finalPlayerHp === 0 && (chipBonuses.miracleSurvive || crestTreeBonuses.hasSecondWind) && !usedMiracle) {
           finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
           miracleTriggered = true;
           setMiracleUsedThisFloor(true);
@@ -468,7 +486,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         }, 420);
       }, 420);
     },
-    [floor, runBuffs, spawnFloor, chipBonuses.miracleSurvive, finalizeRun]
+    [floor, runBuffs, spawnFloor, chipBonuses.miracleSurvive, crestTreeBonuses.hasSecondWind, directiveMods.enemyDmgMult, finalizeRun]
   );
 
   const handleTimingResult = useCallback(
@@ -494,9 +512,11 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       }
 
       if (mode === 'guard') {
-        const shieldMult =
-          (quality === 'perfect' ? 0.5 : quality === 'good' ? 0.72 : 1.0) *
-          Math.max(0.55, 1 - chipBonuses.shieldBonusPct);
+        const baseShieldReduction = quality === 'perfect' ? 0.5 : quality === 'good' ? 0.28 : 0;
+        const shieldMult = Math.max(
+          0.35,
+          1 - baseShieldReduction * crestTreeBonuses.guardPowerMult - chipBonuses.shieldBonusPct
+        );
         const mpGain = 8 + chipBonuses.shieldMpGain;
         const nextPlayer: BattleFighter = {
           ...playerFighter,
@@ -584,12 +604,17 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
           (moveUsageCountsRef.current[pending.move.id] || 0) + 1;
       }
 
-      let dmg = res.damage;
+      let dmg = Math.max(1, Math.round(res.damage * directiveMods.playerDmgMult));
       if (res.isCrit && chipBonuses.critDamageBonus > 0) {
         dmg = Math.round(dmg * (1 + chipBonuses.critDamageBonus));
       }
       if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         dmg = Math.round(dmg * (1 + chipBonuses.superEffectiveBonus));
+      }
+      let twinStrikeBonus = 0;
+      if (!res.dodged && overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
+        twinStrikeBonus = Math.max(4, Math.round(dmg * 0.34));
+        dmg += twinStrikeBonus;
       }
 
       const vampHeal = chipBonuses.lifestealPct > 0 ? Math.round(dmg * chipBonuses.lifestealPct) : 0;
@@ -609,10 +634,11 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         nextDefenderStatus.burnTurns = 2;
       }
 
+      const techMpCost = isTech && pending.move ? getDiscountedMpCost(pending.move.mpCost, crestTreeBonuses.mpCostMult) : 0;
       const nextPlayer: BattleFighter = {
         ...playerFighter,
         currentHp: nextPlayerHp,
-        mp: isTech && pending.move ? Math.max(0, (playerFighter.mp || 0) - pending.move.mpCost) : playerFighter.mp,
+        mp: isTech && pending.move ? Math.max(0, (playerFighter.mp || 0) - techMpCost) : playerFighter.mp,
         sp: isSig ? 0 : Math.min(100, playerFighter.sp + 18 + chipBonuses.strikeSpBonus),
       };
       const nextOpp: BattleFighter = {
@@ -633,8 +659,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         setCombatLogs((prev) =>
           [
             `${playerFighter.name} used ${moveName} (${quality.toUpperCase()}) for ${dmg} DMG!${
-              vampHeal > 0 ? ` +${vampHeal} HP` : ''
-            }`,
+              twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''
+            }${vampHeal > 0 ? ` +${vampHeal} HP` : ''}`,
             ...prev,
           ].slice(0, 6)
         );
@@ -694,6 +720,9 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       species,
       floor,
       spawnFloor,
+      crestTreeBonuses,
+      overclockBonuses,
+      directiveMods,
     ]
   );
 
@@ -736,7 +765,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       setAssistUsedThisFloor(true);
       const nextAssists = assistUses + 1;
       setAssistUses(nextAssists);
-      const outcome = resolveAssistStrike({
+      const outcome = resolveEnhancedAssistStrike({
+        pet,
         assistSpecies,
         playerFighter,
         opponentFighter: oppFighter,
@@ -796,7 +826,11 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       return;
     }
 
-    if (type === 'technique' && move && (playerFighter.mp || 0) < move.mpCost) {
+    if (
+      type === 'technique' &&
+      move &&
+      (playerFighter.mp || 0) < getDiscountedMpCost(move.mpCost, crestTreeBonuses.mpCostMult)
+    ) {
       sound.playAlert();
       return;
     }
@@ -821,6 +855,10 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
 
   const handleUseSpireRecovery = (tier: HealItemTier) => {
     if (turnBusy || timingEvent || !playerFighter || !oppFighter || floorCompleteRef.current) return;
+    if (directiveMods.blockRecovery) {
+      sound.playAlert();
+      return;
+    }
     const stock = getRecoveryStockCount(pet, tier);
     if (stock <= 0) return;
 
@@ -957,7 +995,13 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
             <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <div className="w-20 h-20 rounded-2xl bg-slate-900 border border-purple-500/40 flex items-center justify-center shrink-0">
-                  <DigimonSprite species={species} action="idle" scale={1.6} auraId={getActivePartnerAura(pet)} />
+                  <DigimonSprite
+                    species={species}
+                    action="idle"
+                    scale={1.6}
+                    auraId={getActivePartnerAura(pet)}
+                    isOverclocked={isXOverclockActive(pet)}
+                  />
                 </div>
                 <div>
                   <h4 className="font-chakra font-bold text-white text-lg">
@@ -988,6 +1032,70 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                 <span>Enter Floor 1</span>
               </button>
             </div>
+
+            {(overclockBonuses.active || onToggleBattleDirective) && (
+              <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">
+                {overclockBonuses.active && (
+                  <div className="px-3 py-2 rounded-xl bg-gradient-to-r from-rose-950/75 via-amber-950/55 to-rose-950/75 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
+                    <span className="font-bold text-amber-200 flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-400" />
+                      X-Overclock Active · {overclockBonuses.battlesRemaining} run{overclockBonuses.battlesRemaining === 1 ? '' : 's'} left
+                    </span>
+                    <span className="text-[11px] text-rose-200 font-semibold">
+                      +18% ATK · +15% DEF · +16% SPD · {overclockBonuses.multiHitPct}% Twin-Strike
+                    </span>
+                  </div>
+                )}
+
+                {onToggleBattleDirective && (
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <span className="flex items-center gap-1.5 font-chakra font-bold text-xs uppercase tracking-wider text-amber-300">
+                        <Skull className="w-3.5 h-3.5 text-rose-400" />
+                        <span>High-Stakes Directives</span>
+                      </span>
+                      {activeDirectives.length > 0 && (
+                        <span className="text-[11px] font-chakra font-bold text-emerald-300">
+                          {Math.round(directiveMods.bitsMult * 100)}% Bits
+                          {directiveMods.bonusShardsOnWin > 0 ? ` · +${directiveMods.bonusShardsOnWin} Shards` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {BATTLE_DIRECTIVES.map((dir) => {
+                        const enabled = activeDirectives.includes(dir.id);
+                        return (
+                          <button
+                            key={dir.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              onToggleBattleDirective(dir.id);
+                            }}
+                            className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                              enabled
+                                ? `${dir.borderClass} ring-1 ring-amber-400/40`
+                                : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className={`font-chakra font-bold text-xs ${enabled ? dir.accentClass : 'text-slate-200'}`}>
+                                {dir.name}
+                              </span>
+                              <span className={`text-[10px] font-chakra font-bold px-1.5 py-0.5 rounded ${enabled ? 'bg-amber-500/20 text-amber-200' : 'bg-slate-800 text-slate-400'}`}>
+                                {enabled ? 'ACTIVE' : 'OFF'}
+                              </span>
+                            </div>
+                            <p className="text-[10px] font-chakra text-slate-300 mt-0.5 leading-snug">{dir.ruleText}</p>
+                            <p className="text-[10px] font-chakra text-emerald-300 mt-0.5 font-semibold">{dir.rewardText}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between text-xs font-chakra">
@@ -1072,7 +1180,14 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                     />
                   </div>
                   <div className="pt-2 flex justify-center">
-                    <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} auraId={getActivePartnerAura(pet)} />
+                    <DigimonSprite
+                      species={species}
+                      action={playerAnim}
+                      facing="right"
+                      scale={1.9}
+                      auraId={getActivePartnerAura(pet)}
+                      isOverclocked={isXOverclockActive(pet)}
+                    />
                   </div>
                 </div>
 
@@ -1161,55 +1276,69 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
 
             {/* Equipped Techniques & Tag Assist */}
             <div className="flex flex-wrap gap-2">
-              {(playerFighter.equippedMoves || []).map((move) => (
-                <button
-                  key={move.id}
-                  type="button"
-                  disabled={turnBusy || (playerFighter.mp || 0) < move.mpCost}
-                  onClick={() => launchPlayerAction('technique', move)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 text-xs font-chakra text-slate-200 cursor-pointer"
-                >
-                  {move.name} ({move.mpCost} MP)
-                </button>
-              ))}
-              {assistSpecies && (
-                <button
-                  type="button"
-                  disabled={turnBusy || assistUsedThisFloor}
-                  onClick={() => launchPlayerAction('assist')}
-                  title={getAssistAttributeBonusLabel(assistSpecies.attribute)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-950/70 hover:bg-cyan-900/80 disabled:opacity-40 border border-cyan-500/45 text-xs font-chakra font-bold text-cyan-200 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Assist: {assistSpecies.name}</span>
-                </button>
-              )}
+              {(playerFighter.equippedMoves || []).map((move) => {
+                const effectiveMpCost = getDiscountedMpCost(move.mpCost, crestTreeBonuses.mpCostMult);
+                return (
+                  <button
+                    key={move.id}
+                    type="button"
+                    disabled={turnBusy || (playerFighter.mp || 0) < effectiveMpCost}
+                    onClick={() => launchPlayerAction('technique', move)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 text-xs font-chakra text-slate-200 cursor-pointer"
+                  >
+                    {move.name} ({effectiveMpCost} MP)
+                  </button>
+                );
+              })}
+              {assistSpecies && (() => {
+                const stanceSpec = getAssistStanceSpec(pet.companionSystems?.assistStance);
+                const affinity = getAssistAffinityInfo(pet, assistSpecies.id);
+                return (
+                  <button
+                    type="button"
+                    disabled={turnBusy || assistUsedThisFloor}
+                    onClick={() => launchPlayerAction('assist')}
+                    title={stanceSpec.description}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-950/70 hover:bg-cyan-900/80 disabled:opacity-40 border border-cyan-500/45 text-xs font-chakra font-bold text-cyan-200 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Assist: {assistSpecies.name} ({stanceSpec.name} · Lv.{affinity.level})</span>
+                  </button>
+                );
+              })()}
             </div>
 
             {/* In-Battle Recovery Disks Pouch */}
-            {HEAL_ITEM_ORDER.some((t) => getRecoveryStockCount(pet, t) > 0) && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {HEAL_ITEM_ORDER.map((tier) => {
-                  const stock = getRecoveryStockCount(pet, tier);
-                  if (stock <= 0) return null;
-                  const spec = HEAL_ITEM_SPECS[tier];
-                  const canHeal = playerFighter.currentHp < playerFighter.maxHp || spec.mpPercent > 0;
-                  return (
-                    <button
-                      key={tier}
-                      type="button"
-                      disabled={turnBusy || Boolean(timingEvent) || !canHeal}
-                      onClick={() => handleUseSpireRecovery(tier)}
-                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/35 text-xs font-chakra font-semibold text-emerald-200 flex items-center gap-1.5 cursor-pointer tabular-nums"
-                    >
-                      <PixelRecoveryDiskIcon tier={tier} className="w-4 h-4" />
-                      <span>
-                        {spec.shortName} (+{spec.hpPercent >= 1 ? '100%' : getHealAmountForTier(tier, playerFighter.maxHp)}) · x{stock}
-                      </span>
-                    </button>
-                  );
-                })}
+            {directiveMods.blockRecovery ? (
+              <div className="px-3 py-2 rounded-xl bg-amber-950/35 border border-amber-500/40 font-chakra text-xs font-semibold text-amber-200 flex items-center justify-between gap-2">
+                <span>Ironman Protocol Active: Recovery Disks are locked.</span>
+                <span className="text-[11px] text-emerald-300 shrink-0">+55% Bits · +1 Shard</span>
               </div>
+            ) : (
+              HEAL_ITEM_ORDER.some((t) => getRecoveryStockCount(pet, t) > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {HEAL_ITEM_ORDER.map((tier) => {
+                    const stock = getRecoveryStockCount(pet, tier);
+                    if (stock <= 0) return null;
+                    const spec = HEAL_ITEM_SPECS[tier];
+                    const canHeal = playerFighter.currentHp < playerFighter.maxHp || spec.mpPercent > 0;
+                    return (
+                      <button
+                        key={tier}
+                        type="button"
+                        disabled={turnBusy || Boolean(timingEvent) || !canHeal}
+                        onClick={() => handleUseSpireRecovery(tier)}
+                        className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/35 text-xs font-chakra font-semibold text-emerald-200 flex items-center gap-1.5 cursor-pointer tabular-nums"
+                      >
+                        <PixelRecoveryDiskIcon tier={tier} className="w-4 h-4" />
+                        <span>
+                          {spec.shortName} (+{spec.hpPercent >= 1 ? '100%' : getHealAmountForTier(tier, playerFighter.maxHp)}) · x{stock}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
             )}
           </div>
         )}

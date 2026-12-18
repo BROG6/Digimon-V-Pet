@@ -508,6 +508,72 @@ export interface CompanionSystemsState {
   raisingStats?: RaisingHabitsState;
   scrapbookCards?: ScrapbookCardEntry[];
   virusOutbreak?: VirusOutbreakState | null;
+  overclockState?: OverclockState | null;
+  crestMasteryNodes?: CrestMasteryNodeId[];
+  assistStance?: AssistStanceId;
+  assistAffinity?: Record<string, number>;
+  activeBattleDirectives?: BattleDirectiveId[];
+  fishingRecord?: FishingRecordState;
+  bedtimePostcard?: PartnerPostcardState | null;
+}
+
+export interface OverclockState {
+  activeBattles: number;
+  atkPct: number;
+  defPct: number;
+  spdPct: number;
+  multiHitPct: number;
+  triggeredCount: number;
+}
+
+export type CrestMasteryNodeId =
+  | 'hope_second_wind'
+  | 'knowledge_mp_flow'
+  | 'courage_overdrive'
+  | 'reliability_bastion'
+  | 'friendship_tag_link'
+  | 'light_renewal';
+
+export type AssistStanceId = 'vanguard' | 'medic' | 'aegis' | 'breaker';
+
+export type BattleDirectiveId = 'no_recovery' | 'glass_cannon' | 'hyper_blitz';
+
+export interface FishingRecordState {
+  bestScore: number;
+  totalCatches: number;
+  rareCatches: number;
+  unlockedSecretBento?: boolean;
+}
+
+export interface DigitalFishingResult {
+  score: number;
+  catches: number;
+  rareCatches: number;
+  biggestCatchName: string;
+  sirloinGain: number;
+  mushroomGain: number;
+  berryGain: number;
+  meatGain: number;
+  bitsGain: number;
+  shardsGain: number;
+  coresGain: number;
+  unlockedSecretBento?: boolean;
+}
+
+export interface PartnerPostcardOption {
+  id: string;
+  label: string;
+  replyLine: string;
+}
+
+export interface PartnerPostcardState {
+  id: string;
+  dateKey: string;
+  headline: string;
+  body: string;
+  options: PartnerPostcardOption[];
+  repliedOptionId?: string | null;
+  generatedAt: number;
 }
 
 export type BentoRecipeId =
@@ -515,7 +581,8 @@ export type BentoRecipeId =
   | 'titan_bento'
   | 'iron_stew'
   | 'starberry_parfait'
-  | 'royal_feast';
+  | 'royal_feast'
+  | 'deep_sea_sushi';
 
 export interface ActiveMealBuffState {
   recipeId: BentoRecipeId;

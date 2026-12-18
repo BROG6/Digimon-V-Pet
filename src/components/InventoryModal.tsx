@@ -10,6 +10,7 @@ import {
   BENTO_RECIPES,
   canCookBentoRecipe,
   getActiveMealBuffBonuses,
+  isBentoRecipeUnlocked,
 } from '../utils/tamerFeaturesEngine';
 import {
   HEAL_ITEM_ORDER,
@@ -448,6 +449,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
               {/* Bento Recipes */}
               <div className="space-y-2.5">
                 {BENTO_RECIPES.map((recipe) => {
+                  const unlocked = isBentoRecipeUnlocked(pet, recipe.id);
                   const canCook = Boolean(onCookBento) && canCookBentoRecipe(pet, recipe);
                   const needMeat = recipe.ingredients.meat ?? 0;
                   const needSirloin = recipe.ingredients.sirloin ?? 0;
@@ -547,7 +549,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         }}
                         className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra font-bold text-xs sm:text-sm cursor-pointer active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
                       >
-                        Cook &amp; Serve
+                        {unlocked ? 'Cook & Serve' : 'Fish at Lake'}
                       </button>
                     </div>
                   );

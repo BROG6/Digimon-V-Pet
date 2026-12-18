@@ -3,10 +3,34 @@ import { PartnerAuraId } from '../types/digimon';
 
 interface PartnerAuraLayerProps {
   auraId?: PartnerAuraId | null;
+  isOverclocked?: boolean;
 }
 
-export const PartnerAuraLayer: React.FC<PartnerAuraLayerProps> = ({ auraId }) => {
-  if (!auraId || auraId === 'none') return null;
+export const PartnerAuraLayer: React.FC<PartnerAuraLayerProps> = ({ auraId, isOverclocked = false }) => {
+  const overclockNode = isOverclocked ? (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute -inset-3.5 flex items-center justify-center"
+    >
+      <div
+        className="w-full h-full rounded-full animate-pulse"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(244,63,94,0.36) 0%, rgba(251,191,36,0.22) 48%, rgba(244,63,94,0) 74%)',
+        }}
+      />
+      <svg viewBox="0 0 48 48" className="absolute inset-0 w-full h-full overflow-visible">
+        <path d="M8 8 L16 16 M40 8 L32 16 M8 40 L16 32 M40 40 L32 32" stroke="#facc15" strokeWidth="1.6" strokeLinecap="round" opacity="0.85" />
+        <circle cx="24" cy="24" r="21" fill="none" stroke="#fb7185" strokeWidth="1.2" strokeDasharray="5 4" opacity="0.7" />
+        <rect x="4" y="22" width="3" height="3" fill="#fde047" className="animate-ping" />
+        <rect x="41" y="22" width="3" height="3" fill="#fb7185" className="animate-ping" />
+      </svg>
+    </div>
+  ) : null;
+
+  if (!auraId || auraId === 'none') return overclockNode;
+
+  const renderBaseAura = () => {
 
   if (auraId === 'crest_flame') {
     return (
@@ -135,4 +159,12 @@ export const PartnerAuraLayer: React.FC<PartnerAuraLayerProps> = ({ auraId }) =>
   }
 
   return null;
+  };
+
+  return (
+    <>
+      {overclockNode}
+      {renderBaseAura()}
+    </>
+  );
 };

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, Compass, Clock, CheckCircle2, Radar, RotateCcw, Swords, Users, X, Sparkles } from 'lucide-react';
-import { DigiFarmMissionId, DigimonSpecies, PetState } from '../types/digimon';
+import { AssistStanceId, DigiFarmMissionId, DigimonSpecies, PetState } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
 import {
@@ -13,6 +13,11 @@ import {
   getEligibleFarmPartners,
   getStageYieldMultiplier,
 } from '../utils/digiFarm';
+import {
+  ASSIST_STANCES,
+  getAssistAffinityInfo,
+  getAssistStanceSpec,
+} from '../utils/tamerExpansionEngine';
 import { ensureVirusOutbreak, isVirusOutbreakActive } from '../utils/tamerFeaturesEngine';
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
@@ -30,6 +35,7 @@ interface DigiFarmModalProps {
   onClaimExpedition: (slotIndex: number) => void;
   onRecallExpedition: (slotIndex: number) => void;
   onSelectAssistPartner: (speciesId: string | null) => void;
+  onSelectAssistStance?: (stanceId: AssistStanceId) => void;
   onChallengeOutbreak?: () => void;
   onScanOutbreak?: () => void;
 }
@@ -54,6 +60,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
   onClaimExpedition,
   onRecallExpedition,
   onSelectAssistPartner,
+  onSelectAssistStance,
   onChallengeOutbreak,
   onScanOutbreak,
 }) => {
@@ -535,8 +542,18 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                   </p>
                 </div>
                 {currentAssistSpecies && (
-                  <div className="px-3 py-1.5 rounded-xl bg-cyan-950/70 border border-cyan-400/50 text-xs font-chakra text-cyan-200">
-                    <strong>{currentAssistSpecies.name}</strong> · {getAssistAttributeBonusLabel(currentAssistSpecies.attribute)}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="px-3 py-1.5 rounded-xl bg-cyan-950/70 border border-cyan-400/50 text-xs font-chakra text-cyan-200">
+                      <strong>{currentAssistSpecies.name}</strong> · {getAssistAttributeBonusLabel(currentAssistSpecies.attribute)}
+                    </div>
+                    {(() => {
+                      const aff = getAssistAffinityInfo(pet, currentAssistSpecies.id);
+                      return (
+                        <div className="px-2.5 py-1.5 rounded-xl bg-amber-950/60 border border-amber-400/45 text-xs font-chakra font-bold text-amber-200 tabular-nums">
+                          Tag Link Lv.{aff.level} ({aff.label})
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -563,6 +580,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                   </button>
                   {assistCandidates.map((sp) => {
                     const active = currentAssistSpecies?.id === sp.id;
+                    const aff = getAssistAffinityInfo(pet, sp.id);
                     return (
                       <button
                         key={sp.id}
@@ -578,10 +596,51 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                         }`}
                       >
                         <span>{sp.name}</span>
-                        <span className="text-[10px] text-slate-400">{sp.attribute}</span>
+                        <span className="text-[10px] text-amber-300/90 tabular-nums">Lv.{aff.level}</span>
                       </button>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Assist Tactical Stances */}
+              {onSelectAssistStance && (
+                <div className="pt-1 border-t border-slate-800/90 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-chakra">
+                    <span className="font-bold text-slate-300 uppercase tracking-wider">
+                      Assist Tactical Stance
+                    </span>
+                    <span className="text-cyan-300 font-semibold">
+                      {getAssistStanceSpec(pet.companionSystems?.assistStance).name}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {ASSIST_STANCES.map((st) => {
+                      const active = (pet.companionSystems?.assistStance || 'vanguard') === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onSelectAssistStance(st.id);
+                          }}
+                          className={`p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            active
+                              ? `${st.borderClass} ring-1 ring-white/25`
+                              : 'bg-slate-900/80 border-slate-800 hover:border-slate-600'
+                          }`}
+                        >
+                          <div className={`text-xs font-chakra font-bold ${active ? st.accentClass : 'text-white'}`}>
+                            {st.name}
+                          </div>
+                          <div className="text-[10px] font-chakra text-slate-300 mt-0.5 leading-snug">
+                            {st.shortLabel}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

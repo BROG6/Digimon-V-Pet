@@ -90,10 +90,17 @@ import {
 import { PixelConfettiBurst } from './PixelConfettiBurst';
 import {
   getActiveBattleAssistSpecies,
-  getAssistAttributeBonusLabel,
   getAssistPartnerCandidates,
-  resolveAssistStrike,
 } from '../utils/digiFarm';
+import {
+  getAssistAffinityInfo,
+  getAssistStanceSpec,
+  getCrestMasteryBonuses,
+  getDiscountedMpCost,
+  getXOverclockBonuses,
+  isXOverclockActive,
+  resolveEnhancedAssistStrike,
+} from '../utils/tamerExpansionEngine';
 import {
   AdventureTimePreference,
   TIME_OF_DAY_META,
@@ -353,6 +360,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   );
   const quirkBonuses = useMemo(() => getQuirkCombatAndCareBonuses(pet), [pet]);
   const mealBuff = useMemo(() => getActiveMealBuffBonuses(pet), [pet]);
+  const overclockBonuses = useMemo(() => getXOverclockBonuses(pet), [pet]);
+  const crestTreeBonuses = useMemo(() => getCrestMasteryBonuses(pet), [pet]);
+  const hopeSecondWindUsedRef = useRef<boolean>(false);
   const [autoBattle, setAutoBattle] = useState<boolean>(false);
   const [assistUsedThisBattle, setAssistUsedThisBattle] = useState<boolean>(false);
   const [activeAssistFlash, setActiveAssistFlash] = useState<{
@@ -674,9 +684,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       mp: chipMaxMp,
       maxMp: chipMaxMp,
       sp: Math.min(100, forkEffectRef.current.bonusSp + quirkBonuses.startSpBonus),
-      atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult),
-      def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult),
-      spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult),
+      atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult * overclockBonuses.defMult * crestTreeBonuses.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
       brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
       signatureMove: {
         ...species.signatureMove,
@@ -712,6 +722,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     clearKoTimers();
     koPhaseRef.current = null;
     setKoPhase(null);
+    hopeSecondWindUsedRef.current = false;
     pendingResultRef.current = null;
     completionReportedRef.current = false;
     clearPendingCriticalCry();
@@ -1253,8 +1264,24 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         const streakStacks = guardQ === 'none' ? 0 : Math.max(0, timingComboRef.current - 1);
         const comboGuardBonus = Math.min(0.2, streakStacks * 0.04);
         const baseGuardMult = guardQ === 'perfect' ? 0.65 : guardQ === 'good' ? 0.82 : 1.0;
-        const guardMult = Math.max(0.45, baseGuardMult - comboGuardBonus);
+        const guardReduction = (1 - baseGuardMult) * crestTreeBonuses.guardPowerMult + comboGuardBonus;
+        const guardMult = Math.max(0.35, 1 - guardReduction);
         const finalOppDamage = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult));
+        let miracleRevive = false;
+        let resolvedAfterStatus = afterAttackPlayerStatus;
+        if (
+          !res.dodged &&
+          finalOppDamage >= pf.currentHp &&
+          crestTreeBonuses.hasSecondWind &&
+          !hopeSecondWindUsedRef.current
+        ) {
+          hopeSecondWindUsedRef.current = true;
+          miracleRevive = true;
+          resolvedAfterStatus = {
+            ...afterAttackPlayerStatus,
+            atkStage: Math.min(3, afterAttackPlayerStatus.atkStage + 1),
+          };
+        }
 
         if (res.dodged) {
           showDamagePopup('player', 'DODGED!', 'text-sky-300 font-black');
@@ -1277,13 +1304,18 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
               ? 'text-slate-300 font-bold'
               : 'text-rose-400 font-extrabold'
           );
+          if (miracleRevive) {
+            showDamagePopup('player', 'MIRACLE OF HOPE!', 'text-amber-300 font-black');
+          }
           const bonusGuardSp = guardQ === 'perfect' ? 8 + Math.min(8, streakStacks * 2) : 0;
           const bonusGuardMp = guardQ === 'perfect' ? 6 + Math.min(6, streakStacks * 2) : 0;
           setPlayerFighter((prev) =>
             prev
               ? {
                   ...prev,
-                  currentHp: Math.max(0, prev.currentHp - finalOppDamage),
+                  currentHp: miracleRevive
+                    ? Math.max(1, Math.round(prev.maxHp * 0.2))
+                    : Math.max(0, prev.currentHp - finalOppDamage),
                   mp:
                     bonusGuardMp > 0
                       ? Math.min(prev.maxMp || 100, (prev.mp ?? 0) + bonusGuardMp)
@@ -1309,12 +1341,12 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             id: `opp-${Date.now()}`,
             text: res.dodged
               ? `${of.name} ${actionLabel}, but ${pf.name} dodged with superior Speed!${dotText}`
-              : `${of.name} ${actionLabel} for ${finalOppDamage} damage${guardQ === 'perfect' ? ' [PERFECT GUARD!]' : guardQ === 'good' ? ' [GUARDED]' : ''}${streakGuardTag}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effectText}${dotText}`,
-            type: isSignature || res.isCrit ? 'special' : 'damage',
+              : `${of.name} ${actionLabel} for ${finalOppDamage} damage${guardQ === 'perfect' ? ' [PERFECT GUARD!]' : guardQ === 'good' ? ' [GUARDED]' : ''}${streakGuardTag}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${miracleRevive ? ' [Miracle of Hope endured at 20% HP + ATK Up!]' : ''}${effectText}${dotText}`,
+            type: isSignature || res.isCrit || miracleRevive ? 'special' : 'damage',
           },
           ...logs,
         ]);
-        setPlayerStatus(afterAttackPlayerStatus);
+        setPlayerStatus(resolvedAfterStatus);
         setOpponentStatus(dotOpp.nextStatus);
         if (dotOpp.totalDotDamage > 0) {
           showDamagePopup('opponent', `DOT -${dotOpp.totalDotDamage}`, 'text-orange-300 font-bold');
@@ -1676,6 +1708,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
+      let twinStrikeBonus = 0;
+      if (!res.dodged && overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
+        twinStrikeBonus = Math.max(4, Math.round(rawFinal * 0.34));
+        rawFinal += twinStrikeBonus;
+      }
       const finalDamage = rawFinal;
 
       if (res.dodged) {
@@ -1687,7 +1724,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
         showDamagePopup(
           'opponent',
-          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${res.isCrit ? '!' : ''}`,
+          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${res.isCrit ? '!' : ''}${twinStrikeBonus > 0 ? ' · X-TWIN!' : ''}`,
           strikeQ === 'perfect'
             ? 'text-amber-300 font-black'
             : res.isCrit
@@ -1708,8 +1745,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           id: `pl-${Date.now()}`,
           text: res.dodged
             ? `${attackerName} struck ${defenderName}, but it dodged! (+8 MP)${dotText}`
-            : `${attackerName} struck ${defenderName} for ${finalDamage} damage (+8 MP)${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
-          type: res.isCrit || strikeQ === 'perfect' ? 'special' : 'damage',
+            : `${attackerName} struck ${defenderName} for ${finalDamage} damage (+8 MP)${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
+          type: res.isCrit || strikeQ === 'perfect' || twinStrikeBonus > 0 ? 'special' : 'damage',
         },
         ...logs,
       ]);
@@ -1819,6 +1856,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
+      let twinStrikeBonus = 0;
+      if (overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
+        twinStrikeBonus = Math.max(4, Math.round(rawFinal * 0.34));
+        rawFinal += twinStrikeBonus;
+      }
       const finalDamage = rawFinal;
 
       setOpponentEffect('hit');
@@ -1828,7 +1870,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
       showDamagePopup(
         'opponent',
-        `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}`,
+        `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}${twinStrikeBonus > 0 ? ' · X-TWIN!' : ''}`,
         strikeQ === 'perfect'
           ? 'text-amber-300 font-black'
           : res.isCrit
@@ -1856,7 +1898,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       setBattleLogs((logs) => [
         {
           id: `pl-${Date.now()}`,
-          text: `${attackerName} unleashed ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          text: `${attackerName} unleashed ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
           type: 'special',
         },
         ...logs,
@@ -1883,8 +1925,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
   const handleUseLearnedTechnique = (move: BattleMove) => {
     if (!isPlayerTurn || !playerFighter || !opponentFighter || !activeWave) return;
+    const effectiveMpCost = getDiscountedMpCost(move.mpCost, crestTreeBonuses.mpCostMult);
     const currentMp = playerFighter.mp ?? 0;
-    if (currentMp < move.mpCost) return;
+    if (currentMp < effectiveMpCost) return;
 
     const hitDelayMs = 640;
     const animDurationMs = 1380;
@@ -1949,7 +1992,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       prev
         ? {
             ...prev,
-            mp: Math.max(0, (prev.mp ?? 0) - move.mpCost),
+            mp: Math.max(0, (prev.mp ?? 0) - effectiveMpCost),
             sp: Math.min(100, prev.sp + 15),
           }
         : null
@@ -1981,6 +2024,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
+      let twinStrikeBonus = 0;
+      if (!res.dodged && overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
+        twinStrikeBonus = Math.max(4, Math.round(rawFinal * 0.34));
+        rawFinal += twinStrikeBonus;
+      }
       const finalDamage = rawFinal;
 
       if (res.dodged) {
@@ -1993,7 +2041,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           strikeQ === 'perfect' ? 'PERFECT! ' : strikeQ === 'good' ? 'GOOD! ' : '';
         showDamagePopup(
           'opponent',
-          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}`,
+          `${timingPrefix}${res.isCrit ? 'CRIT! ' : ''}${res.typeMult > 1 ? '1.5x ADV! ' : res.typeMult < 1 ? '0.75x RES ' : ''}-${finalDamage}${tagSuffix}${twinStrikeBonus > 0 ? ' · X-TWIN!' : ''}`,
           strikeQ === 'perfect'
             ? 'text-amber-300 font-black'
             : res.isCrit
@@ -2023,9 +2071,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         {
           id: `pl-tech-${Date.now()}`,
           text: res.dodged
-            ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${move.mpCost} MP), but ${defenderName} evaded!${dotText}`
-            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${move.mpCost} MP) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
-          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' ? 'special' : 'damage',
+            ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${effectiveMpCost} MP), but ${defenderName} evaded!${dotText}`
+            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${effectiveMpCost} MP) for ${finalDamage} damage${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' || twinStrikeBonus > 0 ? 'special' : 'damage',
         },
         ...logs,
       ]);
@@ -2251,7 +2299,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     setIsPlayerTurn(false);
     setAssistUsedThisBattle(true);
 
-    const outcome = resolveAssistStrike({
+    const outcome = resolveEnhancedAssistStrike({
+      pet,
       assistSpecies,
       playerFighter,
       opponentFighter,
@@ -2371,7 +2420,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         return;
       }
 
-      const affordable = (pf.equippedMoves || []).filter((m) => (pf.mp ?? 0) >= m.mpCost);
+      const affordable = (pf.equippedMoves || []).filter(
+        (m) => (pf.mp ?? 0) >= getDiscountedMpCost(m.mpCost, crestTreeBonuses.mpCostMult)
+      );
       if (affordable.length > 0) {
         const bestMove = [...affordable].sort((a, b) => {
           const scoreA =
@@ -2671,8 +2722,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       </span>
                     </span>
                     {assistSpecies && (
-                      <span className="text-[11px] text-slate-300">
-                        {assistSpecies.attribute} · {getAssistAttributeBonusLabel(assistSpecies.attribute)}
+                      <span className="text-[11px] text-cyan-300/90">
+                        {getAssistStanceSpec(pet.companionSystems?.assistStance).name} · Lv.{getAssistAffinityInfo(pet, assistSpecies.id).level}
                       </span>
                     )}
                   </div>
@@ -3179,6 +3230,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                       facing="right"
                       scale={1.0}
                       auraId={getActivePartnerAura(pet)}
+                      isOverclocked={isXOverclockActive(pet)}
                       showMoodIndicator={false}
                     />
 
@@ -3368,7 +3420,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
               {playerFighter.equippedMoves && playerFighter.equippedMoves.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {playerFighter.equippedMoves.map((move) => {
-                    const hasMp = (playerFighter.mp ?? 0) >= move.mpCost;
+                    const effectiveMpCost = getDiscountedMpCost(move.mpCost, crestTreeBonuses.mpCostMult);
+                    const hasMp = (playerFighter.mp ?? 0) >= effectiveMpCost;
                     const mult = getElementDamageMultiplier(
                       move.element,
                       opponentFighter.element || 'neutral'
@@ -3410,7 +3463,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                                 {tacticMeta.shortLabel}
                               </span>
                             )}
-                            <span className="text-cyan-300 font-semibold">{move.mpCost}M</span>
+                            <span className="text-cyan-300 font-semibold">{effectiveMpCost}M</span>
                           </div>
                         </div>
                       </button>
@@ -3467,24 +3520,28 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                 </button>
               </div>
 
-              {assistSpecies && (
-                <button
-                  type="button"
-                  disabled={!isPlayerTurn || Boolean(koPhase) || assistUsedThisBattle}
-                  onClick={handleCallAssist}
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-950/75 hover:bg-cyan-900/75 disabled:opacity-40 border border-cyan-400/55 flex items-center justify-between gap-2 font-chakra text-xs font-bold text-cyan-100 cursor-pointer transition-colors"
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <Users className="w-4 h-4 text-cyan-300 shrink-0" />
-                    <span className="truncate">
-                      Tag-Team Assist: {assistSpecies.name} ({assistSpecies.signatureMove.name})
+              {assistSpecies && (() => {
+                const stanceSpec = getAssistStanceSpec(pet.companionSystems?.assistStance);
+                const affinity = getAssistAffinityInfo(pet, assistSpecies.id);
+                return (
+                  <button
+                    type="button"
+                    disabled={!isPlayerTurn || Boolean(koPhase) || assistUsedThisBattle}
+                    onClick={handleCallAssist}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-950/75 hover:bg-cyan-900/75 disabled:opacity-40 border border-cyan-400/55 flex items-center justify-between gap-2 font-chakra text-xs font-bold text-cyan-100 cursor-pointer transition-colors"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Users className="w-4 h-4 text-cyan-300 shrink-0" />
+                      <span className="truncate">
+                        Assist: {assistSpecies.name} ({stanceSpec.name} · Lv.{affinity.level})
+                      </span>
                     </span>
-                  </span>
-                  <span className="text-[11px] font-semibold text-cyan-300 shrink-0">
-                    {assistUsedThisBattle ? 'Called' : getAssistAttributeBonusLabel(assistSpecies.attribute)}
-                  </span>
-                </button>
-              )}
+                    <span className="text-[11px] font-semibold text-cyan-300 shrink-0">
+                      {assistUsedThisBattle ? 'Called' : stanceSpec.shortLabel}
+                    </span>
+                  </button>
+                );
+              })()}
 
               {/* In-Battle Recovery Disks Pouch */}
               {HEAL_ITEM_ORDER.some((t) => getRecoveryStockCount(pet, t) > 0) && (

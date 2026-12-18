@@ -379,10 +379,36 @@ export const BENTO_RECIPES: BentoRecipeSpec[] = [
     },
     accentClass: 'border-amber-400/55 bg-amber-950/25',
   },
+  {
+    id: 'deep_sea_sushi',
+    name: 'Lakefront Sushi Platter',
+    tag: 'Fishing Secret',
+    description: 'Fresh File Island catch sliced thin with wild berries for razor-sharp battle focus.',
+    effectSummary: '+55 Hunger · +30 Energy · +28 Mood · ATK +14% & DEF +8% (4 Battles) · +9 Bond',
+    ingredients: { sirloin: 1, mushroom: 1, berry: 2, bits: 45 },
+    hungerDelta: 55,
+    energyDelta: 30,
+    happinessDelta: 28,
+    weightDelta: 2,
+    bondDelta: 9,
+    buff: {
+      label: 'Lake Sushi (+14% ATK/+8% DEF)',
+      atkBonusPct: 14,
+      defBonusPct: 8,
+      battlesRemaining: 4,
+    },
+    accentClass: 'border-cyan-400/55 bg-cyan-950/25',
+  },
 ];
+
+export function isBentoRecipeUnlocked(pet: PetState, recipeId: BentoRecipeId): boolean {
+  if (recipeId !== 'deep_sea_sushi') return true;
+  return Boolean(pet.companionSystems?.fishingRecord?.unlockedSecretBento);
+}
 
 export function canCookBentoRecipe(pet: PetState, recipe: BentoRecipeSpec): boolean {
   if (pet.isDead || pet.isFrozen || pet.stage === 'egg') return false;
+  if (!isBentoRecipeUnlocked(pet, recipe.id)) return false;
   const meat = pet.bigMeatStock ?? 0;
   const sirloin = pet.sirloinStock ?? 0;
   const mushroom = pet.mushroomStock ?? 0;

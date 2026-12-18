@@ -47,7 +47,7 @@ import {
   getOwnedSkillScrollCounts,
 } from '../utils/techniqueMastery';
 import { ensurePartnerWish } from '../utils/companionAddons';
-import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Radio, Heart, Cpu } from 'lucide-react';
+import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Radio, Heart, Cpu, Waves } from 'lucide-react';
 
 interface GymStationVisualProps {
   statKey: TrainingStatKey;
@@ -401,6 +401,7 @@ interface TrainingArenaProps {
   onOpenDataDash?: () => void;
   onOpenRhythmBlitz?: () => void;
   onOpenFirewallBreaker?: () => void;
+  onOpenFishing?: () => void;
 }
 
 export const TrainingArena: React.FC<TrainingArenaProps> = ({
@@ -417,6 +418,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   onOpenDataDash,
   onOpenRhythmBlitz,
   onOpenFirewallBreaker,
+  onOpenFishing,
 }) => {
   const [activeTab, setActiveTab] = useState<'menu' | 'punch' | 'pendulum' | 'moves'>('menu');
   const [selectedStat, setSelectedStat] = useState<TrainingStatKey>('offense');
@@ -1054,7 +1056,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                     onClose();
                     onOpenFirewallBreaker();
                   }}
-                  className="w-full p-3.5 bg-slate-800/80 hover:bg-indigo-950/45 border border-slate-700 hover:border-indigo-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left sm:col-span-2"
+                  className="w-full p-3.5 bg-slate-800/80 hover:bg-indigo-950/45 border border-slate-700 hover:border-indigo-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center shrink-0">
@@ -1070,6 +1072,34 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                     </div>
                   </div>
                   <span className="bg-indigo-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
+                    Play
+                  </span>
+                </button>
+              )}
+
+              {onOpenFishing && (
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenFishing();
+                  }}
+                  className="w-full p-3.5 bg-slate-800/80 hover:bg-cyan-950/45 border border-slate-700 hover:border-cyan-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center shrink-0">
+                      <Waves className="w-5 h-5 text-cyan-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-chakra font-bold text-white text-sm truncate">
+                        Digital Lake Fishing
+                      </h4>
+                      <p className="text-slate-400 text-xs truncate">
+                        Reel Fish · Bento Ingredients + Shards + Secret Recipe
+                      </p>
+                    </div>
+                  </div>
+                  <span className="bg-cyan-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
                     Play
                   </span>
                 </button>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, useMotionValue } from 'motion/react';
+import { motion, AnimatePresence, useMotionValue, useReducedMotion } from 'motion/react';
 import {
   AttackElement,
   DigimonStage,
@@ -255,6 +255,18 @@ function pickScatteredPoopSpot(
 
 const PRESET_ORDER: GridLayoutPresetId[] = ['asus-4row', 'compact-5row', 'dock-only'];
 
+const FLOAT_EVO_SPARKS = Array.from({ length: 12 }, (_, idx) => {
+  const angle = (idx * (360 / 12) * Math.PI) / 180;
+  const dist = 36 + (idx % 3) * 14;
+  return {
+    id: idx,
+    dx: Math.round(Math.cos(angle) * dist),
+    dy: Math.round(Math.sin(angle) * dist),
+    size: idx % 2 === 0 ? 5 : 4,
+    delay: (idx % 4) * 0.04,
+  };
+});
+
 export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   pet,
   species,
@@ -321,6 +333,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   } | null>(null);
   const [isOffScreenHidden, setIsOffScreenHidden] = useState<boolean>(false);
   const [isEvolvingFlash, setIsEvolvingFlash] = useState<boolean>(false);
+  const prefersReducedMotion = useReducedMotion();
   const [isDraggingPet, setIsDraggingPet] = useState<boolean>(false);
   const [isOverDismissZone, setIsOverDismissZone] = useState<boolean>(false);
   const [poopSpots, setPoopSpots] = useState<FloatPoopSpot[]>([]);
@@ -3314,12 +3327,52 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           <AnimatePresence>
             {isEvolvingFlash && (
               <motion.div
-                initial={{ scale: 0.4, opacity: 0 }}
-                animate={{ scale: [0.6, 1.5, 1.9], opacity: [0.95, 0.75, 0] }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 1.4, ease: 'easeOut' }}
-                className="absolute -inset-6 rounded-full bg-radial from-amber-300/80 via-cyan-400/40 to-transparent pointer-events-none z-0"
-              />
+                className="absolute inset-0 flex items-center justify-center pointer-events-none z-0"
+              >
+                <motion.div
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={
+                    prefersReducedMotion
+                      ? { scale: 1.25, opacity: 0.65 }
+                      : { scale: [0.6, 1.5, 1.9], opacity: [0.95, 0.75, 0] }
+                  }
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: prefersReducedMotion ? 0.3 : 1.4, ease: 'easeOut' }}
+                  className="absolute -inset-6 rounded-full bg-radial from-amber-300/80 via-cyan-400/40 to-transparent"
+                />
+                {!prefersReducedMotion && (
+                  <>
+                    <motion.div
+                      initial={{ scale: 0.5, opacity: 0.9 }}
+                      animate={{ scale: 2.1, opacity: 0 }}
+                      transition={{ duration: 0.95, ease: 'easeOut' }}
+                      className="absolute -inset-3 rounded-full border-2 border-cyan-300/80"
+                    />
+                    {FLOAT_EVO_SPARKS.map((spark) => (
+                      <motion.span
+                        key={`float-evo-${spark.id}`}
+                        initial={{ x: 0, y: 0, scale: 0.4, opacity: 1 }}
+                        animate={{
+                          x: spark.dx,
+                          y: spark.dy,
+                          scale: [0.6, 1.2, 0.2],
+                          opacity: [1, 1, 0],
+                        }}
+                        transition={{ duration: 0.85, delay: spark.delay, ease: 'easeOut' }}
+                        style={{
+                          width: `${spark.size}px`,
+                          height: `${spark.size}px`,
+                          backgroundColor: spark.id % 2 === 0 ? '#fde047' : '#38bdf8',
+                        }}
+                        className="absolute rounded-[1px]"
+                      />
+                    ))}
+                  </>
+                )}
+              </motion.div>
             )}
           </AnimatePresence>
           <DigimonSprite

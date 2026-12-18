@@ -71,7 +71,7 @@ function loadImageTag(src: string, useCrossOrigin: boolean): Promise<HTMLImageEl
   });
 }
 
-async function loadImageSafeForCanvas(rawSrc: string): Promise<{
+export async function loadImageSafeForCanvas(rawSrc: string): Promise<{
   img: HTMLImageElement | null;
   revokeUrl: string | null;
 }> {

@@ -58,6 +58,7 @@ import {
 } from '../utils/digiChipsAndMastery';
 import { resolvePetHatchTrait } from '../utils/hatchTraits';
 import { applyMasteryToMove, getMoveMasteryInfo, getMoveUsageCount } from '../utils/techniqueMastery';
+import { RAISING_QUIRK_SPECS, getEarnedRaisingQuirks } from '../utils/tamerFeaturesEngine';
 import { getLegacyBonusStatPct } from '../utils/legacyAndThemes';
 
 interface StatsModalProps {
@@ -1538,6 +1539,61 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </p>
               </div>
             </div>
+
+            {/* Dynamic Raising Quirk Badges */}
+            {(() => {
+              const earnedQuirks = getEarnedRaisingQuirks(pet);
+              return (
+                <div className="p-4 rounded-2xl bg-slate-950/85 border border-indigo-500/35 space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs font-pixel text-indigo-300">
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>PARTNER RAISING QUIRKS</span>
+                    </span>
+                    <span className="text-[10px] text-slate-300 tabular-nums">
+                      {earnedQuirks.length}/{RAISING_QUIRK_SPECS.length} ACTIVE
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {RAISING_QUIRK_SPECS.map((quirk) => {
+                      const unlocked = quirk.isEarned(pet);
+                      const prog = quirk.getProgress(pet);
+                      return (
+                        <div
+                          key={quirk.id}
+                          className={`p-2.5 rounded-xl border space-y-1 transition-all ${
+                            unlocked
+                              ? quirk.accentClass
+                              : 'bg-slate-900/75 border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-chakra font-bold text-xs text-white truncate">
+                              {quirk.name}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-pixel text-[8px] shrink-0 tabular-nums ${
+                                unlocked
+                                  ? 'bg-emerald-400 text-slate-950 font-bold'
+                                  : 'bg-slate-950 border border-slate-700 text-slate-400'
+                              }`}
+                            >
+                              {unlocked ? 'ACTIVE' : `${prog.current}/${prog.target}`}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-chakra font-semibold text-emerald-300">
+                            {quirk.perkSummary}
+                          </div>
+                          <div className="text-[10px] font-chakra text-slate-300/85">
+                            {unlocked ? `“${quirk.dialogueLine}”` : quirk.unlockRequirement}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Shared Milestone Memory Scrapbook */}
             <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">

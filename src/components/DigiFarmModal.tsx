@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Compass, Clock, CheckCircle2, RotateCcw, Users, X, Sparkles } from 'lucide-react';
+import { AlertTriangle, Compass, Clock, CheckCircle2, Radar, RotateCcw, Swords, Users, X, Sparkles } from 'lucide-react';
 import { DigiFarmMissionId, DigimonSpecies, PetState } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
@@ -13,6 +13,7 @@ import {
   getEligibleFarmPartners,
   getStageYieldMultiplier,
 } from '../utils/digiFarm';
+import { ensureVirusOutbreak, isVirusOutbreakActive } from '../utils/tamerFeaturesEngine';
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
 
@@ -29,6 +30,8 @@ interface DigiFarmModalProps {
   onClaimExpedition: (slotIndex: number) => void;
   onRecallExpedition: (slotIndex: number) => void;
   onSelectAssistPartner: (speciesId: string | null) => void;
+  onChallengeOutbreak?: () => void;
+  onScanOutbreak?: () => void;
 }
 
 function formatCountdown(msRemaining: number): string {
@@ -51,6 +54,8 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
   onClaimExpedition,
   onRecallExpedition,
   onSelectAssistPartner,
+  onChallengeOutbreak,
+  onScanOutbreak,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const [now, setNow] = useState<number>(() => Date.now());
@@ -165,6 +170,119 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* Code Red: Virus Outbreak Alert */}
+            {(() => {
+              const outbreak = ensureVirusOutbreak(pet, now);
+              const outbreakActive = isVirusOutbreakActive(outbreak, now);
+              const outbreakBoss = DIGIMON_DATABASE[outbreak.bossSpeciesId];
+              const canBattle = !pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && pet.stage !== 'fresh';
+              const curShards = pet.companionSystems?.dataShards ?? 0;
+              const curBits = pet.digiBits ?? 0;
+              const canScan = curShards >= 1 || curBits >= 75;
+              const scanCostLabel = curShards >= 1 ? '1 Shard' : '75 Bits';
+
+              return (
+                <div
+                  className={`p-4 rounded-2xl border space-y-3 ${
+                    outbreakActive
+                      ? 'bg-gradient-to-br from-rose-950/60 via-slate-950 to-slate-950 border-rose-500/65 shadow-lg shadow-rose-500/15'
+                      : 'bg-slate-950/80 border-slate-800'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-14 h-14 rounded-xl border flex items-center justify-center shrink-0 overflow-hidden ${
+                          outbreakActive
+                            ? 'bg-rose-950/60 border-rose-500/50'
+                            : 'bg-slate-900 border-slate-800'
+                        }`}
+                      >
+                        {outbreakActive && outbreakBoss ? (
+                          <DigimonSprite
+                            species={outbreakBoss}
+                            action="attack"
+                            facing="left"
+                            scale={0.72}
+                            showMoodIndicator={false}
+                          />
+                        ) : (
+                          <Radar className="w-6 h-6 text-slate-500" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 rounded font-pixel text-[8px] font-bold flex items-center gap-1 ${
+                              outbreakActive
+                                ? 'bg-rose-500 text-white'
+                                : 'bg-slate-800 text-slate-300'
+                            }`}
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>{outbreakActive ? outbreak.tierLabel : 'OUTBREAK CLEARED'}</span>
+                          </span>
+                          {outbreakActive ? (
+                            <span className="text-[11px] font-chakra font-bold text-rose-300 tabular-nums">
+                              Expires in {formatCountdown(outbreak.expiresAt - now)}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-chakra text-slate-400 tabular-nums">
+                              Next Rift in {formatCountdown(Math.max(0, outbreak.nextSpawnAt - now))}
+                            </span>
+                          )}
+                        </div>
+
+                        <h4 className="font-chakra font-bold text-white text-sm sm:text-base truncate mt-0.5">
+                          {outbreakActive ? outbreak.title : 'Rift Sector Secure'}
+                        </h4>
+
+                        <p className="text-xs font-chakra text-slate-300 tabular-nums">
+                          {outbreakActive
+                            ? `Rewards: +${outbreak.rewardBits} Bits · +${outbreak.rewardShards} Shards · +${outbreak.rewardCores} Boss Core${outbreak.rewardCores > 1 ? 's' : ''}`
+                            : 'Scan for an immediate rogue Boss Rift or wait for the next 3-hour anomaly.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 flex items-center gap-2">
+                      {outbreakActive && onChallengeOutbreak ? (
+                        <button
+                          type="button"
+                          disabled={!canBattle}
+                          onClick={() => {
+                            sound.playButton();
+                            onClose();
+                            onChallengeOutbreak();
+                          }}
+                          className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-40 text-white font-chakra font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer shrink-0"
+                        >
+                          <Swords className="w-4 h-4" />
+                          <span>{canBattle ? 'Intercept Boss' : 'Need In-Training+'}</span>
+                        </button>
+                      ) : (
+                        onScanOutbreak && (
+                          <button
+                            type="button"
+                            disabled={!canScan}
+                            onClick={() => {
+                              sound.playButton();
+                              onScanOutbreak();
+                            }}
+                            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 disabled:opacity-40 border border-cyan-400/50 text-cyan-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                          >
+                            <Radar className="w-4 h-4" />
+                            <span>Scan Rift ({scanCostLabel})</span>
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Expedition Slot Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

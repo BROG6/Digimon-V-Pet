@@ -103,6 +103,7 @@ import {
   saveAdventureTimePref,
 } from '../utils/dayNightCycle';
 import { getCombinedCombatBonuses } from '../utils/digiChipsAndMastery';
+import { getActiveMealBuffBonuses, getQuirkCombatAndCareBonuses } from '../utils/tamerFeaturesEngine';
 import {
   AlertTriangle,
   Bot,
@@ -350,6 +351,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     () => getCombinedCombatBonuses(pet),
     [pet]
   );
+  const quirkBonuses = useMemo(() => getQuirkCombatAndCareBonuses(pet), [pet]);
+  const mealBuff = useMemo(() => getActiveMealBuffBonuses(pet), [pet]);
   const [autoBattle, setAutoBattle] = useState<boolean>(false);
   const [assistUsedThisBattle, setAssistUsedThisBattle] = useState<boolean>(false);
   const [activeAssistFlash, setActiveAssistFlash] = useState<{
@@ -647,8 +650,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
     perfectHitsRef.current = 0;
     const stats = getEffectiveBattleStats(pet, species);
-    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
-    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult * quirkBonuses.hpMult));
+    const chipMaxMp = Math.max(
+      30,
+      Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
+    );
     const startingHp = Math.min(
       chipMaxHp,
       Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp) + forkEffectRef.current.hpBoost)
@@ -667,12 +673,15 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: Math.min(100, forkEffectRef.current.bonusSp),
-      atk: Math.round(stats.offense * chipBonuses.atkMult),
-      def: Math.round(stats.defense * chipBonuses.defMult),
-      spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: Math.round(stats.brains * chipBonuses.brainsMult),
-      signatureMove: species.signatureMove,
+      sp: Math.min(100, forkEffectRef.current.bonusSp + quirkBonuses.startSpBonus),
+      atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult),
+      brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
+      signatureMove: {
+        ...species.signatureMove,
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+      },
       equippedMoves,
       isPlayer: true,
     };

@@ -428,6 +428,8 @@ export interface MasteryProgressState {
   claimedChallengeIds: string[];
   rhythmBlitzBestScore?: number;
   rhythmBlitzRuns?: number;
+  firewallBestScore?: number;
+  firewallRuns?: number;
 }
 
 export interface InfinitySpireRecord {
@@ -502,6 +504,90 @@ export interface CompanionSystemsState {
   equippedAura?: PartnerAuraId;
   partnerWish?: PartnerWishState;
   blackMarketPurchased?: BlackMarketPurchaseState;
+  activeMealBuff?: ActiveMealBuffState | null;
+  raisingStats?: RaisingHabitsState;
+  scrapbookCards?: ScrapbookCardEntry[];
+  virusOutbreak?: VirusOutbreakState | null;
+}
+
+export type BentoRecipeId =
+  | 'circuit_salad'
+  | 'titan_bento'
+  | 'iron_stew'
+  | 'starberry_parfait'
+  | 'royal_feast';
+
+export interface ActiveMealBuffState {
+  recipeId: BentoRecipeId;
+  label: string;
+  atkBonusPct: number;
+  defBonusPct: number;
+  battlesRemaining: number;
+}
+
+export type RaisingQuirkId =
+  | 'gym_rat'
+  | 'arena_gladiator'
+  | 'gourmet_foodie'
+  | 'spotless_partner'
+  | 'night_guardian'
+  | 'code_cracker';
+
+export interface RaisingHabitsState {
+  mealsFed?: number;
+  cleanUps?: number;
+  nightCareActions?: number;
+  trainingDrills?: number;
+  colosseumWins?: number;
+  kitchenCooked?: number;
+  firewallClears?: number;
+}
+
+export interface ScrapbookCardEntry {
+  id: string;
+  speciesId: string;
+  digimonName: string;
+  stage: DigimonStage;
+  crest: CrestType;
+  element: AttackElement;
+  auraId: PartnerAuraId;
+  roomTheme: string;
+  weather: RoomWeatherTheme;
+  tamerName: string;
+  tamerTitle: string;
+  quirkLabel?: string;
+  title: string;
+  caption: string;
+  stats: BattleStats;
+  furnitureCount: number;
+  timestamp: number;
+}
+
+export interface VirusOutbreakState {
+  id: string;
+  title: string;
+  bossSpeciesId: string;
+  tierLabel: 'CODE RED' | 'OMEGA ALERT';
+  element: AttackElement;
+  spawnedAt: number;
+  expiresAt: number;
+  defeated: boolean;
+  rewardBits: number;
+  rewardShards: number;
+  rewardCores: number;
+  nextSpawnAt: number;
+}
+
+export interface FirewallBreakerResult {
+  score: number;
+  boardsCleared: number;
+  nodesPurged: number;
+  brainsGain: number;
+  defenseGain: number;
+  bitsGain: number;
+  expGain: number;
+  shardsGained: number;
+  rankLabel: 'S' | 'A' | 'B' | 'C';
 }
 
 export interface HallOfFameEntry {

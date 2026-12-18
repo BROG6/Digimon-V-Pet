@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
+import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme, ScrapbookCardEntry, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
 import { getActivePartnerAura } from '../utils/companionAddons';
+import { createScrapbookCardFromPet } from '../utils/tamerFeaturesEngine';
 import { DigimonSprite } from './DigimonSprite';
 import {
   PixelCloud,
@@ -64,6 +65,7 @@ import {
   ExternalLink,
   Copy,
   Share2,
+  BookmarkPlus,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
 import {
@@ -192,6 +194,7 @@ interface DigiRoomProps {
   onVisitorGift?: (gift: VisitorGiftReward) => void;
   onFurnitureAction?: (reward: FurnitureTapReward) => void;
   onClaimWeatherCrystal?: () => void;
+  onSaveScrapbookCard?: (card: ScrapbookCardEntry) => void;
 }
 
 const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
@@ -583,6 +586,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   onVisitorGift,
   onFurnitureAction,
   onClaimWeatherCrystal,
+  onSaveScrapbookCard,
 }) => {
   const [activeTab, setActiveTab] = useState<'room' | 'shop' | 'themes'>('room');
   const [interactMsg, setInteractMsg] = useState<string | null>(null);
@@ -1884,6 +1888,16 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     }
   };
 
+  const handleSnapScrapbookCard = () => {
+    if (!onSaveScrapbookCard) return;
+    const card = createScrapbookCardFromPet(pet, species);
+    onSaveScrapbookCard(card);
+    sound.playSuccess();
+    triggerHaptic('medium');
+    setInteractMsg('📷 Saved Snapshot Card to Digi-Memories Scrapbook!');
+    window.setTimeout(() => setInteractMsg(null), 3200);
+  };
+
   return (
     <div
       onClick={onClose}
@@ -2618,6 +2632,17 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                     <Camera className="w-4 h-4 text-amber-300" />
                     <span>Snap</span>
                   </button>
+                  {onSaveScrapbookCard && (
+                    <button
+                      type="button"
+                      onClick={handleSnapScrapbookCard}
+                      title="Save a collectible Partner Snapshot Card into your Digi-Memories Scrapbook!"
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg border font-chakra text-[11px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap bg-slate-900/90 hover:bg-indigo-950/70 border-indigo-400/50 text-indigo-200"
+                    >
+                      <BookmarkPlus className="w-4 h-4 text-indigo-300" />
+                      <span>Snap Card</span>
+                    </button>
+                  )}
                 </div>
               </div>
 

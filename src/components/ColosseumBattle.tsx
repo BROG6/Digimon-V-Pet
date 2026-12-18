@@ -90,6 +90,12 @@ import {
   subscribeGlobalWeeklyRaidBoss,
 } from '../utils/raidAndMutators';
 import { getCombinedCombatBonuses } from '../utils/digiChipsAndMastery';
+import {
+  ensureVirusOutbreak,
+  getActiveMealBuffBonuses,
+  getCrestOverdriveSpec,
+  getQuirkCombatAndCareBonuses,
+} from '../utils/tamerFeaturesEngine';
 import type { User } from 'firebase/auth';
 import {
   cancelWaitingBattleRoom,
@@ -178,6 +184,9 @@ interface ColosseumBattleProps {
   onOpenTrials?: () => void;
   initialSparLegendId?: string | null;
   onConsumeInitialSparLegend?: () => void;
+  initialOutbreakMode?: boolean;
+  onConsumeInitialOutbreak?: () => void;
+  onVirusOutbreakVictory?: () => void;
   onRecordCombatStats?: (stats: {
     perfectHits?: number;
     assistUses?: number;
@@ -308,6 +317,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onOpenTrials,
   initialSparLegendId = null,
   onConsumeInitialSparLegend,
+  initialOutbreakMode = false,
+  onConsumeInitialOutbreak,
+  onVirusOutbreakVictory,
   onRecordCombatStats,
 }) => {
   const MAX_RAID_TURNS = 7;
@@ -370,6 +382,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     [pet]
   );
   const modBonuses = useMemo(() => getHardwareModBonuses(pet), [pet]);
+  const quirkBonuses = useMemo(() => getQuirkCombatAndCareBonuses(pet), [pet]);
+  const mealBuff = useMemo(() => getActiveMealBuffBonuses(pet), [pet]);
+  const [crestResonance, setCrestResonance] = useState<number>(0);
+  const [isOutbreakBattle, setIsOutbreakBattle] = useState<boolean>(false);
 
   // Daily Mutator, Tag-Team Assist & Weekly Raid Boss state
   const [mutatorEnabled, setMutatorEnabled] = useState<boolean>(true);
@@ -633,6 +649,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setTimingComboStreak(0);
       setAssistUsedThisBattle(false);
       setActiveAssistFlash(null);
+      setCrestResonance(0);
+      setIsOutbreakBattle(false);
       raidDamageRef.current = 0;
       setRaidDamageDealt(0);
       raidTurnsRef.current = 0;
@@ -705,8 +723,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     if (!species) return;
 
     const stats = getEffectiveBattleStats(pet, species);
-    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
-    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult * quirkBonuses.hpMult));
+    const chipMaxMp = Math.max(
+      30,
+      Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
+    );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
@@ -722,12 +743,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: 0,
-      atk: Math.round(stats.offense * chipBonuses.atkMult),
-      def: Math.round(stats.defense * chipBonuses.defMult),
-      spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: Math.round(stats.brains * chipBonuses.brainsMult),
-      signatureMove: species.signatureMove,
+      sp: Math.min(100, quirkBonuses.startSpBonus),
+      atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult),
+      brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
+      signatureMove: {
+        ...species.signatureMove,
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+      },
       equippedMoves,
       isPlayer: true,
     };
@@ -849,8 +873,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const buildLocalBattleFighter = (): BattleFighter | null => {
     if (!species) return null;
     const stats = getEffectiveBattleStats(pet, species);
-    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
-    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult * quirkBonuses.hpMult));
+    const chipMaxMp = Math.max(
+      30,
+      Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
+    );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
@@ -865,12 +892,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: 0,
-      atk: Math.round(stats.offense * chipBonuses.atkMult),
-      def: Math.round(stats.defense * chipBonuses.defMult),
-      spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: Math.round(stats.brains * chipBonuses.brainsMult),
-      signatureMove: species.signatureMove,
+      sp: Math.min(100, quirkBonuses.startSpBonus),
+      atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult),
+      brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
+      signatureMove: {
+        ...species.signatureMove,
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+      },
       equippedMoves,
       isPlayer: true,
     };
@@ -937,6 +967,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }
     if (quality === 'perfect') {
       perfectHitsRef.current += 1;
+      setCrestResonance((r) => Math.min(100, r + 12));
       const next = Math.min(6, timingComboRef.current + 1);
       timingComboRef.current = next;
       setTimingComboStreak(next);
@@ -959,6 +990,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setPlayerActionAnim('idle');
     setOpponentActionAnim('idle');
     setBattleMode('offline_cpu');
+    setIsOutbreakBattle(false);
+    setCrestResonance(0);
     setOnlineRoomId(null);
     setOnlineRole(null);
     setOnlineRoom(null);
@@ -998,6 +1031,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setPlayerActionAnim('idle');
     setOpponentActionAnim('idle');
     setBattleMode('offline_cpu');
+    setIsOutbreakBattle(false);
+    setCrestResonance(0);
     setOnlineRoomId(null);
     setOnlineRole(null);
     setOnlineRoom(null);
@@ -1012,8 +1047,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setActiveAssistFlash(null);
 
     const stats = getEffectiveBattleStats(pet, species);
-    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
-    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult * quirkBonuses.hpMult));
+    const chipMaxMp = Math.max(
+      30,
+      Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
+    );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
@@ -1029,12 +1067,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: 0,
-      atk: Math.round(stats.offense * chipBonuses.atkMult),
-      def: Math.round(stats.defense * chipBonuses.defMult),
-      spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: Math.round(stats.brains * chipBonuses.brainsMult),
-      signatureMove: species.signatureMove,
+      sp: Math.min(100, quirkBonuses.startSpBonus),
+      atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult),
+      brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
+      signatureMove: {
+        ...species.signatureMove,
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+      },
       equippedMoves,
       isPlayer: true,
     };
@@ -1122,6 +1163,126 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }
   }, [isOpen, initialSparLegendId]);
 
+  const handleStartOutbreakBoss = () => {
+    if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
+      sound.playAlert();
+      return;
+    }
+    const outbreak = ensureVirusOutbreak(pet);
+    const oppSpecies = DIGIMON_DATABASE[outbreak.bossSpeciesId];
+    if (!oppSpecies) return;
+
+    unlockVoiceAudio();
+    sound.playAlert();
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
+    setPlayerActionAnim('idle');
+    setOpponentActionAnim('idle');
+    setBattleMode('offline_cpu');
+    setIsOutbreakBattle(true);
+    setCrestResonance(0);
+    setOnlineRoomId(null);
+    setOnlineRole(null);
+    setOnlineRoom(null);
+    setRoomCode('');
+    setOnlineError(null);
+    setActiveTimingEvent(null);
+    timingComboRef.current = 0;
+    perfectHitsRef.current = 0;
+    recoveryUsedCountRef.current = 0;
+    setTimingComboStreak(0);
+    setAssistUsedThisBattle(false);
+    setActiveAssistFlash(null);
+
+    const player = buildLocalBattleFighter();
+    if (!player) return;
+
+    const stats = getEffectiveBattleStats(pet, species);
+    const oppEl = getSpeciesElementType(oppSpecies);
+    const oppStats = computeColosseumOpponentStats({
+      oppSpecies,
+      playerEffective: stats,
+      playerSpecies: species,
+    });
+    const bossHp = Math.round(oppStats.maxHp * 1.12);
+    const opponent: BattleFighter = {
+      id: 'virus-outbreak-boss',
+      name: `${oppSpecies.name} [${outbreak.tierLabel}]`,
+      speciesId: oppSpecies.id,
+      stage: oppSpecies.stage,
+      crest: oppSpecies.crest,
+      element: oppEl,
+      currentHp: bossHp,
+      maxHp: bossHp,
+      mp: oppStats.maxMp,
+      maxMp: oppStats.maxMp,
+      sp: 25,
+      atk: Math.round(oppStats.offense * 1.06),
+      def: Math.round(oppStats.defense * 1.06),
+      spd: oppStats.speed,
+      brains: oppStats.brains,
+      signatureMove: {
+        ...oppSpecies.signatureMove,
+        power: oppStats.sigPower,
+      },
+      equippedMoves: oppStats.equippedMoves,
+      isPlayer: false,
+    };
+
+    const gap = getStageOrderIndex(oppSpecies.stage) - getStageOrderIndex(pet.stage);
+    setCpuMatchMeta({
+      stageGap: gap,
+      isCrossStage: true,
+      tierLabel: `${outbreak.tierLabel} · OUTBREAK BOSS`,
+    });
+
+    const chosenArena = resolveChosenArena();
+    setArenaTheme(chosenArena);
+    prevPlayerHpRef.current = player.currentHp;
+    prevOpponentHpRef.current = opponent.currentHp;
+    playerCriticalSpokenRef.current = false;
+    opponentCriticalSpokenRef.current = false;
+    setPlayerStatus(createInitialCombatStatus());
+    setOpponentStatus(createInitialCombatStatus());
+    setTurnTick(0);
+
+    const opening = determineOpeningTurn(player.name, player.spd, opponent.name, opponent.spd);
+    openingFirstTurnRef.current = opening.playerFirst;
+    setPlayerFighter(player);
+    setOpponentFighter(opponent);
+    preloadBattleVfxSheets([player.speciesId, opponent.speciesId]);
+    setBattleLogs([
+      {
+        id: 'outbreak-spd',
+        text: opening.logText,
+        type: 'special',
+      },
+      {
+        id: 'outbreak-1',
+        text: `🚨 ${outbreak.tierLabel}: ${player.name} intercepted ${outbreak.title}! Win for +${outbreak.rewardCores} Boss Core, +${outbreak.rewardShards} Shards & +${outbreak.rewardBits} Bits!`,
+        type: 'special',
+      },
+    ]);
+
+    setMatchState('matching');
+    setTimeout(() => {
+      setMatchState('battling');
+      if (!openingFirstTurnRef.current) {
+        playerActionReadyAtRef.current = Date.now() + 250;
+      }
+      setIsPlayerTurn(openingFirstTurnRef.current);
+    }, 1100);
+  };
+
+  useEffect(() => {
+    if (!isOpen || !initialOutbreakMode) return;
+    onConsumeInitialOutbreak?.();
+    if (persistentCurrentHp > 0 && hasEnoughEnergy) {
+      handleStartOutbreakBoss();
+    }
+  }, [isOpen, initialOutbreakMode]);
+
   const handleStartWeeklyRaid = () => {
     if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
       sound.playAlert();
@@ -1141,6 +1302,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setPlayerActionAnim('idle');
     setOpponentActionAnim('idle');
     setBattleMode('weekly_raid');
+    setIsOutbreakBattle(false);
+    setCrestResonance(0);
     setOnlineRoomId(null);
     setOnlineRole(null);
     setOnlineRoom(null);
@@ -1161,8 +1324,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     perfectHitsRef.current = 0;
     recoveryUsedCountRef.current = 0;
     const stats = getEffectiveBattleStats(pet, species);
-    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult));
-    const chipMaxMp = Math.max(30, Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
+    const chipMaxHp = Math.max(40, Math.round(stats.maxHp * chipBonuses.hpMult * quirkBonuses.hpMult));
+    const chipMaxMp = Math.max(
+      30,
+      Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
+    );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
@@ -1178,12 +1344,15 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: 0,
-      atk: Math.round(stats.offense * chipBonuses.atkMult),
-      def: Math.round(stats.defense * chipBonuses.defMult),
-      spd: Math.round(stats.speed * chipBonuses.spdMult),
-      brains: Math.round(stats.brains * chipBonuses.brainsMult),
-      signatureMove: species.signatureMove,
+      sp: Math.min(100, quirkBonuses.startSpBonus),
+      atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult),
+      def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult),
+      spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult),
+      brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
+      signatureMove: {
+        ...species.signatureMove,
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+      },
       equippedMoves,
       isPlayer: true,
     };
@@ -2377,6 +2546,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       }
     }
 
+    if (playerFighter.currentHp < prevPlayerHpRef.current && battleMode !== 'online_pvp') {
+      setCrestResonance((r) => Math.min(100, r + 15));
+    }
     prevPlayerHpRef.current = playerFighter.currentHp;
     prevOpponentHpRef.current = opponentFighter.currentHp;
   }, [playerFighter?.currentHp, opponentFighter?.currentHp, matchState]);
@@ -2792,6 +2964,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     });
 
     const mpGain = 8 + mutMods.extraMpOnStrike;
+    if (!res.dodged) {
+      setCrestResonance((r) => Math.min(100, r + (res.typeMult > 1 ? 26 : 18)));
+    }
     setPlayerFighter((prev) =>
       prev
         ? {
@@ -2962,6 +3137,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveName: playerFighter.signatureMove.name,
     });
 
+    setCrestResonance((r) => Math.min(100, r + 15));
     setPlayerFighter((prev) => (prev ? { ...prev, sp: Math.max(0, prev.sp - sigSpCost) } : null));
     const dotPlayer = tickEndOfTurnStatuses(playerFighter, res.nextAttackerStatus);
     const effText = res.effectSummary ? ` [${res.effectSummary}]` : '';
@@ -3137,6 +3313,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveName: move.name,
     });
 
+    if (!res.dodged) {
+      setCrestResonance((r) => Math.min(100, r + (res.typeMult > 1 ? 28 : 20)));
+    }
     setPlayerFighter((prev) =>
       prev
         ? {
@@ -3280,6 +3459,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     );
 
     const shieldMp = 12 + chipBonuses.shieldMpGain;
+    setCrestResonance((r) => Math.min(100, r + 24));
     setPlayerFighter((prev) =>
       prev
         ? {
@@ -3340,6 +3520,155 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     ]);
 
     setTimeout(() => setPlayerEffect('none'), 950);
+  };
+
+  const handlePlayerCrestOverdrive = () => {
+    if (
+      battleMode === 'online_pvp' ||
+      !isPlayerTurn ||
+      !playerFighter ||
+      !opponentFighter ||
+      crestResonance < 100
+    ) {
+      return;
+    }
+
+    const spec = getCrestOverdriveSpec(playerFighter.crest);
+    recordRaidPlayerTurn();
+    const hitDelayMs = 740;
+    const animDurationMs = 1750;
+    playerActionReadyAtRef.current = Date.now() + animDurationMs;
+    setIsPlayerTurn(false);
+    setCrestResonance(0);
+
+    const moveEl = spec.elementOverride || playerFighter.element || 'neutral';
+    const mutMods = getMutatorCombatMods(moveEl);
+    const cleansedBaseStatus: CombatStatusState = spec.cleanseStatuses
+      ? {
+          ...playerStatus,
+          defending: spec.grantGuard,
+          burnTurns: 0,
+          poisonTurns: 0,
+          stunned: false,
+          atkStage: Math.max(0, playerStatus.atkStage),
+          defStage: Math.max(0, playerStatus.defStage),
+          spdStage: Math.max(0, playerStatus.spdStage),
+        }
+      : { ...playerStatus, defending: spec.grantGuard };
+
+    const res = resolveTacticalAttack({
+      attacker: playerFighter,
+      defender: opponentFighter,
+      attackerStatus: cleansedBaseStatus,
+      defenderStatus: opponentStatus,
+      movePower: spec.power,
+      moveElement: moveEl,
+      isSignature: true,
+      tacticalEffect: spec.tacticalEffect,
+      damageScaleMult: mutMods.damageScaleMult,
+      bonusCritChance: spec.bonusCritPct + mutMods.bonusCritChance + chipBonuses.critChanceBonus,
+    });
+
+    const overdriveMove: BattleMove = {
+      id: `crest-overdrive-${spec.crest}`,
+      name: spec.name,
+      power: spec.power,
+      mpCost: 0,
+      element: moveEl,
+      soundType: 'blast',
+      tacticalEffect: spec.tacticalEffect,
+      description: spec.tagline,
+    };
+    const moveSpec = classifyAttackVisual(overdriveMove, species);
+    battleSoundLibrary.playAttackSound({
+      spec: moveSpec,
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
+    });
+    playDigimonBattleCry({
+      speciesId: playerFighter.speciesId,
+      stage: playerFighter.stage,
+      species,
+      kind: 'cast',
+      moveName: spec.name,
+      isSignatureOrSpecial: true,
+      actor: 'player',
+    });
+    triggerHaptic('heavy');
+    setPlayerActionAnim(moveSpec.motion === 'melee' ? 'attack_melee' : 'attack_ranged');
+    setPlayerEffect(moveSpec.motion === 'melee' ? 'melee_rush' : 'ranged_cast');
+    triggerAttackVfx('player', moveSpec, {
+      isCrit: res.isCrit,
+      isSuperEffective: res.typeMult > 1,
+      isResisted: res.typeMult < 1,
+      isSignature: true,
+      moveName: spec.name,
+    });
+
+    const healHpAmt = spec.healPct > 0 ? Math.round(playerFighter.maxHp * spec.healPct) : 0;
+    if (healHpAmt > 0 || spec.mpRestore > 0) {
+      setPlayerFighter((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentHp: Math.min(prev.maxHp, prev.currentHp + healHpAmt),
+              mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + spec.mpRestore),
+            }
+          : null
+      );
+      if (healHpAmt > 0) {
+        showDamagePopup('player', `+${healHpAmt} HP`, 'text-emerald-300 font-black');
+      }
+    }
+
+    const attackerName = playerFighter.name;
+    setTimeout(() => {
+      const finalDamage = Math.max(1, res.damage);
+      setOpponentEffect('hit');
+      triggerArenaShake();
+      showDamagePopup(
+        'opponent',
+        `OVERDRIVE! -${finalDamage}`,
+        'text-amber-300 font-black text-base'
+      );
+      addRaidDamage(finalDamage);
+      setOpponentFighter((prev) =>
+        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
+      );
+      setPlayerStatus({
+        ...res.nextAttackerStatus,
+        defending: spec.grantGuard || res.nextAttackerStatus.defending,
+        ...(spec.cleanseStatuses
+          ? {
+              burnTurns: 0,
+              poisonTurns: 0,
+              stunned: false,
+              atkStage: Math.max(0, res.nextAttackerStatus.atkStage),
+              defStage: Math.max(0, res.nextAttackerStatus.defStage),
+              spdStage: Math.max(0, res.nextAttackerStatus.spdStage),
+            }
+          : {}),
+      });
+      setOpponentStatus(res.nextDefenderStatus);
+      setBattleLogs((logs) => [
+        {
+          id: `overdrive-${Date.now()}`,
+          text: `🌟 CREST OVERDRIVE: ${attackerName} unleashed ${spec.name} for ${finalDamage} DMG!${healHpAmt > 0 ? ` (+${healHpAmt} HP)` : ''}${spec.mpRestore > 0 ? ` (+${spec.mpRestore} MP)` : ''}${spec.grantGuard ? ' [GUARD]' : ''}`,
+          type: 'special',
+        },
+        ...logs,
+      ]);
+    }, hitDelayMs);
+
+    setTimeout(() => {
+      if (!koPhaseRef.current) {
+        setPlayerActionAnim('idle');
+      }
+      setPlayerEffect('none');
+      setOpponentEffect('none');
+      setActiveVfx(null);
+    }, animDurationMs);
   };
 
   const handleUseBattleRecovery = (tier: HealItemTier) => {
@@ -3531,6 +3860,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     koPhaseRef.current = null;
     setKoPhase(null);
     sound.playEvolution();
+    if (isOutbreakBattle) {
+      onVirusOutbreakVictory?.();
+    }
     if (battleMode !== 'weekly_raid') {
       onBattleEnd(
         true,
@@ -3565,6 +3897,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineRole(null);
     setRoomCode('');
     setBattleMode('offline_cpu');
+    setIsOutbreakBattle(false);
     setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
@@ -3606,6 +3939,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineRole(null);
     setRoomCode('');
     setBattleMode('offline_cpu');
+    setIsOutbreakBattle(false);
     setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
@@ -3618,6 +3952,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setKoPhase(null);
     sound.playButton();
     const won = matchState === 'victory';
+    if (isOutbreakBattle && won) {
+      onVirusOutbreakVictory?.();
+    }
     if (battleMode !== 'weekly_raid') {
       onBattleEnd(
         won,
@@ -3656,6 +3993,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setOnlineRole(null);
     setRoomCode('');
     setBattleMode('offline_cpu');
+    setIsOutbreakBattle(false);
+    setCrestResonance(0);
     setCpuMatchMeta(null);
     setPlayerFighter(null);
     setOpponentFighter(null);
@@ -4871,6 +5210,26 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       />
                     </div>
                   </div>
+                  {battleMode !== 'online_pvp' && (
+                    <div className="mt-1">
+                      <div className="flex items-center justify-between text-[9px] font-chakra text-slate-300 mb-0.5 tabular-nums">
+                        <span className={crestResonance >= 100 ? 'text-amber-300 font-bold animate-pulse' : ''}>
+                          CREST OVERDRIVE
+                        </span>
+                        <span className={crestResonance >= 100 ? 'text-amber-300 font-bold' : 'text-indigo-300'}>
+                          {crestResonance}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full transition-[width] duration-500 ${
+                            crestResonance >= 100 ? 'bg-amber-300 shadow-[0_0_8px_#fcd34d]' : 'bg-indigo-400'
+                          }`}
+                          style={{ width: `${Math.min(100, crestResonance)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   {getStatusHudPills(playerStatus).length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1">
                       {getStatusHudPills(playerStatus).map((pill) => (
@@ -5286,6 +5645,33 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 <span className="text-[10px] font-normal text-slate-400">+35 SP · +18 MP</span>
               </button>
             </div>
+
+            {battleMode !== 'online_pvp' && (() => {
+              const odSpec = getCrestOverdriveSpec(playerFighter.crest);
+              const odReady = crestResonance >= 100;
+              return (
+                <button
+                  type="button"
+                  disabled={!isPlayerTurn || Boolean(koPhase) || !odReady}
+                  onClick={handlePlayerCrestOverdrive}
+                  className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl border flex items-center justify-between gap-2 font-chakra text-xs font-bold transition-all ${
+                    odReady
+                      ? 'bg-gradient-to-r from-amber-500/25 via-indigo-500/25 to-amber-500/25 hover:brightness-110 border-amber-400 text-amber-100 shadow-md shadow-amber-500/15 cursor-pointer active:scale-[0.99]'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 opacity-75 cursor-not-allowed'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Sparkles className={`w-4 h-4 shrink-0 ${odReady ? 'text-amber-300 animate-spin' : 'text-indigo-400'}`} />
+                    <span className="truncate">
+                      Crest Overdrive: {odSpec.name}
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-semibold shrink-0 tabular-nums">
+                    {odReady ? 'UNLEASH (100%)' : `${crestResonance}% · ${odSpec.tagline.split('·')[0]}`}
+                  </span>
+                </button>
+              );
+            })()}
 
             {battleMode !== 'online_pvp' && assistSpecies && (
               <button

@@ -48,6 +48,8 @@ import {
   CrestType,
   AttackElement,
   TrainingStatKey,
+  BentoRecipeId,
+  ScrapbookCardEntry,
 } from '../types/digimon';
 import { isValidHatchTrait } from './hatchTraits';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
@@ -518,6 +520,12 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
             ...(typeof rawMastery.rhythmBlitzRuns === 'number'
               ? { rhythmBlitzRuns: safeNonNegInt(rawMastery.rhythmBlitzRuns, 0) }
               : {}),
+            ...(typeof rawMastery.firewallBestScore === 'number'
+              ? { firewallBestScore: safeNonNegInt(rawMastery.firewallBestScore, 0) }
+              : {}),
+            ...(typeof rawMastery.firewallRuns === 'number'
+              ? { firewallRuns: safeNonNegInt(rawMastery.firewallRuns, 0) }
+              : {}),
           }
         : undefined;
 
@@ -743,6 +751,88 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
                       .map((id) => id.slice(0, 48))
                       .slice(0, 10)
                   : [],
+              },
+            }
+          : {}),
+        ...(isPlainObject(cs.activeMealBuff)
+          ? {
+              activeMealBuff: {
+                recipeId: clampStr(cs.activeMealBuff.recipeId, 32, 'titan_bento') as BentoRecipeId,
+                label: clampStr(cs.activeMealBuff.label, 48, 'Bento Buff'),
+                atkBonusPct: clampInt(cs.activeMealBuff.atkBonusPct, 0, 50, 0),
+                defBonusPct: clampInt(cs.activeMealBuff.defBonusPct, 0, 50, 0),
+                battlesRemaining: clampInt(cs.activeMealBuff.battlesRemaining, 0, 10, 0),
+              },
+            }
+          : {}),
+        ...(isPlainObject(cs.raisingStats)
+          ? {
+              raisingStats: {
+                mealsFed: safeNonNegInt(cs.raisingStats.mealsFed, 0),
+                cleanUps: safeNonNegInt(cs.raisingStats.cleanUps, 0),
+                nightCareActions: safeNonNegInt(cs.raisingStats.nightCareActions, 0),
+                trainingDrills: safeNonNegInt(cs.raisingStats.trainingDrills, 0),
+                colosseumWins: safeNonNegInt(cs.raisingStats.colosseumWins, 0),
+                kitchenCooked: safeNonNegInt(cs.raisingStats.kitchenCooked, 0),
+                firewallClears: safeNonNegInt(cs.raisingStats.firewallClears, 0),
+              },
+            }
+          : {}),
+        scrapbookCards: Array.isArray(cs.scrapbookCards)
+          ? cs.scrapbookCards
+              .filter(isPlainObject)
+              .slice(0, 12)
+              .map((card): ScrapbookCardEntry => {
+                const rawStats = isPlainObject(card.stats) ? card.stats : {};
+                return {
+                  id: clampStr(card.id, 64, `snap-${now}`),
+                  speciesId: resolveValidSpeciesId(clampStr(card.speciesId, 64, 'agumon')),
+                  digimonName: clampStr(card.digimonName, 40, 'Partner'),
+                  stage: VALID_STAGES.includes(card.stage as DigimonStage)
+                    ? (card.stage as DigimonStage)
+                    : 'rookie',
+                  crest: clampStr(card.crest, 24, 'courage') as CrestType,
+                  element: clampStr(card.element, 20, 'neutral') as AttackElement,
+                  auraId: clampStr(card.auraId, 32, 'none') as PartnerAuraId,
+                  roomTheme: clampStr(card.roomTheme, 64, 'file-island'),
+                  weather: VALID_WEATHERS.includes(card.weather as RoomWeatherTheme)
+                    ? (card.weather as RoomWeatherTheme)
+                    : 'sunny',
+                  tamerName: clampStr(card.tamerName, 40, 'Digidestined'),
+                  tamerTitle: clampStr(card.tamerTitle, 40, 'Digital Rookie'),
+                  ...(typeof card.quirkLabel === 'string' && card.quirkLabel.length > 0
+                    ? { quirkLabel: clampStr(card.quirkLabel, 40, '') }
+                    : {}),
+                  title: clampStr(card.title, 60, 'Room Snapshot'),
+                  caption: clampStr(card.caption, 100, ''),
+                  stats: {
+                    maxHp: clampInt(rawStats.maxHp, 10, 99999, 100),
+                    maxMp: clampInt(rawStats.maxMp, 10, 9999, 50),
+                    offense: clampInt(rawStats.offense, 1, 9999, 20),
+                    defense: clampInt(rawStats.defense, 1, 9999, 20),
+                    speed: clampInt(rawStats.speed, 1, 9999, 20),
+                    brains: clampInt(rawStats.brains, 1, 9999, 20),
+                  },
+                  furnitureCount: clampInt(card.furnitureCount, 0, 60, 0),
+                  timestamp: safeNonNegInt(card.timestamp, now),
+                };
+              })
+          : [],
+        ...(isPlainObject(cs.virusOutbreak)
+          ? {
+              virusOutbreak: {
+                id: clampStr(cs.virusOutbreak.id, 64, `outbreak-${now}`),
+                title: clampStr(cs.virusOutbreak.title, 64, 'Virus Outbreak'),
+                bossSpeciesId: resolveValidSpeciesId(clampStr(cs.virusOutbreak.bossSpeciesId, 64, 'devimon')),
+                tierLabel: cs.virusOutbreak.tierLabel === 'OMEGA ALERT' ? 'OMEGA ALERT' : 'CODE RED',
+                element: clampStr(cs.virusOutbreak.element, 20, 'dark') as AttackElement,
+                spawnedAt: safeNonNegInt(cs.virusOutbreak.spawnedAt, now),
+                expiresAt: safeNonNegInt(cs.virusOutbreak.expiresAt, now + 2700000),
+                defeated: Boolean(cs.virusOutbreak.defeated),
+                rewardBits: safeNonNegInt(cs.virusOutbreak.rewardBits, 120),
+                rewardShards: safeNonNegInt(cs.virusOutbreak.rewardShards, 4),
+                rewardCores: safeNonNegInt(cs.virusOutbreak.rewardCores, 1),
+                nextSpawnAt: safeNonNegInt(cs.virusOutbreak.nextSpawnAt, now + 10800000),
               },
             }
           : {}),

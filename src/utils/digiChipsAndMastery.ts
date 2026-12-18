@@ -786,6 +786,7 @@ export function applyMasteryDelta(
     elementWin?: string;
     dataDashScore?: number;
     rhythmBlitzScore?: number;
+    firewallScore?: number;
     plazaVisit?: number;
     ghostWin?: number;
     assistStrike?: number;
@@ -807,6 +808,11 @@ export function applyMasteryDelta(
       delta.rhythmBlitzScore || 0
     ),
     rhythmBlitzRuns: (prev.rhythmBlitzRuns || 0) + (delta.rhythmBlitzScore !== undefined ? 1 : 0),
+    firewallBestScore: Math.max(
+      prev.firewallBestScore || 0,
+      delta.firewallScore || 0
+    ),
+    firewallRuns: (prev.firewallRuns || 0) + (delta.firewallScore !== undefined ? 1 : 0),
     plazaVisits: prev.plazaVisits + (delta.plazaVisit || 0),
     ghostWins: prev.ghostWins + (delta.ghostWin || 0),
     assistStrikes: prev.assistStrikes + (delta.assistStrike || 0),

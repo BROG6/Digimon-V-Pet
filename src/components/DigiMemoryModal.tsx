@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Award, Camera, Check, Copy, Download, ExternalLink, Share2, Sparkles, Swords, Trophy, Users, X } from 'lucide-react';
-import { DigiMemoryEntry, DigimonSpecies, PetState } from '../types/digimon';
+import { Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Share2, Sparkles, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
+import { DigiMemoryEntry, DigimonSpecies, PetState, ScrapbookCardEntry } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
 import {
@@ -12,6 +12,7 @@ import {
   shareOrCopyPngExport,
   uploadPngExportForDirectDownload,
 } from '../utils/digiMemories';
+import { renderScrapbookCardExport } from '../utils/tamerFeaturesEngine';
 import { sound } from '../utils/audio';
 
 interface DigiMemoryModalProps {
@@ -23,6 +24,7 @@ interface DigiMemoryModalProps {
   initialPreview?: DigiMemoryEntry | null;
   onSparLegend?: (entryId: string) => void;
   onSetAssistSpecies?: (speciesId: string) => void;
+  onDeleteScrapbookCard?: (cardId: string) => void;
 }
 
 const KIND_LABELS: Record<DigiMemoryEntry['kind'], string> = {
@@ -44,22 +46,33 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   initialPreview = null,
   onSparLegend,
   onSetAssistSpecies,
+  onDeleteScrapbookCard,
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const [viewMode, setViewMode] = useState<'memories' | 'hof'>('memories');
+  const [viewMode, setViewMode] = useState<'memories' | 'hof' | 'scrapbook'>('memories');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedScrapId, setSelectedScrapId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [exportedPng, setExportedPng] = useState<RenderedPngExport | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [scrapExportedPng, setScrapExportedPng] = useState<RenderedPngExport | null>(null);
+  const [scrapExportStatus, setScrapExportStatus] = useState<string | null>(null);
+  const [scrapDownloading, setScrapDownloading] = useState<boolean>(false);
   const preRenderedRef = useRef<{ key: string; exp: RenderedPngExport } | null>(null);
   const hallOfFame = pet.companionSystems?.hallOfFame || [];
+  const scrapbookCards: ScrapbookCardEntry[] = pet.companionSystems?.scrapbookCards || [];
 
   useEffect(() => {
     if (!isOpen) {
       setExportedPng(null);
       setExportStatus(null);
       setExportError(null);
+      setScrapExportedPng((prev) => {
+        if (prev) revokePngExport(prev);
+        return null;
+      });
+      setScrapExportStatus(null);
       if (preRenderedRef.current) {
         revokePngExport(preRenderedRef.current.exp);
         preRenderedRef.current = null;
@@ -73,10 +86,63 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
     } else {
       setSelectedId(null);
     }
+    if (scrapbookCards.length > 0) {
+      setSelectedScrapId((prev) =>
+        prev && scrapbookCards.some((c) => c.id === prev) ? prev : scrapbookCards[0].id
+      );
+    } else {
+      setSelectedScrapId(null);
+    }
     setExportedPng(null);
     setExportStatus(null);
     setExportError(null);
-  }, [isOpen, initialPreview, memories]);
+    setScrapExportedPng(null);
+    setScrapExportStatus(null);
+  }, [isOpen, initialPreview, memories, scrapbookCards]);
+
+  const activeScrapCard =
+    scrapbookCards.find((c) => c.id === selectedScrapId) || scrapbookCards[0] || null;
+  const activeScrapSpecies = activeScrapCard
+    ? DIGIMON_DATABASE[activeScrapCard.speciesId] || species
+    : species;
+
+  const handleRenderScrapbookPng = async () => {
+    if (!activeScrapCard) return;
+    sound.playButton();
+    setScrapDownloading(true);
+    setScrapExportStatus(null);
+    try {
+      const result = await renderScrapbookCardExport({
+        card: activeScrapCard,
+        species: activeScrapSpecies,
+        autoTriggerDownload: false,
+      });
+      if (!result) {
+        sound.playAlert();
+        setScrapExportStatus('Could not render Snapshot PNG on this device.');
+        return;
+      }
+      setScrapExportedPng((prev) => {
+        if (prev) revokePngExport(prev);
+        return result;
+      });
+      const mode = await savePngExportFile(result);
+      sound.playSuccess();
+      setScrapExportStatus(
+        mode === 'picker'
+          ? 'Saved Snapshot PNG!'
+          : 'PNG rendered — use Save PNG, Copy, or Direct Download below.'
+      );
+      const serverUrl = await uploadPngExportForDirectDownload(result);
+      if (serverUrl) {
+        setScrapExportedPng((prev) =>
+          prev && prev.filename === result.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
+        );
+      }
+    } finally {
+      setScrapDownloading(false);
+    }
+  };
 
   const activeEntry =
     memories.find((m) => m.id === selectedId) ||
@@ -242,21 +308,36 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
             </div>
 
             {/* Segmented Mode Switch */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
               <button
                 type="button"
                 onClick={() => {
                   sound.playButton();
                   setViewMode('memories');
                 }}
-                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 ${
                   viewMode === 'memories'
                     ? 'bg-cyan-400 text-slate-950'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Camera className="w-3.5 h-3.5" />
-                <span>Memories ({memories.length})</span>
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Memories ({memories.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setViewMode('scrapbook');
+                }}
+                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 ${
+                  viewMode === 'scrapbook'
+                    ? 'bg-indigo-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Bookmark className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Scrapbook ({scrapbookCards.length})</span>
               </button>
               <button
                 type="button"
@@ -264,18 +345,233 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
                   sound.playButton();
                   setViewMode('hof');
                 }}
-                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 ${
                   viewMode === 'hof'
                     ? 'bg-amber-400 text-slate-950'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Award className="w-3.5 h-3.5" />
-                <span>Hall of Fame ({hallOfFame.length})</span>
+                <Award className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Hall of Fame ({hallOfFame.length})</span>
               </button>
             </div>
 
-            {viewMode === 'hof' ? (
+            {viewMode === 'scrapbook' ? (
+              !activeScrapCard ? (
+                <div className="p-8 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
+                  <Bookmark className="w-12 h-12 text-indigo-400/70 mx-auto" />
+                  <h4 className="font-chakra font-bold text-white text-lg">
+                    Scrapbook Empty
+                  </h4>
+                  <p className="text-slate-400 text-sm font-chakra max-w-md mx-auto">
+                    Visit your <strong>Digi-Room</strong> and press <strong>Snap Card</strong> to preserve your partner&apos;s look, aura, weather, room decor, and stats as a collectible Scrapbook Card!
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Selected Scrapbook Card Preview */}
+                  <div
+                    className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/75 border-2 shadow-xl space-y-4"
+                    style={{ borderColor: activeScrapSpecies?.colorTheme || '#818cf8' }}
+                  >
+                    <div className="flex flex-col sm:flex-row items-center gap-4">
+                      <div className="w-36 h-36 rounded-2xl bg-slate-950/90 border border-slate-700/80 flex items-center justify-center shrink-0 relative overflow-hidden">
+                        <div
+                          className="absolute inset-0 opacity-20"
+                          style={{
+                            background: `radial-gradient(circle, ${activeScrapSpecies?.colorTheme || '#818cf8'} 0%, transparent 70%)`,
+                          }}
+                        />
+                        {activeScrapSpecies && (
+                          <DigimonSprite
+                            species={activeScrapSpecies}
+                            action="happy"
+                            facing="right"
+                            scale={1.15}
+                            auraId={activeScrapCard.auraId}
+                            showMoodIndicator={false}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0 text-center sm:text-left space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[11px] font-chakra font-bold uppercase tracking-wider text-indigo-300">
+                          <Bookmark className="w-3.5 h-3.5" />
+                          <span>Digi-Room Snapshot · {activeScrapCard.weather}</span>
+                        </div>
+                        <h4 className="font-chakra font-bold text-white text-xl sm:text-2xl truncate">
+                          {activeScrapCard.title}
+                        </h4>
+                        <p className="text-slate-300 text-xs sm:text-sm font-chakra">
+                          {activeScrapCard.caption}
+                        </p>
+                        <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs font-chakra">
+                          <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 font-bold">
+                            {activeScrapCard.digimonName} · {activeScrapCard.stage.toUpperCase()}
+                          </span>
+                          {activeScrapCard.quirkLabel && (
+                            <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-bold">
+                              {activeScrapCard.quirkLabel}
+                            </span>
+                          )}
+                          <span className="px-2.5 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 tabular-nums">
+                            HP {activeScrapCard.stats.maxHp} · ATK {activeScrapCard.stats.offense} · SPD {activeScrapCard.stats.speed}
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-chakra text-slate-400 tabular-nums pt-0.5">
+                          Tamer: {activeScrapCard.tamerName} ({activeScrapCard.tamerTitle}) ·{' '}
+                          {new Date(activeScrapCard.timestamp).toLocaleDateString()}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/90">
+                      {onDeleteScrapbookCard ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onDeleteScrapbookCard(activeScrapCard.id);
+                            setScrapExportedPng(null);
+                            setScrapExportStatus(null);
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Card</span>
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={scrapDownloading}
+                        onClick={handleRenderScrapbookPng}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-400 hover:bg-indigo-300 disabled:opacity-50 text-slate-950 font-chakra font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>{scrapDownloading ? 'Rendering...' : 'Export Snapshot PNG'}</span>
+                      </button>
+                    </div>
+
+                    {scrapExportStatus && (
+                      <div className="text-xs font-chakra text-emerald-300 flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>{scrapExportStatus}</span>
+                      </div>
+                    )}
+
+                    {scrapExportedPng && (
+                      <div className="p-3 rounded-xl bg-slate-950/90 border border-indigo-500/40 space-y-2.5">
+                        <img
+                          src={scrapExportedPng.dataUrl}
+                          alt={`${activeScrapCard.digimonName} Scrapbook Card PNG`}
+                          className="w-full max-w-md mx-auto rounded-xl border border-slate-700 shadow-lg select-all"
+                        />
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              sound.playButton();
+                              await savePngExportFile(scrapExportedPng);
+                              sound.playSuccess();
+                            }}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Save PNG</span>
+                          </button>
+                          {scrapExportedPng.serverDownloadUrl && (
+                            <a
+                              href={scrapExportedPng.serverDownloadUrl}
+                              download={scrapExportedPng.filename}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => sound.playButton()}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>Direct Download</span>
+                            </a>
+                          )}
+                          {canCopyClipboard && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await shareOrCopyPngExport(scrapExportedPng, 'copy');
+                                if (res === 'copied') {
+                                  sound.playSuccess();
+                                  setScrapExportStatus('Copied Snapshot PNG to clipboard!');
+                                }
+                              }}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy PNG</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Scrapbook Grid */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-chakra font-bold text-slate-300 uppercase tracking-wider">
+                      Saved Snapshots ({scrapbookCards.length}/12)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
+                      {scrapbookCards.map((card) => {
+                        const sp = DIGIMON_DATABASE[card.speciesId];
+                        const active = activeScrapCard.id === card.id;
+                        return (
+                          <button
+                            key={card.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              setSelectedScrapId(card.id);
+                              setScrapExportedPng(null);
+                              setScrapExportStatus(null);
+                            }}
+                            className={`p-2.5 rounded-xl border text-left flex items-center gap-3 cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-indigo-950/60 border-indigo-400'
+                                : 'bg-slate-950/80 border-slate-800 hover:border-slate-600'
+                            }`}
+                          >
+                            <div className="w-11 h-11 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                              {sp && (
+                                <DigimonSprite
+                                  species={sp}
+                                  action="idle"
+                                  facing="right"
+                                  scale={0.5}
+                                  auraId={card.auraId}
+                                  showMoodIndicator={false}
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-chakra font-bold text-xs text-white truncate">
+                                {card.title}
+                              </div>
+                              <div className="text-[11px] font-chakra text-indigo-300 truncate">
+                                {card.digimonName} · {card.weather.toUpperCase()}
+                              </div>
+                              <div className="text-[10px] font-chakra text-slate-400 tabular-nums">
+                                {new Date(card.timestamp).toLocaleDateString()}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )
+            ) : viewMode === 'hof' ? (
               hallOfFame.length === 0 ? (
                 <div className="p-8 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
                   <Award className="w-12 h-12 text-amber-400/70 mx-auto" />

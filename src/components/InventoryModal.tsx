@@ -1,10 +1,16 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Backpack, Check, HeartPulse, Lock, Shield, Sparkles, Utensils, X } from 'lucide-react';
-import { PetState, SpecialItemId } from '../types/digimon';
+import { Backpack, Check, ChefHat, HeartPulse, Lock, Shield, Sparkles, Utensils, X } from 'lucide-react';
+import { BentoRecipeId, PetState, SpecialItemId } from '../types/digimon';
 import { DIGI_EGGS, DIGIMON_DATABASE, SPECIAL_ITEMS } from '../data/digidex';
 import { ADVENTURE_ZONES } from '../data/adventureZones';
 import { getEffectiveBattleStats } from '../data/battleTechniques';
+import { getWeightClass } from '../utils/evolutionEngine';
+import {
+  BENTO_RECIPES,
+  canCookBentoRecipe,
+  getActiveMealBuffBonuses,
+} from '../utils/tamerFeaturesEngine';
 import {
   HEAL_ITEM_ORDER,
   HEAL_ITEM_SPECS,
@@ -35,6 +41,7 @@ interface InventoryModalProps {
   onGiveVitamin: () => void;
   onUseRecoveryItem: (tier: HealItemTier) => void;
   onEquipSpecialItem: (itemId: SpecialItemId | null) => void;
+  onCookBento?: (recipeId: BentoRecipeId) => void;
 }
 
 export const InventoryModal: React.FC<InventoryModalProps> = ({
@@ -48,14 +55,17 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onGiveVitamin,
   onUseRecoveryItem,
   onEquipSpecialItem,
+  onCookBento,
 }) => {
-  const [activeTab, setActiveTab] = useState<'items' | 'relics'>('items');
+  const [activeTab, setActiveTab] = useState<'items' | 'kitchen' | 'relics'>('items');
 
   if (!isOpen) return null;
 
   const sirloinStock = pet.sirloinStock ?? 0;
   const mushroomStock = pet.mushroomStock ?? 0;
   const berryStock = pet.berryStock ?? 0;
+  const weightClass = getWeightClass(pet.weight ?? 15, pet.stage);
+  const { buff: activeMealBuff } = getActiveMealBuffBonuses(pet);
 
   const currentSpecies = DIGIMON_DATABASE[pet.currentSpeciesId];
   const maxHp = getEffectiveBattleStats(pet, currentSpecies).maxHp;
@@ -175,20 +185,35 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
         </div>
 
         {/* Sub-Tabs */}
-        <div className="grid grid-cols-2 gap-2 my-3 shrink-0">
+        <div className="grid grid-cols-3 gap-2 my-3 shrink-0">
           <button
             onClick={() => {
               sound.playButton();
               setActiveTab('items');
             }}
-            className={`min-h-[42px] rounded-xl font-chakra font-bold text-sm flex items-center justify-center gap-2 border cursor-pointer transition-all ${
+            className={`min-h-[42px] rounded-xl font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border cursor-pointer transition-all px-2 ${
               activeTab === 'items'
                 ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-md shadow-amber-500/20'
                 : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:bg-slate-800'
             }`}
           >
-            <Utensils className="w-4 h-4" />
-            <span>Food &amp; Supplies</span>
+            <Utensils className="w-4 h-4 shrink-0" />
+            <span className="truncate">Supplies</span>
+          </button>
+
+          <button
+            onClick={() => {
+              sound.playButton();
+              setActiveTab('kitchen');
+            }}
+            className={`min-h-[42px] rounded-xl font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border cursor-pointer transition-all px-2 ${
+              activeTab === 'kitchen'
+                ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-md shadow-emerald-500/20'
+                : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:bg-slate-800'
+            }`}
+          >
+            <ChefHat className="w-4 h-4 shrink-0" />
+            <span className="truncate">Digi-Kitchen</span>
           </button>
 
           <button
@@ -196,14 +221,14 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
               sound.playButton();
               setActiveTab('relics');
             }}
-            className={`min-h-[42px] rounded-xl font-chakra font-bold text-sm flex items-center justify-center gap-2 border cursor-pointer transition-all ${
+            className={`min-h-[42px] rounded-xl font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border cursor-pointer transition-all px-2 ${
               activeTab === 'relics'
                 ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-md shadow-cyan-500/20'
                 : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:bg-slate-800'
             }`}
           >
-            <Shield className="w-4 h-4" />
-            <span>Armor Relics ({ownedRelics.length}/{allRelics.length})</span>
+            <Shield className="w-4 h-4 shrink-0" />
+            <span className="truncate">Relics ({ownedRelics.length}/{allRelics.length})</span>
           </button>
         </div>
 
@@ -352,6 +377,183 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 </div>
               ))}
             </>
+          )}
+
+          {activeTab === 'kitchen' && (
+            <div className="space-y-3">
+              {isDisabledForPet && (
+                <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs font-chakra">
+                  {pet.isDead
+                    ? 'Your Digimon passed away. Hatch a new partner before cooking!'
+                    : pet.isFrozen
+                    ? 'Cold Mode (Fridge) is active — unfreeze under Care before serving Bentos.'
+                    : 'Your Digitama is still incubating! Wait for it to hatch before cooking.'}
+                </div>
+              )}
+
+              {/* Weight Class + Pantry Summary */}
+              <div className="p-3 rounded-2xl bg-slate-950/85 border border-emerald-500/35 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ChefHat className="w-4 h-4 text-emerald-300" />
+                    <span className="font-chakra font-bold text-white text-sm">
+                      Weight &amp; Pantry
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-chakra tabular-nums">
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold">
+                      {pet.weight ?? 15}g · {weightClass}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-yellow-300 font-bold">
+                      {pet.digiBits ?? 0} Bits
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2 text-center text-[11px] font-chakra tabular-nums">
+                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
+                    <PixelMeatIcon className="w-4 h-4 shrink-0" />
+                    <span className="text-amber-200 font-bold">x{pet.bigMeatStock ?? 0}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
+                    <PixelSirloinIcon className="w-4 h-4 shrink-0" />
+                    <span className="text-rose-200 font-bold">x{sirloinStock}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
+                    <PixelMushroomIcon className="w-4 h-4 shrink-0" />
+                    <span className="text-emerald-200 font-bold">x{mushroomStock}</span>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
+                    <PixelBerryIcon className="w-4 h-4 shrink-0" />
+                    <span className="text-pink-200 font-bold">x{berryStock}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Active Meal Buff Banner */}
+              {activeMealBuff && (
+                <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-400/55 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-pixel text-[9px] text-amber-300">ACTIVE BENTO BUFF</div>
+                    <div className="font-chakra font-bold text-sm text-white truncate">
+                      {activeMealBuff.label}
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-pixel text-[9px] font-bold shrink-0 tabular-nums">
+                    {activeMealBuff.battlesRemaining} {activeMealBuff.battlesRemaining === 1 ? 'BATTLE' : 'BATTLES'}
+                  </span>
+                </div>
+              )}
+
+              {/* Bento Recipes */}
+              <div className="space-y-2.5">
+                {BENTO_RECIPES.map((recipe) => {
+                  const canCook = Boolean(onCookBento) && canCookBentoRecipe(pet, recipe);
+                  const needMeat = recipe.ingredients.meat ?? 0;
+                  const needSirloin = recipe.ingredients.sirloin ?? 0;
+                  const needMushroom = recipe.ingredients.mushroom ?? 0;
+                  const needBerry = recipe.ingredients.berry ?? 0;
+
+                  const hasMeat = (pet.bigMeatStock ?? 0) >= needMeat;
+                  const hasSirloin = sirloinStock >= needSirloin;
+                  const hasMushroom = mushroomStock >= needMushroom;
+                  const hasBerry = berryStock >= needBerry;
+                  const hasBits = (pet.digiBits ?? 0) >= recipe.ingredients.bits;
+
+                  return (
+                    <div
+                      key={recipe.id}
+                      className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${recipe.accentClass}`}
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-chakra font-bold text-white text-sm sm:text-base">
+                            {recipe.name}
+                          </h4>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-700 text-[10px] font-chakra font-bold text-amber-300">
+                            {recipe.tag}
+                          </span>
+                        </div>
+                        <p className="text-xs font-chakra text-slate-300 leading-snug">
+                          {recipe.description}
+                        </p>
+                        <div className="text-xs font-chakra font-bold text-emerald-300">
+                          {recipe.effectSummary}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] font-chakra tabular-nums">
+                          {needMeat > 0 && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md border ${
+                                hasMeat
+                                  ? 'bg-slate-900/90 border-slate-700 text-slate-200'
+                                  : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                              }`}
+                            >
+                              {needMeat} Meat
+                            </span>
+                          )}
+                          {needSirloin > 0 && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md border ${
+                                hasSirloin
+                                  ? 'bg-slate-900/90 border-slate-700 text-slate-200'
+                                  : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                              }`}
+                            >
+                              {needSirloin} Sirloin
+                            </span>
+                          )}
+                          {needMushroom > 0 && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md border ${
+                                hasMushroom
+                                  ? 'bg-slate-900/90 border-slate-700 text-slate-200'
+                                  : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                              }`}
+                            >
+                              {needMushroom} Mushroom
+                            </span>
+                          )}
+                          {needBerry > 0 && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md border ${
+                                hasBerry
+                                  ? 'bg-slate-900/90 border-slate-700 text-slate-200'
+                                  : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                              }`}
+                            >
+                              {needBerry} Berry
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded-md border ${
+                              hasBits
+                                ? 'bg-slate-900/90 border-slate-700 text-amber-300'
+                                : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                            }`}
+                          >
+                            {recipe.ingredients.bits} Bits
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canCook}
+                        onClick={() => {
+                          if (!onCookBento) return;
+                          triggerHaptic('medium');
+                          onCookBento(recipe.id);
+                        }}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra font-bold text-xs sm:text-sm cursor-pointer active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+                      >
+                        Cook &amp; Serve
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           {activeTab === 'relics' && (

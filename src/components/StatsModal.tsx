@@ -60,6 +60,12 @@ import { resolvePetHatchTrait } from '../utils/hatchTraits';
 import { applyMasteryToMove, getMoveMasteryInfo, getMoveUsageCount } from '../utils/techniqueMastery';
 import { RAISING_QUIRK_SPECS, getEarnedRaisingQuirks } from '../utils/tamerFeaturesEngine';
 import { getLegacyBonusStatPct } from '../utils/legacyAndThemes';
+import {
+  MAX_RELIC_TEMPER_LEVEL,
+  getEquippedRelicBonuses,
+  getRelicTemperCost,
+  getRelicTemperLevel,
+} from '../utils/tamerWave2Engine';
 
 interface StatsModalProps {
   isOpen: boolean;
@@ -73,6 +79,7 @@ interface StatsModalProps {
   onOpenTamerRank?: () => void;
   onOpenMasteryChips?: (tab?: 'chips' | 'lab' | 'mods' | 'crest' | 'mastery') => void;
   onEquipSpecialItem?: (itemId: SpecialItemId | null) => void;
+  onTemperSpecialItem?: (itemId: SpecialItemId) => void;
   onToggleEquipAttack?: (moveId: string) => void;
   onUpdatePlayerName?: (name: string) => void;
   onUpdateNickname?: (nickname: string) => void;
@@ -92,6 +99,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   onOpenTamerRank,
   onOpenMasteryChips,
   onEquipSpecialItem,
+  onTemperSpecialItem,
   onToggleEquipAttack,
   onUpdatePlayerName,
   onUpdateNickname,
@@ -1169,34 +1177,64 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </span>
               </div>
 
-              {equippedItem ? (
-                <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/40 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-xl shrink-0">{equippedItem.icon}</span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-chakra font-bold text-amber-200 truncate">
-                        Equipped: {equippedItem.name}
+              {equippedItem ? (() => {
+                const eqLvl = getRelicTemperLevel(pet, equippedItem.id);
+                const eqCost = eqLvl < MAX_RELIC_TEMPER_LEVEL ? getRelicTemperCost(eqLvl) : null;
+                const eqBonuses = getEquippedRelicBonuses(pet);
+                const curShards = pet.companionSystems?.dataShards ?? 0;
+                const canTemperEq = Boolean(
+                  eqCost && pet.digiBits >= eqCost.bits && curShards >= eqCost.shards
+                );
+                return (
+                  <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-xl shrink-0">{equippedItem.icon}</span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-chakra font-bold text-amber-200 truncate">
+                            Equipped: {equippedItem.name} {eqLvl > 0 ? `+${eqLvl}` : ''}
+                          </div>
+                          <div className="text-[10px] text-slate-300 truncate">
+                            {eqBonuses.summaryText}
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate">
+                            {equippedItem.eggId === pet.eggId
+                              ? 'Matches current Egg! Triggers Armor Evolution at Rookie stage.'
+                              : 'Note: Relic resonates with another Digi-Egg line.'}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[10px] text-slate-400 truncate">
-                        {equippedItem.eggId === pet.eggId
-                          ? 'Matches current Egg! Triggers Armor Evolution at Rookie stage.'
-                          : 'Note: Relic resonates with another Digi-Egg line.'}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onTemperSpecialItem && eqCost && (
+                          <button
+                            type="button"
+                            disabled={!canTemperEq}
+                            onClick={() => {
+                              sound.playButton();
+                              onTemperSpecialItem(equippedItem.id);
+                            }}
+                            title={`Temper to +${eqLvl + 1}: ${eqCost.bits} Bits & ${eqCost.shards} Data Shards`}
+                            className="px-2.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950 text-[10px] font-chakra font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            Temper +{eqLvl + 1} ({eqCost.bits}B · {eqCost.shards}S)
+                          </button>
+                        )}
+                        {onEquipSpecialItem && (
+                          <button
+                            onClick={() => {
+                              sound.playButton();
+                              onEquipSpecialItem(null);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[9px] font-pixel shrink-0 cursor-pointer"
+                          >
+                            UNEQUIP
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
-                  {onEquipSpecialItem && (
-                    <button
-                      onClick={() => {
-                        sound.playButton();
-                        onEquipSpecialItem(null);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[9px] font-pixel shrink-0 cursor-pointer"
-                    >
-                      UNEQUIP
-                    </button>
-                  )}
-                </div>
-              ) : (
+                );
+              })() : (
                 <div className="text-[11px] text-slate-400 font-chakra">
                   No Relic equipped — your Digimon evolves naturally using the 4-way Care/Battle/Effort matrix.
                 </div>
@@ -1209,6 +1247,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                     if (!info) return null;
                     const isEq = pet.equippedSpecialItem === itemId;
                     const matchesEgg = info.eggId === pet.eggId;
+                    const tLvl = getRelicTemperLevel(pet, itemId);
                     return (
                       <button
                         key={itemId}
@@ -1225,7 +1264,10 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                         }`}
                       >
                         <span>{info.icon}</span>
-                        <span>{info.shortName}</span>
+                        <span>
+                          {info.shortName}
+                          {tLvl > 0 ? ` +${tLvl}` : ''}
+                        </span>
                         {isEq && <span>✓</span>}
                       </button>
                     );

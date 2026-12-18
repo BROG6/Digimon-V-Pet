@@ -54,6 +54,8 @@ import {
   AssistStanceId,
   BattleDirectiveId,
   PartnerPostcardOption,
+  JukeboxTrackId,
+  BattleHighlightEntry,
 } from '../types/digimon';
 import { isValidHatchTrait } from './hatchTraits';
 import { DayNightPreference, loadSavedDaytimeTheme, syncRoomThemeForLightCycle } from './dayNightCycle';
@@ -919,6 +921,78 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
               },
             }
           : {}),
+        relicTemperLevels: (() => {
+          const out: Record<string, number> = {};
+          if (isPlainObject(cs.relicTemperLevels)) {
+            for (const [k, v] of Object.entries(cs.relicTemperLevels).slice(0, 12)) {
+              const lvl = clampInt(v, 0, 5, 0);
+              if (k && lvl > 0) out[k.slice(0, 48)] = lvl;
+            }
+          }
+          return out;
+        })(),
+        jukeboxTrackId:
+          cs.jukeboxTrackId === 'dojo_beat' ||
+          cs.jukeboxTrackId === 'starlight_lullaby' ||
+          cs.jukeboxTrackId === 'arcade_rush' ||
+          cs.jukeboxTrackId === 'boss_synth'
+            ? (cs.jukeboxTrackId as JukeboxTrackId)
+            : null,
+        ...(isPlainObject(cs.excavationRecord)
+          ? {
+              excavationRecord: {
+                runsCompleted: safeNonNegInt(cs.excavationRecord.runsCompleted, 0),
+                bestScore: safeNonNegInt(cs.excavationRecord.bestScore, 0),
+                cachesFound: safeNonNegInt(cs.excavationRecord.cachesFound, 0),
+                rareRelicsFound: safeNonNegInt(cs.excavationRecord.rareRelicsFound, 0),
+              },
+            }
+          : {}),
+        battleHighlights: Array.isArray(cs.battleHighlights)
+          ? cs.battleHighlights
+              .filter(isPlainObject)
+              .slice(0, 5)
+              .map((h, idx): BattleHighlightEntry => {
+                const mode =
+                  h.mode === 'adventure' || h.mode === 'raid' || h.mode === 'spire'
+                    ? h.mode
+                    : 'colosseum';
+                const stage: DigimonStage =
+                  h.stage === 'fresh' ||
+                  h.stage === 'in-training' ||
+                  h.stage === 'rookie' ||
+                  h.stage === 'champion' ||
+                  h.stage === 'ultimate' ||
+                  h.stage === 'mega'
+                    ? h.stage
+                    : 'rookie';
+                return {
+                  id: clampStr(h.id, 64, `hl-${now}-${idx}`),
+                  title: clampStr(h.title, 80, 'Clutch Victory'),
+                  mode,
+                  opponentName: clampStr(h.opponentName, 64, 'Rival'),
+                  ...(typeof h.opponentSpeciesId === 'string' && h.opponentSpeciesId.length > 0
+                    ? { opponentSpeciesId: clampStr(h.opponentSpeciesId, 64, '') }
+                    : {}),
+                  partnerName: clampStr(h.partnerName, 64, 'Partner'),
+                  speciesId: resolveValidSpeciesId(
+                    typeof h.speciesId === 'string' ? h.speciesId : 'agumon'
+                  ),
+                  stage,
+                  dramaScore: clampInt(h.dramaScore, 0, 500, 10),
+                  tags: Array.isArray(h.tags)
+                    ? h.tags
+                        .filter((t): t is string => typeof t === 'string' && t.length > 0)
+                        .map((t) => clampStr(t, 32, ''))
+                        .slice(0, 4)
+                    : [],
+                  summary: clampStr(h.summary, 180, 'Memorable battle finish.'),
+                  maxHit: safeNonNegInt(h.maxHit, 0),
+                  lowestHpPct: clampInt(h.lowestHpPct, 0, 100, 100),
+                  timestamp: safeNonNegInt(h.timestamp, now),
+                };
+              })
+          : [],
       };
     } else {
       delete sanitized.companionSystems;

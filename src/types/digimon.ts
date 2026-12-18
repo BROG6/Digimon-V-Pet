@@ -515,6 +515,58 @@ export interface CompanionSystemsState {
   activeBattleDirectives?: BattleDirectiveId[];
   fishingRecord?: FishingRecordState;
   bedtimePostcard?: PartnerPostcardState | null;
+  relicTemperLevels?: Record<string, number>;
+  jukeboxTrackId?: JukeboxTrackId | null;
+  excavationRecord?: ExcavationRecordState;
+  battleHighlights?: BattleHighlightEntry[];
+}
+
+export type JukeboxTrackId =
+  | 'dojo_beat'
+  | 'starlight_lullaby'
+  | 'arcade_rush'
+  | 'boss_synth';
+
+export interface ExcavationRecordState {
+  runsCompleted: number;
+  bestScore: number;
+  cachesFound: number;
+  rareRelicsFound: number;
+}
+
+export interface AncientExcavationResult {
+  score: number;
+  cachesFound: number;
+  trapsHit: number;
+  rareRelicsFound: number;
+  bitsGain: number;
+  shardsGain: number;
+  coresGain: number;
+  vitaminsGain: number;
+  sirloinGain: number;
+  mushroomGain: number;
+  berryGain: number;
+  meatGain: number;
+  recoverySmallGain: number;
+  recoveryMediumGain: number;
+  usedEnergy: boolean;
+}
+
+export interface BattleHighlightEntry {
+  id: string;
+  title: string;
+  mode: 'colosseum' | 'adventure' | 'raid' | 'spire';
+  opponentName: string;
+  opponentSpeciesId?: string;
+  partnerName: string;
+  speciesId: string;
+  stage: DigimonStage;
+  dramaScore: number;
+  tags: string[];
+  summary: string;
+  maxHit: number;
+  lowestHpPct: number;
+  timestamp: number;
 }
 
 export interface OverclockState {

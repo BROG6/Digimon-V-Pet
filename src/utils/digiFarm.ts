@@ -15,6 +15,7 @@ import {
 import { CombatStatusState, clampStage, getEffectiveDef } from './battleMechanics';
 import { getStageOrderIndex } from './battleMechanics';
 import { SKILL_SCROLL_MAP, grantSkillScrollOnPet, rollRandomSkillScrollId } from './techniqueMastery';
+import { getAccountTitleAndDigidexPerks } from './tamerWave2Engine';
 
 export interface DigiFarmMissionSpec {
   id: DigiFarmMissionId;
@@ -321,6 +322,11 @@ export function claimFarmExpedition(
     if (Math.random() < 0.42 * stageMult) {
       skillScrollIds.push(rollRandomSkillScrollId(pet));
     }
+  }
+
+  const farmPerkBonus = getAccountTitleAndDigidexPerks(pet).farmShardBonusChance;
+  if (farmPerkBonus > 0 && Math.random() < farmPerkBonus) {
+    dataShardsGained += 1;
   }
 
   const remainingSlots = slots.filter((s) => s.slotIndex !== slotIndex);

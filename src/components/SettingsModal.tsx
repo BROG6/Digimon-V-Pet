@@ -10,6 +10,7 @@ import {
   Lock,
   Monitor,
   Moon,
+  Radio,
   RotateCcw,
   Settings,
   Smartphone,
@@ -25,8 +26,9 @@ import {
 import { Capacitor } from '@capacitor/core';
 import type { User } from 'firebase/auth';
 import { ATTACK_ELEMENT_META } from '../data/battleTechniques';
-import { AttackElement, PartnerAuraId, PetState } from '../types/digimon';
+import { AttackElement, JukeboxTrackId, PartnerAuraId, PetState } from '../types/digimon';
 import { sound } from '../utils/audio';
+import { JUKEBOX_TRACKS } from '../utils/jukeboxAudio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import { DayNightPreference } from '../utils/dayNightCycle';
 import {
@@ -77,6 +79,7 @@ interface SettingsModalProps {
   onSelectShellTheme?: (shellId: string) => void;
   onSelectLcdTheme?: (lcdId: string) => void;
   onSelectAura?: (auraId: PartnerAuraId) => void;
+  onSelectJukeboxTrack?: (trackId: JukeboxTrackId | null) => void;
 }
 
 const PREVIEW_ELEMENTS: AttackElement[] = [
@@ -125,6 +128,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectShellTheme,
   onSelectLcdTheme,
   onSelectAura,
+  onSelectJukeboxTrack,
 }) => {
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
   const [confirmPermanent, setConfirmPermanent] = useState<boolean>(false);
@@ -393,6 +397,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </p>
               )}
             </div>
+
+            {/* Partner Pixel Jukebox */}
+            {onSelectJukeboxTrack && (
+              <div className="rounded-xl bg-slate-900/75 border border-indigo-500/35 p-3 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-chakra">
+                  <span className="font-bold text-indigo-300 flex items-center gap-1.5">
+                    <Radio className="w-3.5 h-3.5 text-indigo-400" />
+                    Partner Pixel Jukebox
+                  </span>
+                  <span className="text-slate-400">
+                    {pet?.companionSystems?.jukeboxTrackId ? 'Playing + Buff Active' : 'Muted / Off'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onSelectJukeboxTrack(null);
+                    }}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-left font-chakra text-xs flex items-center justify-between cursor-pointer transition-colors ${
+                      !pet?.companionSystems?.jukeboxTrackId
+                        ? 'bg-slate-800 border-cyan-400 text-white font-bold'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-600'
+                    }`}
+                  >
+                    <span>Jukebox Off (Use Room Ambience)</span>
+                    {!pet?.companionSystems?.jukeboxTrackId && <Check className="w-3.5 h-3.5 text-cyan-300" />}
+                  </button>
+                  {JUKEBOX_TRACKS.map((track) => {
+                    const active = pet?.companionSystems?.jukeboxTrackId === track.id;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onSelectJukeboxTrack(active ? null : track.id);
+                        }}
+                        className={`min-h-[42px] px-3 py-1.5 rounded-lg border text-left font-chakra text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-indigo-500/20 border-indigo-400 text-white'
+                            : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className={`font-bold truncate ${active ? track.accentClass : 'text-slate-200'}`}>
+                            {track.name}
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate">
+                            {track.buffLabel} · {track.subtitle}
+                          </div>
+                        </div>
+                        {active && <Check className="w-3.5 h-3.5 text-indigo-300 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Free-Play Digidex Sandbox Section */}

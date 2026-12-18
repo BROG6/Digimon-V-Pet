@@ -8,6 +8,7 @@ import {
   loadUnlockedSpeciesIds,
 } from '../utils/evolutionEngine';
 import { DigimonSprite } from './DigimonSprite';
+import { DIGIDEX_MILESTONE_TIERS } from '../utils/tamerWave2Engine';
 import { BookOpen, X, Search, Shield, Lock, Info } from 'lucide-react';
 
 interface EvolutionRouteHint {
@@ -456,6 +457,31 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
+
+        {/* Digidex Milestone Perks Progress Strip */}
+        <div className="py-2.5 border-b border-slate-800/80 grid grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] font-chakra shrink-0">
+          {DIGIDEX_MILESTONE_TIERS.map((tier) => {
+            const unlocked = totalUnlockedCount >= tier.threshold;
+            return (
+              <div
+                key={tier.threshold}
+                className={`px-2.5 py-1.5 rounded-xl border ${
+                  unlocked
+                    ? 'bg-emerald-950/35 border-emerald-500/45 text-emerald-200'
+                    : 'bg-slate-950/75 border-slate-800 text-slate-400'
+                }`}
+              >
+                <div className="font-bold flex items-center justify-between gap-1">
+                  <span className="truncate">{tier.title}</span>
+                  <span className="tabular-nums text-[10px]">
+                    {Math.min(totalUnlockedCount, tier.threshold)}/{tier.threshold}
+                  </span>
+                </div>
+                <div className="text-[10px] truncate opacity-90">{tier.perkLabel}</div>
+              </div>
+            );
+          })}
         </div>
 
         {/* TAB 1: 15-EGG EVOLUTION TREE */}

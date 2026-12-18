@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { PetState, DigimonSpecies, FurnitureItem, RoomWeatherTheme, ScrapbookCardEntry, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
+import { PetState, DigimonSpecies, FurnitureItem, JukeboxTrackId, RoomWeatherTheme, ScrapbookCardEntry, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import { createScrapbookCardFromPet } from '../utils/tamerFeaturesEngine';
+import { JUKEBOX_TRACKS, JUKEBOX_TRACK_MAP } from '../utils/jukeboxAudio';
 import { DigimonSprite } from './DigimonSprite';
 import {
   PixelCloud,
@@ -66,6 +67,7 @@ import {
   Copy,
   Share2,
   BookmarkPlus,
+  Radio,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
 import {
@@ -195,6 +197,7 @@ interface DigiRoomProps {
   onFurnitureAction?: (reward: FurnitureTapReward) => void;
   onClaimWeatherCrystal?: () => void;
   onSaveScrapbookCard?: (card: ScrapbookCardEntry) => void;
+  onSelectJukeboxTrack?: (trackId: JukeboxTrackId | null) => void;
 }
 
 const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
@@ -587,8 +590,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   onFurnitureAction,
   onClaimWeatherCrystal,
   onSaveScrapbookCard,
+  onSelectJukeboxTrack,
 }) => {
   const [activeTab, setActiveTab] = useState<'room' | 'shop' | 'themes'>('room');
+  const [jukeboxDrawerOpen, setJukeboxDrawerOpen] = useState<boolean>(false);
   const [interactMsg, setInteractMsg] = useState<string | null>(null);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
   const [isEditRoomMode, setIsEditRoomMode] = useState<boolean>(false);
@@ -728,9 +733,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     };
   }, []);
 
-  // Gentle cozy ambient soundscape while viewing DigiRoom
+  // Gentle cozy ambient soundscape while viewing DigiRoom (yields cleanly to active Pixel Jukebox track)
+  const activeJukeboxId = pet.companionSystems?.jukeboxTrackId || null;
   useEffect(() => {
-    if (!isOpen || activeTab !== 'room' || ambientMuted || sound.getMuted()) {
+    if (!isOpen || activeTab !== 'room' || ambientMuted || sound.getMuted() || Boolean(activeJukeboxId)) {
       sound.stopRoomAmbient();
       return;
     }
@@ -754,7 +760,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     return () => {
       sound.stopRoomAmbient();
     };
-  }, [isOpen, activeTab, ambientMuted, activeWeatherForAutonomy, pet.activeRoomTheme, isNightTime]);
+  }, [isOpen, activeTab, ambientMuted, activeWeatherForAutonomy, pet.activeRoomTheme, isNightTime, activeJukeboxId]);
 
   // Clear active room toys when closing DigiRoom or leaving room view
   useEffect(() => {
@@ -2643,8 +2649,70 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                       <span>Snap Card</span>
                     </button>
                   )}
+                  {onSelectJukeboxTrack && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setJukeboxDrawerOpen((prev) => !prev);
+                      }}
+                      title="Open Partner Pixel Jukebox (retro chiptune tracks + cozy room/training buffs)"
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg border font-chakra text-[11px] font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap ${
+                        activeJukeboxId
+                          ? 'bg-indigo-500/30 border-indigo-400 text-indigo-100'
+                          : 'bg-slate-900/90 hover:bg-indigo-950/70 border-indigo-400/50 text-indigo-200'
+                      }`}
+                    >
+                      <Radio className="w-4 h-4 text-indigo-300" />
+                      <span>
+                        {activeJukeboxId
+                          ? JUKEBOX_TRACK_MAP[activeJukeboxId]?.name.split(' ')[0] || 'Jukebox'
+                          : 'Jukebox'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {jukeboxDrawerOpen && onSelectJukeboxTrack && (
+                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-indigo-500/40 flex flex-wrap items-center gap-1.5 text-[11px] font-chakra">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onSelectJukeboxTrack(null);
+                    }}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer whitespace-nowrap ${
+                      !activeJukeboxId
+                        ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                    }`}
+                  >
+                    Off
+                  </button>
+                  {JUKEBOX_TRACKS.map((trk) => {
+                    const isPlaying = activeJukeboxId === trk.id;
+                    return (
+                      <button
+                        key={trk.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onSelectJukeboxTrack(isPlaying ? null : trk.id);
+                        }}
+                        title={`${trk.name}: ${trk.buffLabel}`}
+                        className={`min-h-[36px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer whitespace-nowrap ${
+                          isPlaying
+                            ? 'bg-indigo-400 text-slate-950 border-indigo-300'
+                            : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-indigo-400/60'
+                        }`}
+                      >
+                        {trk.name} ({trk.buffLabel})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="flex items-center justify-between sm:justify-end gap-2 text-[11px] font-chakra min-w-0">
                 {interactMsg ? (

@@ -9,6 +9,10 @@ import { resolvePetHatchTrait } from './hatchTraits';
 import { getLegacyBonusStatPct } from './legacyAndThemes';
 import { getRoomFurnitureSynergies } from './roomWeather';
 import { getHardwareModBonuses } from './hardwareMods';
+import {
+  getAccountTitleAndDigidexPerks,
+  getEquippedRelicBonuses,
+} from './tamerWave2Engine';
 
 export interface DigiChipCraftCost {
   baseChipId: DigiChipId;
@@ -423,26 +427,35 @@ export function getCombinedCombatBonuses(pet: PetState): CombinedCombatBonuses {
   const trait = resolvePetHatchTrait(pet);
   const mastery = getBattleExpMasteryRank(pet.battleExp);
   const hwMods = getHardwareModBonuses(pet);
+  const relicBonuses = getEquippedRelicBonuses(pet);
+  const accountPerks = getAccountTitleAndDigidexPerks(pet);
   const mMult = 1 + mastery.statBoostPct;
   const legacyPct = getLegacyBonusStatPct(pet);
   const lMult = 1 + legacyPct / 100;
+  const sharedStatMult = relicBonuses.statMult * accountPerks.combatStatMult;
 
   return {
     ...chips,
-    hpMult: chips.hpMult * trait.hpMult * lMult,
-    mpMult: chips.mpMult * trait.mpMult * lMult,
-    atkMult: chips.atkMult * trait.atkMult * mMult * lMult,
-    defMult: chips.defMult * trait.defMult * mMult * lMult,
-    spdMult: chips.spdMult * trait.spdMult * mMult * lMult,
-    brainsMult: trait.brainsMult * lMult,
+    hpMult: chips.hpMult * trait.hpMult * lMult * sharedStatMult,
+    mpMult: chips.mpMult * trait.mpMult * lMult * sharedStatMult,
+    atkMult: chips.atkMult * trait.atkMult * mMult * lMult * sharedStatMult,
+    defMult: chips.defMult * trait.defMult * mMult * lMult * sharedStatMult,
+    spdMult: chips.spdMult * trait.spdMult * mMult * lMult * sharedStatMult,
+    brainsMult: trait.brainsMult * lMult * sharedStatMult,
     critChanceBonus:
-      chips.critChanceBonus + trait.critChanceBonus + mastery.critBonus + hwMods.critBonus,
+      chips.critChanceBonus +
+      trait.critChanceBonus +
+      mastery.critBonus +
+      hwMods.critBonus +
+      relicBonuses.critBonus +
+      accountPerks.critChanceBonus,
     critDamageBonus: chips.critDamageBonus + trait.critDamageBonus,
     startMpBonus: mastery.startMpBonus,
     bitsMult:
       trait.bitsMult *
       getRoomFurnitureSynergies(pet.placedFurniture).battleBitsMult *
-      hwMods.bitsMult,
+      hwMods.bitsMult *
+      accountPerks.colosseumBitsMult,
     masteryRank: mastery,
   };
 }

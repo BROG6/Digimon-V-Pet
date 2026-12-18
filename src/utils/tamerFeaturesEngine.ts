@@ -18,6 +18,7 @@ import { DIGIMON_DATABASE, ROOM_THEMES } from '../data/digidex';
 import { getEffectiveBattleStats, getSpeciesElementType } from '../data/battleTechniques';
 import { getActivePartnerAura, PARTNER_AURA_MAP } from './companionAddons';
 import { getEquippedTamerTitleLabel } from './digiChipsAndMastery';
+import { getAccountTitleAndDigidexPerks } from './tamerWave2Engine';
 import {
   canvasToPngExportSync,
   loadImageSafeForCanvas,
@@ -435,13 +436,14 @@ export function cookBentoOnPet(
   const nextBond = Math.min(9999, Math.max(0, (curProfile?.bondScore ?? 0) + recipe.bondDelta));
   const curStats = pet.companionSystems?.raisingStats || {};
 
+  const bonusCharges = getAccountTitleAndDigidexPerks(pet).extraBentoCharges;
   const nextMealBuff: ActiveMealBuffState | null | undefined = recipe.buff
     ? {
         recipeId: recipe.id,
         label: recipe.buff.label,
         atkBonusPct: recipe.buff.atkBonusPct,
         defBonusPct: recipe.buff.defBonusPct,
-        battlesRemaining: recipe.buff.battlesRemaining,
+        battlesRemaining: recipe.buff.battlesRemaining + bonusCharges,
       }
     : pet.companionSystems?.activeMealBuff;
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Share2, Sparkles, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
-import { DigiMemoryEntry, DigimonSpecies, PetState, ScrapbookCardEntry } from '../types/digimon';
+import { Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Flame, Share2, Sparkles, Swords, Trash2, Trophy, Users, X, Zap } from 'lucide-react';
+import { BattleHighlightEntry, DigiMemoryEntry, DigimonSpecies, PetState, ScrapbookCardEntry } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
 import {
@@ -49,7 +49,7 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   onDeleteScrapbookCard,
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const [viewMode, setViewMode] = useState<'memories' | 'hof' | 'scrapbook'>('memories');
+  const [viewMode, setViewMode] = useState<'memories' | 'highlights' | 'hof' | 'scrapbook'>('memories');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedScrapId, setSelectedScrapId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<boolean>(false);
@@ -62,6 +62,7 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   const preRenderedRef = useRef<{ key: string; exp: RenderedPngExport } | null>(null);
   const hallOfFame = pet.companionSystems?.hallOfFame || [];
   const scrapbookCards: ScrapbookCardEntry[] = pet.companionSystems?.scrapbookCards || [];
+  const battleHighlights: BattleHighlightEntry[] = pet.companionSystems?.battleHighlights || [];
 
   useEffect(() => {
     if (!isOpen) {
@@ -308,7 +309,7 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
             </div>
 
             {/* Segmented Mode Switch */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
               <button
                 type="button"
                 onClick={() => {
@@ -323,6 +324,21 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
               >
                 <Camera className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Memories ({memories.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setViewMode('highlights');
+                }}
+                className={`min-h-[38px] rounded-lg font-chakra text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors px-2 ${
+                  viewMode === 'highlights'
+                    ? 'bg-rose-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Highlights ({battleHighlights.length})</span>
               </button>
               <button
                 type="button"
@@ -356,7 +372,83 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
               </button>
             </div>
 
-            {viewMode === 'scrapbook' ? (
+            {viewMode === 'highlights' ? (
+              battleHighlights.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
+                  <Flame className="w-12 h-12 text-rose-400/75 mx-auto" />
+                  <h4 className="font-chakra font-bold text-white text-lg">
+                    Clutch Highlight Reel Empty
+                  </h4>
+                  <p className="text-slate-400 text-sm font-chakra max-w-md mx-auto">
+                    Win dramatic battles — low-HP comebacks, Miracle Reboots, Elemental Chain finishers, Raid Boss kills, or deep Infinity Spire clears — and your top 5 highlights are saved here!
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="text-xs font-chakra text-slate-400">
+                    Automatically curates your top 5 most dramatic victories ranked by clutch score.
+                  </div>
+                  <div className="space-y-2.5 max-h-[58vh] overflow-y-auto pr-1">
+                    {battleHighlights.map((hl, idx) => {
+                      const sp = DIGIMON_DATABASE[hl.speciesId];
+                      return (
+                        <div
+                          key={hl.id}
+                          className="p-3.5 rounded-2xl bg-slate-950/85 border border-rose-500/35 flex flex-col sm:flex-row sm:items-center gap-3.5"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="w-14 h-14 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                              {sp && (
+                                <DigimonSprite
+                                  species={sp}
+                                  action="happy"
+                                  facing="right"
+                                  scale={0.62}
+                                  showMoodIndicator={false}
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center gap-2 text-[11px] font-chakra font-bold text-rose-300 uppercase tracking-wider">
+                                <span>#{idx + 1} · {hl.mode}</span>
+                                <span className="text-amber-300 tabular-nums">
+                                  Drama {hl.dramaScore}
+                                </span>
+                              </div>
+                              <h4 className="font-chakra font-bold text-white text-sm sm:text-base truncate">
+                                {hl.title}
+                              </h4>
+                              <p className="text-xs font-chakra text-slate-300 leading-snug">
+                                {hl.summary}
+                              </p>
+                              <div className="text-[11px] font-chakra text-slate-400 tabular-nums">
+                                Peak Hit: <strong className="text-amber-200">{hl.maxHit} DMG</strong> · Lowest HP:{' '}
+                                <strong className={hl.lowestHpPct <= 20 ? 'text-rose-300' : 'text-emerald-300'}>
+                                  {hl.lowestHpPct}%
+                                </strong>{' '}
+                                · {new Date(hl.timestamp).toLocaleDateString()}
+                              </div>
+                            </div>
+                          </div>
+                          {hl.tags.length > 0 && (
+                            <div className="flex flex-wrap sm:flex-col items-end gap-1 shrink-0">
+                              {hl.tags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-[10px] font-chakra font-bold text-cyan-200 whitespace-nowrap"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )
+            ) : viewMode === 'scrapbook' ? (
               !activeScrapCard ? (
                 <div className="p-8 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
                   <Bookmark className="w-12 h-12 text-indigo-400/70 mx-auto" />

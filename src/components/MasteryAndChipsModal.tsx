@@ -51,6 +51,7 @@ import {
   getHardwareModBonuses,
   getHardwareModLevel,
 } from '../utils/hardwareMods';
+import { TAMER_TITLE_PERKS } from '../utils/tamerWave2Engine';
 
 interface MasteryAndChipsModalProps {
   isOpen: boolean;
@@ -775,6 +776,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                 {TAMER_TITLES.map((titleSpec) => {
                   const isUnlocked = unlockedTitles.includes(titleSpec.id);
                   const isActive = equippedTitle === titleSpec.id;
+                  const perkSpec = TAMER_TITLE_PERKS[titleSpec.id];
                   return (
                     <button
                       key={titleSpec.id}
@@ -784,7 +786,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                         sound.playButton();
                         onEquipTitle(titleSpec.id);
                       }}
-                      title={titleSpec.description}
+                      title={`${titleSpec.description} · Passive Perk: ${perkSpec?.shortLabel || ''}`}
                       className={`p-2.5 rounded-xl border text-left transition-colors ${
                         isActive
                           ? 'bg-amber-500/20 border-amber-400 text-white cursor-pointer'
@@ -800,8 +802,11 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                       >
                         {titleSpec.label}
                       </div>
+                      <div className="text-[10px] font-chakra text-emerald-300/90 font-semibold truncate mt-0.5">
+                        {perkSpec?.shortLabel}
+                      </div>
                       <div className="text-[10px] font-chakra text-slate-400 truncate mt-0.5">
-                        {isActive ? 'Equipped' : isUnlocked ? 'Click to equip' : titleSpec.description}
+                        {isActive ? 'Equipped' : isUnlocked ? 'Unlocked · Tap to display' : titleSpec.description}
                       </div>
                     </button>
                   );

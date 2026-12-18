@@ -47,7 +47,7 @@ import {
   getOwnedSkillScrollCounts,
 } from '../utils/techniqueMastery';
 import { ensurePartnerWish } from '../utils/companionAddons';
-import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Radio, Heart, Cpu, Waves } from 'lucide-react';
+import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Radio, Heart, Cpu, Waves, Radar } from 'lucide-react';
 
 interface GymStationVisualProps {
   statKey: TrainingStatKey;
@@ -402,6 +402,7 @@ interface TrainingArenaProps {
   onOpenRhythmBlitz?: () => void;
   onOpenFirewallBreaker?: () => void;
   onOpenFishing?: () => void;
+  onOpenExcavation?: () => void;
 }
 
 export const TrainingArena: React.FC<TrainingArenaProps> = ({
@@ -419,6 +420,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   onOpenRhythmBlitz,
   onOpenFirewallBreaker,
   onOpenFishing,
+  onOpenExcavation,
 }) => {
   const [activeTab, setActiveTab] = useState<'menu' | 'punch' | 'pendulum' | 'moves'>('menu');
   const [selectedStat, setSelectedStat] = useState<TrainingStatKey>('offense');
@@ -1101,6 +1103,34 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                   </div>
                   <span className="bg-cyan-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
                     Play
+                  </span>
+                </button>
+              )}
+
+              {onOpenExcavation && (
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenExcavation();
+                  }}
+                  className="w-full p-3.5 bg-slate-800/80 hover:bg-amber-950/45 border border-slate-700 hover:border-amber-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
+                      <Radar className="w-5 h-5 text-amber-300" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-chakra font-bold text-white text-sm truncate">
+                        Ancient Ruins Excavation
+                      </h4>
+                      <p className="text-slate-400 text-xs truncate">
+                        4×4 Sonar Dig · Vitamins + Recovery Disks + Shards + Boss Cores
+                      </p>
+                    </div>
+                  </div>
+                  <span className="bg-amber-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
+                    Dig
                   </span>
                 </button>
               )}

@@ -13,6 +13,12 @@ import {
   isBentoRecipeUnlocked,
 } from '../utils/tamerFeaturesEngine';
 import {
+  MAX_RELIC_TEMPER_LEVEL,
+  getEquippedRelicBonuses,
+  getRelicTemperCost,
+  getRelicTemperLevel,
+} from '../utils/tamerWave2Engine';
+import {
   HEAL_ITEM_ORDER,
   HEAL_ITEM_SPECS,
   HealItemTier,
@@ -42,6 +48,7 @@ interface InventoryModalProps {
   onGiveVitamin: () => void;
   onUseRecoveryItem: (tier: HealItemTier) => void;
   onEquipSpecialItem: (itemId: SpecialItemId | null) => void;
+  onTemperSpecialItem?: (itemId: SpecialItemId) => void;
   onCookBento?: (recipeId: BentoRecipeId) => void;
 }
 
@@ -56,6 +63,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onGiveVitamin,
   onUseRecoveryItem,
   onEquipSpecialItem,
+  onTemperSpecialItem,
   onCookBento,
 }) => {
   const [activeTab, setActiveTab] = useState<'items' | 'kitchen' | 'relics'>('items');
@@ -567,8 +575,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                     <Sparkles className="w-3.5 h-3.5" />
                     ACTIVE ARMOR CREST SLOT
                   </span>
-                  <span className="text-[10px] font-chakra text-slate-400">
-                    Stage: <strong className="text-white uppercase">{pet.stage}</strong>
+                  <span className="text-[11px] font-chakra text-slate-400 tabular-nums">
+                    Shards: <strong className="text-cyan-300">{pet.companionSystems?.dataShards ?? 0}</strong> ·{' '}
+                    Bits: <strong className="text-amber-300">{pet.digiBits.toLocaleString()}</strong>
                   </span>
                 </div>
 
@@ -579,6 +588,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       <div className="min-w-0">
                         <div className="font-chakra font-bold text-sm text-amber-200 truncate">
                           {equippedRelic.name}
+                          {getRelicTemperLevel(pet, equippedRelic.id) > 0
+                            ? ` +${getRelicTemperLevel(pet, equippedRelic.id)}`
+                            : ''}
+                        </div>
+                        <div className="text-[11px] font-chakra text-emerald-300 truncate">
+                          {getEquippedRelicBonuses(pet).summaryText}
                         </div>
                         <div className="text-[11px] font-chakra text-slate-300 truncate">
                           {equippedRelic.eggId === pet.eggId
@@ -604,7 +619,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs font-chakra text-slate-400">
-                    No Armor Crest Relic equipped. Win Wave 6 Boss battles in Adventure Mode to unlock Crests &amp; Armor Digi-Eggs, then equip one here!
+                    No Armor Crest Relic equipped. Win Wave 6 Boss battles in Adventure Mode to unlock Crests &amp; Armor Digi-Eggs, then equip or temper them here (+3 grants +15 Start SP · +5 grants +12% Signature DMG &amp; +8% Crit)!
                   </div>
                 )}
               </div>
@@ -620,6 +635,16 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   const dropZone = ADVENTURE_ZONES.find((z) => z.firstClearRelicId === relic.id);
                   const isArmorUnlocked = Boolean(
                     isOwned || (pet.unlockedSpeciesIds || []).includes(relic.armorSpeciesId)
+                  );
+                  const temperLvl = getRelicTemperLevel(pet, relic.id);
+                  const nextCost =
+                    temperLvl < MAX_RELIC_TEMPER_LEVEL ? getRelicTemperCost(temperLvl) : null;
+                  const canTemper = Boolean(
+                    isOwned &&
+                      onTemperSpecialItem &&
+                      nextCost &&
+                      pet.digiBits >= nextCost.bits &&
+                      (pet.companionSystems?.dataShards ?? 0) >= nextCost.shards
                   );
 
                   return (
@@ -660,7 +685,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <h4 className="font-chakra font-bold text-white text-sm sm:text-base">
-                              {relic.name}
+                              {relic.name}{' '}
+                              {isOwned && (
+                                <span className="text-cyan-300 tabular-nums">
+                                  +{temperLvl}/{MAX_RELIC_TEMPER_LEVEL}
+                                </span>
+                              )}
                             </h4>
                             {isEquipped && (
                               <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
@@ -688,7 +718,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
                           <p className="text-[11px] font-chakra text-slate-400">
                             {isOwned
-                              ? relic.description
+                              ? `${relic.description} · Temper +3: +15 Start SP · +5: +12% Signature DMG & +8% Crit`
                               : dropZone
                               ? `Locked — Clear Zone ${String(dropZone.order).padStart(2, '0')} (${dropZone.name}) Wave 6 Boss in Adventure Mode.`
                               : 'Locked — Defeat Adventure Mode Wave 6 Bosses to unlock.'}
@@ -696,7 +726,27 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-end shrink-0">
+                      <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                        {isOwned && onTemperSpecialItem && (
+                          nextCost ? (
+                            <button
+                              type="button"
+                              disabled={!canTemper}
+                              onClick={() => {
+                                sound.playButton();
+                                triggerHaptic('medium');
+                                onTemperSpecialItem(relic.id);
+                              }}
+                              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-35 text-slate-950 font-chakra font-bold text-xs cursor-pointer whitespace-nowrap"
+                            >
+                              Temper +{temperLvl + 1} ({nextCost.bits}B · {nextCost.shards}S)
+                            </button>
+                          ) : (
+                            <span className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-950/60 border border-cyan-500/40 text-cyan-200 font-chakra font-bold text-xs flex items-center">
+                              MAX +5
+                            </span>
+                          )
+                        )}
                         {isOwned ? (
                           <button
                             type="button"

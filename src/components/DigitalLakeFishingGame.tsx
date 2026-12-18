@@ -4,6 +4,7 @@ import { DigimonSpecies, DigitalFishingResult, PetState } from '../types/digimon
 import { DigimonSprite } from './DigimonSprite';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import { isXOverclockActive } from '../utils/tamerExpansionEngine';
+import { getAccountTitleAndDigidexPerks } from '../utils/tamerWave2Engine';
 import { sound, triggerHaptic } from '../utils/audio';
 
 interface DigitalLakeFishingGameProps {
@@ -338,7 +339,9 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
         return;
       }
 
-      const catchSpec = inGoldSpot
+      const rareLuckBonus = getAccountTitleAndDigidexPerks(pet).rareFindLuckBonus;
+      const rolledRare = inGoldSpot || (rareLuckBonus > 0 && Math.random() < rareLuckBonus);
+      const catchSpec = rolledRare
         ? RARE_CATCHES[Math.floor(Math.random() * RARE_CATCHES.length)]
         : COMMON_CATCHES[Math.floor(Math.random() * COMMON_CATCHES.length)];
 

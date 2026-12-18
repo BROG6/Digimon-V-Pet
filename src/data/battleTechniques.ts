@@ -22,6 +22,8 @@ import { getMaxEquippedAttacksForPet } from '../utils/digiChipsAndMastery';
 import { resolvePetHatchTrait } from '../utils/hatchTraits';
 import { applyMasteryToMove } from '../utils/techniqueMastery';
 import { getHardwareModBonuses } from '../utils/hardwareMods';
+import { getActiveJukeboxBuffs } from '../utils/jukeboxAudio';
+import { getAccountTitleAndDigidexPerks } from '../utils/tamerWave2Engine';
 
 export const MAX_EQUIPPED_ATTACKS = 4;
 
@@ -2100,16 +2102,38 @@ export function calculateTrainingOutcome(
   const weatherSecondaryMult = getWeatherTrainingMultiplier(pet.roomWeather, station.secondaryStat);
   const roomTrainingMult = getRoomFurnitureSynergies(pet.placedFurniture).trainingGainMult;
   const hwTrainingMult = getHardwareModBonuses(pet).trainingMult;
+  const jukeboxTrainingMult = getActiveJukeboxBuffs(pet).trainingMult;
+  const accountTrainingMult = getAccountTitleAndDigidexPerks(pet).trainingMult;
   const weatherLabel = formatWeatherBonusTag(pet.roomWeather, station.primaryStat);
   const hitMult = hits >= 3 ? 1.25 : hits === 2 ? 1.0 : hits === 1 ? 0.78 : 0.55;
 
   const primaryDelta = Math.max(
     1,
-    Math.round(station.basePrimaryGain * stageMult * prefMult * hitMult * weatherPrimaryMult * roomTrainingMult * hwTrainingMult)
+    Math.round(
+      station.basePrimaryGain *
+        stageMult *
+        prefMult *
+        hitMult *
+        weatherPrimaryMult *
+        roomTrainingMult *
+        hwTrainingMult *
+        jukeboxTrainingMult *
+        accountTrainingMult
+    )
   );
   const secondaryDelta = Math.max(
     1,
-    Math.round(station.baseSecondaryGain * stageMult * prefMult * hitMult * weatherSecondaryMult * roomTrainingMult * hwTrainingMult)
+    Math.round(
+      station.baseSecondaryGain *
+        stageMult *
+        prefMult *
+        hitMult *
+        weatherSecondaryMult *
+        roomTrainingMult *
+        hwTrainingMult *
+        jukeboxTrainingMult *
+        accountTrainingMult
+    )
   );
 
   const deltas: BattleStats = {

@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Anchor, Sparkles, Trophy, Waves, X } from 'lucide-react';
 import { DigimonSpecies, DigitalFishingResult, PetState } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
+import { PixelFishingBobber } from './PixelArcadeSprites';
+import { PixelStageBackdrop } from './PixelStageBackdrop';
+import digitalLakeFishingBg from '../assets/images/digital_lake_fishing_bg_1797706065916.jpg';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import { isXOverclockActive } from '../utils/tamerExpansionEngine';
 import { getAccountTitleAndDigidexPerks } from '../utils/tamerWave2Engine';
@@ -371,8 +374,8 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-xl bg-slate-900 border border-cyan-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto space-y-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto android-safe-modal">
+      <div className="w-full max-w-xl bg-[#0d1626] border-2 border-cyan-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(34,211,238,0.2)] relative my-auto space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-1.5 text-cyan-300 text-xs font-chakra font-bold">
@@ -401,38 +404,46 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
 
         {screen === 'ready' && (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-gradient-to-b from-sky-950/80 to-cyan-950/70 border border-cyan-500/35 flex flex-col items-center text-center gap-3">
-              <DigimonSprite
-                species={species}
-                auraId={getActivePartnerAura(pet)}
-                isOverclocked={isXOverclockActive(pet)}
-                action="happy"
-                scale={2.0}
+            <div className="relative rounded-xl border-2 border-cyan-400/55 overflow-hidden p-4 sm:p-5 flex flex-col items-center text-center gap-3">
+              <PixelStageBackdrop
+                src={digitalLakeFishingBg}
+                alt="File Island Digital Lake wooden pier"
+                fallbackClassName="bg-gradient-to-b from-sky-900 to-cyan-950"
+                scrimClassName="bg-slate-950/58"
               />
-              <div className="space-y-1">
-                <div className="font-chakra font-bold text-white text-base">
-                  How to Fish
+              <div className="relative z-20 [image-rendering:pixelated]">
+                <DigimonSprite
+                  species={species}
+                  auraId={getActivePartnerAura(pet)}
+                  isOverclocked={isXOverclockActive(pet)}
+                  action="happy"
+                  scale={2.0}
+                />
+              </div>
+              <div className="relative z-20 space-y-1">
+                <div className="font-pixel text-xs text-amber-300 tracking-wide drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
+                  HOW TO FISH
                 </div>
-                <p className="text-xs font-chakra text-slate-300 max-w-md leading-relaxed">
+                <p className="text-xs font-chakra text-slate-100 max-w-md leading-relaxed drop-shadow-[0_1px_2px_rgba(2,6,23,0.9)]">
                   1. Tap <strong className="text-cyan-300">Cast Line</strong> to drop your bobber.
                   <br />
                   2. Tap <strong className="text-amber-300">Hook Now!</strong> as soon as a fish bites.
                   <br />
-                  3. Stop the reel bar inside the glowing center zone! Gold center catches yield{' '}
-                  <strong className="text-emerald-300">Rare Fish + Shards</strong> and unlock a secret Sushi Bento!
+                  3. Stop the marker inside the glowing center zone for{' '}
+                  <strong className="text-emerald-300">Rare Fish + Shards</strong> &amp; the Sushi Bento!
                 </p>
               </div>
-              <div className="text-xs font-chakra text-amber-300 font-bold tabular-nums">
-                Personal Best Score: {bestScore} pts
+              <div className="relative z-20 text-[10px] font-pixel text-amber-300 tabular-nums drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
+                BEST: {bestScore} PTS
               </div>
             </div>
 
             <button
               type="button"
               onClick={startGame}
-              className="w-full min-h-[48px] rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-chakra font-bold text-base cursor-pointer active:scale-95 transition-all"
+              className="w-full min-h-[48px] rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-pixel text-xs border-2 border-cyan-200 shadow-[0_4px_0_#0e7490] active:translate-y-0.5 active:shadow-[0_2px_0_#0e7490] cursor-pointer transition-all whitespace-nowrap"
             >
-              Grab Fishing Rod ({FISHING_DURATION_SEC}s)
+              GRAB FISHING ROD ({FISHING_DURATION_SEC}S)
             </button>
           </div>
         )}
@@ -458,10 +469,16 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
             {/* Lake Scene */}
             <div
               onClick={handleActionPress}
-              className="relative h-48 rounded-2xl overflow-hidden border border-cyan-500/40 bg-gradient-to-b from-sky-900 via-cyan-900 to-slate-950 cursor-pointer select-none flex flex-col justify-between p-4"
+              className="relative h-56 rounded-xl overflow-hidden border-2 border-cyan-400/65 cursor-pointer select-none flex flex-col justify-between p-4"
             >
-              <div className="flex items-center justify-between">
-                <div className="scale-90 origin-left">
+              <PixelStageBackdrop
+                src={digitalLakeFishingBg}
+                alt="File Island Digital Lake fishing cove"
+                fallbackClassName="bg-gradient-to-b from-sky-900 via-cyan-900 to-slate-950"
+                scrimClassName="bg-gradient-to-b from-slate-950/15 via-transparent to-slate-950/35"
+              />
+              <div className="relative z-20 flex items-center justify-between">
+                <div className="scale-90 origin-left [image-rendering:pixelated] drop-shadow-[0_4px_0_rgba(2,6,23,0.55)]">
                   <DigimonSprite
                     species={species}
                     auraId={getActivePartnerAura(pet)}
@@ -470,16 +487,16 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
                     scale={1.35}
                   />
                 </div>
-                <div className="text-right font-chakra">
+                <div className="text-right font-pixel">
                   <span
-                    className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    className={`inline-block px-2.5 py-1.5 rounded-sm border-2 text-[9px] shadow-[0_3px_0_rgba(2,6,23,0.85)] ${
                       castPhase === 'bite'
-                        ? 'bg-amber-400 text-slate-950 animate-bounce'
+                        ? 'bg-amber-400 border-amber-100 text-slate-950 animate-bounce'
                         : castPhase === 'reeling'
-                        ? 'bg-cyan-400 text-slate-950'
+                        ? 'bg-cyan-400 border-cyan-100 text-slate-950'
                         : castPhase === 'caught'
-                        ? 'bg-emerald-400 text-slate-950'
-                        : 'bg-slate-900/80 text-cyan-200 border border-cyan-500/35'
+                        ? 'bg-emerald-400 border-emerald-100 text-slate-950'
+                        : 'bg-[#071122]/90 text-cyan-200 border-cyan-400/60'
                     }`}
                   >
                     {castPhase === 'bite'
@@ -487,27 +504,46 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
                       : castPhase === 'reeling'
                       ? 'REELING IN!'
                       : castPhase === 'waiting'
-                      ? 'Watching...'
+                      ? 'WATCHING...'
                       : castPhase === 'caught'
                       ? 'NICE CATCH!'
-                      : 'Ready to Cast'}
+                      : 'READY TO CAST'}
                   </span>
                 </div>
               </div>
 
-              {/* Water & Bobber */}
-              <div className="relative h-14 flex items-center justify-center">
-                <div className="w-full h-1 bg-cyan-300/25 rounded-full" />
+              {/* Water & Pixel Bobber */}
+              <div className="relative z-20 h-16 flex items-end justify-end pr-12 pb-1">
                 {castPhase !== 'idle' && (
-                  <div
-                    className={`absolute w-5 h-5 rounded-full border-2 border-white shadow-lg transition-transform ${
-                      castPhase === 'bite'
-                        ? 'bg-amber-400 scale-125 animate-ping'
-                        : castPhase === 'caught'
-                        ? 'bg-emerald-400 -translate-y-4'
-                        : 'bg-rose-500 animate-pulse'
-                    }`}
-                  />
+                  <div className="relative flex flex-col items-center">
+                    {/* Pixel fishing line connecting from pier direction */}
+                    <svg
+                      viewBox="0 0 120 48"
+                      className="w-28 h-12 absolute -left-24 -top-10 pointer-events-none opacity-80"
+                      aria-hidden="true"
+                    >
+                      <line x1="0" y1="2" x2="108" y2="44" stroke="#f8fafc" strokeWidth="1.5" strokeDasharray="3 2" />
+                    </svg>
+                    {castPhase === 'waiting' && (
+                      <div className="absolute -bottom-1 w-12 h-3 rounded-full border-2 border-cyan-200/75 animate-ping" />
+                    )}
+                    {castPhase === 'bite' && (
+                      <div className="absolute -bottom-1.5 w-16 h-4 rounded-full border-2 border-amber-300 animate-ping" />
+                    )}
+                    <div
+                      className={`transition-transform ${
+                        castPhase === 'bite'
+                          ? 'scale-125 -translate-y-1'
+                          : castPhase === 'caught'
+                          ? '-translate-y-6 scale-110'
+                          : castPhase === 'waiting'
+                          ? 'translate-y-0.5'
+                          : ''
+                      }`}
+                    >
+                      <PixelFishingBobber className="w-8 h-8" />
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
@@ -542,20 +578,20 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
             <button
               type="button"
               onClick={handleActionPress}
-              className={`w-full min-h-[50px] rounded-2xl font-chakra font-bold text-base cursor-pointer active:scale-95 transition-all flex items-center justify-center gap-2 ${
+              className={`w-full min-h-[50px] rounded-lg border-2 font-pixel text-xs cursor-pointer active:translate-y-0.5 transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
                 castPhase === 'bite'
-                  ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                  ? 'bg-amber-400 hover:bg-amber-300 border-amber-200 shadow-[0_4px_0_#92400e] active:shadow-[0_2px_0_#92400e] text-slate-950'
                   : castPhase === 'reeling'
-                  ? 'bg-emerald-400 hover:bg-emerald-300 text-slate-950'
-                  : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+                  ? 'bg-emerald-400 hover:bg-emerald-300 border-emerald-200 shadow-[0_4px_0_#065f46] active:shadow-[0_2px_0_#065f46] text-slate-950'
+                  : 'bg-cyan-400 hover:bg-cyan-300 border-cyan-200 shadow-[0_4px_0_#0e7490] active:shadow-[0_2px_0_#0e7490] text-slate-950'
               }`}
             >
-              <Anchor className="w-5 h-5" />
+              <Anchor className="w-4 h-4" />
               <span>
                 {castPhase === 'idle' || castPhase === 'caught'
-                  ? 'Cast Line'
+                  ? 'CAST LINE'
                   : castPhase === 'waiting'
-                  ? 'Waiting for Bite...'
+                  ? 'WAITING FOR BITE...'
                   : castPhase === 'bite'
                   ? 'HOOK NOW!'
                   : 'REEL IN!'}

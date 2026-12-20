@@ -1018,56 +1018,187 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
     };
   }, [species?.id, species?.spriteId, species?.spriteFilter, lcdMode, spriteRevision]);
 
-  // MEMORIAL / GRAVE RENDERER (When neglected to death)
+  // MEMORIAL / GRAVE RENDERER (HD 32x32 Pixel-Art V-Pet Memorial Stone)
   if (activePose === 'dead') {
+    const stoneOutline = lcdMode ? '#0f1f14' : '#0f172a';
+    const stoneDark = lcdMode ? '#1e3324' : '#475569';
+    const stoneMid = lcdMode ? '#2f4a37' : '#64748b';
+    const stoneBase = lcdMode ? '#41634a' : '#94a3b8';
+    const stoneLight = lcdMode ? '#5f8567' : '#cbd5e1';
+    const stoneSpec = lcdMode ? '#89ad8f' : '#e2e8f0';
+    const carveDark = lcdMode ? '#0f1f14' : '#1e293b';
+    const carveMid = lcdMode ? '#1e3324' : '#334155';
+    const mossDark = lcdMode ? '#1a2e20' : '#15803d';
+    const mossLight = lcdMode ? '#4a7054' : '#4ade80';
+    const emblemGem = lcdMode ? '#a7d1ad' : '#38bdf8';
+
     return (
       <div
         onClick={onClick}
-        className={`relative inline-block cursor-pointer select-none ${className}`}
-        style={{ transform: `scale(${scale * 0.72})` }}
+        className={`relative inline-flex flex-col items-center justify-end cursor-pointer select-none ${className}`}
+        style={{
+          transform: `scale(${scale * 0.88})`,
+          transformOrigin: 'bottom center',
+        }}
       >
-        <div className="relative w-24 h-28 flex flex-col items-center justify-end">
-          {/* Floating Winged Spirit & Halo */}
+        <div className="relative w-24 h-[108px] flex flex-col items-center justify-end">
+          {/* Floating Pixel Halo & Spirit Wings */}
           <motion.div
-            animate={{ y: [-2, -9, -2], opacity: [0.85, 1, 0.85] }}
+            animate={{ y: [-2, -8, -2], opacity: [0.9, 1, 0.9] }}
             transition={{ repeat: Infinity, duration: 2.2, ease: 'easeInOut' }}
-            className="mb-1 flex flex-col items-center"
+            className="relative mb-0.5 flex flex-col items-center pointer-events-none"
           >
-            <div className="w-7 h-2 rounded-full border-2 border-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.7)]" />
-            <span className="font-pixel text-[8px] text-slate-900 bg-white/85 px-1.5 py-0.5 rounded mt-0.5 border border-slate-700">
+            <svg
+              viewBox="0 0 28 12"
+              shapeRendering="crispEdges"
+              className="w-14 h-6 [image-rendering:pixelated] drop-shadow-[0_0_6px_rgba(253,224,71,0.6)]"
+              aria-hidden="true"
+            >
+              {/* Tiny Pixel Spirit Wings */}
+              <rect x="2" y="5" width="4" height="1" fill={lcdMode ? '#89ad8f' : '#e2e8f0'} />
+              <rect x="1" y="6" width="5" height="2" fill={lcdMode ? '#a7d1ad' : '#f8fafc'} />
+              <rect x="3" y="8" width="4" height="1" fill={lcdMode ? '#5f8567' : '#cbd5e1'} />
+              <rect x="5" y="9" width="2" height="1" fill={lcdMode ? '#41634a' : '#94a3b8'} />
+
+              <rect x="22" y="5" width="4" height="1" fill={lcdMode ? '#89ad8f' : '#e2e8f0'} />
+              <rect x="22" y="6" width="5" height="2" fill={lcdMode ? '#a7d1ad' : '#f8fafc'} />
+              <rect x="21" y="8" width="4" height="1" fill={lcdMode ? '#5f8567' : '#cbd5e1'} />
+              <rect x="21" y="9" width="2" height="1" fill={lcdMode ? '#41634a' : '#94a3b8'} />
+
+              {/* Pixel Halo */}
+              <rect x="10" y="1" width="8" height="1" fill={lcdMode ? '#0f1f14' : '#78350f'} />
+              <rect x="9" y="2" width="10" height="1" fill={lcdMode ? '#a7d1ad' : '#fde047'} />
+              <rect x="8" y="3" width="2" height="1" fill={lcdMode ? '#89ad8f' : '#fbbf24'} />
+              <rect x="18" y="3" width="2" height="1" fill={lcdMode ? '#89ad8f' : '#fbbf24'} />
+              <rect x="9" y="4" width="10" height="1" fill={lcdMode ? '#5f8567' : '#f59e0b'} />
+              <rect x="11" y="2" width="3" height="1" fill={lcdMode ? '#dcfce7' : '#fef9c3'} />
+
+              {/* Tiny soul orb floating inside */}
+              <rect x="13" y="6" width="2" height="3" fill={lcdMode ? '#a7d1ad' : '#e0f2fe'} />
+              <rect x="12" y="7" width="4" height="2" fill={lcdMode ? '#a7d1ad' : '#ffffff'} />
+              <rect x="13" y="9" width="2" height="1" fill={lcdMode ? '#5f8567' : '#7dd3fc'} />
+            </svg>
+
+            <span
+              className={`font-pixel text-[7px] px-1.5 py-0.5 leading-none border-2 shadow-[0_2px_0_rgba(2,6,23,0.9)] ${
+                lcdMode
+                  ? 'bg-[#dcefd7] text-[#0f1f14] border-[#0f1f14]'
+                  : 'bg-slate-950/92 text-amber-200 border-amber-300/80'
+              }`}
+            >
               R.I.P.
             </span>
           </motion.div>
 
-          {/* Classic V-Pet Pixel Gravestone */}
-          <svg viewBox="0 0 80 80" className="w-20 h-20 overflow-visible pixel-art">
-            <ellipse cx="40" cy="74" rx="26" ry="5" fill="rgba(0,0,0,0.35)" />
-            <path
-              d="M 20,72 L 20,30 Q 20,12 40,12 Q 60,12 60,30 L 60,72 Z"
-              fill={lcdMode ? '#1e2b20' : '#94a3b8'}
-              stroke={lcdMode ? '#152017' : '#1e293b'}
-              strokeWidth="4"
-            />
-            <rect
-              x="14"
-              y="66"
-              width="52"
-              height="9"
-              rx="2"
-              fill={lcdMode ? '#152017' : '#64748b'}
-              stroke="#0f172a"
-              strokeWidth="3"
-            />
-            {/* Engraved Cross / Computer Skull Emblem */}
-            <rect x="37" y="25" width="6" height="24" fill={lcdMode ? '#dcefd7' : '#334155'} />
-            <rect x="30" y="32" width="20" height="6" fill={lcdMode ? '#dcefd7' : '#334155'} />
+          {/* HD 32x32 Pixel-Art Carved Memorial Gravestone */}
+          <svg
+            viewBox="0 0 32 32"
+            shapeRendering="crispEdges"
+            className="w-[78px] h-[78px] [image-rendering:pixelated] drop-shadow-[0_3px_2px_rgba(2,6,23,0.55)]"
+            aria-label="Memorial Gravestone"
+          >
+            {/* Ground Contact Shadow */}
+            <rect x="5" y="29" width="22" height="2" fill="rgba(2,6,23,0.45)" />
+            <rect x="7" y="30" width="18" height="1" fill="rgba(2,6,23,0.3)" />
+
+            {/* Outer Dark Pixel Silhouette — Arch Headstone */}
+            <rect x="11" y="3" width="10" height="1" fill={stoneOutline} />
+            <rect x="9" y="4" width="2" height="1" fill={stoneOutline} />
+            <rect x="21" y="4" width="2" height="1" fill={stoneOutline} />
+            <rect x="8" y="5" width="1" height="2" fill={stoneOutline} />
+            <rect x="23" y="5" width="1" height="2" fill={stoneOutline} />
+            <rect x="7" y="7" width="1" height="16" fill={stoneOutline} />
+            <rect x="24" y="7" width="1" height="16" fill={stoneOutline} />
+
+            {/* Main Stone Tablet Fill */}
+            <rect x="11" y="4" width="10" height="1" fill={stoneLight} />
+            <rect x="9" y="5" width="14" height="2" fill={stoneBase} />
+            <rect x="8" y="7" width="16" height="16" fill={stoneBase} />
+
+            {/* Left & Top Crisp Specular Bevel Highlight */}
+            <rect x="11" y="4" width="8" height="1" fill={stoneSpec} />
+            <rect x="9" y="5" width="3" height="1" fill={stoneSpec} />
+            <rect x="8" y="7" width="2" height="15" fill={stoneLight} />
+            <rect x="8" y="7" width="1" height="12" fill={stoneSpec} />
+
+            {/* Right & Bottom Deep Chiseled Shadow */}
+            <rect x="22" y="5" width="1" height="2" fill={stoneMid} />
+            <rect x="22" y="7" width="2" height="16" fill={stoneMid} />
+            <rect x="23" y="8" width="1" height="15" fill={stoneDark} />
+            <rect x="8" y="22" width="16" height="1" fill={stoneDark} />
+
+            {/* Inner Recessed Arch Trim */}
+            <rect x="12" y="6" width="8" height="1" fill={stoneMid} />
+            <rect x="10" y="7" width="2" height="1" fill={stoneMid} />
+            <rect x="20" y="7" width="2" height="1" fill={stoneMid} />
+            <rect x="10" y="8" width="1" height="12" fill={stoneMid} />
+            <rect x="21" y="8" width="1" height="12" fill={stoneLight} />
+            <rect x="11" y="20" width="10" height="1" fill={stoneLight} />
+
+            {/* Stone Dither & Weathered Cracks */}
+            <rect x="12" y="8" width="1" height="1" fill={stoneLight} />
+            <rect x="19" y="10" width="1" height="1" fill={stoneMid} />
+            <rect x="11" y="17" width="1" height="2" fill={carveMid} />
+            <rect x="12" y="18" width="1" height="1" fill={carveMid} />
+            <rect x="19" y="16" width="1" height="1" fill={stoneDark} />
+            <rect x="20" y="15" width="1" height="2" fill={stoneDark} />
+            <rect x="13" y="19" width="1" height="1" fill={stoneMid} />
+
+            {/* Deeply Carved Digital Crest / Cross Emblem */}
+            {/* Vertical bar */}
+            <rect x="15" y="9" width="2" height="9" fill={carveDark} />
+            <rect x="14" y="10" width="1" height="7" fill={carveMid} />
+            <rect x="17" y="10" width="1" height="7" fill={stoneLight} />
+            {/* Horizontal bar */}
+            <rect x="12" y="12" width="8" height="2" fill={carveDark} />
+            <rect x="12" y="14" width="8" height="1" fill={stoneLight} />
+            {/* Subtle glowing core pixel inside cross */}
+            <rect x="15" y="12" width="2" height="2" fill={emblemGem} />
+            <rect x="15" y="12" width="1" height="1" fill="#ffffff" opacity="0.85" />
+
+            {/* Chipped Corner Notch */}
+            <rect x="22" y="7" width="2" height="2" fill={stoneDark} />
+            <rect x="23" y="6" width="1" height="1" fill={stoneOutline} />
+
+            {/* Upper Stepped Stone Plinth */}
+            <rect x="5" y="23" width="22" height="1" fill={stoneOutline} />
+            <rect x="5" y="24" width="22" height="2" fill={stoneMid} />
+            <rect x="6" y="24" width="19" height="1" fill={stoneLight} />
+            <rect x="4" y="24" width="1" height="2" fill={stoneOutline} />
+            <rect x="27" y="24" width="1" height="2" fill={stoneOutline} />
+
+            {/* Lower Stepped Stone Base */}
+            <rect x="3" y="26" width="26" height="1" fill={stoneOutline} />
+            <rect x="3" y="27" width="26" height="2" fill={stoneDark} />
+            <rect x="4" y="27" width="23" height="1" fill={stoneMid} />
+            <rect x="2" y="27" width="1" height="2" fill={stoneOutline} />
+            <rect x="29" y="27" width="1" height="2" fill={stoneOutline} />
+            <rect x="3" y="29" width="26" height="1" fill={stoneOutline} />
+            {/* Base mortar seams */}
+            <rect x="11" y="27" width="1" height="2" fill={stoneOutline} />
+            <rect x="20" y="27" width="1" height="2" fill={stoneOutline} />
+
+            {/* Pixel Moss & Memorial Grass Tufts */}
+            <rect x="7" y="21" width="2" height="2" fill={mossDark} />
+            <rect x="8" y="20" width="2" height="2" fill={mossLight} />
+            <rect x="6" y="23" width="3" height="1" fill={mossLight} />
+            <rect x="22" y="22" width="3" height="2" fill={mossDark} />
+            <rect x="23" y="21" width="2" height="2" fill={mossLight} />
+            <rect x="4" y="28" width="2" height="1" fill={mossDark} />
+            <rect x="25" y="26" width="3" height="1" fill={mossLight} />
+            <rect x="26" y="25" width="2" height="1" fill={mossDark} />
+
+            {/* Tiny Pixel Memorial Flower at Base Left */}
+            <rect x="6" y="26" width="1" height="2" fill={mossLight} />
+            <rect x="5" y="24" width="3" height="2" fill={lcdMode ? '#a7d1ad' : '#f8fafc'} />
+            <rect x="6" y="24" width="1" height="1" fill={lcdMode ? '#1e3324' : '#fbbf24'} />
           </svg>
         </div>
       </div>
     );
   }
 
-  // EGG RENDERER
+  // EGG RENDERER (Compact & perfectly centered relative to rookie/champion/mega sprites)
   if (egg || !species) {
     const eggInfo = egg || {
       id: 'egg-default',
@@ -1088,18 +1219,21 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
     const usePixelEggAsset = eggImgFailedId !== resolvedEggId;
 
     return (
-      <div 
+      <div
         onClick={onClick}
-        className={`relative inline-block cursor-pointer select-none ${className}`}
-        style={{ transform: `scale(${scale * 0.656})` }}
+        className={`relative inline-flex items-center justify-center cursor-pointer select-none ${className}`}
+        style={{
+          width: `${Math.round(44 * scale)}px`,
+          height: `${Math.round(56 * scale)}px`,
+        }}
       >
         {isHatchAnim && (
           <motion.div
             initial={{ opacity: 0.3, scale: 0.7 }}
-            animate={{ opacity: [0.35, 0.75, 0.25], scale: [0.9, 1.45, 1.75] }}
+            animate={{ opacity: [0.35, 0.75, 0.25], scale: [0.9, 1.5, 1.8] }}
             transition={{ repeat: Infinity, duration: 0.7 }}
             style={{ background: 'radial-gradient(circle, rgba(252,211,77,0.5) 0%, transparent 70%)' }}
-            className="absolute inset-0 -m-4 rounded-full pointer-events-none"
+            className="absolute inset-0 -m-3 rounded-full pointer-events-none"
           />
         )}
 
@@ -1108,23 +1242,23 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             isHatchAnim
               ? {
                   rotate: [-16, 16, -18, 18, -12, 12, 0],
-                  y: [0, -10, 0, -14, -4, 0],
+                  y: [0, -7, 0, -10, -3, 0],
                   scale: [1, 1.08, 0.96, 1.12, 1],
                 }
               : isCracking
-              ? { rotate: [-7, 7, -6, 6, 0], y: [-3, 1, -3] }
+              ? { rotate: [-7, 7, -6, 6, 0], y: [-2, 1, -2] }
               : activePose === 'happy'
-              ? { rotate: [-10, 10, -10], y: [-6, 0, -6] }
-              : { rotate: [-3, 3, -3], y: [-2, 2, -2] }
+              ? { rotate: [-10, 10, -10], y: [-4, 0, -4] }
+              : { rotate: [-3, 3, -3], y: [-1.5, 1.5, -1.5] }
           }
           transition={{
             repeat: Infinity,
             duration: isHatchAnim ? 0.36 : isCracking ? 0.55 : activePose === 'happy' ? 0.6 : 1.8,
             ease: 'easeInOut' as const,
           }}
-          className="relative w-20 h-28 flex items-center justify-center"
+          className="relative w-full h-full flex items-center justify-center"
         >
-          <div className="absolute -bottom-1.5 w-16 h-4 bg-black/30 rounded-full" />
+          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-[78%] h-[14%] bg-black/30 rounded-full pointer-events-none" />
           {usePixelEggAsset ? (
             <img
               src={`/assets/eggs/${resolvedEggId}.png`}
@@ -1132,7 +1266,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
               referrerPolicy="no-referrer"
               onError={() => setEggImgFailedId(resolvedEggId)}
               draggable={false}
-              className="w-[72px] h-[96px] object-contain pixel-art drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]"
+              className="w-full h-full object-contain pixel-art drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]"
               style={{
                 imageRendering: 'pixelated',
                 filter: lcdMode ? 'grayscale(100%) contrast(150%) brightness(0.65)' : undefined,
@@ -1179,14 +1313,14 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           {isHatchAnim && (
             <>
               <motion.div
-                animate={{ x: [-4, -28], y: [-8, -30], opacity: [1, 0], rotate: [-20, -90] }}
+                animate={{ x: [-4, -22], y: [-6, -24], opacity: [1, 0], rotate: [-20, -90] }}
                 transition={{ repeat: Infinity, duration: 0.55 }}
-                className="absolute top-3 left-2 w-2.5 h-2.5 bg-amber-200 border border-slate-900 rounded-xs"
+                className="absolute top-2 left-1 w-2 h-2 bg-amber-200 border border-slate-900 rounded-xs"
               />
               <motion.div
-                animate={{ x: [4, 28], y: [-10, -28], opacity: [1, 0], rotate: [20, 110] }}
+                animate={{ x: [4, 22], y: [-8, -22], opacity: [1, 0], rotate: [20, 110] }}
                 transition={{ repeat: Infinity, duration: 0.55, delay: 0.15 }}
-                className="absolute top-4 right-2 w-2.5 h-2.5 bg-cyan-200 border border-slate-900 rounded-xs"
+                className="absolute top-3 right-1 w-2 h-2 bg-cyan-200 border border-slate-900 rounded-xs"
               />
             </>
           )}

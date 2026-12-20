@@ -244,3 +244,181 @@ export const PixelDarkSpireMeteor: React.FC<PixelSpriteProps> = ({ className = '
     <rect x="16" y="6" width="1" height="1" fill="#fb923c" />
   </svg>
 );
+
+/**
+ * Crisp 16x16 Cyan Digital Firewall Shield (clean node in Firewall Breaker)
+ */
+export const PixelFirewallShield: React.FC<PixelSpriteProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`[image-rendering:pixelated] drop-shadow-[0_0_6px_rgba(34,211,238,0.65)] ${className}`}
+    aria-hidden="true"
+  >
+    {/* Dark digital outline */}
+    <rect x="3" y="1" width="10" height="1" fill="#083344" />
+    <rect x="2" y="2" width="1" height="7" fill="#083344" />
+    <rect x="13" y="2" width="1" height="7" fill="#083344" />
+    <rect x="3" y="9" width="1" height="2" fill="#083344" />
+    <rect x="12" y="9" width="1" height="2" fill="#083344" />
+    <rect x="4" y="11" width="2" height="1" fill="#083344" />
+    <rect x="10" y="11" width="2" height="1" fill="#083344" />
+    <rect x="6" y="12" width="1" height="1" fill="#083344" />
+    <rect x="9" y="12" width="1" height="1" fill="#083344" />
+    <rect x="7" y="13" width="2" height="1" fill="#083344" />
+
+    {/* Shield armor fill */}
+    <rect x="3" y="2" width="10" height="7" fill="#0891b2" />
+    <rect x="4" y="9" width="8" height="2" fill="#0891b2" />
+    <rect x="6" y="11" width="4" height="1" fill="#0891b2" />
+    <rect x="7" y="12" width="2" height="1" fill="#0891b2" />
+
+    {/* Bright crest interior */}
+    <rect x="4" y="3" width="8" height="5" fill="#22d3ee" />
+    <rect x="5" y="8" width="6" height="2" fill="#06b6d4" />
+    <rect x="7" y="10" width="2" height="1" fill="#06b6d4" />
+
+    {/* Highlight & digital cross */}
+    <rect x="4" y="3" width="3" height="2" fill="#a5f3fc" />
+    <rect x="7" y="4" width="2" height="5" fill="#ecfeff" />
+    <rect x="6" y="5" width="4" height="2" fill="#ecfeff" />
+  </svg>
+);
+
+/**
+ * Crisp 16x16 Retro Fishing Bobber (Digital Lake Fishing)
+ */
+export const PixelFishingBobber: React.FC<PixelSpriteProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`[image-rendering:pixelated] drop-shadow-[0_2px_4px_rgba(2,6,23,0.9)] ${className}`}
+    aria-hidden="true"
+  >
+    {/* Top antenna peg */}
+    <rect x="7" y="1" width="2" height="3" fill="#fde047" />
+    <rect x="7" y="1" width="1" height="2" fill="#fef9c3" />
+    {/* Dark outline */}
+    <rect x="5" y="4" width="6" height="1" fill="#0f172a" />
+    <rect x="4" y="5" width="1" height="2" fill="#0f172a" />
+    <rect x="11" y="5" width="1" height="2" fill="#0f172a" />
+    <rect x="3" y="7" width="1" height="4" fill="#0f172a" />
+    <rect x="12" y="7" width="1" height="4" fill="#0f172a" />
+    <rect x="4" y="11" width="1" height="2" fill="#0f172a" />
+    <rect x="11" y="11" width="1" height="2" fill="#0f172a" />
+    <rect x="5" y="13" width="6" height="1" fill="#0f172a" />
+    {/* Red top half */}
+    <rect x="5" y="5" width="6" height="4" fill="#ef4444" />
+    <rect x="4" y="7" width="8" height="2" fill="#dc2626" />
+    <rect x="5" y="5" width="2" height="2" fill="#fca5a5" />
+    {/* Belt */}
+    <rect x="4" y="9" width="8" height="1" fill="#1e293b" />
+    {/* White bottom half */}
+    <rect x="4" y="10" width="8" height="1" fill="#f8fafc" />
+    <rect x="5" y="11" width="6" height="2" fill="#e2e8f0" />
+    <rect x="5" y="10" width="2" height="2" fill="#ffffff" />
+  </svg>
+);
+
+/**
+ * Crisp 16x16 Golden Relic Vault Chest (Ancient Ruins Excavation)
+ */
+export const PixelRelicChest: React.FC<PixelSpriteProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`[image-rendering:pixelated] drop-shadow-[0_0_8px_rgba(251,191,36,0.75)] ${className}`}
+    aria-hidden="true"
+  >
+    <rect x="2" y="3" width="12" height="1" fill="#451a03" />
+    <rect x="1" y="4" width="1" height="9" fill="#451a03" />
+    <rect x="14" y="4" width="1" height="9" fill="#451a03" />
+    <rect x="2" y="13" width="12" height="1" fill="#451a03" />
+    {/* Lid */}
+    <rect x="2" y="4" width="12" height="4" fill="#b45309" />
+    <rect x="3" y="4" width="10" height="2" fill="#f59e0b" />
+    {/* Seam */}
+    <rect x="2" y="8" width="12" height="1" fill="#451a03" />
+    {/* Body */}
+    <rect x="2" y="9" width="12" height="4" fill="#92400e" />
+    <rect x="3" y="9" width="10" height="3" fill="#d97706" />
+    {/* Gold corner straps */}
+    <rect x="2" y="4" width="2" height="9" fill="#fbbf24" />
+    <rect x="12" y="4" width="2" height="9" fill="#fbbf24" />
+    <rect x="2" y="5" width="1" height="2" fill="#fef08a" />
+    {/* Glowing Digi-Crest clasp */}
+    <rect x="6" y="7" width="4" height="3" fill="#fde047" />
+    <rect x="7" y="8" width="2" height="2" fill="#22d3ee" />
+    <rect x="7" y="8" width="1" height="1" fill="#ffffff" />
+  </svg>
+);
+
+/**
+ * Crisp 16x16 Emerald Supply Crate (Ancient Ruins Excavation)
+ */
+export const PixelSupplyCrate: React.FC<PixelSpriteProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`[image-rendering:pixelated] drop-shadow-[0_0_7px_rgba(52,211,153,0.65)] ${className}`}
+    aria-hidden="true"
+  >
+    <rect x="2" y="2" width="12" height="12" fill="#064e3b" />
+    <rect x="3" y="3" width="10" height="10" fill="#10b981" />
+    <rect x="4" y="4" width="8" height="8" fill="#059669" />
+    <rect x="3" y="3" width="10" height="1" fill="#6ee7b7" />
+    <rect x="3" y="3" width="1" height="10" fill="#6ee7b7" />
+    {/* Diagonal reinforce bands */}
+    <rect x="6" y="4" width="4" height="8" fill="#047857" />
+    <rect x="4" y="6" width="8" height="4" fill="#047857" />
+    {/* Center emerald core */}
+    <rect x="6" y="6" width="4" height="4" fill="#a7f3d0" />
+    <rect x="7" y="7" width="2" height="2" fill="#ffffff" />
+  </svg>
+);
+
+/**
+ * Crisp 16x16 Corruption Static Bolt (Ancient Ruins trap hazard)
+ */
+export const PixelStaticSpark: React.FC<PixelSpriteProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`[image-rendering:pixelated] drop-shadow-[0_0_8px_rgba(244,63,94,0.85)] ${className}`}
+    aria-hidden="true"
+  >
+    {/* Outer dark aura */}
+    <rect x="7" y="1" width="5" height="2" fill="#4c0519" />
+    <rect x="5" y="3" width="6" height="3" fill="#4c0519" />
+    <rect x="3" y="6" width="10" height="3" fill="#4c0519" />
+    <rect x="6" y="9" width="5" height="3" fill="#4c0519" />
+    <rect x="4" y="12" width="4" height="3" fill="#4c0519" />
+    {/* Crimson / amber jagged bolt */}
+    <rect x="8" y="2" width="3" height="2" fill="#f43f5e" />
+    <rect x="6" y="4" width="4" height="2" fill="#fb7185" />
+    <rect x="4" y="6" width="8" height="2" fill="#fbbf24" />
+    <rect x="6" y="7" width="4" height="1" fill="#ffffff" />
+    <rect x="7" y="8" width="4" height="2" fill="#f43f5e" />
+    <rect x="6" y="10" width="3" height="2" fill="#fbbf24" />
+    <rect x="5" y="12" width="2" height="2" fill="#f43f5e" />
+  </svg>
+);
+
+/**
+ * Crisp 16x16 Ancient Carved Stone Glyph (unscanned tile in Ancient Ruins)
+ */
+export const PixelStoneSlabGlyph: React.FC<PixelSpriteProps> = ({ className = 'w-6 h-6' }) => (
+  <svg
+    viewBox="0 0 16 16"
+    shapeRendering="crispEdges"
+    className={`[image-rendering:pixelated] ${className}`}
+    aria-hidden="true"
+  >
+    <rect x="7" y="2" width="2" height="12" fill="#d97706" opacity="0.55" />
+    <rect x="2" y="7" width="12" height="2" fill="#d97706" opacity="0.55" />
+    <rect x="5" y="5" width="6" height="6" fill="#92400e" />
+    <rect x="6" y="6" width="4" height="4" fill="#fbbf24" opacity="0.7" />
+    <rect x="7" y="7" width="2" height="2" fill="#fef3c7" opacity="0.85" />
+  </svg>
+);
+

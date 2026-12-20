@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Flame, Share2, Sparkles, Swords, Trash2, Trophy, Users, X, Zap } from 'lucide-react';
+import { Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Flame, Share2, Sparkles, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { BattleHighlightEntry, DigiMemoryEntry, DigimonSpecies, PetState, ScrapbookCardEntry } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';

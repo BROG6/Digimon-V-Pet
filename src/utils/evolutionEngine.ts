@@ -95,10 +95,16 @@ export function loadUnlockedSpeciesIds(seedIds: string[] = []): string[] {
   return Array.from(merged);
 }
 
+let lastSavedUnlockedPayload: string | null = null;
+
 export function saveUnlockedSpeciesIds(ids: string[]): string[] {
   const unique = resolveUnlockedSpeciesIds(ids);
   try {
-    localStorage.setItem(UNLOCKED_SPECIES_STORAGE_KEY, JSON.stringify(unique));
+    const serialized = JSON.stringify(unique);
+    if (serialized !== lastSavedUnlockedPayload) {
+      localStorage.setItem(UNLOCKED_SPECIES_STORAGE_KEY, serialized);
+      lastSavedUnlockedPayload = serialized;
+    }
   } catch {}
   return unique;
 }
@@ -108,8 +114,9 @@ export function recordUnlockedSpeciesId(speciesId: string, existing: string[] = 
   const current = loadUnlockedSpeciesIds(existing);
   if (validId && !current.includes(validId)) {
     current.push(validId);
+    return saveUnlockedSpeciesIds(current);
   }
-  return saveUnlockedSpeciesIds(current);
+  return current;
 }
 
 /**

@@ -292,6 +292,7 @@ export interface CareStepEvents {
   sickTriggered: boolean;
   bedtimeCallStarted: boolean;
   wokeUpMorning: boolean;
+  wokeUpFromNap: boolean;
   criticalWarning: string | null;
   deathNotice: string | null;
 }
@@ -308,6 +309,7 @@ export interface CareNeedStatus {
   toiletUrgent: boolean;
   toiletFull: boolean;
   isSleepy: boolean;
+  isTired: boolean;
   hasAnyNeed: boolean;
   graceRemainingMs: number;
 }
@@ -336,6 +338,7 @@ export function evaluateCareNeeds(pet: PetState, nowMs: number = Date.now()): Ca
       toiletUrgent: false,
       toiletFull: false,
       isSleepy: false,
+      isTired: false,
       hasAnyNeed: false,
       graceRemainingMs: 0,
     };
@@ -348,6 +351,7 @@ export function evaluateCareNeeds(pet: PetState, nowMs: number = Date.now()): Ca
   const toiletUrgent = pet.poopCount >= 3;
   const toiletFull = pet.poopCount >= 4;
   const isSleepy = !pet.lightsOff && isWithinSleepWindow(pet.stage, new Date(nowMs), pet.hatchTrait);
+  const isTired = !pet.lightsOff && !isSleepy && pet.energy < 40;
 
   const hungerGrace =
     pet.careCallStartedAt && isStarving
@@ -369,6 +373,7 @@ export function evaluateCareNeeds(pet: PetState, nowMs: number = Date.now()): Ca
     toiletUrgent,
     toiletFull,
     isSleepy,
+    isTired,
     hasAnyNeed: isHungry || needsToilet || pet.isSick || isSleepy,
     graceRemainingMs,
   };
@@ -398,6 +403,7 @@ export function advanceCareState(
     sickTriggered: false,
     bedtimeCallStarted: false,
     wokeUpMorning: false,
+    wokeUpFromNap: false,
     criticalWarning: null,
     deathNotice: null,
   };
@@ -426,8 +432,14 @@ export function advanceCareState(
   const inSleepWindow = isWithinSleepWindow(prev.stage, nowDate, prev.hatchTrait);
   const canStayAsleep = isWithinEarlyOrSleepWindow(prev.stage, nowDate, prev.hatchTrait);
   const hasFixedBedtime = getStageBedtimeHour(prev.stage, prev.hatchTrait) !== null;
+  const napTarget =
+    typeof prev.companionSystems?.napTargetEnergy === 'number' &&
+    prev.companionSystems.napTargetEnergy > 0
+      ? Math.min(100, Math.round(prev.companionSystems.napTargetEnergy))
+      : null;
 
   const sleepEnergyIntervalMs = Math.round(15_000 / safeRegenMult);
+  const napEnergyIntervalMs = Math.round(10_000 / safeRegenMult);
   const sleepHpIntervalMs = Math.round(
     (prev.isSick ? HP_REGEN_AWAKE_INTERVAL_MS : HP_REGEN_SLEEP_INTERVAL_MS) / safeRegenMult
   );
@@ -435,7 +447,7 @@ export function advanceCareState(
   const awakeEnergyIntervalMs = Math.round(ENERGY_AWAKE_REGEN_MS / safeRegenMult);
 
   // Auto-wake at 7:00 AM when morning arrives (early sleepers up to 3h before bedtime stay asleep all night)
-  if (prev.lightsOff && hasFixedBedtime && !canStayAsleep) {
+  if (prev.lightsOff && hasFixedBedtime && !canStayAsleep && !(napTarget !== null && prev.energy < napTarget)) {
     const sleepAnchor = prev.lastCareCheck || now;
     const sleepElapsed = Math.max(0, Math.min(now - sleepAnchor, 12 * 3_600_000));
     const energyGain = Math.floor((sleepElapsed / 60_000) * 4 * safeRegenMult);
@@ -446,12 +458,13 @@ export function advanceCareState(
       resolvedMaxHp,
       sleepHpIntervalMs
     );
+    const wokeFromNap = napTarget !== null;
     return {
       nextPet: {
         ...prev,
         lightsOff: false,
         isSleeping: false,
-        energy: nextEnergy,
+        energy: wokeFromNap ? Math.min(100, Math.max(prev.energy, napTarget)) : nextEnergy,
         currentHp: sleepHpResult.currentHp,
         lastHpRegenAt: now,
         sleepCallStartedAt: undefined,
@@ -459,25 +472,31 @@ export function advanceCareState(
         lastPoopAt: now,
         lastEnergyRegenAt: now,
         lastCareCheck: now,
+        companionSystems: wokeFromNap
+          ? { ...(prev.companionSystems || {}), napTargetEnergy: null }
+          : prev.companionSystems,
       },
       events: {
         ...emptyEvents,
-        wokeUpMorning: true,
+        wokeUpMorning: !wokeFromNap,
+        wokeUpFromNap: wokeFromNap,
       },
     };
   }
 
   // While sleeping (lightsOff), hunger & poop timers pause and energy + HP recover gradually
   if (prev.lightsOff) {
+    const isDaytimeNap = napTarget !== null && !canStayAsleep;
+    const activeEnergyInterval = isDaytimeNap ? napEnergyIntervalMs : sleepEnergyIntervalMs;
     const sleepAnchor = prev.lastEnergyRegenAt ?? prev.lastCareCheck ?? now;
     const sleepElapsed = Math.max(0, Math.min(now - sleepAnchor, 12 * 3_600_000));
-    const pointsRecovered = Math.floor(sleepElapsed / sleepEnergyIntervalMs); // +4 Energy/min while sleeping (scaled by regenMult)
+    const pointsRecovered = Math.floor(sleepElapsed / activeEnergyInterval);
     const nextEnergy = pointsRecovered > 0 ? Math.min(100, prev.energy + pointsRecovered) : prev.energy;
     const nextEnergyAnchor =
       nextEnergy >= 100
         ? now
         : pointsRecovered > 0
-        ? sleepAnchor + pointsRecovered * sleepEnergyIntervalMs
+        ? sleepAnchor + pointsRecovered * activeEnergyInterval
         : sleepAnchor;
     const sleepHpResult = advancePassiveHpRegen(
       prev,
@@ -485,6 +504,37 @@ export function advanceCareState(
       resolvedMaxHp,
       sleepHpIntervalMs
     );
+
+    // Auto-wake once daytime nap reaches target energy (e.g. 40%)
+    if (isDaytimeNap && nextEnergy >= napTarget) {
+      return {
+        nextPet: {
+          ...prev,
+          lightsOff: false,
+          isSleeping: false,
+          energy: nextEnergy,
+          currentHp: sleepHpResult.currentHp,
+          lastHpRegenAt: now,
+          sleepCallStartedAt: undefined,
+          lastHungerDropAt: now,
+          lastPoopAt: now,
+          lastEnergyRegenAt: now,
+          lastCareCheck: now,
+          companionSystems: { ...(prev.companionSystems || {}), napTargetEnergy: null },
+        },
+        events: {
+          ...emptyEvents,
+          wokeUpFromNap: true,
+        },
+      };
+    }
+
+    // If bedtime window begins during a nap, transition seamlessly into overnight sleep
+    const nextCompanionSystems =
+      napTarget !== null && canStayAsleep
+        ? { ...(prev.companionSystems || {}), napTargetEnergy: null }
+        : prev.companionSystems;
+
     return {
       nextPet: {
         ...prev,
@@ -496,6 +546,7 @@ export function advanceCareState(
         lastPoopAt: now,
         lastEnergyRegenAt: nextEnergyAnchor,
         lastCareCheck: now,
+        companionSystems: nextCompanionSystems,
       },
       events: emptyEvents,
     };

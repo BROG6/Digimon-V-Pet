@@ -8,6 +8,8 @@ import {
   PixelDarkSpireMeteor,
   PixelDataCoreOrb,
 } from './PixelArcadeSprites';
+import { PixelStageBackdrop } from './PixelStageBackdrop';
+import sparringDojoBg from '../assets/images/sparring_dojo_bg_1797706063510.jpg';
 import { sound, triggerHaptic } from '../utils/audio';
 import { Clock, Play, Trophy, X, Zap } from 'lucide-react';
 
@@ -336,7 +338,7 @@ export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
-      <div className="relative w-full max-w-lg bg-slate-900 border-2 border-cyan-500/55 rounded-2xl p-4 sm:p-5 shadow-[0_0_32px_rgba(8,145,178,0.28)] flex flex-col max-h-[92vh] overflow-hidden">
+      <div className="relative w-full max-w-lg bg-[#0d1626] border-2 border-cyan-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(8,145,178,0.28)] flex flex-col max-h-[92vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -385,43 +387,49 @@ export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({
 
         {/* Playfield */}
         {!isPlaying && !isGameOver && (
-          <div className="p-4 sm:p-5 rounded-xl bg-[#060d1c] border-2 border-slate-800 flex flex-col items-center text-center space-y-4">
-            <div className="flex items-center justify-center gap-6 py-1 [image-rendering:pixelated]">
+          <div className="relative rounded-xl border-2 border-amber-400/55 overflow-hidden p-4 sm:p-5 flex flex-col items-center text-center space-y-4">
+            <PixelStageBackdrop
+              src={sparringDojoBg}
+              alt="File Island wooden pixel dojo courtyard"
+              fallbackClassName="bg-gradient-to-b from-amber-950 via-slate-900 to-slate-950"
+              scrimClassName="bg-slate-950/55"
+            />
+            <div className="relative z-20 flex items-center justify-center gap-6 py-1 [image-rendering:pixelated]">
               <div className="flex flex-col items-center">
                 <DigimonSprite species={species} action="happy" facing="right" scale={1.15} />
-                <span className="text-[10px] font-pixel text-cyan-300 mt-1">
+                <span className="text-[10px] font-pixel text-cyan-200 mt-1 drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
                   {species?.name || 'Partner'}
                 </span>
               </div>
-              <span className="font-pixel text-xs text-amber-400">VS</span>
+              <span className="font-pixel text-xs text-amber-300 drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">VS</span>
               <div className="flex flex-col items-center">
                 <DigimonSprite species={sparringRival} action="idle" facing="left" scale={1.1} />
-                <span className="text-[10px] font-pixel text-rose-300 mt-1">
+                <span className="text-[10px] font-pixel text-rose-200 mt-1 drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
                   {sparringRival?.name || 'Rival'}
                 </span>
               </div>
             </div>
 
-            <div className="w-full grid grid-cols-3 gap-2 text-left">
-              <div className="p-2 rounded-lg bg-slate-900/90 border border-cyan-500/30 flex items-center gap-2">
+            <div className="relative z-20 w-full grid grid-cols-3 gap-2 text-left">
+              <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-cyan-400/45 flex items-center gap-2">
                 <PixelDataCoreOrb className="w-6 h-6 shrink-0" />
                 <div className="text-[10px] font-chakra">
                   <div className="font-bold text-cyan-200">Holo-Orb</div>
-                  <div className="text-slate-400">+15 Combo</div>
+                  <div className="text-slate-300">+15 Combo</div>
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-slate-900/90 border border-amber-500/30 flex items-center gap-2">
+              <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-amber-400/45 flex items-center gap-2">
                 <PixelCrestStar className="w-6 h-6 shrink-0" />
                 <div className="text-[10px] font-chakra">
                   <div className="font-bold text-amber-200">Crest Star</div>
-                  <div className="text-slate-400">+35 &amp; +2x</div>
+                  <div className="text-slate-300">+35 &amp; +2x</div>
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-slate-900/90 border border-rose-500/35 flex items-center gap-2">
+              <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-rose-400/45 flex items-center gap-2">
                 <PixelDarkSpireMeteor className="w-6 h-6 shrink-0" />
                 <div className="text-[10px] font-chakra">
                   <div className="font-bold text-rose-200">Fire Virus</div>
-                  <div className="text-slate-400">Stun &amp; -12</div>
+                  <div className="text-slate-300">Stun &amp; -12</div>
                 </div>
               </div>
             </div>
@@ -429,10 +437,10 @@ export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({
             <button
               type="button"
               onClick={startGame}
-              className="w-full min-h-[46px] bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-chakra font-bold text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+              className="relative z-20 w-full min-h-[46px] bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-pixel text-xs rounded-lg border-2 border-cyan-200 shadow-[0_4px_0_#0e7490] active:translate-y-0.5 active:shadow-[0_2px_0_#0e7490] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4" />
-              <span>Start 20s Sparring Drill</span>
+              <span>START SPARRING (20S)</span>
             </button>
           </div>
         )}
@@ -449,31 +457,16 @@ export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({
                 movePlayerTo(((e.clientX - rect.left) / rect.width) * 100);
               }
             }}
-            className={`relative w-full h-80 rounded-xl border-2 overflow-hidden select-none touch-none cursor-crosshair bg-[#060d1f] ${
-              hitFlash ? 'border-rose-400 bg-rose-950/60' : 'border-cyan-500/50'
+            className={`relative w-full h-80 rounded-xl border-2 overflow-hidden select-none touch-none cursor-crosshair ${
+              hitFlash ? 'border-rose-400 ring-2 ring-rose-500/60' : 'border-amber-400/60'
             }`}
           >
-            {/* Pixel Cyber Dojo Grid */}
-            <div
-              className="absolute inset-0 opacity-25 pointer-events-none"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, rgba(34,211,238,0.22) 2px, transparent 2px), linear-gradient(to bottom, rgba(34,211,238,0.22) 2px, transparent 2px)',
-                backgroundSize: '24px 24px',
-              }}
+            <PixelStageBackdrop
+              src={sparringDojoBg}
+              alt="File Island wooden pixel dojo arena"
+              fallbackClassName="bg-[#060d1f]"
+              scrimClassName={hitFlash ? 'bg-rose-950/55' : 'bg-slate-950/28'}
             />
-            {/* Scanline overlay */}
-            <div
-              className="absolute inset-0 opacity-20 pointer-events-none"
-              style={{
-                backgroundImage:
-                  'repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(0,0,0,0.65) 3px)',
-              }}
-            />
-
-            {/* Left & Right Pixel Digi-Gate Pillars */}
-            <div className="absolute left-0 top-0 bottom-10 w-2 bg-cyan-950/80 border-r-2 border-cyan-500/40 pointer-events-none" />
-            <div className="absolute right-0 top-0 bottom-10 w-2 bg-cyan-950/80 border-l-2 border-cyan-500/40 pointer-events-none" />
 
             {/* Top Sparring Rival firing projectiles */}
             <div
@@ -520,10 +513,10 @@ export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({
 
             {/* Pixel Dojo Tiled Floor */}
             <div
-              className="absolute inset-x-0 bottom-0 h-10 bg-slate-900 border-t-2 border-cyan-400/55 pointer-events-none"
+              className="absolute inset-x-0 bottom-0 h-10 bg-slate-950/55 border-t-2 border-amber-400/65 pointer-events-none"
               style={{
                 backgroundImage:
-                  'repeating-linear-gradient(to right, rgba(34,211,238,0.12) 0px, rgba(34,211,238,0.12) 16px, transparent 16px, transparent 32px)',
+                  'repeating-linear-gradient(to right, rgba(251,191,36,0.12) 0px, rgba(251,191,36,0.12) 16px, transparent 16px, transparent 32px)',
               }}
             />
 

@@ -625,7 +625,7 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
           ? { shellThemeId: clampStr(cs.shellThemeId, 32, 'brick-red') }
           : {}),
         ...(typeof cs.lcdThemeId === 'string' && cs.lcdThemeId.length > 0
-          ? { lcdThemeId: clampStr(cs.lcdThemeId, 32, 'classic') }
+          ? { lcdThemeId: clampStr(cs.lcdThemeId, 32, 'dm-color-brick') }
           : {}),
         hallOfFame: Array.isArray(cs.hallOfFame)
           ? cs.hallOfFame
@@ -993,6 +993,10 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
                 };
               })
           : [],
+        napTargetEnergy:
+          typeof cs.napTargetEnergy === 'number' && Number.isFinite(cs.napTargetEnergy)
+            ? clampInt(cs.napTargetEnergy, 1, 100, 40)
+            : null,
       };
     } else {
       delete sanitized.companionSystems;

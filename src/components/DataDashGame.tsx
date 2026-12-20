@@ -8,6 +8,8 @@ import {
   PixelGoldDigiBit,
   PixelVirusBug,
 } from './PixelArcadeSprites';
+import { PixelStageBackdrop } from './PixelStageBackdrop';
+import dataDashCyberBg from '../assets/images/data_dash_cyber_bg_1797706064903.jpg';
 import { sound, triggerHaptic } from '../utils/audio';
 
 export interface DataDashResult {
@@ -304,7 +306,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto android-safe-modal">
-      <div className="w-full max-w-lg bg-slate-900 border-2 border-cyan-500/55 rounded-2xl p-4 sm:p-5 shadow-[0_0_32px_rgba(8,145,178,0.28)] relative my-auto space-y-3.5">
+      <div className="w-full max-w-lg bg-[#0d1626] border-2 border-cyan-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(8,145,178,0.28)] relative my-auto space-y-3.5">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -358,44 +360,50 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
         </div>
 
         {phase === 'ready' && (
-          <div className="p-4 sm:p-5 rounded-xl bg-[#060d1c] border-2 border-slate-800 text-center space-y-4">
-            <div className="relative flex justify-center py-2">
-              <div className="absolute inset-x-10 bottom-1 h-3 rounded-full bg-cyan-500/15 blur-sm" />
+          <div className="relative rounded-xl border-2 border-cyan-400/55 overflow-hidden p-4 sm:p-5 text-center space-y-4">
+            <PixelStageBackdrop
+              src={dataDashCyberBg}
+              alt="Digital cyber highway pixel tunnel"
+              fallbackClassName="bg-[#060d1c]"
+              scrimClassName="bg-slate-950/60"
+            />
+            <div className="relative z-20 flex justify-center py-2">
+              <div className="absolute inset-x-10 bottom-1 h-3 rounded-full bg-cyan-500/20 blur-sm" />
               <div className="[image-rendering:pixelated]">
                 <DigimonSprite species={species} action="walk" scale={2.3} />
               </div>
             </div>
-            <div className="space-y-2">
-              <p className="text-xs font-pixel text-amber-300 tabular-nums">
+            <div className="relative z-20 space-y-2">
+              <p className="text-xs font-pixel text-amber-300 tabular-nums drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
                 RECORD: {bestScore.toLocaleString()} PTS
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-left">
-                <div className="p-2 rounded-lg bg-slate-900/90 border border-cyan-500/30 flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-cyan-400/40 flex items-center gap-2">
                   <PixelDataCoreOrb className="w-6 h-6 shrink-0" />
                   <div className="text-[10px] font-chakra">
                     <div className="font-bold text-cyan-200">Digi-Core</div>
-                    <div className="text-slate-400">+20 pts</div>
+                    <div className="text-slate-300">+20 pts</div>
                   </div>
                 </div>
-                <div className="p-2 rounded-lg bg-slate-900/90 border border-amber-500/30 flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-amber-400/40 flex items-center gap-2">
                   <PixelGoldDigiBit className="w-6 h-6 shrink-0" />
                   <div className="text-[10px] font-chakra">
                     <div className="font-bold text-amber-200">Gold Bit</div>
-                    <div className="text-slate-400">+30 pts</div>
+                    <div className="text-slate-300">+30 pts</div>
                   </div>
                 </div>
-                <div className="p-2 rounded-lg bg-slate-900/90 border border-pink-500/30 flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-pink-400/40 flex items-center gap-2">
                   <PixelCrestPrism className="w-6 h-6 shrink-0" />
                   <div className="text-[10px] font-chakra">
                     <div className="font-bold text-pink-200">Crest Soul</div>
-                    <div className="text-slate-400">2x Fever</div>
+                    <div className="text-slate-300">2x Fever</div>
                   </div>
                 </div>
-                <div className="p-2 rounded-lg bg-slate-900/90 border border-rose-500/35 flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-rose-400/45 flex items-center gap-2">
                   <PixelVirusBug className="w-6 h-6 shrink-0" />
                   <div className="text-[10px] font-chakra">
                     <div className="font-bold text-rose-200">Virus Bug</div>
-                    <div className="text-slate-400">-1 Heart</div>
+                    <div className="text-slate-300">-1 Heart</div>
                   </div>
                 </div>
               </div>
@@ -407,10 +415,10 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
                 resetRunState();
                 setPhase('playing');
               }}
-              className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+              className="relative z-20 w-full min-h-[46px] px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-pixel text-xs border-2 border-cyan-200 shadow-[0_4px_0_#0e7490] active:translate-y-0.5 active:shadow-[0_2px_0_#0e7490] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4" />
-              <span>Start Data Dash</span>
+              <span>START DATA DASH</span>
             </button>
           </div>
         )}
@@ -420,27 +428,41 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
             <div
               className={`relative h-80 rounded-xl border-2 overflow-hidden select-none transition-colors ${
                 hitFlash
-                  ? 'bg-rose-950/75 border-rose-400'
+                  ? 'border-rose-400 ring-2 ring-rose-500/60'
                   : feverSec > 0
-                  ? 'bg-[#170b2e] border-pink-400/80'
-                  : 'bg-[#050c1d] border-cyan-500/50'
+                  ? 'border-pink-400/90'
+                  : 'border-cyan-400/65'
               }`}
             >
+              <PixelStageBackdrop
+                src={dataDashCyberBg}
+                alt="Digital cyber highway tunnel"
+                fallbackClassName="bg-[#050c1d]"
+                scrimClassName={
+                  hitFlash
+                    ? 'bg-rose-950/60'
+                    : feverSec > 0
+                    ? 'bg-fuchsia-950/40'
+                    : 'bg-slate-950/32'
+                }
+                scanlines={false}
+              />
+
               {/* Pixel Cyber Highway Grid & Scrolling Data Lines */}
               <div
-                className="absolute inset-0 pointer-events-none opacity-35"
+                className="absolute inset-0 pointer-events-none opacity-45"
                 style={{
                   backgroundImage:
                     feverSec > 0
-                      ? 'linear-gradient(to right, rgba(244,114,182,0.22) 2px, transparent 2px), linear-gradient(to bottom, rgba(244,114,182,0.28) 2px, transparent 2px)'
-                      : 'linear-gradient(to right, rgba(34,211,238,0.18) 2px, transparent 2px), linear-gradient(to bottom, rgba(34,211,238,0.24) 2px, transparent 2px)',
+                      ? 'linear-gradient(to right, rgba(244,114,182,0.28) 2px, transparent 2px), linear-gradient(to bottom, rgba(244,114,182,0.34) 2px, transparent 2px)'
+                      : 'linear-gradient(to right, rgba(34,211,238,0.22) 2px, transparent 2px), linear-gradient(to bottom, rgba(34,211,238,0.28) 2px, transparent 2px)',
                   backgroundSize: '32px 32px',
                   backgroundPositionY: `${trackOffsetPx}px`,
                 }}
               />
               {/* Subtle CRT Scanline Strip */}
               <div
-                className="absolute inset-0 pointer-events-none opacity-20"
+                className="absolute inset-0 pointer-events-none opacity-18"
                 style={{
                   backgroundImage:
                     'repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(0,0,0,0.65) 3px)',

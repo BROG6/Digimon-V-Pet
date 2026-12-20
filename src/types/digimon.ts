@@ -519,6 +519,7 @@ export interface CompanionSystemsState {
   jukeboxTrackId?: JukeboxTrackId | null;
   excavationRecord?: ExcavationRecordState;
   battleHighlights?: BattleHighlightEntry[];
+  napTargetEnergy?: number | null;
 }
 
 export type JukeboxTrackId =
@@ -953,6 +954,11 @@ export interface AdventureBattleResult {
   perfectHits?: number;
   assistUses?: number;
   moveUsageCounts?: Record<string, number>;
+  combosTriggered?: number;
+  twinStrikesTriggered?: number;
+  maxSingleHit?: number;
+  lowestHpPct?: number;
+  miracleUsed?: boolean;
 }
 
 export interface BattleFighter {

@@ -157,7 +157,7 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
 
                 {/* Animated Egg Sprite */}
                 <div className="my-1 h-20 flex items-center justify-center">
-                  <DigimonSprite egg={egg} scale={0.6} />
+                  <DigimonSprite egg={egg} scale={0.9} />
                 </div>
 
                 {/* Baby Line & Armor Tag */}
@@ -192,7 +192,7 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="w-20 h-24 flex items-center justify-center shrink-0">
-                <DigimonSprite egg={selectedEgg} scale={0.78} />
+                <DigimonSprite egg={selectedEgg} scale={1.15} />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">

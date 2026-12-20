@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { DigimonSpecies, PetState } from '../types/digimon';
+import { DigimonSpecies } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelMeatIcon, PixelVitaminIcon, PixelBadMeatIcon } from './PixelItemIcons';
+import { PixelStageBackdrop } from './PixelStageBackdrop';
+import foodCatchMeadowBg from '../assets/images/food_catch_meadow_bg_1797706064788.jpg';
 import { sound } from '../utils/audio';
-import { Trophy, Clock, X, Sparkles, Heart } from 'lucide-react';
+import { Trophy, Clock, X } from 'lucide-react';
 
 interface FoodCatchGameProps {
   species?: DigimonSpecies;
@@ -273,40 +275,46 @@ export const FoodCatchGame: React.FC<FoodCatchGameProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md android-safe-modal">
-      <div className="relative w-full max-w-lg bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-5 shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
+      <div className="relative w-full max-w-lg bg-[#0d1626] border-2 border-amber-400/75 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(245,158,11,0.18)] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <PixelMeatIcon className="w-6 h-6" />
-            <div>
-              <h3 className="font-chakra font-bold text-white text-lg">
-                "I'M HUNGRY!" MEAT CATCH
+        <div className="flex items-center justify-between pb-3 border-b-2 border-slate-800/90">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-emerald-950/90 border-2 border-amber-400/60 flex items-center justify-center shrink-0">
+              <PixelMeatIcon className="w-6 h-6" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-pixel text-[9px] text-emerald-300 uppercase tracking-wider">
+                File Island Meadow
+              </div>
+              <h3 className="font-chakra font-bold text-white text-lg truncate">
+                Meat Tree Catch
               </h3>
-              <p className="text-slate-400 text-xs">Hellopet & Digimon mini-game</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white"
+            aria-label="Close Meat Catch"
+            className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-slate-200 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Game Stats Bar */}
-        <div className="flex items-center justify-between py-2.5 px-3 bg-slate-950/80 rounded-xl mt-3 border border-slate-800 font-pixel text-xs">
-          <div className="flex items-center gap-1.5 text-amber-300">
-            <Trophy className="w-3.5 h-3.5 text-amber-400" />
-            <span>SCORE: {score}</span>
+        <div className="grid grid-cols-3 gap-2 py-2 px-3 bg-[#071122] rounded-lg mt-3 border-2 border-emerald-500/40 font-pixel text-[10px] tabular-nums shadow-[inset_0_2px_0_rgba(255,255,255,0.06)]">
+          <div className="flex items-center justify-center gap-1.5 text-amber-300">
+            <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>{score}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-purple-300">
-            <PixelVitaminIcon className="w-4 h-4" />
-            <span>VIT: {vitaminsCaught}</span>
+          <div className="flex items-center justify-center gap-1.5 text-purple-300 border-x border-slate-800">
+            <PixelVitaminIcon className="w-4 h-4 shrink-0" />
+            <span>x{vitaminsCaught}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-cyan-300">
-            <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span>TIME: {timeLeft}s</span>
+          <div className="flex items-center justify-center gap-1.5 text-cyan-300">
+            <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>{timeLeft}S</span>
           </div>
         </div>
 
@@ -316,28 +324,35 @@ export const FoodCatchGame: React.FC<FoodCatchGameProps> = ({
           onMouseDown={handleAreaMouseMove}
           onTouchMove={handleAreaTouchMove}
           onTouchStart={handleAreaTouchMove}
-          className="relative w-full h-[320px] bg-gradient-to-b from-sky-950 via-slate-900 to-emerald-950/80 rounded-2xl border-2 border-slate-700 mt-3 overflow-hidden cursor-crosshair touch-none select-none"
+          className="relative w-full h-[320px] rounded-xl border-2 border-amber-400/60 mt-3 overflow-hidden cursor-crosshair touch-none select-none shadow-[inset_0_0_24px_rgba(2,6,23,0.45)]"
         >
+          <PixelStageBackdrop
+            src={foodCatchMeadowBg}
+            alt="Sunny File Island pixel meadow"
+            fallbackClassName="bg-gradient-to-b from-sky-700 via-sky-500 to-emerald-700"
+            scrimClassName="bg-gradient-to-b from-slate-950/20 via-transparent to-slate-950/35"
+          />
+
           {/* Falling items */}
           {items.map((item) => (
             <div
               key={item.id}
-              className="absolute filter drop-shadow-md transition-none flex items-center justify-center"
+              className="absolute z-20 transition-none flex items-center justify-center drop-shadow-[0_3px_2px_rgba(2,6,23,0.85)] [image-rendering:pixelated]"
               style={{
                 left: `${item.x}%`,
                 top: `${item.y}%`,
                 transform: 'translate(-50%, -50%)',
               }}
             >
-              {item.type === 'meat' && <PixelMeatIcon className="w-8 h-8" />}
-              {item.type === 'vitamin' && <PixelVitaminIcon className="w-7 h-7" />}
-              {item.type === 'badfood' && <PixelBadMeatIcon className="w-8 h-8" />}
+              {item.type === 'meat' && <PixelMeatIcon className="w-9 h-9" />}
+              {item.type === 'vitamin' && <PixelVitaminIcon className="w-8 h-8" />}
+              {item.type === 'badfood' && <PixelBadMeatIcon className="w-9 h-9" />}
             </div>
           ))}
 
-          {/* Player Catcher (Digimon at bottom: walking while moving, idle when still, brief stun on bad meat) */}
+          {/* Player Catcher */}
           <div
-            className="absolute bottom-2 transition-transform duration-75"
+            className="absolute bottom-2.5 z-20 transition-transform duration-75"
             style={{
               left: `${basketX}%`,
               transform: 'translateX(-50%)',
@@ -349,72 +364,83 @@ export const FoodCatchGame: React.FC<FoodCatchGameProps> = ({
               className="relative flex flex-col items-center"
             >
               <div
-                className={`w-22 h-4 rounded-full mb-1 flex items-center justify-center text-[9px] font-pixel border ${
+                className={`px-2 py-0.5 rounded-sm mb-1 flex items-center justify-center text-[8px] font-pixel border-2 shadow-[0_2px_0_rgba(2,6,23,0.85)] whitespace-nowrap ${
                   isStunned
-                    ? 'bg-purple-950/90 border-purple-400 text-purple-200 animate-pulse'
-                    : 'bg-amber-500/30 border-amber-400 text-amber-300'
+                    ? 'bg-purple-950/95 border-purple-400 text-purple-200 animate-pulse'
+                    : 'bg-slate-950/90 border-amber-400 text-amber-300'
                 }`}
               >
-                {isStunned ? 'YUCK! PAUSED' : 'CATCH!'}
+                {isStunned ? 'STUNNED!' : 'CATCH!'}
               </div>
-              <DigimonSprite
-                species={species}
-                action={isStunned ? 'sick' : isMoving ? 'walk' : 'idle'}
-                facing={facing}
-                scale={0.8}
-              />
+              <div className="[image-rendering:pixelated] drop-shadow-[0_4px_0_rgba(2,6,23,0.45)]">
+                <DigimonSprite
+                  species={species}
+                  action={isStunned ? 'sick' : isMoving ? 'walk' : 'idle'}
+                  facing={facing}
+                  scale={0.85}
+                />
+              </div>
+              <div className="w-12 h-1.5 -mt-1 bg-slate-950/45 rounded-full" />
             </motion.div>
           </div>
 
           {/* Start Screen Overlay */}
           {!isPlaying && !isGameOver && (
-            <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center p-6 text-center">
-              <PixelMeatIcon className="w-11 h-11 mb-2 drop-shadow-lg" />
-              <h4 className="font-chakra font-bold text-white text-xl">FEED YOUR DIGIMON!</h4>
-              <p className="text-slate-300 text-xs mt-1.5 mb-4 max-w-xs leading-relaxed">
-                Catch falling Meat <PixelMeatIcon className="w-4 h-4 inline align-text-bottom" /> and Pills{' '}
-                <PixelVitaminIcon className="w-4 h-4 inline align-text-bottom" /> to add to your stock! Dodge Bad Meat{' '}
-                <PixelBadMeatIcon className="w-4 h-4 inline align-text-bottom" /> or you&apos;ll pause briefly!
-              </p>
-              <button
-                onClick={startGame}
-                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-pixel text-xs px-6 py-3 rounded-xl font-bold shadow-lg shadow-amber-500/40 active:scale-95 transition-transform"
-              >
-                START GAME
-              </button>
+            <div className="absolute inset-0 z-30 bg-slate-950/65 flex flex-col items-center justify-center p-5 text-center">
+              <div className="w-full max-w-xs bg-[#0b1424]/92 border-2 border-amber-400/75 rounded-xl p-4 shadow-[0_4px_0_rgba(2,6,23,0.95)] flex flex-col items-center">
+                <PixelMeatIcon className="w-11 h-11 mb-2 drop-shadow-lg" />
+                <h4 className="font-pixel text-xs text-amber-300 tracking-wide">
+                  FEEDING FRENZY!
+                </h4>
+                <p className="text-slate-200 text-xs mt-2 mb-4 leading-relaxed font-chakra">
+                  Catch falling Meat <PixelMeatIcon className="w-4 h-4 inline align-text-bottom" /> and Pills{' '}
+                  <PixelVitaminIcon className="w-4 h-4 inline align-text-bottom" />. Dodge Bad Meat{' '}
+                  <PixelBadMeatIcon className="w-4 h-4 inline align-text-bottom" /> to avoid getting stunned!
+                </p>
+                <button
+                  type="button"
+                  onClick={startGame}
+                  className="w-full min-h-[46px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-pixel text-xs px-5 py-3 rounded-lg border-2 border-amber-200 shadow-[0_4px_0_#92400e] active:translate-y-0.5 active:shadow-[0_2px_0_#92400e] transition-all cursor-pointer whitespace-nowrap"
+                >
+                  START GAME
+                </button>
+              </div>
             </div>
           )}
 
           {/* Game Over Screen */}
           {isGameOver && (
-            <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center animate-fade-in">
-              <Trophy className="w-12 h-12 text-amber-400 mb-2" />
-              <h4 className="font-chakra font-bold text-white text-2xl">DELICIOUS FEAST!</h4>
-              <div className="font-pixel text-sm text-amber-300 mt-2">
-                FINAL SCORE: {score}
+            <div className="absolute inset-0 z-30 bg-slate-950/75 flex flex-col items-center justify-center p-5 text-center">
+              <div className="w-full max-w-xs bg-[#0b1424]/95 border-2 border-emerald-400/75 rounded-xl p-4 shadow-[0_4px_0_rgba(2,6,23,0.95)] flex flex-col items-center">
+                <Trophy className="w-10 h-10 text-amber-300 mb-1.5" />
+                <h4 className="font-pixel text-xs text-white tracking-wide">FEAST COMPLETE!</h4>
+                <div className="font-pixel text-sm text-amber-300 mt-2 tabular-nums">
+                  SCORE: {score}
+                </div>
+                <div className="w-full bg-slate-950 border-2 border-slate-800 rounded-lg p-2.5 my-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs font-chakra tabular-nums">
+                  <span className="text-amber-300 font-bold inline-flex items-center gap-1">
+                    <PixelMeatIcon className="w-4 h-4" /> +{Math.floor(score / 30) + 1} Meat
+                  </span>
+                  <span className="text-purple-300 font-bold inline-flex items-center gap-1">
+                    <PixelVitaminIcon className="w-4 h-4" /> +{vitaminsCaught} Vit
+                  </span>
+                  <span className="text-emerald-300 font-bold">+{score * 2} Bits</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClaimReward}
+                  className="w-full min-h-[46px] bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-pixel text-xs px-5 py-3 rounded-lg border-2 border-emerald-200 shadow-[0_4px_0_#065f46] active:translate-y-0.5 active:shadow-[0_2px_0_#065f46] transition-all cursor-pointer whitespace-nowrap"
+                >
+                  CLAIM REWARDS
+                </button>
               </div>
-              <div className="bg-slate-900 border border-slate-700 rounded-xl p-3 my-4 flex flex-wrap items-center justify-center gap-3 text-xs font-chakra">
-                <span className="text-amber-400 inline-flex items-center gap-1">
-                  <PixelMeatIcon className="w-4 h-4" /> +{Math.floor(score / 30) + 1} Big Meat
-                </span>
-                <span className="text-purple-300 inline-flex items-center gap-1">
-                  <PixelVitaminIcon className="w-4 h-4" /> +{vitaminsCaught} Vitamins
-                </span>
-                <span className="text-emerald-400">🪙 +{score * 2} DigiBits</span>
-              </div>
-              <button
-                onClick={handleClaimReward}
-                className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-pixel text-xs px-6 py-3 rounded-xl font-bold shadow-lg shadow-emerald-500/40 active:scale-95 transition-transform"
-              >
-                CLAIM REWARDS
-              </button>
             </div>
           )}
         </div>
 
         {/* Quick controls hint */}
-        <div className="text-center text-[10px] text-slate-400 mt-2">
-          Use Mouse, Touch, or Left/Right Arrow keys to steer your Digimon
+        <div className="text-center text-[10px] font-chakra text-slate-400 mt-2.5">
+          Slide, tap, or press Left / Right Arrow keys to steer your Digimon
         </div>
       </div>
     </div>

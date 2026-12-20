@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  AttackElement,
   AdventureBattleResult,
   AdventureWave,
   AdventureZone,
@@ -101,6 +102,11 @@ import {
   isXOverclockActive,
   resolveEnhancedAssistStrike,
 } from '../utils/tamerExpansionEngine';
+import {
+  applyElementalComboEffect,
+  checkElementalChainCombo,
+  getEquippedRelicBonuses,
+} from '../utils/tamerWave2Engine';
 import {
   AdventureTimePreference,
   TIME_OF_DAY_META,
@@ -402,6 +408,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   const [lastResult, setLastResult] = useState<AdventureBattleResult | null>(null);
   const completionReportedRef = useRef<boolean>(false);
   const moveUsageCountsRef = useRef<Record<string, number>>({});
+  const relicBonuses = useMemo(() => getEquippedRelicBonuses(pet), [pet]);
+  const [primedElement, setPrimedElement] = useState<AttackElement | null>(null);
+  const primedElementRef = useRef<AttackElement | null>(null);
+  const combosCountRef = useRef<number>(0);
+  const twinStrikesCountRef = useRef<number>(0);
+  const maxSingleHitRef = useRef<number>(0);
+  const lowestHpPctRef = useRef<number>(100);
   const [battleVoiceEnabled, setBattleVoiceEnabled] = useState<boolean>(() => isBattleVoiceCriesEnabled());
   const [timePref, setTimePref] = useState<AdventureTimePreference>(() => loadAdventureTimePref());
   const [clockTick, setClockTick] = useState<number>(0);
@@ -683,14 +696,14 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: Math.min(100, forkEffectRef.current.bonusSp + quirkBonuses.startSpBonus),
+      sp: Math.min(100, forkEffectRef.current.bonusSp + quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult * overclockBonuses.defMult * crestTreeBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
       brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
       signatureMove: {
         ...species.signatureMove,
-        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult * relicBonuses.sigPowerMult),
       },
       equippedMoves,
       isPlayer: true,
@@ -723,6 +736,12 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     koPhaseRef.current = null;
     setKoPhase(null);
     hopeSecondWindUsedRef.current = false;
+    primedElementRef.current = null;
+    setPrimedElement(null);
+    combosCountRef.current = 0;
+    twinStrikesCountRef.current = 0;
+    maxSingleHitRef.current = 0;
+    lowestHpPctRef.current = player.maxHp > 0 ? Math.round((player.currentHp / player.maxHp) * 100) : 100;
     pendingResultRef.current = null;
     completionReportedRef.current = false;
     clearPendingCriticalCry();
@@ -1472,6 +1491,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       koTimersRef.current.push(t1, t2, t3);
     };
 
+    if (playerFighter.maxHp > 0) {
+      const pct = Math.round((playerFighter.currentHp / playerFighter.maxHp) * 100);
+      if (pct < lowestHpPctRef.current) lowestHpPctRef.current = pct;
+    }
     if (opponentFighter.currentHp <= 0) {
       completionReportedRef.current = true;
 
@@ -1528,6 +1551,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         perfectHits: perfectHitsRef.current,
         assistUses: assistUsedThisBattle ? 1 : 0,
         moveUsageCounts: { ...moveUsageCountsRef.current },
+        combosTriggered: combosCountRef.current,
+        twinStrikesTriggered: twinStrikesCountRef.current,
+        maxSingleHit: maxSingleHitRef.current,
+        lowestHpPct: lowestHpPctRef.current,
+        miracleUsed: hopeSecondWindUsedRef.current,
       };
 
       moveUsageCountsRef.current = {};
@@ -1558,6 +1586,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         perfectHits: perfectHitsRef.current,
         assistUses: assistUsedThisBattle ? 1 : 0,
         moveUsageCounts: { ...moveUsageCountsRef.current },
+        combosTriggered: combosCountRef.current,
+        twinStrikesTriggered: twinStrikesCountRef.current,
+        maxSingleHit: maxSingleHitRef.current,
+        lowestHpPct: lowestHpPctRef.current,
+        miracleUsed: hopeSecondWindUsedRef.current,
       };
 
       moveUsageCountsRef.current = {};
@@ -1708,16 +1741,38 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
+      const chainCombo = !res.dodged ? checkElementalChainCombo(primedElementRef.current, playerFighter.element || 'neutral') : null;
+      if (chainCombo) rawFinal = Math.max(1, Math.round(rawFinal * chainCombo.bonusDamageMult));
+      const comboStatusOut = chainCombo
+        ? applyElementalComboEffect({
+            combo: chainCombo,
+            attackerStatus: dotPlayer.nextStatus,
+            defenderStatus: res.nextDefenderStatus,
+            playerMaxHp: playerFighter.maxHp,
+          })
+        : { nextAttackerStatus: dotPlayer.nextStatus, nextDefenderStatus: res.nextDefenderStatus, hpHeal: 0, mpHeal: 0 };
       let twinStrikeBonus = 0;
       if (!res.dodged && overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
         twinStrikeBonus = Math.max(4, Math.round(rawFinal * 0.34));
         rawFinal += twinStrikeBonus;
+        twinStrikesCountRef.current += 1;
       }
       const finalDamage = rawFinal;
 
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
+        if (finalDamage > maxSingleHitRef.current) maxSingleHitRef.current = finalDamage;
+        const atkEl = playerFighter.element || 'neutral';
+        if (chainCombo) {
+          combosCountRef.current += 1;
+          primedElementRef.current = null;
+          setPrimedElement(null);
+          showDamagePopup('opponent', chainCombo.popupText, `${chainCombo.badgeClass} font-black text-xs`);
+        } else {
+          primedElementRef.current = atkEl;
+          setPrimedElement(atkEl);
+        }
         setOpponentEffect('hit');
         triggerArenaShake();
         const timingPrefix =
@@ -1735,23 +1790,35 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             ? 'text-slate-400 font-bold'
             : 'text-amber-300 font-bold'
         );
+        if (comboStatusOut.hpHeal > 0 || comboStatusOut.mpHeal > 0) {
+          setPlayerFighter((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  currentHp: Math.min(prev.maxHp, prev.currentHp + comboStatusOut.hpHeal),
+                  mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + comboStatusOut.mpHeal),
+                }
+              : null
+          );
+        }
         setOpponentFighter((prev) =>
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
       }
       const comboLogSuffix = streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
+      const chainLogSuffix = chainCombo ? ` · ⚡ ${chainCombo.name} (${chainCombo.shortDesc})` : '';
       setBattleLogs((logs) => [
         {
           id: `pl-${Date.now()}`,
           text: res.dodged
             ? `${attackerName} struck ${defenderName}, but it dodged! (+8 MP)${dotText}`
-            : `${attackerName} struck ${defenderName} for ${finalDamage} damage (+8 MP)${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
-          type: res.isCrit || strikeQ === 'perfect' || twinStrikeBonus > 0 ? 'special' : 'damage',
+            : `${attackerName} struck ${defenderName} for ${finalDamage} damage (+8 MP)${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${chainLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${dotText}`,
+          type: res.isCrit || strikeQ === 'perfect' || twinStrikeBonus > 0 || Boolean(chainCombo) ? 'special' : 'damage',
         },
         ...logs,
       ]);
-      setPlayerStatus(dotPlayer.nextStatus);
-      setOpponentStatus(res.nextDefenderStatus);
+      setPlayerStatus(comboStatusOut.nextAttackerStatus);
+      setOpponentStatus(comboStatusOut.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
         showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
         setPlayerFighter((prev) =>
@@ -1856,12 +1923,33 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
+      const chainCombo = checkElementalChainCombo(primedElementRef.current, moveEl);
+      if (chainCombo) rawFinal = Math.max(1, Math.round(rawFinal * chainCombo.bonusDamageMult));
+      const comboStatusOut = chainCombo
+        ? applyElementalComboEffect({
+            combo: chainCombo,
+            attackerStatus: dotPlayer.nextStatus,
+            defenderStatus: res.nextDefenderStatus,
+            playerMaxHp: playerFighter.maxHp,
+          })
+        : { nextAttackerStatus: dotPlayer.nextStatus, nextDefenderStatus: res.nextDefenderStatus, hpHeal: 0, mpHeal: 0 };
       let twinStrikeBonus = 0;
       if (overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
         twinStrikeBonus = Math.max(4, Math.round(rawFinal * 0.34));
         rawFinal += twinStrikeBonus;
+        twinStrikesCountRef.current += 1;
       }
       const finalDamage = rawFinal;
+      if (finalDamage > maxSingleHitRef.current) maxSingleHitRef.current = finalDamage;
+      if (chainCombo) {
+        combosCountRef.current += 1;
+        primedElementRef.current = null;
+        setPrimedElement(null);
+        showDamagePopup('opponent', chainCombo.popupText, `${chainCombo.badgeClass} font-black text-xs`);
+      } else {
+        primedElementRef.current = moveEl;
+        setPrimedElement(moveEl);
+      }
 
       setOpponentEffect('hit');
       triggerArenaShake();
@@ -1884,27 +1972,29 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       setOpponentFighter((prev) =>
         prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
       );
-      if (res.drainHeal > 0 || res.recoilDamage > 0) {
+      if (res.drainHeal > 0 || res.recoilDamage > 0 || comboStatusOut.hpHeal > 0 || comboStatusOut.mpHeal > 0) {
         setPlayerFighter((prev) =>
           prev
             ? {
                 ...prev,
-                currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal - res.recoilDamage)),
+                currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal + comboStatusOut.hpHeal - res.recoilDamage)),
+                mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + comboStatusOut.mpHeal),
               }
             : null
         );
       }
       const comboLogSuffix = streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
+      const chainLogSuffix = chainCombo ? ` · ⚡ ${chainCombo.name} (${chainCombo.shortDesc})` : '';
       setBattleLogs((logs) => [
         {
           id: `pl-${Date.now()}`,
-          text: `${attackerName} unleashed ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          text: `${attackerName} unleashed ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${chainLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
           type: 'special',
         },
         ...logs,
       ]);
-      setPlayerStatus(dotPlayer.nextStatus);
-      setOpponentStatus(res.nextDefenderStatus);
+      setPlayerStatus(comboStatusOut.nextAttackerStatus);
+      setOpponentStatus(comboStatusOut.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
         showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
         setPlayerFighter((prev) =>
@@ -2024,16 +2114,37 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
+      const chainCombo = !res.dodged ? checkElementalChainCombo(primedElementRef.current, move.element) : null;
+      if (chainCombo) rawFinal = Math.max(1, Math.round(rawFinal * chainCombo.bonusDamageMult));
+      const comboStatusOut = chainCombo
+        ? applyElementalComboEffect({
+            combo: chainCombo,
+            attackerStatus: dotPlayer.nextStatus,
+            defenderStatus: res.nextDefenderStatus,
+            playerMaxHp: playerFighter.maxHp,
+          })
+        : { nextAttackerStatus: dotPlayer.nextStatus, nextDefenderStatus: res.nextDefenderStatus, hpHeal: 0, mpHeal: 0 };
       let twinStrikeBonus = 0;
       if (!res.dodged && overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
         twinStrikeBonus = Math.max(4, Math.round(rawFinal * 0.34));
         rawFinal += twinStrikeBonus;
+        twinStrikesCountRef.current += 1;
       }
       const finalDamage = rawFinal;
 
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
+        if (finalDamage > maxSingleHitRef.current) maxSingleHitRef.current = finalDamage;
+        if (chainCombo) {
+          combosCountRef.current += 1;
+          primedElementRef.current = null;
+          setPrimedElement(null);
+          showDamagePopup('opponent', chainCombo.popupText, `${chainCombo.badgeClass} font-black text-xs`);
+        } else {
+          primedElementRef.current = move.element;
+          setPrimedElement(move.element);
+        }
         setOpponentEffect('hit');
         triggerArenaShake();
         const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
@@ -2055,30 +2166,32 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         setOpponentFighter((prev) =>
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - finalDamage) } : null
         );
-        if (res.drainHeal > 0 || res.recoilDamage > 0) {
+        if (res.drainHeal > 0 || res.recoilDamage > 0 || comboStatusOut.hpHeal > 0 || comboStatusOut.mpHeal > 0) {
           setPlayerFighter((prev) =>
             prev
               ? {
                   ...prev,
-                  currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal - res.recoilDamage)),
+                  currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal + comboStatusOut.hpHeal - res.recoilDamage)),
+                  mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + comboStatusOut.mpHeal),
                 }
               : null
           );
         }
       }
       const comboLogSuffix = streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
+      const chainLogSuffix = chainCombo ? ` · ⚡ ${chainCombo.name} (${chainCombo.shortDesc})` : '';
       setBattleLogs((logs) => [
         {
           id: `pl-tech-${Date.now()}`,
           text: res.dodged
             ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${effectiveMpCost} MP), but ${defenderName} evaded!${dotText}`
-            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${effectiveMpCost} MP) for ${finalDamage} damage${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
-          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' || twinStrikeBonus > 0 ? 'special' : 'damage',
+            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${effectiveMpCost} MP) for ${finalDamage} damage${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${strikeQ === 'perfect' ? ' [PERFECT +25%!]' : strikeQ === 'good' ? ' [GOOD +12%]' : ''}${comboLogSuffix}${chainLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${effText}${dotText}`,
+          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' || twinStrikeBonus > 0 || Boolean(chainCombo) ? 'special' : 'damage',
         },
         ...logs,
       ]);
-      setPlayerStatus(dotPlayer.nextStatus);
-      setOpponentStatus(res.nextDefenderStatus);
+      setPlayerStatus(comboStatusOut.nextAttackerStatus);
+      setOpponentStatus(comboStatusOut.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
         showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
         setPlayerFighter((prev) =>
@@ -3428,13 +3541,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     );
                     const elMeta = ATTACK_ELEMENT_META[move.element];
                     const tacticMeta = move.tacticalEffect ? TACTICAL_EFFECT_META[move.tacticalEffect] : null;
+                    const primedCombo = checkElementalChainCombo(primedElement, move.element);
                     return (
                       <button
                         key={move.id}
                         disabled={!isPlayerTurn || Boolean(koPhase) || !hasMp}
                         onClick={() => handleUseLearnedTechnique(move)}
                         className={`min-h-[54px] px-2.5 py-2 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer active:scale-95 disabled:opacity-40 ${
-                          mult > 1
+                          primedCombo
+                            ? 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-400/80'
+                            : mult > 1
                             ? 'bg-emerald-950/60 hover:bg-emerald-900/60 border-emerald-400/70'
                             : mult < 1
                             ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-700/75 opacity-85'
@@ -3445,7 +3561,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                           <span className="font-chakra font-bold text-xs text-white truncate">
                             {move.name}
                           </span>
-                          {mult > 1 ? (
+                          {primedCombo ? (
+                            <span className="text-[9px] font-chakra font-bold text-amber-300 shrink-0">
+                              CHAIN
+                            </span>
+                          ) : mult > 1 ? (
                             <span className="text-[10px] font-chakra font-bold text-emerald-300 shrink-0">
                               1.5x
                             </span>

@@ -33,6 +33,8 @@ import {
   BattleDirectiveId,
   CrestMasteryNodeId,
   DigitalFishingResult,
+  JukeboxTrackId,
+  AncientExcavationResult,
 } from './types/digimon';
 import {
   appendBondMemory,
@@ -108,6 +110,7 @@ import { DataDashGame, DataDashResult } from './components/DataDashGame';
 import { RhythmBlitzGame } from './components/RhythmBlitzGame';
 import { FirewallBreakerGame } from './components/FirewallBreakerGame';
 import { DigitalLakeFishingGame } from './components/DigitalLakeFishingGame';
+import { AncientRuinsExcavationGame } from './components/AncientRuinsExcavationGame';
 import { MasteryAndChipsModal } from './components/MasteryAndChipsModal';
 import { PartnerDigestModal } from './components/PartnerDigestModal';
 import { InfinitySpireModal, InfinitySpireFinishResult } from './components/InfinitySpireModal';
@@ -231,6 +234,13 @@ import {
   signOutGoogleAccount,
   subscribeToCloudSave,
 } from './utils/cloudSave';
+import {
+  clearLocalSaveCache,
+  flushLocalSaves,
+  registerLocalSaveLifecycleListeners,
+  scheduleLocalSave,
+  writeLocalSaveImmediate,
+} from './utils/localSaveSync';
 import { sound, triggerHaptic } from './utils/audio';
 import { battleSoundLibrary, BATTLE_SFX_CHANGED_EVENT } from './utils/battleSoundLibrary';
 import { 
@@ -274,6 +284,7 @@ import {
   Radio,
   ShieldAlert,
   Anchor,
+  Radar,
 } from 'lucide-react';
 import {
   claimFarmExpedition,
@@ -304,6 +315,17 @@ import {
   dismantleItemForShardsOnPet,
 } from './utils/digiChipsAndMastery';
 import {
+  JUKEBOX_TRACK_MAP,
+  getActiveJukeboxBuffs,
+  jukeboxSynth,
+} from './utils/jukeboxAudio';
+import {
+  completeExcavationRunOnPet,
+  evaluateAndRecordBattleHighlight,
+  getAccountTitleAndDigidexPerks,
+  temperRelicOnPet,
+} from './utils/tamerWave2Engine';
+import {
   isValidHatchTrait,
   rollRandomHatchTrait,
   resolvePetHatchTrait,
@@ -320,11 +342,46 @@ import {
 import {
   DIGIVICE_SHELL_SPECS,
   LCD_THEME_SPECS,
+  LcdThemeSpec,
   buildNextLegacySparks,
+  getActiveBiomeBonus,
+  getActiveLcdThemeSpec,
   getLegacyBonusExpMult,
   isLcdThemeUnlocked,
   isShellThemeUnlocked,
 } from './utils/legacyAndThemes';
+import {
+  DigiviceBezelVariant,
+  lcdAmbience,
+  loadDigiviceBezelVariant,
+  loadLcdAmbienceEnabled,
+  loadSeenUnlockedLcdIds,
+  saveDigiviceBezelVariant,
+  saveLcdAmbienceEnabled,
+  saveSeenUnlockedLcdIds,
+} from './utils/lcdAmbience';
+import { DigiviceExtrasModal } from './components/DigiviceExtrasModal';
+import { CrestFlashOverlay } from './components/CrestFlashOverlay';
+import {
+  HandheldScreenPrefs,
+  MoodDiaryEntry,
+  StampCardState,
+  StepCounterState,
+  TrainingStreakState,
+  addSteps,
+  claimTodayStamp,
+  ensureTodayDiaryEntry,
+  loadMoodDiary,
+  loadSceneJukeboxPins,
+  loadScreenPrefs,
+  loadStampState,
+  loadStepState,
+  loadTrainingStreak,
+  recordTrainingStreak,
+  recordTravelStop,
+  saveSceneJukeboxPin,
+  saveScreenPrefs,
+} from './utils/handheldExtras';
 import {
   advancePartnerWish,
   advanceWantedContractsFromBattle,
@@ -394,6 +451,24 @@ function readInitialFreePlayBootstrap(): {
 export default function App() {
   const [dayNightPref, setDayNightPref] = useState<DayNightPreference>(() => loadDayNightPref());
   const [isNightMode, setIsNightMode] = useState<boolean>(() => resolveNightMode(loadDayNightPref()));
+  const [bezelVariant, setBezelVariant] = useState<DigiviceBezelVariant>(() => loadDigiviceBezelVariant());
+  const [lcdAmbienceEnabled, setLcdAmbienceEnabled] = useState<boolean>(() => loadLcdAmbienceEnabled());
+  const [newlyUnlockedLcd, setNewlyUnlockedLcd] = useState<LcdThemeSpec | null>(null);
+  const [isExtrasOpen, setIsExtrasOpen] = useState<boolean>(false);
+  const [screenPrefs, setScreenPrefs] = useState<HandheldScreenPrefs>(() => loadScreenPrefs());
+  const [stepState, setStepState] = useState<StepCounterState>(() => loadStepState());
+  const [stampState, setStampState] = useState<StampCardState>(() => loadStampState());
+  const [diaryEntries, setDiaryEntries] = useState<MoodDiaryEntry[]>(() => loadMoodDiary());
+  const [trainingStreak, setTrainingStreak] = useState<TrainingStreakState>(() => loadTrainingStreak());
+  const [sceneJukeboxPins, setSceneJukeboxPins] = useState<Record<string, JukeboxTrackId | null>>(() =>
+    loadSceneJukeboxPins()
+  );
+  const [evoCrestFlash, setEvoCrestFlash] = useState<{
+    crest: string;
+    headline: string;
+    subline: string;
+    isMega: boolean;
+  } | null>(null);
   const initialFreePlayRef = useRef<ReturnType<typeof readInitialFreePlayBootstrap> | null>(null);
   if (initialFreePlayRef.current === null) {
     initialFreePlayRef.current = readInitialFreePlayBootstrap();
@@ -592,6 +667,7 @@ export default function App() {
   const [isRhythmBlitzOpen, setIsRhythmBlitzOpen] = useState<boolean>(false);
   const [isFirewallBreakerOpen, setIsFirewallBreakerOpen] = useState<boolean>(false);
   const [isFishingOpen, setIsFishingOpen] = useState<boolean>(false);
+  const [isExcavationOpen, setIsExcavationOpen] = useState<boolean>(false);
   const [pendingSparLegendId, setPendingSparLegendId] = useState<string | null>(null);
   const [pendingOutbreakBattle, setPendingOutbreakBattle] = useState<boolean>(false);
   const [isMasteryModalOpen, setIsMasteryModalOpen] = useState<boolean>(false);
@@ -902,15 +978,20 @@ export default function App() {
     }
   };
 
-  // Save to localStorage (isolated from normal Digivice save while Free-Play Sandbox is active)
+  // Register lifecycle listeners so pending local saves flush synchronously on hide/unload
+  const lowPriorityLocalSaveRef = useRef<boolean>(false);
+  useEffect(() => registerLocalSaveLifecycleListeners(), []);
+
+  // Debounced, idle-scheduled localStorage save (isolated while Free-Play Sandbox is active)
   useEffect(() => {
-    try {
-      if (isFreePlayActive) {
-        localStorage.setItem(FREEPLAY_ACTIVE_KEY, JSON.stringify(pet));
-      } else {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(pet));
-      }
-    } catch (e) {}
+    const targetKey = isFreePlayActive ? FREEPLAY_ACTIVE_KEY : STORAGE_KEY;
+    const isIdleTick = lowPriorityLocalSaveRef.current;
+    lowPriorityLocalSaveRef.current = false;
+    scheduleLocalSave(
+      targetKey,
+      pet,
+      isIdleTick ? { debounceMs: 5000, maxWaitMs: 15000 } : undefined
+    );
   }, [pet, isFreePlayActive]);
 
   const buildCloudSaveFingerprint = (p: PetState) =>
@@ -1007,9 +1088,7 @@ export default function App() {
     lastWrittenClientAtRef.current = snap.clientUpdatedAt || Date.now();
     dirtyCloudSaveRef.current = false;
     setPet(hydrated);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
-    } catch {}
+    writeLocalSaveImmediate(STORAGE_KEY, hydrated);
     const syncTs = snap.serverUpdatedAtMs || snap.clientUpdatedAt || Date.now();
     setLastCloudSyncAt(syncTs);
     setLastSyncedMeta(uid, snap.clientUpdatedAt || syncTs);
@@ -1358,15 +1437,34 @@ export default function App() {
         const { regenMult } = getRoomFurnitureSynergies(prev.placedFurniture);
         const modRegenMult = getHardwareModBonuses(prev).regenMult;
         const quirkRegenMult = getQuirkCombatAndCareBonuses(prev).regenMult;
+        const jukeboxRegenMult = getActiveJukeboxBuffs(prev).restRegenMult;
         const res = advanceCareState(
           prev,
           now,
           effectiveMaxHp,
-          regenMult * modRegenMult * quirkRegenMult
+          regenMult * modRegenMult * quirkRegenMult * jukeboxRegenMult
         );
         lastStepEventsRef.current = res.events;
         const weatherStep = advanceDynamicWeather(res.nextPet, now);
-        return advanceWeatherHappiness(weatherStep.nextPet, now);
+        const finalPet = advanceWeatherHappiness(weatherStep.nextPet, now);
+        const nothingVisibleChanged =
+          finalPet.hunger === prev.hunger &&
+          finalPet.energy === prev.energy &&
+          finalPet.currentHp === prev.currentHp &&
+          finalPet.poopCount === prev.poopCount &&
+          finalPet.happiness === prev.happiness &&
+          finalPet.discipline === prev.discipline &&
+          finalPet.isSick === prev.isSick &&
+          finalPet.lightsOff === prev.lightsOff &&
+          finalPet.isSleeping === prev.isSleeping &&
+          finalPet.careMistakes === prev.careMistakes &&
+          finalPet.roomWeather === prev.roomWeather &&
+          finalPet.isDead === prev.isDead &&
+          finalPet.careCallStartedAt === prev.careCallStartedAt &&
+          finalPet.sleepCallStartedAt === prev.sleepCallStartedAt &&
+          finalPet.companionSystems === prev.companionSystems;
+        lowPriorityLocalSaveRef.current = nothingVisibleChanged;
+        return finalPet;
       });
     };
 
@@ -1379,6 +1477,17 @@ export default function App() {
     return () => {
       clearInterval(careInterval);
       document.removeEventListener('visibilitychange', onVisibilityCareSync);
+    };
+  }, []);
+
+  // Partner Pixel Jukebox WebAudio synth loop
+  useEffect(() => {
+    jukeboxSynth.sync(pet.companionSystems?.jukeboxTrackId, isMuted);
+  }, [pet.companionSystems?.jukeboxTrackId, isMuted]);
+
+  useEffect(() => {
+    return () => {
+      jukeboxSynth.stop();
     };
   }, []);
 
@@ -1421,6 +1530,11 @@ export default function App() {
       lastStepEventsRef.current.wokeUpMorning = false;
       sound.playButton();
       showNotification(`☀️ Good morning! ${monName} woke up refreshed at 7:00 AM!`);
+    }
+    if (lastStepEventsRef.current?.wokeUpFromNap) {
+      lastStepEventsRef.current.wokeUpFromNap = false;
+      sound.playButton();
+      showNotification(`☀️ ${monName} woke up refreshed from their nap (40% Energy)!`);
     }
 
     if (pet.isDead && !tracker.isDead) {
@@ -1602,7 +1716,8 @@ export default function App() {
   useEffect(() => {
     if (!evoTiming.missedDeadline || pet.evolutionLocked || pet.isDead) return;
     sound.playAlert();
-    const monName = pet.nickname?.trim() || currentSpecies?.name || 'Digimon';
+    const tamerName = pet.playerName?.trim() || 'Tamer';
+    const monName = currentSpecies?.name || pet.nickname?.trim() || 'Digimon';
     setPet((prev) => {
       if (prev.evolutionLocked || prev.isDead) return prev;
       return {
@@ -1610,8 +1725,13 @@ export default function App() {
         evolutionLocked: true,
       };
     });
-    showNotification(`🔒 Evolution window expired! ${monName} missed the requirements and can no longer evolve.`);
-  }, [evoTiming.missedDeadline, pet.evolutionLocked, pet.isDead, pet.nickname, currentSpecies?.name]);
+    setHudAction({
+      pose: 'standing',
+      nonce: Date.now() + Math.random(),
+      microMood: 'shiver',
+      speech: `Sorry ${tamerName}, I wasn't able to digivolve this time. Looks like I'll be staying a ${monName} until I re-hatch.`,
+    });
+  }, [evoTiming.missedDeadline, pet.evolutionLocked, pet.isDead, pet.playerName, pet.nickname, currentSpecies?.name]);
 
   // Evolution Trigger (supports silent in-place updates while overlay is active)
   const triggerEvolution = (targetSpeciesId?: string, opts?: { silentForOverlay?: boolean }) => {
@@ -1621,6 +1741,13 @@ export default function App() {
 
     const prevName = currentSpecies?.name || pet.nickname || 'Digimon';
     const target = DIGIMON_DATABASE[targetId];
+
+    setEvoCrestFlash({
+      crest: target.crest || currentSpecies?.crest || 'courage',
+      headline: target.stage === 'mega' ? 'MEGA DIGIVOLVE!' : 'DIGIVOLVE!',
+      subline: `${prevName} → ${target.name}`,
+      isMega: target.stage === 'mega',
+    });
 
     if (opts?.silentForOverlay) {
       sound.playEvolution();
@@ -2232,6 +2359,15 @@ export default function App() {
     setIsFishingOpen(true);
   };
 
+  const handleOpenExcavation = () => {
+    if (!requireAliveAndHatched()) return;
+    const disturbed = maybeTriggerSleepDisturbance('Ancient Ruins Excavation');
+    if (!disturbed) {
+      sound.playButton();
+    }
+    setIsExcavationOpen(true);
+  };
+
   const clearExitSafetyTimer = () => {
     if (exitSafetyTimerRef.current !== null) {
       window.clearTimeout(exitSafetyTimerRef.current);
@@ -2632,17 +2768,21 @@ export default function App() {
     const nowDate = new Date(now);
     const monName = pet.nickname?.trim() || currentSpecies?.name || 'Digimon';
     const hasFixedBedtime = getStageBedtimeHour(pet.stage, pet.hatchTrait) !== null;
+    const inSleepWindow = isWithinEarlyOrSleepWindow(pet.stage, nowDate, pet.hatchTrait);
+    const isTiredForNap = pet.energy < 40;
 
-    if (!pet.lightsOff && hasFixedBedtime && !isWithinEarlyOrSleepWindow(pet.stage, nowDate, pet.hatchTrait)) {
+    if (!pet.lightsOff && hasFixedBedtime && !inSleepWindow && !isTiredForNap) {
       sound.playAlert();
       showNotification(
-        `⏰ ${monName} isn't sleepy yet! Sleep opens ${formatEarlyBedtimeLabel(pet.stage, pet.hatchTrait)} (up to 3h before bedtime).`
+        `⏰ ${monName} isn't sleepy yet! Sleep opens ${formatEarlyBedtimeLabel(pet.stage, pet.hatchTrait)} (or nap anytime below 40% Energy).`
       );
       return;
     }
 
     sound.playButton();
     const nextLightsOff = !pet.lightsOff;
+    const startingNap = nextLightsOff && !inSleepWindow && isTiredForNap;
+    const nextNapTarget = startingNap ? 40 : null;
     setPet((prev) =>
       bumpRaisingHabit(
         {
@@ -2654,13 +2794,19 @@ export default function App() {
           lastHungerDropAt: now,
           lastPoopAt: now,
           lastEnergyRegenAt: now,
+          companionSystems: {
+            ...(prev.companionSystems || {}),
+            napTargetEnergy: nextNapTarget,
+          },
         },
         'nightCareActions',
         1
       )
     );
     showNotification(
-      nextLightsOff
+      startingNap
+        ? `😴 Lights OFF — ${monName} is napping until 40% Energy!`
+        : nextLightsOff
         ? `🌙 Lights OFF — ${monName} is resting until 7:00 AM!`
         : `☀️ Lights ON — ${monName} woke up!`
     );
@@ -3035,6 +3181,20 @@ export default function App() {
           ? Math.min(outcome.nextStats.maxHp, prev.currentHp + maxHpGain)
           : prev.currentHp;
 
+      const biomeBonus = getActiveBiomeBonus(prev, prevSpecies);
+      const streakRes = recordTrainingStreak();
+      setTrainingStreak({ count: streakRes.count, lastDateKey: new Date().toISOString().slice(0, 10) });
+      const baseTrainBits = (success ? 25 : 10) + (hyperZoneBoost ? 20 : 0);
+      const biomeTrainBonusBits =
+        biomeBonus?.active && biomeBonus.trainingBonusPct > 0
+          ? Math.max(1, Math.round((baseTrainBits * biomeBonus.trainingBonusPct) / 100))
+          : 0;
+      const hotStreakBonusBits =
+        streakRes.hotStreak && streakRes.bonusPct > 0
+          ? Math.max(1, Math.round((baseTrainBits * streakRes.bonusPct) / 100))
+          : 0;
+      const biomeHappyBonus = biomeBonus?.active ? biomeBonus.happinessBonus : 0;
+
       const trainedPet: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
@@ -3047,10 +3207,17 @@ export default function App() {
         weight: Math.max(10, prev.weight - (success ? 2 : 1)),
         happiness: Math.max(
           0,
-          Math.min(100, prev.happiness + (success ? 15 : 6) + (hyperZoneBoost ? 5 : 0) + weatherSpec.trainingHappinessBonus)
+          Math.min(
+            100,
+            prev.happiness +
+              (success ? 15 : 6) +
+              (hyperZoneBoost ? 5 : 0) +
+              weatherSpec.trainingHappinessBonus +
+              biomeHappyBonus
+          )
         ),
         discipline: Math.min(100, (prev.discipline ?? 50) + (success ? 5 : 2)),
-        digiBits: prev.digiBits + (success ? 25 : 10) + (hyperZoneBoost ? 20 : 0),
+        digiBits: prev.digiBits + baseTrainBits + biomeTrainBonusBits + hotStreakBonusBits,
         battleStats: outcome.nextStats,
         currentHp: nextCurrentHp,
         learnedAttackIds: nextLearned,
@@ -3144,13 +3311,22 @@ export default function App() {
 
   const handleSparringComplete = (result: ReflexSparringResult) => {
     const now = Date.now();
+    const initJuke = getActiveJukeboxBuffs(petRef.current);
+    const initPerks = getAccountTitleAndDigidexPerks(petRef.current);
+    const displaySpd = Math.max(1, Math.round(result.speedGain * initJuke.trainingMult * initPerks.trainingMult));
+    const displayOff = Math.max(1, Math.round(result.offenseGain * initJuke.trainingMult * initPerks.trainingMult));
+    const displayBits = Math.round(result.bitsEarned * initJuke.minigameBitsMult * initPerks.minigameBitsMult);
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const base = getEffectiveBattleStats(prev, speciesObj);
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const perks = getAccountTitleAndDigidexPerks(prev);
+      const trainMult = jukebox.trainingMult * perks.trainingMult;
+      const bitsGain = Math.round(result.bitsEarned * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const nextStats = {
         ...base,
-        speed: base.speed + result.speedGain,
-        offense: base.offense + result.offenseGain,
+        speed: base.speed + Math.max(1, Math.round(result.speedGain * trainMult)),
+        offense: base.offense + Math.max(1, Math.round(result.offenseGain * trainMult)),
       };
       const sparPet: PetState = {
         ...prev,
@@ -3160,7 +3336,7 @@ export default function App() {
         energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         happiness: Math.min(100, prev.happiness + result.happinessGain),
-        digiBits: prev.digiBits + result.bitsEarned,
+        digiBits: prev.digiBits + bitsGain,
         dpPoints: prev.dpPoints + Math.max(4, Math.round(result.score / 25)),
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
@@ -3173,21 +3349,30 @@ export default function App() {
       ).nextPet;
     });
     showNotification(
-      `⚡ Reflex Sparring Complete! +${result.speedGain} SPD, +${result.offenseGain} OFF, +${result.bitsEarned} Bits (Combo x${result.bestCombo})`
+      `⚡ Reflex Sparring Complete! +${displaySpd} SPD, +${displayOff} OFF, +${displayBits} Bits (Combo x${result.bestCombo})`
     );
   };
 
   const handleDataDashComplete = (result: DataDashResult) => {
     const now = Date.now();
+    const initJuke = getActiveJukeboxBuffs(petRef.current);
+    const initPerks = getAccountTitleAndDigidexPerks(petRef.current);
+    const displaySpd = Math.max(1, Math.round(result.speedGain * initJuke.trainingMult * initPerks.trainingMult));
+    const displayOff = Math.max(1, Math.round(result.offenseGain * initJuke.trainingMult * initPerks.trainingMult));
+    const displayBits = Math.round(result.bitsEarned * initJuke.minigameBitsMult * initPerks.minigameBitsMult);
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const base = getEffectiveBattleStats(prev, speciesObj);
+      const hwMods = getHardwareModBonuses(prev);
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const perks = getAccountTitleAndDigidexPerks(prev);
+      const trainMult = jukebox.trainingMult * perks.trainingMult;
+      const bitsGain = Math.round(result.bitsEarned * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const nextStats = {
         ...base,
-        speed: base.speed + result.speedGain,
-        offense: base.offense + result.offenseGain,
+        speed: base.speed + Math.max(1, Math.round(result.speedGain * trainMult)),
+        offense: base.offense + Math.max(1, Math.round(result.offenseGain * trainMult)),
       };
-      const hwMods = getHardwareModBonuses(prev);
       const updated: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
@@ -3195,10 +3380,16 @@ export default function App() {
         effort: Math.min(10, (prev.effort ?? 0) + result.effortGain),
         energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
-        digiBits: prev.digiBits + result.bitsEarned,
+        digiBits: prev.digiBits + bitsGain,
         battleExp:
           (prev.battleExp ?? 0) +
-          Math.round(result.battleExpGain * getLegacyBonusExpMult(prev) * hwMods.expMult),
+          Math.round(
+            result.battleExpGain *
+              getLegacyBonusExpMult(prev) *
+              hwMods.expMult *
+              jukebox.battleExpMult *
+              perks.battleExpMult
+          ),
         dpPoints: prev.dpPoints + Math.max(4, Math.round(result.score / 30)),
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
@@ -3212,25 +3403,42 @@ export default function App() {
     sound.playVictory();
     triggerHaptic('success');
     showNotification(
-      `💨 Data Dash Complete! Score ${result.score} · +${result.speedGain} SPD, +${result.offenseGain} OFF, +${result.bitsEarned} Bits!`
+      `💨 Data Dash Complete! Score ${result.score} · +${displaySpd} SPD, +${displayOff} OFF, +${displayBits} Bits!`
     );
   };
 
   const handleRhythmBlitzComplete = (result: RhythmBlitzResult) => {
     const now = Date.now();
     const hwNow = getHardwareModBonuses(petRef.current);
-    const displayBrains = Math.max(1, Math.round(result.brainsGain * hwNow.trainingMult));
-    const displaySpeed = Math.max(1, Math.round(result.spdGain * hwNow.trainingMult));
+    const jukeNow = getActiveJukeboxBuffs(petRef.current);
+    const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
+    const displayBrains = Math.max(
+      1,
+      Math.round(result.brainsGain * hwNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult)
+    );
+    const displaySpeed = Math.max(
+      1,
+      Math.round(result.spdGain * hwNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult)
+    );
+    const displayBits = Math.round(result.bitsGain * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
     const effortGain = result.rankLabel === 'S' ? 2 : 1;
     const happinessGain = result.rankLabel === 'S' ? 12 : result.rankLabel === 'A' ? 9 : 6;
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const base = getEffectiveBattleStats(prev, speciesObj);
       const hwMods = getHardwareModBonuses(prev);
-      const brainsGain = Math.max(1, Math.round(result.brainsGain * hwMods.trainingMult));
-      const speedGain = Math.max(1, Math.round(result.spdGain * hwMods.trainingMult));
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const perks = getAccountTitleAndDigidexPerks(prev);
+      const trainMult = hwMods.trainingMult * jukebox.trainingMult * perks.trainingMult;
+      const brainsGain = Math.max(1, Math.round(result.brainsGain * trainMult));
+      const speedGain = Math.max(1, Math.round(result.spdGain * trainMult));
+      const bitsGain = Math.round(result.bitsGain * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const expGain = Math.round(
-        result.expGain * getLegacyBonusExpMult(prev) * hwMods.expMult
+        result.expGain *
+          getLegacyBonusExpMult(prev) *
+          hwMods.expMult *
+          jukebox.battleExpMult *
+          perks.battleExpMult
       );
       const nextStats = {
         ...base,
@@ -3245,7 +3453,7 @@ export default function App() {
         energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         happiness: Math.min(100, prev.happiness + happinessGain),
-        digiBits: prev.digiBits + result.bitsGain,
+        digiBits: prev.digiBits + bitsGain,
         battleExp: (prev.battleExp ?? 0) + expGain,
         dpPoints: prev.dpPoints + Math.max(5, Math.round(result.score / 28)),
         battleStats: nextStats,
@@ -3264,7 +3472,7 @@ export default function App() {
     sound.playVictory();
     triggerHaptic('success');
     showNotification(
-      `🎵 Rhythm Blitz Score ${result.score}! +${displayBrains} BRN, +${displaySpeed} SPD, +${result.bitsGain} Bits${result.shardsGained > 0 ? `, +${result.shardsGained} Shards` : ''}!`
+      `🎵 Rhythm Blitz Score ${result.score}! +${displayBrains} BRN, +${displaySpeed} SPD, +${displayBits} Bits${result.shardsGained > 0 ? `, +${result.shardsGained} Shards` : ''}!`
     );
   };
 
@@ -3272,9 +3480,13 @@ export default function App() {
     const now = Date.now();
     const hwNow = getHardwareModBonuses(petRef.current);
     const quirkNow = getQuirkCombatAndCareBonuses(petRef.current);
-    const trainScale = hwNow.trainingMult * quirkNow.trainingMult;
+    const jukeNow = getActiveJukeboxBuffs(petRef.current);
+    const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
+    const trainScale =
+      hwNow.trainingMult * quirkNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult;
     const displayBrains = Math.max(1, Math.round(result.brainsGain * trainScale));
     const displayDefense = Math.max(1, Math.round(result.defenseGain * trainScale));
+    const displayBits = Math.round(result.bitsGain * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
     const effortGain = result.rankLabel === 'S' ? 2 : 1;
     const happinessGain = result.rankLabel === 'S' ? 12 : result.rankLabel === 'A' ? 9 : 6;
 
@@ -3283,11 +3495,19 @@ export default function App() {
       const base = getEffectiveBattleStats(prev, speciesObj);
       const hwMods = getHardwareModBonuses(prev);
       const quirkBonuses = getQuirkCombatAndCareBonuses(prev);
-      const mult = hwMods.trainingMult * quirkBonuses.trainingMult;
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const perks = getAccountTitleAndDigidexPerks(prev);
+      const mult =
+        hwMods.trainingMult * quirkBonuses.trainingMult * jukebox.trainingMult * perks.trainingMult;
       const brainsGain = Math.max(1, Math.round(result.brainsGain * mult));
       const defenseGain = Math.max(1, Math.round(result.defenseGain * mult));
+      const bitsGain = Math.round(result.bitsGain * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const expGain = Math.round(
-        result.expGain * getLegacyBonusExpMult(prev) * hwMods.expMult
+        result.expGain *
+          getLegacyBonusExpMult(prev) *
+          hwMods.expMult *
+          jukebox.battleExpMult *
+          perks.battleExpMult
       );
       const nextStats = {
         ...base,
@@ -3302,7 +3522,7 @@ export default function App() {
         energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         happiness: Math.min(100, prev.happiness + happinessGain),
-        digiBits: prev.digiBits + result.bitsGain,
+        digiBits: prev.digiBits + bitsGain,
         battleExp: (prev.battleExp ?? 0) + expGain,
         dpPoints: prev.dpPoints + Math.max(5, Math.round(result.score / 28)),
         battleStats: nextStats,
@@ -3322,17 +3542,23 @@ export default function App() {
     sound.playVictory();
     triggerHaptic('success');
     showNotification(
-      `🛡️ Firewall Breaker (${result.boardsCleared} Cleared)! +${displayBrains} BRN, +${displayDefense} DEF, +${result.bitsGain} Bits${result.shardsGained > 0 ? `, +${result.shardsGained} Shards` : ''}!`
+      `🛡️ Firewall Breaker (${result.boardsCleared} Cleared)! +${displayBrains} BRN, +${displayDefense} DEF, +${displayBits} Bits${result.shardsGained > 0 ? `, +${result.shardsGained} Shards` : ''}!`
     );
   };
 
   const handleFishingComplete = (result: DigitalFishingResult) => {
     const now = Date.now();
+    const jukeNow = getActiveJukeboxBuffs(petRef.current);
+    const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
+    const displayBits = Math.round(result.bitsGain * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
     setPet((prev) => {
       const prevRec = prev.companionSystems?.fishingRecord;
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const perks = getAccountTitleAndDigidexPerks(prev);
+      const bitsGain = Math.round(result.bitsGain * jukebox.minigameBitsMult * perks.minigameBitsMult);
       return {
         ...prev,
-        digiBits: prev.digiBits + result.bitsGain,
+        digiBits: prev.digiBits + bitsGain,
         sirloinStock: (prev.sirloinStock ?? 0) + result.sirloinGain,
         bigMeatStock: prev.bigMeatStock + result.meatGain,
         mushroomStock: (prev.mushroomStock ?? 0) + result.mushroomGain,
@@ -3363,7 +3589,7 @@ export default function App() {
       triggerHaptic('medium');
     }
     showNotification(
-      `🎣 Digital Lake (${result.score} pts): +${result.bitsGain} Bits${
+      `🎣 Digital Lake (${result.score} pts): +${displayBits} Bits${
         result.shardsGain > 0 ? `, +${result.shardsGain} Shards` : ''
       }${result.coresGain > 0 ? `, +${result.coresGain} Boss Core!` : ''}${
         result.unlockedSecretBento ? ' · Unlocked Lakefront Sushi Platter!' : ''
@@ -3398,19 +3624,27 @@ export default function App() {
 
   const handleFoodGameComplete = (_score: number, meatEarned: number, vitaminsEarned: number, coinsEarned: number) => {
     const now = Date.now();
-    setPet((prev) => ({
-      ...prev,
-      bigMeatStock: prev.bigMeatStock + meatEarned,
-      vitaminStock: prev.vitaminStock + vitaminsEarned,
-      digiBits: prev.digiBits + coinsEarned,
-      hunger: Math.min(100, prev.hunger + 30),
-      happiness: Math.min(100, prev.happiness + 20),
-      stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
-      effort: Math.min(10, (prev.effort ?? 0) + 2),
-      dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
-    }));
+    const jukeNow = getActiveJukeboxBuffs(petRef.current);
+    const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
+    const displayCoins = Math.round(coinsEarned * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
+    setPet((prev) => {
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const perks = getAccountTitleAndDigidexPerks(prev);
+      const bitsGain = Math.round(coinsEarned * jukebox.minigameBitsMult * perks.minigameBitsMult);
+      return {
+        ...prev,
+        bigMeatStock: prev.bigMeatStock + meatEarned,
+        vitaminStock: prev.vitaminStock + vitaminsEarned,
+        digiBits: prev.digiBits + bitsGain,
+        hunger: Math.min(100, prev.hunger + 30),
+        happiness: Math.min(100, prev.happiness + 20),
+        stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
+        effort: Math.min(10, (prev.effort ?? 0) + 2),
+        dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
+      };
+    });
     const vitText = vitaminsEarned > 0 ? `, +${vitaminsEarned} Vitamin${vitaminsEarned === 1 ? '' : 's'} 💊` : '';
-    showNotification(`Feast Over! +2 Effort, +${meatEarned} Big Meat 🍖${vitText} & +${coinsEarned} Bits 🪙!`);
+    showNotification(`Feast Over! +2 Effort, +${meatEarned} Big Meat 🍖${vitText} & +${displayCoins} Bits 🪙!`);
   };
 
   const triggerRankUpCelebration = (newRank: number, newTitle: string) => {
@@ -3694,23 +3928,36 @@ export default function App() {
     assistUses,
     moveUsageCounts,
     won,
+    enemyName,
     enemySpeciesId,
     enemyAttribute,
     recoveryUsed,
     remainingHpPct,
+    combosTriggered,
+    twinStrikesTriggered,
+    maxSingleHit,
+    lowestHpPct,
+    miracleUsed,
   }: {
     perfectHits?: number;
     assistUses?: number;
     moveUsageCounts?: Record<string, number>;
     won?: boolean;
+    enemyName?: string;
     enemySpeciesId?: string;
     enemyAttribute?: string;
     recoveryUsed?: number;
     remainingHpPct?: number;
+    combosTriggered?: number;
+    twinStrikesTriggered?: number;
+    maxSingleHit?: number;
+    lowestHpPct?: number;
+    miracleUsed?: boolean;
   }) => {
     const hasMoveUses = Boolean(moveUsageCounts && Object.keys(moveUsageCounts).length > 0);
     const hasContractMeta = won !== undefined || (perfectHits ?? 0) > 0;
-    if (!perfectHits && !assistUses && !hasMoveUses && !hasContractMeta) return;
+    const hasHighlightMeta = Boolean(won && (maxSingleHit || combosTriggered || twinStrikesTriggered || miracleUsed || typeof lowestHpPct === 'number'));
+    if (!perfectHits && !assistUses && !hasMoveUses && !hasContractMeta && !hasHighlightMeta) return;
     const now = Date.now();
     setPet((prev) => {
       let nextPet = prev;
@@ -3744,6 +3991,24 @@ export default function App() {
           },
           now
         ).nextPet;
+      }
+      if (hasHighlightMeta) {
+        const sp = DIGIMON_DATABASE[nextPet.currentSpeciesId];
+        nextPet = evaluateAndRecordBattleHighlight(nextPet, {
+          mode: 'colosseum',
+          opponentName: enemyName || DIGIMON_DATABASE[enemySpeciesId || '']?.name || 'Colosseum Rival',
+          opponentSpeciesId: enemySpeciesId,
+          partnerName: nextPet.nickname?.trim() || sp?.name || 'Partner',
+          speciesId: nextPet.currentSpeciesId,
+          stage: nextPet.stage,
+          won: Boolean(won),
+          lowestHpPct: typeof lowestHpPct === 'number' ? lowestHpPct : Math.round((remainingHpPct ?? 1) * 100),
+          maxSingleHit: maxSingleHit ?? 0,
+          combosTriggered: combosTriggered ?? 0,
+          twinStrikesTriggered: twinStrikesTriggered ?? 0,
+          miracleUsed: Boolean(miracleUsed),
+          timestamp: now,
+        });
       }
       return nextPet;
     });
@@ -3860,8 +4125,14 @@ export default function App() {
 
       const hwMods = getHardwareModBonuses(prev);
       const crestTree = getCrestMasteryBonuses(prev);
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const accountPerks = getAccountTitleAndDigidexPerks(prev);
       const advExp = Math.round(
-        (result.strengthGained * 10 + result.dpGained) * getLegacyBonusExpMult(prev) * hwMods.expMult
+        (result.strengthGained * 10 + result.dpGained) *
+          getLegacyBonusExpMult(prev) *
+          hwMods.expMult *
+          jukebox.battleExpMult *
+          accountPerks.battleExpMult
       );
       const advBonusShard =
         result.won && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
@@ -3957,6 +4228,28 @@ export default function App() {
       ).nextPet;
       nextPetState = consumeMealBuffBattleCharge(nextPetState);
       nextPetState = consumeXOverclockBattleCharge(nextPetState);
+      if (result.won) {
+        nextPetState = evaluateAndRecordBattleHighlight(nextPetState, {
+          mode: 'adventure',
+          opponentName: result.opponentName || `Wave ${result.waveNumber} Opponent`,
+          opponentSpeciesId: result.opponentSpeciesId,
+          partnerName: nextPetState.nickname?.trim() || speciesObj?.name || 'Partner',
+          speciesId: nextPetState.currentSpeciesId,
+          stage: nextPetState.stage,
+          won: true,
+          lowestHpPct:
+            typeof result.lowestHpPct === 'number'
+              ? result.lowestHpPct
+              : maxHp > 0
+              ? Math.round((healedFinalHp / maxHp) * 100)
+              : 100,
+          maxSingleHit: result.maxSingleHit ?? 0,
+          combosTriggered: result.combosTriggered ?? 0,
+          twinStrikesTriggered: result.twinStrikesTriggered ?? 0,
+          miracleUsed: Boolean(result.miracleUsed),
+          timestamp: now,
+        });
+      }
       if (result.won) {
         nextPetState = bumpRaisingHabit(nextPetState, 'colosseumWins', 1);
         nextPetState = advancePartnerWish(nextPetState, 'win_battle', undefined, now).nextPet;
@@ -4843,8 +5136,14 @@ export default function App() {
         : 0;
     const spireLuckyShard =
       spireWins > 0 && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
+    const spireJuke = getActiveJukeboxBuffs(current);
+    const spirePerks = getAccountTitleAndDigidexPerks(current);
     const scaledSpireExp = Math.round(
-      result.battleExpEarned * getLegacyBonusExpMult(current) * hwMods.expMult
+      result.battleExpEarned *
+        getLegacyBonusExpMult(current) *
+        hwMods.expMult *
+        spireJuke.battleExpMult *
+        spirePerks.battleExpMult
     );
     const scrollDrops = (result.skillScrollIds || []).filter((id) => Boolean(SKILL_SCROLL_MAP[id]));
 
@@ -4894,6 +5193,21 @@ export default function App() {
     nextPet = consumeXOverclockBattleCharge(nextPet);
     if (spireWins > 0) {
       nextPet = advancePartnerWish(nextPet, 'win_battle', undefined, now).nextPet;
+      nextPet = evaluateAndRecordBattleHighlight(nextPet, {
+        mode: 'spire',
+        opponentName: `Spire Floor ${result.highestFloorReached} Guardian`,
+        partnerName: current.nickname?.trim() || speciesObj?.name || 'Partner',
+        speciesId: current.currentSpeciesId,
+        stage: current.stage,
+        won: true,
+        lowestHpPct: typeof result.lowestHpPct === 'number' ? result.lowestHpPct : 50,
+        maxSingleHit: result.maxSingleHit ?? 0,
+        combosTriggered: result.combosTriggered ?? 0,
+        twinStrikesTriggered: result.twinStrikesTriggered ?? 0,
+        miracleUsed: Boolean(result.miracleUsed),
+        spireFloor: result.highestFloorReached,
+        timestamp: now,
+      });
     }
     if (result.highestFloorReached >= 3 && speciesObj) {
       nextPet = appendDigiMemory(nextPet, {
@@ -4934,8 +5248,14 @@ export default function App() {
     const speciesObj = DIGIMON_DATABASE[petRef.current.currentSpeciesId];
     const gpScrolls = (result.skillScrollIds || []).filter((id) => Boolean(SKILL_SCROLL_MAP[id]));
     const gpHwMods = getHardwareModBonuses(petRef.current);
+    const gpJuke = getActiveJukeboxBuffs(petRef.current);
+    const gpPerks = getAccountTitleAndDigidexPerks(petRef.current);
     const scaledGpExp = Math.round(
-      result.battleExpEarned * getLegacyBonusExpMult(petRef.current) * gpHwMods.expMult
+      result.battleExpEarned *
+        getLegacyBonusExpMult(petRef.current) *
+        gpHwMods.expMult *
+        gpJuke.battleExpMult *
+        gpPerks.battleExpMult
     );
 
     setPet((prev) => {
@@ -4949,6 +5269,8 @@ export default function App() {
       const prevTitles = prev.companionSystems?.grandPrixTitlesWon ?? 0;
       const prevBest = prev.companionSystems?.grandPrixBestRound ?? 0;
       const hwMods = getHardwareModBonuses(prev);
+      const jukebox = getActiveJukeboxBuffs(prev);
+      const perks = getAccountTitleAndDigidexPerks(prev);
       const gpBonusShard =
         gpWins > 0 && hwMods.shardDropChance > 0 && Math.random() < hwMods.shardDropChance ? 1 : 0;
 
@@ -4957,7 +5279,13 @@ export default function App() {
         digiBits: prev.digiBits + result.bitsEarned,
         battleExp:
           (prev.battleExp ?? 0) +
-          Math.round(result.battleExpEarned * getLegacyBonusExpMult(prev) * hwMods.expMult),
+          Math.round(
+            result.battleExpEarned *
+              getLegacyBonusExpMult(prev) *
+              hwMods.expMult *
+              jukebox.battleExpMult *
+              perks.battleExpMult
+          ),
         energy: Math.max(0, prev.energy - BATTLE_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         currentHp: nextHp,
@@ -5243,16 +5571,166 @@ export default function App() {
       showNotification(`🔒 Unlock ${spec.name}: ${spec.unlockHint}`);
       return;
     }
+    const pinnedTrack = sceneJukeboxPins[lcdId];
     setPet((prev) => ({
       ...prev,
       companionSystems: {
         ...(prev.companionSystems || {}),
         lcdThemeId: lcdId,
+        ...(pinnedTrack !== undefined ? { jukeboxTrackId: pinnedTrack } : {}),
       },
     }));
     sound.playHappy();
-    showNotification(`🖥️ Switched LCD Theme to ${spec.name}!`);
+    showNotification(
+      pinnedTrack
+        ? `🖥️ Switched to ${spec.name} (Auto-playing pinned track!)`
+        : `🖥️ Switched LCD Theme to ${spec.name}!`
+    );
   };
+
+  const handleChangeScreenPrefs = (next: HandheldScreenPrefs) => {
+    setScreenPrefs(next);
+    saveScreenPrefs(next);
+  };
+
+  const handlePinSceneJukebox = (sceneId: string, trackId: JukeboxTrackId | null) => {
+    saveSceneJukeboxPin(sceneId, trackId);
+    setSceneJukeboxPins((prev) => ({ ...prev, [sceneId]: trackId }));
+    if (getActiveLcdThemeSpec(petRef.current).id === sceneId) {
+      handleSelectJukeboxTrack(trackId);
+    }
+  };
+
+  const handleAddSteps = (delta: number) => {
+    const res = addSteps(delta);
+    setStepState(res.next);
+    if (res.unlockedMilestone) {
+      const m = res.unlockedMilestone;
+      setPet((prev) => ({
+        ...prev,
+        digiBits: prev.digiBits + m.bits,
+        tamerProfile: bumpBondScore(prev.tamerProfile, m.bond, Date.now()),
+      }));
+      sound.playHappy();
+      showNotification(`👟 Step Milestone "${m.label}"! +${m.bits} Bits & +${m.bond} Bond!`);
+    }
+  };
+
+  const handleClaimDailyStamp = () => {
+    const res = claimTodayStamp();
+    if (!res.ok) return;
+    setStampState(res.next);
+    setPet((prev) => ({
+      ...prev,
+      digiBits: prev.digiBits + res.bits,
+      tamerProfile: bumpBondScore(prev.tamerProfile, res.bond, Date.now()),
+    }));
+    sound.playHappy();
+    showNotification(
+      res.next.stamps === 7
+        ? `🌟 Day 7 Stamp Jackpot! +${res.bits} Bits & +${res.bond} Bond!`
+        : `📅 Day ${res.next.stamps} Stamp Claimed! +${res.bits} Bits & +${res.bond} Bond!`
+    );
+  };
+
+  const handleTravelToScene = (lcdId: string) => {
+    handleSelectLcdTheme(lcdId);
+    const stop = recordTravelStop(lcdId);
+    if (stop.isFirstToday) {
+      setPet((prev) => ({
+        ...prev,
+        digiBits: prev.digiBits + 15,
+        tamerProfile: bumpBondScore(prev.tamerProfile, 2, Date.now()),
+      }));
+      showNotification('🗺️ Road-Trip Bonus! First visit today: +15 Bits & +2 Bond!');
+    }
+  };
+
+  const handleRivalSpar = (rivalName: string) => {
+    setPet((prev) => ({
+      ...prev,
+      digiBits: prev.digiBits + 25,
+      tamerProfile: bumpBondScore(prev.tamerProfile, 3, Date.now()),
+    }));
+    showNotification(`⚔️ Friendly spar vs ${rivalName}! +25 Bits & +3 Bond!`);
+  };
+
+  // Auto-log nightly Mood Diary postcard for the active partner & biome
+  useEffect(() => {
+    if (pet.stage === 'egg' || pet.isDead) return;
+    const activeScene = getActiveLcdThemeSpec(pet);
+    const updated = ensureTodayDiaryEntry({
+      speciesName: currentSpecies?.name || pet.nickname || 'Partner',
+      biomeName: activeScene.name,
+      trainingCount: pet.trainingCount,
+      battlesWon: pet.battlesWon || 0,
+      happiness: pet.happiness,
+    });
+    setDiaryEntries(updated);
+  }, [pet.stage, pet.isDead, pet.currentSpeciesId, pet.companionSystems?.lcdThemeId, pet.trainingCount, pet.battlesWon, pet.happiness, currentSpecies?.name, pet.nickname]);
+
+  const handleSelectBezelVariant = (variant: DigiviceBezelVariant) => {
+    setBezelVariant(variant);
+    saveDigiviceBezelVariant(variant);
+    sound.playHappy();
+  };
+
+  const handleToggleLcdAmbience = () => {
+    setLcdAmbienceEnabled((prev) => {
+      const next = !prev;
+      saveLcdAmbienceEnabled(next);
+      return next;
+    });
+  };
+
+  // Sync subtle biome ambient soundscape with active LCD scene & sleep state
+  useEffect(() => {
+    const activeLcd = getActiveLcdThemeSpec(pet);
+    const kind =
+      pet.lightsOff || pet.isSleeping
+        ? 'none'
+        : activeLcd.ambienceKind === 'campfire' && !isNightMode
+        ? 'forest'
+        : activeLcd.ambienceKind || 'none';
+    lcdAmbience.setAmbience(kind, lcdAmbienceEnabled, isMuted);
+    return () => {
+      lcdAmbience.stop();
+    };
+  }, [pet.companionSystems?.lcdThemeId, pet.lightsOff, pet.isSleeping, isNightMode, lcdAmbienceEnabled, isMuted]);
+
+  // Detect newly unlocked LCD backgrounds & surface a "Try Now" toast
+  useEffect(() => {
+    const currentUnlocked = LCD_THEME_SPECS.filter((l) => isLcdThemeUnlocked(l.id, pet)).map((l) => l.id);
+    const seen = loadSeenUnlockedLcdIds();
+    if (!seen) {
+      saveSeenUnlockedLcdIds(currentUnlocked);
+      return;
+    }
+    const seenSet = new Set(seen);
+    const fresh = LCD_THEME_SPECS.find(
+      (l) => !seenSet.has(l.id) && currentUnlocked.includes(l.id) && l.category !== 'classic'
+    );
+    if (fresh) {
+      saveSeenUnlockedLcdIds(Array.from(new Set([...seen, ...currentUnlocked])));
+      setNewlyUnlockedLcd(fresh);
+      sound.playVictory();
+    } else if (currentUnlocked.some((id) => !seenSet.has(id))) {
+      saveSeenUnlockedLcdIds(Array.from(new Set([...seen, ...currentUnlocked])));
+    }
+  }, [
+    pet.trainingCount,
+    pet.battlesWon,
+    pet.lifetimeBattlesWon,
+    pet.stage,
+    pet.placedFurniture?.length,
+    pet.tamerProfile?.bondScore,
+    pet.companionSystems?.totalFarmClaims,
+    pet.companionSystems?.trialsCleared,
+    pet.companionSystems?.fishingRecord?.totalCatches,
+    pet.companionSystems?.mastery?.dataDashRuns,
+    pet.companionSystems?.mastery?.rhythmBlitzRuns,
+    pet.companionSystems?.mastery?.firewallRuns,
+  ]);
 
   const handlePlazaPraiseSent = (info: { targetName: string }) => {
     const now = Date.now();
@@ -5325,6 +5803,11 @@ export default function App() {
     damageDealt: number;
     weekKey: string;
     remainingHp: number;
+    combosTriggered?: number;
+    twinStrikesTriggered?: number;
+    maxSingleHit?: number;
+    lowestHpPct?: number;
+    miracleUsed?: boolean;
   }): Promise<WeeklyRaidCompleteSummary | null> => {
     const now = Date.now();
     const initialPet = petRef.current;
@@ -5400,6 +5883,30 @@ export default function App() {
       });
       triggerCelebrationBurst(['#fb7185', '#fbbf24', '#38bdf8', '#ffffff']);
     }
+    if (raidCountedWin || raidOutcome.defeatedBoss || (payload.combosTriggered ?? 0) > 0) {
+      const tpl = getWeeklyRaidBossTemplate(now);
+      finalPet = evaluateAndRecordBattleHighlight(finalPet, {
+        mode: 'raid',
+        opponentName: tpl.eventTitle,
+        opponentSpeciesId: tpl.speciesId,
+        partnerName: current.nickname?.trim() || speciesObj?.name || 'Partner',
+        speciesId: current.currentSpeciesId,
+        stage: current.stage,
+        won: raidCountedWin,
+        lowestHpPct:
+          typeof payload.lowestHpPct === 'number'
+            ? payload.lowestHpPct
+            : maxHp > 0
+            ? Math.round((clampedHp / maxHp) * 100)
+            : 100,
+        maxSingleHit: payload.maxSingleHit ?? 0,
+        combosTriggered: payload.combosTriggered ?? 0,
+        twinStrikesTriggered: payload.twinStrikesTriggered ?? 0,
+        miracleUsed: Boolean(payload.miracleUsed),
+        isRaidKill: raidOutcome.defeatedBoss,
+        timestamp: now,
+      });
+    }
     setPet(finalPet);
 
     if (authUser?.emailVerified) {
@@ -5456,6 +5963,74 @@ export default function App() {
     } else {
       showNotification('Unequipped Special Relic — Standard Matrix active.');
     }
+  };
+
+  const handleTemperSpecialItem = (itemId: SpecialItemId) => {
+    const res = temperRelicOnPet(petRef.current, itemId);
+    if (!res) {
+      sound.playAlert();
+      showNotification('Need more Bits or Data Shards (or Relic is already +5 MAX).');
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    triggerCelebrationBurst(['#fbbf24', '#f59e0b', '#38bdf8', '#ffffff']);
+    showNotification(
+      `⚒️ Tempered ${res.relic.shortName} to +${res.newLevel}!${
+        res.newLevel === 3
+          ? ' Unlocked +15 Start SP!'
+          : res.newLevel === 5
+          ? ' Unlocked +12% Signature DMG & +8% Crit!'
+          : ''
+      }`
+    );
+  };
+
+  const handleSelectJukeboxTrack = (trackId: JukeboxTrackId | null) => {
+    sound.playButton();
+    setPet((prev) => ({
+      ...prev,
+      companionSystems: {
+        ...(prev.companionSystems || {}),
+        jukeboxTrackId: trackId,
+      },
+    }));
+    if (trackId && JUKEBOX_TRACK_MAP[trackId]) {
+      const track = JUKEBOX_TRACK_MAP[trackId];
+      showNotification(`🎵 Jukebox: ${track.name} (${track.buffLabel})`);
+    } else {
+      showNotification('🎵 Jukebox stopped.');
+    }
+  };
+
+  const handleExcavationComplete = (result: AncientExcavationResult) => {
+    const now = Date.now();
+    const preview = completeExcavationRunOnPet(petRef.current, result, now);
+    setPet((prev) => {
+      const { nextPet } = completeExcavationRunOnPet(prev, result, now);
+      return advancePartnerWish(
+        bumpRaisingHabit(nextPet, 'trainingDrills', 1),
+        'train_stat',
+        { statKey: 'brains' },
+        now
+      ).nextPet;
+    });
+    if (result.coresGain > 0 || result.rareRelicsFound > 0) {
+      sound.playVictory();
+      triggerHaptic('success');
+      triggerCelebrationBurst(['#fbbf24', '#f97316', '#22d3ee', '#ffffff']);
+    } else {
+      sound.playSuccess();
+      triggerHaptic('medium');
+    }
+    showNotification(
+      `⛏️ Ancient Ruins (${result.score} pts): +${preview.finalBitsGain} Bits${
+        result.shardsGain > 0 ? `, +${result.shardsGain} Shards` : ''
+      }${result.coresGain > 0 ? `, +${result.coresGain} Boss Core!` : ''}${
+        result.rareRelicsFound > 0 ? ` · ${result.rareRelicsFound} Rare Vault${result.rareRelicsFound === 1 ? '' : 's'}!` : ''
+      }`
+    );
   };
 
   const handleChangeTheme = (themeId: string) => {
@@ -5694,10 +6269,9 @@ export default function App() {
     const baseSource = isFreePlayActive && freePlayBackupPet ? freePlayBackupPet : petRef.current;
 
     if (!isFreePlayActive) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(baseSource));
-        localStorage.setItem(FREEPLAY_BACKUP_KEY, JSON.stringify(baseSource));
-      } catch {}
+      flushLocalSaves(STORAGE_KEY);
+      writeLocalSaveImmediate(STORAGE_KEY, baseSource);
+      writeLocalSaveImmediate(FREEPLAY_BACKUP_KEY, baseSource);
       setFreePlayBackupPet(baseSource);
     }
 
@@ -5754,9 +6328,7 @@ export default function App() {
 
     eggHatchInProgressRef.current = false;
     setIsHatchingEgg(false);
-    try {
-      localStorage.setItem(FREEPLAY_ACTIVE_KEY, JSON.stringify(sandboxPet));
-    } catch {}
+    writeLocalSaveImmediate(FREEPLAY_ACTIVE_KEY, sandboxPet);
     setIsFreePlayActive(true);
     setPet(sandboxPet);
     showNotification(`🎮 Free Play: ${chosen.name} (${chosen.stage.toUpperCase()} · Stage Locked). Your normal save is untouched!`);
@@ -5771,24 +6343,31 @@ export default function App() {
       } catch {}
     }
 
+    let restoredPet: PetState | null = null;
+    if (restored) {
+      const validSpeciesId = resolveValidSpeciesId(restored.currentSpeciesId);
+      const resolvedSpecies = DIGIMON_DATABASE[validSpeciesId];
+      restoredPet = {
+        ...restored,
+        currentSpeciesId: validSpeciesId,
+        stage: restored.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || restored.stage),
+      };
+    }
+
     try {
+      clearLocalSaveCache(FREEPLAY_ACTIVE_KEY);
+      clearLocalSaveCache(FREEPLAY_BACKUP_KEY);
       localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
       localStorage.removeItem(FREEPLAY_BACKUP_KEY);
-      if (restored) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+      if (restoredPet) {
+        writeLocalSaveImmediate(STORAGE_KEY, restoredPet);
       }
     } catch {}
 
     setIsFreePlayActive(false);
     setFreePlayBackupPet(null);
-    if (restored) {
-      const validSpeciesId = resolveValidSpeciesId(restored.currentSpeciesId);
-      const resolvedSpecies = DIGIMON_DATABASE[validSpeciesId];
-      setPet({
-        ...restored,
-        currentSpeciesId: validSpeciesId,
-        stage: restored.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || restored.stage),
-      });
+    if (restoredPet) {
+      setPet(restoredPet);
     }
     showNotification('💾 Exited Free Play — restored your normal Digivice save!');
   };
@@ -5808,7 +6387,9 @@ export default function App() {
     };
 
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(permanentPet));
+      writeLocalSaveImmediate(STORAGE_KEY, permanentPet);
+      clearLocalSaveCache(FREEPLAY_ACTIVE_KEY);
+      clearLocalSaveCache(FREEPLAY_BACKUP_KEY);
       localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
       localStorage.removeItem(FREEPLAY_BACKUP_KEY);
     } catch {}
@@ -6246,20 +6827,7 @@ export default function App() {
               </div>
             </div>
           </div>
-        ) : pet.evolutionLocked ? (
-          <div className="w-full px-2.5 sm:px-4">
-            <button
-              onClick={() => {
-                sound.playButton();
-                setIsStatsOpen(true);
-              }}
-              className="w-full mb-2.5 bg-slate-900/95 border border-rose-500/50 text-rose-200 py-2 px-3.5 rounded-2xl font-pixel text-[10px] flex items-center justify-between gap-2 cursor-pointer"
-            >
-              <span>🔒 EVOLUTION LOCKED (MISSED WINDOW)</span>
-              <span className="text-slate-400 text-[9px]">VIEW STATS »</span>
-            </button>
-          </div>
-        ) : evolutionCheck.can && (
+        ) : !pet.evolutionLocked && evolutionCheck.can && (
           <div className="w-full px-2.5 sm:px-4">
             <motion.button
               animate={{ scale: [1, 1.03, 1] }}
@@ -6276,11 +6844,11 @@ export default function App() {
           </div>
         )}
 
-        {/* Active Hunger, Bedtime & Toilet Notification Alerts */}
+        {/* Active Bedtime & Tired Notification Alerts */}
         {!pet.isDead &&
           !pet.isFrozen &&
           pet.stage !== 'egg' &&
-          (careNeeds.isHungry || careNeeds.needsToilet || careNeeds.isSleepy) && (
+          (careNeeds.isSleepy || careNeeds.isTired) && (
             <div className="w-full px-2.5 sm:px-4 flex flex-col gap-1.5 mb-2.5">
               {careNeeds.isSleepy && (
                 <div className="w-full py-2 px-3 rounded-2xl border bg-indigo-950/85 border-indigo-400/70 text-indigo-100 flex items-center justify-between gap-2 shadow-md">
@@ -6309,72 +6877,27 @@ export default function App() {
                 </div>
               )}
 
-              {careNeeds.isHungry && (
-                <div
-                  className={`w-full py-2 px-3 rounded-2xl border flex items-center justify-between gap-2 shadow-md ${
-                    careNeeds.isStarving
-                      ? 'bg-rose-950/85 border-rose-500/80 text-rose-100'
-                      : 'bg-amber-950/75 border-amber-500/60 text-amber-100'
-                  }`}
-                >
+              {careNeeds.isTired && (
+                <div className="w-full py-2 px-3 rounded-2xl border bg-indigo-950/75 border-sky-400/60 text-sky-100 flex items-center justify-between gap-2 shadow-md">
                   <div className="flex items-center gap-2 min-w-0">
-                    <PixelMeatIcon className="w-5 h-5 shrink-0" />
+                    <span className="text-lg shrink-0">😴</span>
                     <div className="min-w-0">
                       <div className="font-pixel text-[9px] truncate">
-                        {careNeeds.isStarving
-                          ? `🚨 STARVING ALERT! (${pet.hunger}%)`
-                          : `🍖 HUNGER ALERT! (${pet.hunger}%)`}
-                      </div>
-                      <div className="text-[10px] font-chakra opacity-90 truncate tabular-nums">
-                        {careNeeds.isStarving && careNeeds.graceRemainingMs > 0
-                          ? `Feed within ${formatDurationMs(careNeeds.graceRemainingMs)} to avoid Care Mistake!`
-                          : `${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'} wants Big Meat.`}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      handleFeedMeat();
-                      triggerHaptic('heavy');
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-pixel text-[9px] font-bold shrink-0 cursor-pointer active:scale-95"
-                  >
-                    FEED
-                  </button>
-                </div>
-              )}
-
-              {careNeeds.needsToilet && (
-                <div
-                  className={`w-full py-2 px-3 rounded-2xl border flex items-center justify-between gap-2 shadow-md ${
-                    careNeeds.toiletUrgent
-                      ? 'bg-rose-950/85 border-rose-500/80 text-rose-100'
-                      : 'bg-amber-950/75 border-amber-500/60 text-amber-100'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <PixelPoopIcon className="w-5 h-5 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-pixel text-[9px] truncate tabular-nums">
-                        💩 TOILET ALERT! ({pet.poopCount}/4 PILE{pet.poopCount === 1 ? '' : 'S'})
+                        TIRED · ENERGY LOW ({Math.round(pet.energy)}%)
                       </div>
                       <div className="text-[10px] font-chakra opacity-90 truncate">
-                        {pet.poopCount >= 4
-                          ? '4 piles reached — got sick & +1 Care Mistake! Flush & cure now.'
-                          : pet.poopCount >= 3
-                          ? 'Urgent! Sickness & Care Mistake trigger at 4 piles.'
-                          : `${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'} needs a toilet flush.`}
+                        {`${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'} wants a quick nap until 40% Energy.`}
                       </div>
                     </div>
                   </div>
                   <button
                     onClick={() => {
-                      handleCleanPoop();
+                      handleToggleLights();
                       triggerHaptic('medium');
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-pixel text-[9px] font-bold shrink-0 cursor-pointer active:scale-95"
+                    className="px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-pixel text-[9px] font-bold shrink-0 cursor-pointer active:scale-95"
                   >
-                    FLUSH
+                    NAP (40%)
                   </button>
                 </div>
               )}
@@ -6569,7 +7092,14 @@ export default function App() {
           onVisitorGift={handleVisitorGift}
           onSelectCharm={handleSelectCharm}
           onSelectShellTheme={handleSelectShellTheme}
+          onSelectLcdTheme={handleSelectLcdTheme}
+          bezelVariant={bezelVariant}
+          dayNightPref={dayNightPref}
           onOpenCustomization={() => setIsSettingsOpen(true)}
+          onOpenExtras={() => setIsExtrasOpen(true)}
+          screenPrefs={screenPrefs}
+          trainingHotStreak={trainingStreak.count >= 3}
+          onRivalSpar={handleRivalSpar}
         />
 
         {/* Quick Care Actions Ribbon */}
@@ -6759,10 +7289,24 @@ export default function App() {
                       className="col-span-2 p-2.5 bg-slate-800 hover:bg-indigo-950/60 border border-indigo-500/40 rounded-2xl flex items-center justify-between gap-2 text-indigo-300 active:scale-95 transition-all cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="text-xl">{pet.lightsOff ? '☀️' : '🌙'}</span>
-                        <span>{pet.lightsOff ? 'LIGHTS ON' : 'SLEEP / LIGHTS OFF'}</span>
+                        <span className="text-xl">{pet.lightsOff ? '☀️' : pet.energy < 40 ? '😴' : '🌙'}</span>
+                        <span>
+                          {pet.lightsOff
+                            ? 'LIGHTS ON'
+                            : pet.energy < 40
+                            ? 'NAP / LIGHTS OFF'
+                            : 'SLEEP / LIGHTS OFF'}
+                        </span>
                       </div>
-                      <span className="text-[9px] text-slate-400">{pet.isSleeping ? 'Sleeping zzz' : 'Awake'}</span>
+                      <span className="text-[9px] text-slate-400">
+                        {pet.isSleeping
+                          ? pet.companionSystems?.napTargetEnergy
+                            ? `Napping to ${pet.companionSystems.napTargetEnergy}%`
+                            : 'Sleeping zzz'
+                          : pet.energy < 40
+                          ? 'Tired (<40%)'
+                          : 'Awake'}
+                      </span>
                     </button>
 
                     <button
@@ -6957,6 +7501,17 @@ export default function App() {
                       >
                         <Anchor className="w-5 h-5 text-cyan-400 shrink-0" />
                         <span className="truncate">LAKE FISHING</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setIsMoreSheetOpen(false);
+                          handleOpenExcavation();
+                        }}
+                        className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                      >
+                        <Radar className="w-5 h-5 text-amber-400 shrink-0" />
+                        <span className="truncate">ANCIENT RUINS EXCAVATION</span>
                       </button>
 
                       <button
@@ -7432,6 +7987,10 @@ export default function App() {
           setIsTrainingOpen(false);
           handleOpenFishingGame();
         }}
+        onOpenExcavation={() => {
+          setIsTrainingOpen(false);
+          handleOpenExcavation();
+        }}
       />
 
       <ReflexSparringGame
@@ -7473,6 +8032,14 @@ export default function App() {
         pet={pet}
         species={currentSpecies}
         onComplete={handleFishingComplete}
+      />
+
+      <AncientRuinsExcavationGame
+        isOpen={isExcavationOpen}
+        onClose={() => setIsExcavationOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        onComplete={handleExcavationComplete}
       />
 
       <FoodCatchGame
@@ -7552,6 +8119,7 @@ export default function App() {
         onFurnitureAction={handleFurnitureAction}
         onClaimWeatherCrystal={handleClaimWeatherCrystal}
         onSaveScrapbookCard={handleSaveScrapbookCard}
+        onSelectJukeboxTrack={handleSelectJukeboxTrack}
       />
 
       <DigidexModal
@@ -7578,6 +8146,7 @@ export default function App() {
           setIsMasteryModalOpen(true);
         }}
         onEquipSpecialItem={handleEquipSpecialItem}
+        onTemperSpecialItem={handleTemperSpecialItem}
         onToggleEquipAttack={handleToggleEquipAttack}
         onUpdatePlayerName={handleUpdatePlayerName}
         onUpdateNickname={handleUpdateNickname}
@@ -7726,6 +8295,7 @@ export default function App() {
         onGiveVitamin={handleGiveVitamin}
         onUseRecoveryItem={handleUseRecoveryItem}
         onEquipSpecialItem={handleEquipSpecialItem}
+        onTemperSpecialItem={handleTemperSpecialItem}
         onCookBento={handleCookBento}
       />
 
@@ -7858,6 +8428,9 @@ export default function App() {
         }}
         onSaveRestored={() => {
           try {
+            clearLocalSaveCache(FREEPLAY_ACTIVE_KEY);
+            clearLocalSaveCache(FREEPLAY_BACKUP_KEY);
+            clearLocalSaveCache(STORAGE_KEY);
             localStorage.removeItem(FREEPLAY_ACTIVE_KEY);
             localStorage.removeItem(FREEPLAY_BACKUP_KEY);
             setIsFreePlayActive(false);
@@ -7956,8 +8529,80 @@ export default function App() {
         pet={pet}
         onSelectShellTheme={handleSelectShellTheme}
         onSelectLcdTheme={handleSelectLcdTheme}
+        bezelVariant={bezelVariant}
+        onSelectBezelVariant={handleSelectBezelVariant}
+        lcdAmbienceEnabled={lcdAmbienceEnabled}
+        onToggleLcdAmbience={handleToggleLcdAmbience}
         onSelectAura={handleSelectAura}
+        onSelectJukeboxTrack={handleSelectJukeboxTrack}
+        screenPrefs={screenPrefs}
+        onChangeScreenPrefs={handleChangeScreenPrefs}
+        sceneJukeboxPins={sceneJukeboxPins}
+        onPinSceneJukebox={handlePinSceneJukebox}
       />
+
+      <DigiviceExtrasModal
+        isOpen={isExtrasOpen}
+        onClose={() => setIsExtrasOpen(false)}
+        pet={pet}
+        species={currentSpecies}
+        stepState={stepState}
+        onAddSteps={handleAddSteps}
+        stampState={stampState}
+        onClaimStamp={handleClaimDailyStamp}
+        diaryEntries={diaryEntries}
+        onTravelToScene={handleTravelToScene}
+      />
+
+      <CrestFlashOverlay
+        visible={Boolean(evoCrestFlash)}
+        crest={evoCrestFlash?.crest || 'courage'}
+        headline={evoCrestFlash?.headline || 'DIGIVOLVE!'}
+        subline={evoCrestFlash?.subline}
+        isMega={evoCrestFlash?.isMega}
+        onComplete={() => setEvoCrestFlash(null)}
+      />
+
+      {newlyUnlockedLcd && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[120] max-w-sm w-[calc(100%-24px)] bg-slate-950/95 border border-cyan-400/70 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.75)] p-2.5 flex items-center gap-2.5 backdrop-blur-md">
+          <div className={`w-14 h-10 rounded-lg overflow-hidden border border-cyan-300/60 shrink-0 ${newlyUnlockedLcd.dayBgClass}`}>
+            {newlyUnlockedLcd.bgImage && (
+              <img
+                src={newlyUnlockedLcd.bgImage}
+                alt={newlyUnlockedLcd.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-bottom [image-rendering:pixelated]"
+              />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[9.5px] font-chakra font-bold uppercase tracking-wider text-cyan-300">
+              New Background Unlocked!
+            </div>
+            <div className="text-xs font-chakra font-bold text-white truncate">
+              {newlyUnlockedLcd.name}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              handleSelectLcdTheme(newlyUnlockedLcd.id);
+              setNewlyUnlockedLcd(null);
+            }}
+            className="px-2.5 py-1 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-[10px] font-chakra font-bold cursor-pointer shrink-0"
+          >
+            Try Now
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewlyUnlockedLcd(null)}
+            className="px-1.5 py-1 text-slate-400 hover:text-white text-xs cursor-pointer shrink-0"
+            aria-label="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <FreePlayDigidexModal
         isOpen={isFreePlayDigidexOpen}

@@ -31,11 +31,14 @@ import { sound } from '../utils/audio';
 import { JUKEBOX_TRACKS } from '../utils/jukeboxAudio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import { DayNightPreference } from '../utils/dayNightCycle';
+import type { HandheldScreenPrefs, SeasonalOverlayMode } from '../utils/handheldExtras';
 import {
   DIGIVICE_SHELL_SPECS,
   LCD_THEME_SPECS,
   getActiveLcdThemeSpec,
   getActiveShellThemeId,
+  getLcdThemeProgress,
+  hasMiniGameMedalForTheme,
   isLcdThemeUnlocked,
   isShellThemeUnlocked,
 } from '../utils/legacyAndThemes';
@@ -45,6 +48,11 @@ import {
   isPartnerAuraUnlocked,
 } from '../utils/companionAddons';
 import { CloudSyncStatus, GoogleGLogo } from './CloudSaveModal';
+import { ClassicLcdBackdrop } from './ClassicLcdBackdrop';
+import {
+  BEZEL_VARIANT_SPECS,
+  type DigiviceBezelVariant,
+} from '../utils/lcdAmbience';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -78,8 +86,16 @@ interface SettingsModalProps {
   pet?: PetState;
   onSelectShellTheme?: (shellId: string) => void;
   onSelectLcdTheme?: (lcdId: string) => void;
+  bezelVariant?: DigiviceBezelVariant;
+  onSelectBezelVariant?: (variant: DigiviceBezelVariant) => void;
+  lcdAmbienceEnabled?: boolean;
+  onToggleLcdAmbience?: () => void;
   onSelectAura?: (auraId: PartnerAuraId) => void;
   onSelectJukeboxTrack?: (trackId: JukeboxTrackId | null) => void;
+  screenPrefs?: HandheldScreenPrefs;
+  onChangeScreenPrefs?: (next: HandheldScreenPrefs) => void;
+  sceneJukeboxPins?: Record<string, JukeboxTrackId | null>;
+  onPinSceneJukebox?: (sceneId: string, trackId: JukeboxTrackId | null) => void;
 }
 
 const PREVIEW_ELEMENTS: AttackElement[] = [
@@ -127,8 +143,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   pet,
   onSelectShellTheme,
   onSelectLcdTheme,
+  bezelVariant = 'brick',
+  onSelectBezelVariant,
+  lcdAmbienceEnabled = false,
+  onToggleLcdAmbience,
   onSelectAura,
   onSelectJukeboxTrack,
+  screenPrefs,
+  onChangeScreenPrefs,
+  sceneJukeboxPins,
+  onPinSceneJukebox,
 }) => {
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
   const [confirmPermanent, setConfirmPermanent] = useState<boolean>(false);
@@ -662,53 +686,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              {onSelectLcdTheme && (
+              {onSelectBezelVariant && (
                 <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-                  <div className="text-[11px] font-chakra font-bold text-slate-300">
-                    LCD Screen Themes ({LCD_THEME_SPECS.filter((l) => isLcdThemeUnlocked(l.id, pet)).length}/
-                    {LCD_THEME_SPECS.length} Unlocked)
+                  <div className="flex items-center justify-between text-[11px] font-chakra font-bold text-slate-300">
+                    <span>Digivice Bezel Frame</span>
+                    {onToggleLcdAmbience && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onToggleLcdAmbience();
+                        }}
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                          lcdAmbienceEnabled
+                            ? 'bg-emerald-900/60 border-emerald-400/70 text-emerald-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                        }`}
+                        title="Play subtle ambient nature/city soundscape matching the active LCD background"
+                      >
+                        {lcdAmbienceEnabled ? <Volume2 className="w-2.5 h-2.5" /> : <VolumeX className="w-2.5 h-2.5" />}
+                        <span>Ambience {lcdAmbienceEnabled ? 'ON' : 'OFF'}</span>
+                      </button>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    {LCD_THEME_SPECS.map((lcd) => {
-                      const unlocked = isLcdThemeUnlocked(lcd.id, pet);
-                      const active = getActiveLcdThemeSpec(pet).id === lcd.id;
+                    {BEZEL_VARIANT_SPECS.map((bz) => {
+                      const active = bezelVariant === bz.id;
                       return (
                         <button
-                          key={lcd.id}
+                          key={bz.id}
                           type="button"
                           onClick={() => {
-                            if (!unlocked) {
-                              sound.playAlert();
-                              return;
-                            }
                             sound.playButton();
-                            onSelectLcdTheme(lcd.id);
+                            onSelectBezelVariant(bz.id);
                           }}
-                          className={`p-2 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
                             active
-                              ? 'bg-slate-800 border-cyan-400 text-white cursor-pointer'
-                              : unlocked
-                              ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-200 cursor-pointer'
-                              : 'bg-slate-950 border-slate-900 text-slate-500 opacity-75 cursor-not-allowed'
+                              ? 'bg-slate-800 border-cyan-400 text-white'
+                              : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-300'
                           }`}
                         >
-                          <span
-                            className="w-4 h-4 rounded-md border border-white/30 shrink-0 flex items-center justify-center"
-                            style={{ backgroundColor: lcd.previewHex }}
-                          >
-                            {active ? (
-                              <Check className="w-2.5 h-2.5 text-slate-950" />
-                            ) : !unlocked ? (
-                              <Lock className="w-2.5 h-2.5 text-white drop-shadow" />
-                            ) : null}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-chakra font-bold truncate">
-                              {lcd.name}
-                            </div>
-                            <div className="text-[9px] font-chakra text-slate-400 truncate">
-                              {unlocked ? lcd.description : lcd.unlockHint}
-                            </div>
+                          <div className="text-[10.5px] font-chakra font-bold flex items-center justify-between gap-1">
+                            <span className="truncate">{bz.name}</span>
+                            {active && <Check className="w-3 h-3 text-cyan-300 shrink-0" />}
+                          </div>
+                          <div className="text-[9px] font-chakra text-slate-400 leading-tight mt-0.5">
+                            {bz.description}
                           </div>
                         </button>
                       );
@@ -716,6 +739,249 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {screenPrefs && onChangeScreenPrefs && (
+                <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                  <div className="text-[11px] font-chakra font-bold text-slate-300">
+                    Handheld Screen Modes &amp; Seasonal Overlay
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { key: 'lcdGrid' as const, label: 'Pixel Grid' },
+                      { key: 'warmBacklight' as const, label: 'Warm Light' },
+                      { key: 'clockMode' as const, label: 'Clock Mode' },
+                    ].map((opt) => {
+                      const active = screenPrefs[opt.key];
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onChangeScreenPrefs({ ...screenPrefs, [opt.key]: !active });
+                          }}
+                          className={`py-1.5 px-2 rounded-lg border text-[10px] font-chakra font-bold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label} {active ? 'ON' : 'OFF'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {(['auto', 'none', 'spring', 'summer', 'autumn', 'winter'] as SeasonalOverlayMode[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onChangeScreenPrefs({ ...screenPrefs, seasonalOverlay: mode });
+                        }}
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold capitalize cursor-pointer ${
+                          screenPrefs.seasonalOverlay === mode
+                            ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {onPinSceneJukebox && pet && (() => {
+                const activeScene = getActiveLcdThemeSpec(pet);
+                const pinned = sceneJukeboxPins?.[activeScene.id] ?? '';
+                return (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                    <div className="text-[11px] font-chakra font-bold text-slate-300">
+                      Pin Jukebox Track to {activeScene.name}
+                    </div>
+                    <select
+                      value={pinned || ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        onPinSceneJukebox(activeScene.id, val ? (val as JukeboxTrackId) : null);
+                        sound.playButton();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-chakra text-slate-100 focus:outline-none focus:border-cyan-400"
+                    >
+                      <option value="">No pinned track</option>
+                      {JUKEBOX_TRACKS.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })()}
+
+              {onSelectLcdTheme && (() => {
+                const classicThemes = LCD_THEME_SPECS.filter((l) => l.category === 'classic');
+                const adventureThemes = LCD_THEME_SPECS.filter((l) => l.category === 'adventure');
+                const hdThemes = LCD_THEME_SPECS.filter((l) => l.category === 'hd');
+                const activeSpec = getActiveLcdThemeSpec(pet);
+                const activeThemeId = activeSpec.id;
+                const recommendedShell = activeSpec.recommendedShellId
+                  ? DIGIVICE_SHELL_SPECS.find((s) => s.id === activeSpec.recommendedShellId)
+                  : undefined;
+                const canMatchShell = Boolean(
+                  onSelectShellTheme &&
+                    recommendedShell &&
+                    isShellThemeUnlocked(recommendedShell.id, pet) &&
+                    getActiveShellThemeId(pet) !== recommendedShell.id
+                );
+
+                const renderLcdCard = (lcd: (typeof LCD_THEME_SPECS)[number]) => {
+                  const unlocked = isLcdThemeUnlocked(lcd.id, pet);
+                  const active = activeThemeId === lcd.id;
+                  const progress = !unlocked ? getLcdThemeProgress(lcd, pet) : null;
+                  const hasMedal = unlocked && hasMiniGameMedalForTheme(lcd, pet);
+                  return (
+                    <button
+                      key={lcd.id}
+                      type="button"
+                      onClick={() => {
+                        if (!unlocked) {
+                          sound.playAlert();
+                          return;
+                        }
+                        sound.playButton();
+                        onSelectLcdTheme(lcd.id);
+                      }}
+                      className={`p-1.5 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
+                        active
+                          ? 'bg-slate-800 border-cyan-400 text-white shadow-[0_0_12px_rgba(34,211,238,0.2)] cursor-pointer'
+                          : unlocked
+                          ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-200 cursor-pointer'
+                          : 'bg-slate-950 border-slate-900 text-slate-500 opacity-85 cursor-not-allowed'
+                      }`}
+                    >
+                      <span
+                        className={`relative w-16 h-11 rounded-lg border shrink-0 overflow-hidden flex items-center justify-center ${lcd.dayBgClass} ${
+                          active ? 'border-cyan-300/80' : 'border-white/20'
+                        }`}
+                      >
+                        {lcd.bgImage ? (
+                          <img
+                            src={lcd.bgImage}
+                            alt={lcd.name}
+                            referrerPolicy="no-referrer"
+                            className={`w-full h-full object-cover object-bottom [image-rendering:pixelated] ${
+                              unlocked ? '' : 'grayscale opacity-45'
+                            }`}
+                          />
+                        ) : lcd.classicVariant ? (
+                          <ClassicLcdBackdrop variant={lcd.classicVariant} compact />
+                        ) : null}
+                        {active && (
+                          <span className="absolute top-1 right-1 z-10 w-4 h-4 rounded-full bg-cyan-400 flex items-center justify-center shadow">
+                            <Check className="w-2.5 h-2.5 text-slate-950" />
+                          </span>
+                        )}
+                        {hasMedal && !active && (
+                          <span
+                            className="absolute top-1 right-1 z-10 w-4 h-4 rounded-full bg-amber-400/95 flex items-center justify-center shadow"
+                            title="Mini-Game Medal Earned!"
+                          >
+                            <Star className="w-2.5 h-2.5 text-slate-950 fill-slate-950" />
+                          </span>
+                        )}
+                        {!unlocked && (
+                          <span className="absolute inset-0 z-10 bg-slate-950/55 flex items-center justify-center">
+                            <Lock className="w-3.5 h-3.5 text-amber-200 drop-shadow" />
+                          </span>
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-chakra font-bold flex items-center justify-between gap-1">
+                          <span className="truncate">{lcd.name}</span>
+                          {unlocked && lcd.biomeBonus && (
+                            <span className="shrink-0 text-[8px] font-chakra font-semibold px-1 py-0.2 rounded bg-slate-950/70 text-emerald-300 border border-emerald-500/30">
+                              {lcd.biomeBonus.shortTag}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[9px] font-chakra text-slate-400 line-clamp-1 leading-tight">
+                          {unlocked ? lcd.description : lcd.unlockHint}
+                        </div>
+                        {progress && (
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <div className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-amber-400 to-cyan-400 rounded-full transition-all"
+                                style={{ width: `${progress.pct}%` }}
+                              />
+                            </div>
+                            <span className="text-[8px] font-chakra font-bold text-amber-300/90 shrink-0 tabular-nums">
+                              {progress.label}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                };
+                return (
+                  <div className="space-y-3 pt-1 border-t border-slate-800/80">
+                    {canMatchShell && recommendedShell && (
+                      <div className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-cyan-950/40 border border-cyan-500/30">
+                        <span className="text-[10px] font-chakra text-cyan-200">
+                          Matching shell for <strong>{activeSpec.name}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onSelectShellTheme?.(recommendedShell.id);
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-[9.5px] font-chakra font-bold cursor-pointer"
+                        >
+                          Equip {recommendedShell.shortName}
+                        </button>
+                      </div>
+                    )}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-chakra font-bold text-slate-300">
+                        <span>Default &amp; Classic Digivice LCDs ({classicThemes.length}/{classicThemes.length} Unlocked)</span>
+                        <span className="text-[9px] font-chakra font-semibold text-lime-300/90 uppercase tracking-wide">Default</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {classicThemes.map(renderLcdCard)}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5 pt-1.5 border-t border-slate-800/60">
+                      <div className="flex items-center justify-between text-[11px] font-chakra font-bold text-slate-300">
+                        <span>
+                          Adventure 25th Style ({adventureThemes.filter((l) => isLcdThemeUnlocked(l.id, pet)).length}/
+                          {adventureThemes.length} Unlocked)
+                        </span>
+                        <span className="text-[9px] font-chakra font-semibold text-amber-300/90 uppercase tracking-wide">16-Bit LCD</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {adventureThemes.map(renderLcdCard)}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5 pt-1.5 border-t border-slate-800/60">
+                      <div className="flex items-center justify-between text-[11px] font-chakra font-bold text-slate-300">
+                        <span>
+                          HD Pixel Landscapes ({hdThemes.filter((l) => isLcdThemeUnlocked(l.id, pet)).length}/
+                          {hdThemes.length} Unlocked)
+                        </span>
+                        <span className="text-[9px] font-chakra font-semibold text-cyan-300/90 uppercase tracking-wide">Unlockable</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {hdThemes.map(renderLcdCard)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {onSelectAura && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/80">

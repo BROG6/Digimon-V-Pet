@@ -5,9 +5,10 @@ import {
   DigimonStage,
   PetState,
   SpecialItemId,
+  SpecialItemInfo,
   TamerTitleId,
 } from '../types/digimon';
-import { SPECIAL_ITEMS, SpecialItemInfo } from '../data/eggsAndMatrix';
+import { SPECIAL_ITEMS } from '../data/eggsAndMatrix';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { getActiveJukeboxBuffs } from './jukeboxAudio';
 import { advanceDailyBountyState } from './dailyBounties';
@@ -203,6 +204,63 @@ export function getComboFollowupOptions(prevElement: AttackElement | null | unde
   }
   return results;
 }
+
+export interface ComboStatusLike {
+  atkStage: number;
+  defStage: number;
+  spdStage: number;
+  burnTurns: number;
+}
+
+function clampComboStage(val: number): number {
+  return Math.max(-2, Math.min(2, val));
+}
+
+export function applyElementalComboEffect<
+  T extends ComboStatusLike,
+  U extends ComboStatusLike
+>(params: {
+  combo: ElementalComboSpec;
+  attackerStatus: T;
+  defenderStatus: U;
+  playerMaxHp: number;
+}): {
+  nextAttackerStatus: T;
+  nextDefenderStatus: U;
+  hpHeal: number;
+  mpHeal: number;
+} {
+  let nextAttackerStatus = { ...params.attackerStatus };
+  let nextDefenderStatus = { ...params.defenderStatus };
+  let hpHeal = 0;
+  let mpHeal = 0;
+
+  switch (params.combo.applyEffect) {
+    case 'break_def_2':
+      nextDefenderStatus.defStage = clampComboStage(nextDefenderStatus.defStage - 2);
+      break;
+    case 'burn_2':
+      nextDefenderStatus.burnTurns = Math.max(nextDefenderStatus.burnTurns, 2);
+      break;
+    case 'siphon_hp_mp':
+      hpHeal = Math.max(4, Math.round(params.playerMaxHp * 0.12));
+      mpHeal = 10;
+      break;
+    case 'boost_atk_1':
+      nextAttackerStatus.atkStage = clampComboStage(nextAttackerStatus.atkStage + 1);
+      break;
+    case 'chill_debuff':
+      nextDefenderStatus.atkStage = clampComboStage(nextDefenderStatus.atkStage - 1);
+      nextDefenderStatus.spdStage = clampComboStage(nextDefenderStatus.spdStage - 1);
+      break;
+    case 'shatter_res':
+      nextDefenderStatus.defStage = clampComboStage(nextDefenderStatus.defStage - 1);
+      break;
+  }
+
+  return { nextAttackerStatus, nextDefenderStatus, hpHeal, mpHeal };
+}
+
 
 // ============================================================================
 // 2. RELIC TEMPERING (+0 TO +5)

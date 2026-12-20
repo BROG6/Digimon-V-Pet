@@ -363,6 +363,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               <span className="px-2.5 py-1 rounded-lg bg-indigo-950 border border-indigo-800 text-indigo-300">
                 TYPE: {species?.type || 'Monster'}
               </span>
+              {pet.evolutionLocked && !pet.isDead && (
+                <span className="px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-500/60 text-rose-300">
+                  🔒 EVO LOCKED
+                </span>
+              )}
               {onUpdatePlayerName && !isEditingTamer && (
                 <button
                   type="button"

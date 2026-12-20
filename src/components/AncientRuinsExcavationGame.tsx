@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Battery,
   BatteryCharging,
   Compass,
   Radar,
@@ -18,14 +17,21 @@ import {
   PetState,
 } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
-import { getActivePartnerAura } from '../utils/tamerFeaturesEngine';
+import {
+  PixelRelicChest,
+  PixelStaticSpark,
+  PixelStoneSlabGlyph,
+  PixelSupplyCrate,
+} from './PixelArcadeSprites';
+import { PixelStageBackdrop } from './PixelStageBackdrop';
+import ancientRuinsDigBg from '../assets/images/ancient_ruins_dig_bg_1797706065613.jpg';
+import { getActivePartnerAura } from '../utils/companionAddons';
 import {
   EXCAVATION_BIT_COST,
   EXCAVATION_ENERGY_COST,
   getAccountTitleAndDigidexPerks,
 } from '../utils/tamerWave2Engine';
-import { sound } from '../utils/audio';
-import { triggerHaptic } from '../utils/haptics';
+import { sound, triggerHaptic } from '../utils/audio';
 
 interface AncientRuinsExcavationGameProps {
   isOpen: boolean;
@@ -390,8 +396,8 @@ export const AncientRuinsExcavationGame: React.FC<AncientRuinsExcavationGameProp
   ].filter(Boolean);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-xl bg-slate-900 border border-amber-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[94vh] overflow-y-auto space-y-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto android-safe-modal">
+      <div className="w-full max-w-xl bg-[#16110c] border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(245,158,11,0.2)] relative my-auto max-h-[94vh] overflow-y-auto space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-1.5 text-amber-300 text-xs font-chakra font-bold">
@@ -414,27 +420,33 @@ export const AncientRuinsExcavationGame: React.FC<AncientRuinsExcavationGameProp
 
         {phase === 'title' && (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex items-center gap-4">
-              <div className="w-20 h-20 rounded-2xl bg-slate-900 border border-amber-500/35 flex items-center justify-center shrink-0">
+            <div className="relative rounded-xl border-2 border-amber-400/55 overflow-hidden p-4 sm:p-5 flex items-center gap-4">
+              <PixelStageBackdrop
+                src={ancientRuinsDigBg}
+                alt="Ancient desert digital temple ruins"
+                fallbackClassName="bg-amber-950"
+                scrimClassName="bg-stone-950/62"
+              />
+              <div className="relative z-20 w-20 h-20 rounded-lg bg-stone-950/80 border-2 border-amber-400/60 flex items-center justify-center shrink-0 [image-rendering:pixelated]">
                 <DigimonSprite
                   species={species}
                   action="idle"
-                  scale={1.5}
+                  scale={1.45}
                   auraId={getActivePartnerAura(pet)}
                 />
               </div>
-              <div className="space-y-1 min-w-0">
-                <p className="font-chakra font-bold text-white text-base">
-                  4x4 Radar Dig Protocol
+              <div className="relative z-20 space-y-1 min-w-0">
+                <p className="font-pixel text-xs text-amber-300 tracking-wide drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
+                  4X4 RADAR DIG
                 </p>
-                <p className="text-xs font-chakra text-slate-300 leading-relaxed">
-                  Sweep 16 ancient slabs with 10 Scan Battery pulses. Empty tiles reveal Manhattan distance to the nearest Relic Vault or Supply Cache. Dodge Corruption Static (-1 extra pulse).
+                <p className="text-xs font-chakra text-stone-100 leading-relaxed">
+                  Sweep 16 carved temple slabs with 10 Scan Battery pulses. Empty tiles show distance to the nearest Relic Vault or Supply Crate. Dodge Corruption Static (-1 extra pulse).
                 </p>
-                <p className="text-[11px] font-chakra text-slate-400 tabular-nums">
-                  Best Score: <strong className="text-amber-300">{prevRecord?.bestScore ?? 0}</strong> ·{' '}
-                  Caches Found: <strong className="text-cyan-300">{prevRecord?.cachesFound ?? 0}</strong>
+                <p className="text-[11px] font-chakra text-amber-200/90 tabular-nums">
+                  Best: <strong className="text-amber-300">{prevRecord?.bestScore ?? 0}</strong> ·{' '}
+                  Caches: <strong className="text-cyan-300">{prevRecord?.cachesFound ?? 0}</strong>
                   {accountPerks.rareFindLuckBonus > 0
-                    ? ` · Rare Luck +${Math.round(accountPerks.rareFindLuckBonus * 100)}%`
+                    ? ` · Luck +${Math.round(accountPerks.rareFindLuckBonus * 100)}%`
                     : ''}
                 </p>
               </div>
@@ -445,19 +457,19 @@ export const AncientRuinsExcavationGame: React.FC<AncientRuinsExcavationGameProp
                 type="button"
                 disabled={!canAffordBits}
                 onClick={() => startExcavation(false)}
-                className="min-h-[52px] px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-h-[48px] px-4 py-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-pixel text-[11px] border-2 border-amber-200 shadow-[0_4px_0_#92400e] active:translate-y-0.5 active:shadow-[0_2px_0_#92400e] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Compass className="w-4 h-4 shrink-0" />
-                <span>Dig ({EXCAVATION_BIT_COST} Bits)</span>
+                <span>DIG ({EXCAVATION_BIT_COST} BITS)</span>
               </button>
               <button
                 type="button"
                 disabled={!canAffordEnergy}
                 onClick={() => startExcavation(true)}
-                className="min-h-[52px] px-4 py-3 rounded-2xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-h-[48px] px-4 py-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-40 text-slate-950 font-pixel text-[11px] border-2 border-cyan-200 shadow-[0_4px_0_#0e7490] active:translate-y-0.5 active:shadow-[0_2px_0_#0e7490] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Zap className="w-4 h-4 shrink-0" />
-                <span>Dig ({EXCAVATION_ENERGY_COST} Energy)</span>
+                <span>DIG ({EXCAVATION_ENERGY_COST} EN)</span>
               </button>
             </div>
           </div>
@@ -533,78 +545,86 @@ export const AncientRuinsExcavationGame: React.FC<AncientRuinsExcavationGameProp
             </div>
 
             {/* 4x4 Excavation Grid */}
-            <div className="grid grid-cols-4 gap-2.5 max-w-[380px] mx-auto">
-              {board.map((tile) => {
-                const isVault = tile.scanned && tile.content === 'vault';
-                const isSupply = tile.scanned && tile.content === 'supply';
-                const isTrap = tile.scanned && tile.content === 'trap';
-                const isEmpty = tile.scanned && tile.content === 'empty';
-                const dist = tile.nearestCacheDist;
+            <div className="relative p-3 rounded-xl border-2 border-amber-400/60 overflow-hidden">
+              <PixelStageBackdrop
+                src={ancientRuinsDigBg}
+                alt="Ancient desert temple excavation courtyard"
+                fallbackClassName="bg-amber-950"
+                scrimClassName="bg-stone-950/55"
+              />
+              <div className="relative z-20 grid grid-cols-4 gap-2 max-w-[360px] mx-auto">
+                {board.map((tile) => {
+                  const isVault = tile.scanned && tile.content === 'vault';
+                  const isSupply = tile.scanned && tile.content === 'supply';
+                  const isTrap = tile.scanned && tile.content === 'trap';
+                  const isEmpty = tile.scanned && tile.content === 'empty';
+                  const dist = tile.nearestCacheDist;
 
-                return (
-                  <button
-                    key={tile.index}
-                    type="button"
-                    onClick={() => handleTilePress(tile.index)}
-                    disabled={tile.scanned}
-                    className={`aspect-square min-h-[68px] rounded-2xl border flex flex-col items-center justify-center p-1 font-chakra transition-all cursor-pointer select-none ${
-                      isVault
-                        ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-inner'
-                        : isSupply
-                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                        : isTrap
-                        ? 'bg-rose-500/25 border-rose-400 text-rose-200'
-                        : isEmpty
-                        ? dist === 1
-                          ? 'bg-cyan-950/80 border-cyan-500/60 text-cyan-200'
-                          : 'bg-slate-950/90 border-slate-700 text-slate-300'
-                        : tile.flagged
-                        ? 'bg-rose-950/60 border-rose-500/70 text-rose-300 hover:bg-rose-900/60'
-                        : 'bg-slate-800 hover:bg-slate-700 border-slate-600/80 text-slate-200 active:scale-95'
-                    }`}
-                  >
-                    {!tile.scanned ? (
-                      tile.flagged ? (
+                  return (
+                    <button
+                      key={tile.index}
+                      type="button"
+                      onClick={() => handleTilePress(tile.index)}
+                      disabled={tile.scanned}
+                      className={`aspect-square min-h-[68px] rounded-lg border-2 flex flex-col items-center justify-center p-1 font-chakra transition-all cursor-pointer select-none shadow-[0_3px_0_rgba(2,6,23,0.88)] ${
+                        isVault
+                          ? 'bg-amber-900/90 border-amber-300 text-amber-100'
+                          : isSupply
+                          ? 'bg-emerald-950/90 border-emerald-400 text-emerald-100'
+                          : isTrap
+                          ? 'bg-rose-950/92 border-rose-400 text-rose-100'
+                          : isEmpty
+                          ? dist === 1
+                            ? 'bg-cyan-950/90 border-cyan-400/80 text-cyan-200'
+                            : 'bg-stone-950/88 border-stone-700 text-stone-300'
+                          : tile.flagged
+                          ? 'bg-rose-950/88 border-rose-400 text-rose-200 hover:bg-rose-900/90'
+                          : 'bg-[#3b2919]/92 hover:bg-[#4e3621] border-amber-500/60 text-amber-200 active:translate-y-0.5'
+                      }`}
+                    >
+                      {!tile.scanned ? (
+                        tile.flagged ? (
+                          <>
+                            <PixelStaticSpark className="w-7 h-7 opacity-90" />
+                            <span className="font-pixel text-[7px] mt-1">STATIC?</span>
+                          </>
+                        ) : (
+                          <>
+                            <PixelStoneSlabGlyph className="w-7 h-7" />
+                            <span className="font-pixel text-[7px] text-amber-200/80 mt-1 tabular-nums">
+                              {tile.row + 1},{tile.col + 1}
+                            </span>
+                          </>
+                        )
+                      ) : isVault ? (
                         <>
-                          <ShieldAlert className="w-5 h-5 text-rose-400" />
-                          <span className="text-[10px] font-bold mt-0.5">STATIC?</span>
+                          <PixelRelicChest className="w-8 h-8" />
+                          <span className="font-pixel text-[7px] leading-tight mt-0.5">VAULT</span>
+                        </>
+                      ) : isSupply ? (
+                        <>
+                          <PixelSupplyCrate className="w-8 h-8" />
+                          <span className="font-pixel text-[7px] leading-tight mt-0.5">CACHE</span>
+                        </>
+                      ) : isTrap ? (
+                        <>
+                          <PixelStaticSpark className="w-8 h-8" />
+                          <span className="font-pixel text-[7px] leading-tight mt-0.5">-1 BAT</span>
                         </>
                       ) : (
                         <>
-                          <Battery className="w-4 h-4 text-slate-400 opacity-75" />
-                          <span className="text-[10px] font-semibold text-slate-400 mt-0.5 tabular-nums">
-                            {tile.row + 1},{tile.col + 1}
+                          <span className="font-pixel text-base leading-none tabular-nums">
+                            {dist ?? '-'}
+                          </span>
+                          <span className="font-pixel text-[7px] uppercase tracking-wider mt-1">
+                            {dist === 1 ? 'HOT' : dist === 2 ? 'WARM' : 'DIST'}
                           </span>
                         </>
-                      )
-                    ) : isVault ? (
-                      <>
-                        <Sparkles className="w-5 h-5 text-amber-300" />
-                        <span className="text-[10px] font-bold leading-tight mt-0.5">VAULT</span>
-                      </>
-                    ) : isSupply ? (
-                      <>
-                        <Trophy className="w-5 h-5 text-emerald-300" />
-                        <span className="text-[10px] font-bold leading-tight mt-0.5">CACHE</span>
-                      </>
-                    ) : isTrap ? (
-                      <>
-                        <Zap className="w-5 h-5 text-rose-300" />
-                        <span className="text-[10px] font-bold leading-tight mt-0.5">-1 BAT</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-lg font-extrabold leading-none tabular-nums">
-                          {dist ?? '-'}
-                        </span>
-                        <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">
-                          {dist === 1 ? 'HOT' : dist === 2 ? 'WARM' : 'DIST'}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Live Sonar Feedback Bar */}

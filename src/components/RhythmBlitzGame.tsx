@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Play, Radio, Sparkles, Trophy, X, Zap } from 'lucide-react';
 import { DigimonSpecies, PartnerAuraId, RhythmBlitzResult } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
+import { PixelStageBackdrop } from './PixelStageBackdrop';
+import serverCoreBg from '../assets/images/rhythm_firewall_server_bg_1797706064776.jpg';
 import { sound, triggerHaptic } from '../utils/audio';
 
 interface RhythmBlitzGameProps {
@@ -338,7 +340,7 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
-      <div className="relative w-full max-w-lg bg-slate-900 border border-amber-500/45 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[94vh] overflow-y-auto">
+      <div className="relative w-full max-w-lg bg-[#0d1626] border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(245,158,11,0.2)] flex flex-col max-h-[94vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -369,39 +371,45 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
 
         {/* Ready Screen */}
         {phase === 'ready' && (
-          <div className="py-5 space-y-4 text-center">
-            <div className="relative mx-auto w-36 h-32 rounded-2xl bg-slate-950 border border-amber-500/35 flex items-center justify-center">
-              <DigimonSprite species={species} auraId={auraId} action="happy" scale={1.15} showMoodIndicator={false} />
+          <div className="relative mt-3 rounded-xl border-2 border-amber-400/55 overflow-hidden p-4 sm:p-5 space-y-4 text-center">
+            <PixelStageBackdrop
+              src={serverCoreBg}
+              alt="Digital Core mainframe soundstage"
+              fallbackClassName="bg-slate-950"
+              scrimClassName="bg-slate-950/60"
+            />
+            <div className="relative z-20 mx-auto w-36 h-28 flex items-center justify-center [image-rendering:pixelated]">
+              <DigimonSprite species={species} auraId={auraId} action="happy" scale={1.25} showMoodIndicator={false} />
             </div>
-            <div className="space-y-1">
-              <h4 className="font-chakra font-bold text-white text-base">
-                Match the Classic Digivice Pulse!
+            <div className="relative z-20 space-y-1">
+              <h4 className="font-pixel text-xs text-amber-300 tracking-wide drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
+                DIGIVICE SIGNAL PULSE
               </h4>
-              <p className="text-xs font-chakra text-slate-300 max-w-sm mx-auto leading-relaxed">
-                Tap <strong className="text-cyan-300">A</strong>, <strong className="text-amber-300">B</strong>, or <strong className="text-fuchsia-300">C</strong> (or keys <strong className="text-white">A / S / D</strong>) as glowing signals cross the target bar. Build a 12-streak for <strong className="text-amber-300">3x FEVER!</strong>
+              <p className="text-xs font-chakra text-slate-200 max-w-sm mx-auto leading-relaxed">
+                Tap <strong className="text-cyan-300">A</strong>, <strong className="text-amber-300">B</strong>, or <strong className="text-fuchsia-300">C</strong> (or keys <strong className="text-white">A / S / D</strong>) as data pulses hit the target bar. Build a 12-streak for <strong className="text-amber-300">3x FEVER!</strong>
               </p>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-xs font-chakra bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+            <div className="relative z-20 grid grid-cols-3 gap-2 text-xs font-chakra bg-[#071122]/90 border-2 border-slate-700 rounded-lg p-2.5">
               <div>
-                <div className="text-[10px] text-slate-400">BEST SCORE</div>
-                <div className="text-amber-300 font-bold tabular-nums">{bestScore}</div>
+                <div className="font-pixel text-[8px] text-slate-400">BEST</div>
+                <div className="text-amber-300 font-bold tabular-nums mt-0.5">{bestScore}</div>
+              </div>
+              <div className="border-x border-slate-800">
+                <div className="font-pixel text-[8px] text-slate-400">GAINS</div>
+                <div className="text-violet-300 font-bold mt-0.5">BRN + SPD</div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-400">REWARDS</div>
-                <div className="text-violet-300 font-bold">BRN + SPD</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-slate-400">S-RANK DROP</div>
-                <div className="text-cyan-300 font-bold">+2 Shards</div>
+                <div className="font-pixel text-[8px] text-slate-400">S-RANK</div>
+                <div className="text-cyan-300 font-bold mt-0.5">+2 Shards</div>
               </div>
             </div>
             <button
               type="button"
               onClick={startBlitz}
-              className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 hover:brightness-105 text-slate-950 font-chakra font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer"
+              className="relative z-20 w-full min-h-[46px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-pixel text-xs border-2 border-amber-200 shadow-[0_4px_0_#92400e] active:translate-y-0.5 active:shadow-[0_2px_0_#92400e] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4" />
-              <span>START RHYTHM BLITZ (25s)</span>
+              <span>START BLITZ (25S)</span>
             </button>
           </div>
         )}
@@ -438,31 +446,38 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
             </div>
 
             {/* 3-Lane Cyber Rhythm Track */}
-            <div className="relative h-64 rounded-2xl bg-slate-950 border-2 border-slate-800 overflow-hidden select-none">
+            <div className="relative h-64 rounded-xl border-2 border-amber-400/60 overflow-hidden select-none">
+              <PixelStageBackdrop
+                src={serverCoreBg}
+                alt="Digital Core mainframe soundstage"
+                fallbackClassName="bg-slate-950"
+                scrimClassName={comboMult >= 3 ? 'bg-amber-950/42' : 'bg-slate-950/48'}
+              />
+
               {/* Background Digimon Partner Cheer */}
-              <div className="absolute top-2 right-2 opacity-60 pointer-events-none">
-                <DigimonSprite species={species} auraId={auraId} action={partnerAction} scale={0.62} showMoodIndicator={false} />
+              <div className="absolute top-2 right-2 z-10 pointer-events-none [image-rendering:pixelated] drop-shadow-[0_2px_0_rgba(2,6,23,0.9)]">
+                <DigimonSprite species={species} auraId={auraId} action={partnerAction} scale={0.68} showMoodIndicator={false} />
               </div>
 
               {/* Lane Dividers */}
-              <div className="absolute inset-0 grid grid-cols-3 pointer-events-none">
-                <div className="border-r border-slate-800/80" />
-                <div className="border-r border-slate-800/80" />
+              <div className="absolute inset-0 z-10 grid grid-cols-3 pointer-events-none">
+                <div className="border-r-2 border-dashed border-amber-400/25" />
+                <div className="border-r-2 border-dashed border-amber-400/25" />
                 <div />
               </div>
 
               {/* Hit Zone Target Bar at y ~ 83% */}
               <div
-                className="absolute left-0 right-0 h-8 border-y-2 border-amber-400/60 bg-amber-400/10 pointer-events-none flex items-center justify-around"
+                className="absolute left-0 right-0 z-10 h-9 border-y-2 border-amber-300/80 bg-slate-950/55 pointer-events-none flex items-center justify-around"
                 style={{ top: '76%' }}
               >
                 {LANE_KEYS.map((lk) => (
                   <span
                     key={lk.lane}
-                    className={`w-7 h-5 rounded-md border flex items-center justify-center font-pixel text-[9px] transition-transform ${
+                    className={`w-9 h-6 rounded-sm border-2 flex items-center justify-center font-pixel text-[9px] transition-transform ${
                       pressedLane === lk.lane
-                        ? 'scale-125 bg-white text-slate-950 border-white'
-                        : 'bg-slate-900/80 border-slate-600 text-slate-300'
+                        ? 'scale-125 bg-white text-slate-950 border-white shadow-[0_0_12px_#fde047]'
+                        : 'bg-[#071122]/90 border-amber-300/60 text-amber-200'
                     }`}
                   >
                     {lk.buttonLabel}
@@ -477,18 +492,18 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
                 return (
                   <div
                     key={n.id}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                    className="absolute z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
                     style={{ left: colLeft, top: `${n.y}%` }}
                   >
                     <div
-                      className={`w-10 h-6 rounded-lg border-2 flex items-center justify-center font-pixel text-[10px] font-bold shadow-md ${
+                      className={`w-12 h-7 rounded-sm border-2 flex items-center justify-center font-pixel text-[10px] font-bold shadow-[0_3px_0_rgba(2,6,23,0.9)] ${
                         n.accent === 'gold'
                           ? 'bg-amber-300 border-white text-slate-950'
                           : n.lane === 0
-                          ? 'bg-cyan-500 border-cyan-200 text-slate-950'
+                          ? 'bg-cyan-400 border-cyan-100 text-slate-950'
                           : n.lane === 1
-                          ? 'bg-amber-500 border-amber-200 text-slate-950'
-                          : 'bg-fuchsia-500 border-fuchsia-200 text-slate-950'
+                          ? 'bg-amber-400 border-amber-100 text-slate-950'
+                          : 'bg-fuchsia-400 border-fuchsia-100 text-slate-950'
                       }`}
                     >
                       {laneMeta.buttonLabel}
@@ -503,7 +518,7 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
                 return (
                   <div
                     key={p.id}
-                    className={`absolute -translate-x-1/2 pointer-events-none font-pixel text-[9px] font-bold whitespace-nowrap drop-shadow ${
+                    className={`absolute z-30 -translate-x-1/2 pointer-events-none font-pixel text-[9px] font-bold whitespace-nowrap drop-shadow-[0_2px_0_rgba(2,6,23,0.95)] ${
                       p.tone === 'amber'
                         ? 'text-amber-300'
                         : p.tone === 'cyan'
@@ -525,10 +540,10 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
                   key={lk.lane}
                   type="button"
                   onPointerDown={() => triggerLaneHit(lk.lane)}
-                  className={`min-h-[60px] rounded-2xl border-2 font-chakra font-extrabold flex flex-col items-center justify-center transition-transform active:scale-95 cursor-pointer select-none ${lk.color}`}
+                  className={`min-h-[60px] rounded-lg border-2 shadow-[0_4px_0_rgba(2,6,23,0.9)] active:translate-y-0.5 active:shadow-[0_2px_0_rgba(2,6,23,0.9)] font-chakra font-extrabold flex flex-col items-center justify-center transition-all cursor-pointer select-none ${lk.color}`}
                 >
-                  <span className="text-lg leading-none">{lk.buttonLabel}</span>
-                  <span className="text-[10px] opacity-75 mt-0.5">{lk.keyHint}</span>
+                  <span className="font-pixel text-sm leading-none">{lk.buttonLabel}</span>
+                  <span className="text-[10px] opacity-80 mt-1">{lk.keyHint}</span>
                 </button>
               ))}
             </div>

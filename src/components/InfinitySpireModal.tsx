@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { User } from 'firebase/auth';
 import { Flame, Layers, Shield, Skull, Sparkles, Swords, Trophy, Users, X, Zap } from 'lucide-react';
 import {
+  AttackElement,
   BattleDirectiveId,
   BattleFighter,
   BattleMove,
@@ -42,6 +43,11 @@ import {
   isXOverclockActive,
   resolveEnhancedAssistStrike,
 } from '../utils/tamerExpansionEngine';
+import {
+  applyElementalComboEffect,
+  checkElementalChainCombo,
+  getEquippedRelicBonuses,
+} from '../utils/tamerWave2Engine';
 import { fetchSpireLeaderboard } from '../utils/tamerPlaza';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
@@ -68,6 +74,11 @@ export interface InfinitySpireFinishResult {
   winElement?: string;
   skillScrollIds?: string[];
   moveUsageCounts?: Record<string, number>;
+  combosTriggered?: number;
+  twinStrikesTriggered?: number;
+  maxSingleHit?: number;
+  lowestHpPct?: number;
+  miracleUsed?: boolean;
 }
 
 interface InfinitySpireModalProps {
@@ -156,11 +167,19 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   const floorCompleteRef = useRef<boolean>(false);
   const runReportedRef = useRef<boolean>(false);
   const moveUsageCountsRef = useRef<Record<string, number>>({});
+  const [primedElement, setPrimedElement] = useState<AttackElement | null>(null);
+  const primedElementRef = useRef<AttackElement | null>(null);
+  const combosCountRef = useRef<number>(0);
+  const twinStrikesCountRef = useRef<number>(0);
+  const maxSingleHitRef = useRef<number>(0);
+  const lowestHpPctRef = useRef<number>(100);
+  const miracleAnyFloorRef = useRef<boolean>(false);
 
   const chipBonuses = useMemo(
     () => getCombinedCombatBonuses(pet),
     [pet]
   );
+  const relicBonuses = useMemo(() => getEquippedRelicBonuses(pet), [pet]);
   const overclockBonuses = useMemo(() => getXOverclockBonuses(pet), [pet]);
   const crestTreeBonuses = useMemo(() => getCrestMasteryBonuses(pet), [pet]);
   const activeDirectives = useMemo(() => getActiveBattleDirectives(pet), [pet]);
@@ -213,12 +232,15 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         maxHp,
         mp: carryMp === null ? maxMp : Math.max(0, Math.min(maxMp, carryMp)),
         maxMp,
-        sp: carrySp,
+        sp: Math.min(100, carrySp + relicBonuses.startSpBonus),
         atk: Math.round(base.offense * chipBonuses.atkMult * (1 + buffs.atkPct) * overclockBonuses.atkMult),
         def: Math.round(base.defense * chipBonuses.defMult * (1 + buffs.defPct) * overclockBonuses.defMult * crestTreeBonuses.defMult),
         spd: Math.round(base.speed * chipBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
         brains: Math.round(base.brains * chipBonuses.brainsMult),
-        signatureMove: species.signatureMove,
+        signatureMove: {
+          ...species.signatureMove,
+          power: Math.round(species.signatureMove.power * relicBonuses.sigPowerMult),
+        },
         equippedMoves: getEquippedBattleMoves(pet, species),
         isPlayer: true,
       };
@@ -248,6 +270,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       };
 
       floorCompleteRef.current = false;
+      primedElementRef.current = null;
+      setPrimedElement(null);
       setPlayerFighter(pFighter);
       setOppFighter(oFighter);
       setPlayerStatus(createInitialCombatStatus());
@@ -259,7 +283,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         `Floor ${targetFloor}: ${oFighter.name} appeared!`,
       ]);
     },
-    [pet, species, chipBonuses, overclockBonuses, crestTreeBonuses, directiveMods]
+    [pet, species, chipBonuses, relicBonuses, overclockBonuses, crestTreeBonuses, directiveMods]
   );
 
   const handleStartRun = () => {
@@ -271,6 +295,13 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     const freshBuffs: SpireRunBuffs = { atkPct: 0, defPct: 0, critBonus: 0, timingBonus: 0 };
     runReportedRef.current = false;
     moveUsageCountsRef.current = {};
+    combosCountRef.current = 0;
+    twinStrikesCountRef.current = 0;
+    maxSingleHitRef.current = 0;
+    lowestHpPctRef.current = 100;
+    miracleAnyFloorRef.current = false;
+    primedElementRef.current = null;
+    setPrimedElement(null);
     setFloor(1);
     setSpireTokens(0);
     setFloorsCleared(0);
@@ -302,6 +333,11 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         winElement: species ? getSpeciesElementType(species) : undefined,
         skillScrollIds,
         moveUsageCounts: { ...moveUsageCountsRef.current },
+        combosTriggered: combosCountRef.current,
+        twinStrikesTriggered: twinStrikesCountRef.current,
+        maxSingleHit: maxSingleHitRef.current,
+        lowestHpPct: lowestHpPctRef.current,
+        miracleUsed: miracleAnyFloorRef.current,
       };
       setPhase('summary');
       onCompleteRun(result);
@@ -436,7 +472,12 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         if (finalPlayerHp === 0 && (chipBonuses.miracleSurvive || crestTreeBonuses.hasSecondWind) && !usedMiracle) {
           finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
           miracleTriggered = true;
+          miracleAnyFloorRef.current = true;
           setMiracleUsedThisFloor(true);
+        }
+        if (curPlayer.maxHp > 0) {
+          const hpPct = Math.round((finalPlayerHp / curPlayer.maxHp) * 100);
+          if (hpPct < lowestHpPctRef.current) lowestHpPctRef.current = hpPct;
         }
 
         const updatedPlayer: BattleFighter = {
@@ -611,21 +652,47 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         dmg = Math.round(dmg * (1 + chipBonuses.superEffectiveBonus));
       }
+      const chainCombo = !res.dodged ? checkElementalChainCombo(primedElementRef.current, moveEl) : null;
+      if (chainCombo) {
+        dmg = Math.max(1, Math.round(dmg * chainCombo.bonusDamageMult));
+        combosCountRef.current += 1;
+        primedElementRef.current = null;
+        setPrimedElement(null);
+      } else if (!res.dodged) {
+        primedElementRef.current = moveEl;
+        setPrimedElement(moveEl);
+      }
       let twinStrikeBonus = 0;
       if (!res.dodged && overclockBonuses.multiHitPct > 0 && Math.random() * 100 < overclockBonuses.multiHitPct) {
         twinStrikeBonus = Math.max(4, Math.round(dmg * 0.34));
         dmg += twinStrikeBonus;
+        twinStrikesCountRef.current += 1;
       }
+      if (!res.dodged && dmg > maxSingleHitRef.current) maxSingleHitRef.current = dmg;
+
+      const comboApplied = chainCombo
+        ? applyElementalComboEffect({
+            combo: chainCombo,
+            attackerStatus: res.nextAttackerStatus,
+            defenderStatus: res.nextDefenderStatus,
+            playerMaxHp: playerFighter.maxHp,
+          })
+        : {
+            nextAttackerStatus: res.nextAttackerStatus,
+            nextDefenderStatus: res.nextDefenderStatus,
+            hpHeal: 0,
+            mpHeal: 0,
+          };
 
       const vampHeal = chipBonuses.lifestealPct > 0 ? Math.round(dmg * chipBonuses.lifestealPct) : 0;
-      const totalHeal = res.drainHeal + vampHeal;
+      const totalHeal = res.drainHeal + vampHeal + comboApplied.hpHeal;
       const nextPlayerHp = Math.max(
         1,
         Math.min(playerFighter.maxHp, playerFighter.currentHp + totalHeal - res.recoilDamage)
       );
       const nextOppHp = Math.max(0, oppFighter.currentHp - dmg);
 
-      const nextDefenderStatus = { ...res.nextDefenderStatus };
+      const nextDefenderStatus = { ...comboApplied.nextDefenderStatus };
       if (
         chipBonuses.statusChancePct > 0 &&
         nextDefenderStatus.burnTurns <= 0 &&
@@ -638,7 +705,10 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       const nextPlayer: BattleFighter = {
         ...playerFighter,
         currentHp: nextPlayerHp,
-        mp: isTech && pending.move ? Math.max(0, (playerFighter.mp || 0) - techMpCost) : playerFighter.mp,
+        mp: Math.min(
+          playerFighter.maxMp || 100,
+          Math.max(0, (playerFighter.mp || 0) - (isTech && pending.move ? techMpCost : 0)) + comboApplied.mpHeal
+        ),
         sp: isSig ? 0 : Math.min(100, playerFighter.sp + 18 + chipBonuses.strikeSpBonus),
       };
       const nextOpp: BattleFighter = {
@@ -648,7 +718,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
 
       setPlayerFighter(nextPlayer);
       setOppFighter(nextOpp);
-      setPlayerStatus(res.nextAttackerStatus);
+      setPlayerStatus(comboApplied.nextAttackerStatus);
       setOppStatus(nextDefenderStatus);
 
       if (res.dodged) {
@@ -659,8 +729,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         setCombatLogs((prev) =>
           [
             `${playerFighter.name} used ${moveName} (${quality.toUpperCase()}) for ${dmg} DMG!${
-              twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''
-            }${vampHeal > 0 ? ` +${vampHeal} HP` : ''}`,
+              chainCombo ? ` [${chainCombo.name}! ${chainCombo.shortDesc}]` : ''
+            }${twinStrikeBonus > 0 ? ` [X-Twin +${twinStrikeBonus}!]` : ''}${vampHeal > 0 ? ` +${vampHeal} HP` : ''}`,
             ...prev,
           ].slice(0, 6)
         );
@@ -1278,15 +1348,20 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
             <div className="flex flex-wrap gap-2">
               {(playerFighter.equippedMoves || []).map((move) => {
                 const effectiveMpCost = getDiscountedMpCost(move.mpCost, crestTreeBonuses.mpCostMult);
+                const primedCombo = checkElementalChainCombo(primedElement, move.element);
                 return (
                   <button
                     key={move.id}
                     type="button"
                     disabled={turnBusy || (playerFighter.mp || 0) < effectiveMpCost}
                     onClick={() => launchPlayerAction('technique', move)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 text-xs font-chakra text-slate-200 cursor-pointer"
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl disabled:opacity-45 border text-xs font-chakra cursor-pointer ${
+                      primedCombo
+                        ? 'bg-amber-950/70 hover:bg-amber-900/70 border-amber-400/80 text-amber-200 font-bold'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                    }`}
                   >
-                    {move.name} ({effectiveMpCost} MP)
+                    {move.name} ({effectiveMpCost} MP){primedCombo ? ' · CHAIN' : ''}
                   </button>
                 );
               })}

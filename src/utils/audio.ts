@@ -173,6 +173,77 @@ class SoundEngine {
     osc.stop(now + 0.06);
   }
 
+  // Distinct tactile sound + micro-click for physical Digivice A/B/C/Reset hardware buttons
+  public playHardwareButton(kind: 'select' | 'confirm' | 'cancel' | 'reset') {
+    triggerHaptic(kind === 'confirm' || kind === 'reset' ? 'medium' : 'light');
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Subtle silicone dome switch click transient (short band-passed noise burst)
+    try {
+      const clickLen = Math.max(1, Math.floor(ctx.sampleRate * 0.008));
+      const clickBuf = ctx.createBuffer(1, clickLen, ctx.sampleRate);
+      const data = clickBuf.getChannelData(0);
+      for (let i = 0; i < clickLen; i++) {
+        const env = 1 - i / clickLen;
+        data[i] = (Math.random() * 2 - 1) * env * env;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = clickBuf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(kind === 'cancel' ? 1400 : kind === 'reset' ? 2800 : 2100, now);
+      filter.Q.setValueAtTime(1.8, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.055, now);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.009);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(ctx.destination);
+      this.trackSource(noise, nGain);
+      noise.start(now);
+    } catch {}
+
+    const playTone = (
+      startFreq: number,
+      endFreq: number,
+      offsetSec: number,
+      durationSec: number,
+      volume: number,
+      type: OscillatorType = 'square'
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t0 = now + offsetSec;
+      osc.type = type;
+      osc.frequency.setValueAtTime(startFreq, t0);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + durationSec);
+      gain.gain.setValueAtTime(volume, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durationSec);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      this.trackSource(osc, gain);
+      osc.start(t0);
+      osc.stop(t0 + durationSec + 0.008);
+    };
+
+    if (kind === 'select') {
+      // Button A: crisp upward menu step pip
+      playTone(740, 1180, 0, 0.042, 0.068, 'square');
+    } else if (kind === 'confirm') {
+      // Button B: snappy dual-tone Digivice confirm chirp
+      playTone(988, 1318, 0, 0.036, 0.065, 'square');
+      playTone(1318, 1760, 0.038, 0.05, 0.072, 'triangle');
+    } else if (kind === 'cancel') {
+      // Button C: soft descending back blip
+      playTone(780, 440, 0, 0.052, 0.062, 'square');
+    } else {
+      // Reset pinhole: sharper recessed pin click + low reset chirp
+      playTone(1480, 620, 0, 0.075, 0.07, 'square');
+    }
+  }
+
   // Digivice Attention Call (custom Digivice Beep Clean OGG with synth fallback)
   public playAlert() {
     if (this.isMuted) return;

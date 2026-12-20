@@ -717,7 +717,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const roomBattleStats = getEffectiveBattleStats(pet, species);
   const roomCurrentHp = getEffectivePetCurrentHp(pet, roomBattleStats.maxHp);
   const isRoomInjured = roomCurrentHp <= Math.round(roomBattleStats.maxHp * 0.45);
-  const isRoomSleepy = !pet.lightsOff && isWithinSleepWindow(pet.stage);
+  const isRoomSleepy =
+    !pet.lightsOff && (isWithinSleepWindow(pet.stage, new Date(), pet.hatchTrait) || pet.energy < 40);
   const roomCanEvolve = checkEvolutionEligibility(pet, species).goalsMet;
   const activeWeatherForAutonomy = normalizeRoomWeather(weather ?? pet.roomWeather);
   const furnitureSynergies = getRoomFurnitureSynergies(pet.placedFurniture);

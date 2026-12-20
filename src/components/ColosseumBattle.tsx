@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  AttackElement,
   BattleDirectiveId,
   PetState,
   DigimonSpecies,
@@ -62,6 +63,8 @@ import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTi
 import { preloadBattleVfxSheets } from '../data/vfxSpriteCatalog';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
+import { computeWarpDigivolvePlan } from '../utils/warpDigivolve';
+import { CrestFlashOverlay } from './CrestFlashOverlay';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import {
   BATTLE_VOICE_CRIES_CHANGED_EVENT,
@@ -107,6 +110,12 @@ import {
   isXOverclockActive,
   resolveEnhancedAssistStrike,
 } from '../utils/tamerExpansionEngine';
+import {
+  applyElementalComboEffect,
+  checkElementalChainCombo,
+  getComboFollowupOptions,
+  getEquippedRelicBonuses,
+} from '../utils/tamerWave2Engine';
 import type { User } from 'firebase/auth';
 import {
   cancelWaitingBattleRoom,
@@ -188,6 +197,11 @@ interface ColosseumBattleProps {
     damageDealt: number;
     weekKey: string;
     remainingHp: number;
+    combosTriggered?: number;
+    twinStrikesTriggered?: number;
+    maxSingleHit?: number;
+    lowestHpPct?: number;
+    miracleUsed?: boolean;
   }) => Promise<WeeklyRaidCompleteSummary | null> | WeeklyRaidCompleteSummary | null;
   onOpenMemoryCard?: (entry: DigiMemoryEntry) => void;
   onOpenSpire?: () => void;
@@ -204,10 +218,16 @@ interface ColosseumBattleProps {
     assistUses?: number;
     moveUsageCounts?: Record<string, number>;
     won?: boolean;
+    enemyName?: string;
     enemySpeciesId?: string;
     enemyAttribute?: string;
     recoveryUsed?: number;
     remainingHpPct?: number;
+    combosTriggered?: number;
+    twinStrikesTriggered?: number;
+    maxSingleHit?: number;
+    lowestHpPct?: number;
+    miracleUsed?: boolean;
   }) => void;
 }
 
@@ -390,6 +410,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const perfectHitsRef = useRef<number>(0);
   const recoveryUsedCountRef = useRef<number>(0);
   const moveUsageCountsRef = useRef<Record<string, number>>({});
+  const [warpedThisBattle, setWarpedThisBattle] = useState<boolean>(false);
+  const [warpCutscene, setWarpCutscene] = useState<{
+    crest: string;
+    headline: string;
+    subline: string;
+    isMega: boolean;
+  } | null>(null);
   const chipBonuses = useMemo(
     () => getCombinedCombatBonuses(pet),
     [pet]
@@ -404,7 +431,22 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     () => getBattleDirectiveModifiers(activeDirectives),
     [activeDirectives]
   );
+  const relicBonuses = useMemo(() => getEquippedRelicBonuses(pet), [pet]);
   const hopeSecondWindUsedRef = useRef<boolean>(false);
+  const [primedElement, setPrimedElement] = useState<AttackElement | null>(null);
+  const primedElementRef = useRef<AttackElement | null>(null);
+  const combosCountRef = useRef<number>(0);
+  const twinStrikesCountRef = useRef<number>(0);
+  const maxSingleHitRef = useRef<number>(0);
+  const lowestHpPctRef = useRef<number>(100);
+  const resetHighlightRefs = (startHp: number, maxHp: number) => {
+    primedElementRef.current = null;
+    setPrimedElement(null);
+    combosCountRef.current = 0;
+    twinStrikesCountRef.current = 0;
+    maxSingleHitRef.current = 0;
+    lowestHpPctRef.current = maxHp > 0 ? Math.round((startHp / maxHp) * 100) : 100;
+  };
   const [crestResonance, setCrestResonance] = useState<number>(0);
   const addCrestResonance = (baseGain: number) => {
     const mult = overclockBonuses.overdriveChargeMult * crestTreeBonuses.overdriveChargeMult;
@@ -677,6 +719,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setActiveAssistFlash(null);
       setCrestResonance(0);
       setIsOutbreakBattle(false);
+      setWarpedThisBattle(false);
+      setWarpCutscene(null);
       raidDamageRef.current = 0;
       setRaidDamageDealt(0);
       raidTurnsRef.current = 0;
@@ -758,6 +802,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
     hopeSecondWindUsedRef.current = false;
+    resetHighlightRefs(startingHp, chipMaxHp);
 
     const player: BattleFighter = {
       id: 'player-fighter',
@@ -770,14 +815,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: Math.min(100, quirkBonuses.startSpBonus),
+      sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult * overclockBonuses.defMult * crestTreeBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
       brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
       signatureMove: {
         ...species.signatureMove,
-        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult * relicBonuses.sigPowerMult),
       },
       equippedMoves,
       isPlayer: true,
@@ -919,14 +964,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: Math.min(100, quirkBonuses.startSpBonus),
+      sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult * overclockBonuses.defMult * crestTreeBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
       brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
       signatureMove: {
         ...species.signatureMove,
-        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult * relicBonuses.sigPowerMult),
       },
       equippedMoves,
       isPlayer: true,
@@ -1097,14 +1142,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: Math.min(100, quirkBonuses.startSpBonus),
+      sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult * overclockBonuses.defMult * crestTreeBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
       brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
       signatureMove: {
         ...species.signatureMove,
-        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult * relicBonuses.sigPowerMult),
       },
       equippedMoves,
       isPlayer: true,
@@ -1151,6 +1196,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     playerCriticalSpokenRef.current = false;
     opponentCriticalSpokenRef.current = false;
     hopeSecondWindUsedRef.current = false;
+    resetHighlightRefs(player.currentHp, player.maxHp);
     setPlayerStatus(createInitialCombatStatus());
     setOpponentStatus(createInitialCombatStatus());
     setTurnTick(0);
@@ -1229,6 +1275,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
     const player = buildLocalBattleFighter();
     if (!player) return;
+    resetHighlightRefs(player.currentHp, player.maxHp);
 
     const stats = getEffectiveBattleStats(pet, species);
     const oppEl = getSpeciesElementType(oppSpecies);
@@ -1376,14 +1423,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: chipMaxHp,
       mp: chipMaxMp,
       maxMp: chipMaxMp,
-      sp: Math.min(100, quirkBonuses.startSpBonus),
+      sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
       def: Math.round(stats.defense * chipBonuses.defMult * quirkBonuses.defMult * mealBuff.defMult * overclockBonuses.defMult * crestTreeBonuses.defMult),
       spd: Math.round(stats.speed * chipBonuses.spdMult * quirkBonuses.spdMult * overclockBonuses.spdMult * crestTreeBonuses.spdMult),
       brains: Math.round(stats.brains * chipBonuses.brainsMult * quirkBonuses.brainsMult),
       signatureMove: {
         ...species.signatureMove,
-        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult),
+        power: Math.round(species.signatureMove.power * quirkBonuses.sigMult * relicBonuses.sigPowerMult),
       },
       equippedMoves,
       isPlayer: true,
@@ -1430,6 +1477,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     playerCriticalSpokenRef.current = false;
     opponentCriticalSpokenRef.current = false;
     hopeSecondWindUsedRef.current = false;
+    resetHighlightRefs(player.currentHp, player.maxHp);
     setPlayerStatus(createInitialCombatStatus());
     setOpponentStatus(createInitialCombatStatus());
     setTurnTick(0);
@@ -2572,6 +2620,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     // In Online PvP, KO transition is handled cleanly right after the synced hit popup & VFX
     if (battleMode === 'offline_cpu' || battleMode === 'weekly_raid') {
       if (koPhaseRef.current !== null) return;
+      if (playerFighter.maxHp > 0) {
+        const curPct = Math.round((playerFighter.currentHp / playerFighter.maxHp) * 100);
+        if (curPct < lowestHpPctRef.current) lowestHpPctRef.current = curPct;
+      }
       if (opponentFighter.currentHp <= 0) {
         triggerBattleKoSequence(true, 420);
         return;
@@ -2642,6 +2694,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         damageDealt: raidDamageRef.current,
         weekKey: raidProgress.weekKey,
         remainingHp: playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
+        combosTriggered: combosCountRef.current,
+        twinStrikesTriggered: twinStrikesCountRef.current,
+        maxSingleHit: maxSingleHitRef.current,
+        lowestHpPct: lowestHpPctRef.current,
+        miracleUsed: hopeSecondWindUsedRef.current,
       })
     )
       .then((summary) => {
@@ -3087,7 +3144,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
-      const finalDamage = rawFinal;
+      const finalBase = rawFinal;
+      const chainCombo = !res.dodged ? checkElementalChainCombo(primedElementRef.current, playerEl) : null;
+      const comboScaled = chainCombo ? Math.max(1, Math.round(finalBase * chainCombo.bonusDamageMult)) : finalBase;
+      const comboStatusOut = chainCombo
+        ? applyElementalComboEffect({
+            combo: chainCombo,
+            attackerStatus: dotPlayer.nextStatus,
+            defenderStatus: res.nextDefenderStatus,
+            playerMaxHp: playerFighter.maxHp,
+          })
+        : { nextAttackerStatus: dotPlayer.nextStatus, nextDefenderStatus: res.nextDefenderStatus, hpHeal: 0, mpHeal: 0 };
+      const finalDamage = comboScaled;
       const twinStrikeDmg =
         !res.dodged && overclockBonuses.active && Math.random() * 100 < overclockBonuses.multiHitPct
           ? Math.max(4, Math.round(finalDamage * 0.34))
@@ -3097,6 +3165,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
+        if (twinStrikeDmg > 0) twinStrikesCountRef.current += 1;
+        if (totalStrikeDmg > maxSingleHitRef.current) maxSingleHitRef.current = totalStrikeDmg;
+        if (chainCombo) {
+          combosCountRef.current += 1;
+          primedElementRef.current = null;
+          setPrimedElement(null);
+          showDamagePopup('opponent', chainCombo.popupText, `${chainCombo.badgeClass} font-black text-xs`);
+        } else {
+          primedElementRef.current = playerEl;
+          setPrimedElement(playerEl);
+        }
         setOpponentEffect('hit');
         triggerArenaShake();
         const timingPrefix =
@@ -3117,6 +3196,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         if (twinStrikeDmg > 0) {
           showDamagePopup('opponent', `X-TWIN! -${twinStrikeDmg}`, 'text-rose-300 font-black');
         }
+        if (comboStatusOut.hpHeal > 0 || comboStatusOut.mpHeal > 0) {
+          setPlayerFighter((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  currentHp: Math.min(prev.maxHp, prev.currentHp + comboStatusOut.hpHeal),
+                  mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + comboStatusOut.mpHeal),
+                }
+              : null
+          );
+        }
 
         addRaidDamage(totalStrikeDmg);
         setOpponentFighter((prev) =>
@@ -3125,6 +3215,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       }
       const comboLogSuffix =
         streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
+      const chainLogSuffix = chainCombo ? ` · ⚡ ${chainCombo.name} (${chainCombo.shortDesc})` : '';
       const twinLogSuffix =
         twinStrikeDmg > 0 ? ` + ⚡ X-OVERCLOCK TWIN-STRIKE (${twinStrikeDmg} DMG)` : '';
       setBattleLogs((logs) => [
@@ -3132,13 +3223,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           id: `pl-${Date.now()}`,
           text: res.dodged
             ? `${attackerName} struck, but ${defenderName} dodged! (+${mpGain} MP)${dotText}`
-            : `${attackerName} struck for ${finalDamage} damage (+${mpGain} MP)${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x Type Advantage!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${twinLogSuffix}${dotText}`,
-          type: res.isCrit || strikeQ === 'perfect' || twinStrikeDmg > 0 ? 'special' : 'damage',
+            : `${attackerName} struck for ${finalDamage} damage (+${mpGain} MP)${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x Type Advantage!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${chainLogSuffix}${twinLogSuffix}${dotText}`,
+          type: res.isCrit || strikeQ === 'perfect' || twinStrikeDmg > 0 || Boolean(chainCombo) ? 'special' : 'damage',
         },
         ...logs,
       ]);
-      setPlayerStatus(dotPlayer.nextStatus);
-      setOpponentStatus(res.nextDefenderStatus);
+      setPlayerStatus(comboStatusOut.nextAttackerStatus);
+      setOpponentStatus(comboStatusOut.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
         showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
         setPlayerFighter((prev) =>
@@ -3260,12 +3351,32 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       if (res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
-      const finalDamage = rawFinal;
+      const chainCombo = checkElementalChainCombo(primedElementRef.current, moveEl);
+      const finalDamage = chainCombo ? Math.max(1, Math.round(rawFinal * chainCombo.bonusDamageMult)) : rawFinal;
+      const comboStatusOut = chainCombo
+        ? applyElementalComboEffect({
+            combo: chainCombo,
+            attackerStatus: dotPlayer.nextStatus,
+            defenderStatus: res.nextDefenderStatus,
+            playerMaxHp: playerFighter.maxHp,
+          })
+        : { nextAttackerStatus: dotPlayer.nextStatus, nextDefenderStatus: res.nextDefenderStatus, hpHeal: 0, mpHeal: 0 };
       const twinStrikeDmg =
         overclockBonuses.active && Math.random() * 100 < overclockBonuses.multiHitPct
           ? Math.max(4, Math.round(finalDamage * 0.34))
           : 0;
       const totalSigDmg = finalDamage + twinStrikeDmg;
+      if (twinStrikeDmg > 0) twinStrikesCountRef.current += 1;
+      if (totalSigDmg > maxSingleHitRef.current) maxSingleHitRef.current = totalSigDmg;
+      if (chainCombo) {
+        combosCountRef.current += 1;
+        primedElementRef.current = null;
+        setPrimedElement(null);
+        showDamagePopup('opponent', chainCombo.popupText, `${chainCombo.badgeClass} font-black text-xs`);
+      } else {
+        primedElementRef.current = moveEl;
+        setPrimedElement(moveEl);
+      }
 
       setOpponentEffect('hit');
       triggerArenaShake();
@@ -3293,30 +3404,35 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       setOpponentFighter((prev) =>
         prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - totalSigDmg) } : null
       );
-      if (res.drainHeal > 0 || res.recoilDamage > 0) {
+      if (res.drainHeal > 0 || res.recoilDamage > 0 || comboStatusOut.hpHeal > 0 || comboStatusOut.mpHeal > 0) {
         setPlayerFighter((prev) =>
           prev
             ? {
                 ...prev,
-                currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal - res.recoilDamage)),
+                currentHp: Math.max(
+                  0,
+                  Math.min(prev.maxHp, prev.currentHp + res.drainHeal + comboStatusOut.hpHeal - res.recoilDamage)
+                ),
+                mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + comboStatusOut.mpHeal),
               }
             : null
         );
       }
       const comboLogSuffix =
         streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
+      const chainLogSuffix = chainCombo ? ` · ⚡ ${chainCombo.name} (${chainCombo.shortDesc})` : '';
       const twinLogSuffix =
         twinStrikeDmg > 0 ? ` + ⚡ X-OVERCLOCK TWIN-STRIKE (${twinStrikeDmg} DMG)` : '';
       setBattleLogs((logs) => [
         {
           id: `pl-${Date.now()}`,
-          text: `SIGNATURE: ${attackerName} ${moveSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${twinLogSuffix}${effText}${dotText}`,
+          text: `SIGNATURE: ${attackerName} ${moveSpec.motion === 'melee' ? 'unleashed' : 'fired'} ${sigName} (${ATTACK_ELEMENT_META[moveEl].label}) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${chainLogSuffix}${twinLogSuffix}${effText}${dotText}`,
           type: 'special',
         },
         ...logs,
       ]);
-      setPlayerStatus(dotPlayer.nextStatus);
-      setOpponentStatus(res.nextDefenderStatus);
+      setPlayerStatus(comboStatusOut.nextAttackerStatus);
+      setOpponentStatus(comboStatusOut.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
         showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
         setPlayerFighter((prev) =>
@@ -3456,7 +3572,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       if (!res.dodged && res.typeMult > 1.05 && chipBonuses.superEffectiveBonus > 0) {
         rawFinal = Math.round(rawFinal * (1 + chipBonuses.superEffectiveBonus));
       }
-      const finalDamage = rawFinal;
+      const chainCombo = !res.dodged ? checkElementalChainCombo(primedElementRef.current, move.element) : null;
+      const finalDamage = chainCombo ? Math.max(1, Math.round(rawFinal * chainCombo.bonusDamageMult)) : rawFinal;
+      const comboStatusOut = chainCombo
+        ? applyElementalComboEffect({
+            combo: chainCombo,
+            attackerStatus: dotPlayer.nextStatus,
+            defenderStatus: res.nextDefenderStatus,
+            playerMaxHp: playerFighter.maxHp,
+          })
+        : { nextAttackerStatus: dotPlayer.nextStatus, nextDefenderStatus: res.nextDefenderStatus, hpHeal: 0, mpHeal: 0 };
       const twinStrikeDmg =
         !res.dodged && overclockBonuses.active && Math.random() * 100 < overclockBonuses.multiHitPct
           ? Math.max(4, Math.round(finalDamage * 0.34))
@@ -3466,6 +3591,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       if (res.dodged) {
         showDamagePopup('opponent', 'DODGED!', 'text-sky-300 font-black');
       } else {
+        if (twinStrikeDmg > 0) twinStrikesCountRef.current += 1;
+        if (totalTechDmg > maxSingleHitRef.current) maxSingleHitRef.current = totalTechDmg;
+        if (chainCombo) {
+          combosCountRef.current += 1;
+          primedElementRef.current = null;
+          setPrimedElement(null);
+          showDamagePopup('opponent', chainCombo.popupText, `${chainCombo.badgeClass} font-black text-xs`);
+        } else {
+          primedElementRef.current = move.element;
+          setPrimedElement(move.element);
+        }
         setOpponentEffect('hit');
         triggerArenaShake();
         const tagSuffix = res.effectTags.length ? ` · ${res.effectTags[0]}` : '';
@@ -3492,12 +3628,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setOpponentFighter((prev) =>
           prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - totalTechDmg) } : null
         );
-        if (res.drainHeal > 0 || res.recoilDamage > 0) {
+        if (res.drainHeal > 0 || res.recoilDamage > 0 || comboStatusOut.hpHeal > 0 || comboStatusOut.mpHeal > 0) {
           setPlayerFighter((prev) =>
             prev
               ? {
                   ...prev,
-                  currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + res.drainHeal - res.recoilDamage)),
+                  currentHp: Math.max(
+                    0,
+                    Math.min(prev.maxHp, prev.currentHp + res.drainHeal + comboStatusOut.hpHeal - res.recoilDamage)
+                  ),
+                  mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + comboStatusOut.mpHeal),
                 }
               : null
           );
@@ -3505,6 +3645,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       }
       const comboLogSuffix =
         streakStacks >= 1 && strikeQ !== 'none' ? ` [${timingComboRef.current}x STREAK]` : '';
+      const chainLogSuffix = chainCombo ? ` · ⚡ ${chainCombo.name} (${chainCombo.shortDesc})` : '';
       const twinLogSuffix =
         twinStrikeDmg > 0 ? ` + ⚡ X-OVERCLOCK TWIN-STRIKE (${twinStrikeDmg} DMG)` : '';
       setBattleLogs((logs) => [
@@ -3512,13 +3653,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           id: `pl-tech-${Date.now()}`,
           text: res.dodged
             ? `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (-${effectiveCost} MP), but ${defenderName} evaded!${dotText}`
-            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${effectiveCost} MP) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${twinLogSuffix}${effText}${dotText}`,
-          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' || twinStrikeDmg > 0 ? 'special' : 'damage',
+            : `${attackerName} ${moveSpec.motion === 'melee' ? 'executed' : 'cast'} ${move.name} (${ATTACK_ELEMENT_META[move.element].label}, -${effectiveCost} MP) for ${finalDamage} damage${strikeQ === 'perfect' ? ' [PERFECT!]' : strikeQ === 'good' ? ' [GOOD]' : ''}${comboLogSuffix}${res.isCrit ? ' [CRITICAL HIT! 1.75x]' : ''}${res.typeMult > 1 ? ' [1.5x ADV!]' : res.typeMult < 1 ? ' [0.75x Resisted]' : ''}!${chainLogSuffix}${twinLogSuffix}${effText}${dotText}`,
+          type: res.isCrit || res.typeMult > 1 || strikeQ === 'perfect' || twinStrikeDmg > 0 || Boolean(chainCombo) ? 'special' : 'damage',
         },
         ...logs,
       ]);
-      setPlayerStatus(dotPlayer.nextStatus);
-      setOpponentStatus(res.nextDefenderStatus);
+      setPlayerStatus(comboStatusOut.nextAttackerStatus);
+      setOpponentStatus(comboStatusOut.nextDefenderStatus);
       if (dotPlayer.totalDotDamage > 0) {
         showDamagePopup('player', `DOT -${dotPlayer.totalDotDamage}`, 'text-orange-300 font-bold');
         setPlayerFighter((prev) =>
@@ -3623,6 +3764,81 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     ]);
 
     setTimeout(() => setPlayerEffect('none'), 950);
+  };
+
+  const handleWarpDigivolve = () => {
+    if (
+      battleMode === 'online_pvp' ||
+      !isPlayerTurn ||
+      Boolean(koPhase) ||
+      !playerFighter ||
+      !opponentFighter ||
+      warpedThisBattle
+    ) {
+      return;
+    }
+
+    const plan = computeWarpDigivolvePlan(playerFighter.speciesId, pet, crestResonance);
+    if (!plan.canWarp || !plan.targetSpecies) {
+      sound.playAlert();
+      return;
+    }
+
+    const target = plan.targetSpecies;
+    const baseTarget = getBaseBattleStatsForSpecies(target);
+    const statMult = plan.isMegaWarp ? 1.48 : 1 + 0.18 * plan.stepsUp;
+    const hpRatio = Math.max(0.15, playerFighter.currentHp / Math.max(1, playerFighter.maxHp));
+    const nextMaxHp = Math.max(Math.round(playerFighter.maxHp * statMult), Math.round(baseTarget.maxHp * 1.15));
+    const nextHp = Math.min(nextMaxHp, Math.max(1, Math.round(nextMaxHp * hpRatio)));
+
+    setWarpedThisBattle(true);
+    setCrestResonance((prev) => Math.max(0, prev - 50));
+    triggerHaptic('heavy');
+    setWarpCutscene({
+      crest: target.crest || playerFighter.crest,
+      headline: plan.isMegaWarp ? 'WARP DIGIVOLVE!' : `WARP +${plan.stepsUp} STAGE!`,
+      subline: `${playerFighter.name} → ${target.name} (${target.stage.toUpperCase()})`,
+      isMega: plan.isMegaWarp,
+    });
+
+    setPlayerFighter((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        name: target.name,
+        speciesId: target.id,
+        stage: target.stage,
+        crest: target.crest || prev.crest,
+        maxHp: nextMaxHp,
+        currentHp: nextHp,
+        atk: Math.max(Math.round(prev.atk * statMult), baseTarget.offense),
+        def: Math.max(Math.round(prev.def * statMult), baseTarget.defense),
+        spd: Math.max(Math.round(prev.spd * (plan.isMegaWarp ? 1.25 : 1.12)), baseTarget.speed),
+        sp: 100,
+        mp: prev.maxMp,
+        signatureMove: target.signatureMove
+          ? {
+              ...target.signatureMove,
+              power: Math.round(target.signatureMove.power * (plan.isMegaWarp ? 1.3 : 1.12)),
+              element: mapMoveTypeToElement(target.signatureMove, target),
+              tacticalEffect: inferSignatureTacticalEffect(target.signatureMove.type),
+            }
+          : prev.signatureMove,
+      };
+    });
+
+    setPlayerActionAnim('happy');
+    setTimeout(() => setPlayerActionAnim('idle'), 1200);
+    setBattleLogs((logs) => [
+      {
+        id: `warp-${Date.now()}`,
+        text: plan.isMegaWarp
+          ? `MEGA WARP! Bond ${plan.bondScore} shattered the limit — ${playerFighter.name} warped into ${target.name} for this battle! SP 100% — unleash ${target.signatureMove?.name || 'Signature'}!`
+          : `Warp Digivolve! ${playerFighter.name} surged +${plan.stepsUp} stage(s) into ${target.name} for this battle! SP 100%!`,
+        type: 'special',
+      },
+      ...logs,
+    ]);
   };
 
   const handlePlayerCrestOverdrive = () => {
@@ -3993,6 +4209,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       assistUses: assistUsedThisBattle ? 1 : 0,
       moveUsageCounts: { ...moveUsageCountsRef.current },
       won: true,
+      enemyName: opponentFighter?.name,
       enemySpeciesId: opponentFighter?.speciesId,
       enemyAttribute: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId]?.attribute : undefined,
       recoveryUsed: recoveryUsedCountRef.current,
@@ -4000,6 +4217,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         playerFighter && playerFighter.maxHp > 0
           ? playerFighter.currentHp / playerFighter.maxHp
           : 1,
+      combosTriggered: combosCountRef.current,
+      twinStrikesTriggered: twinStrikesCountRef.current,
+      maxSingleHit: maxSingleHitRef.current,
+      lowestHpPct: lowestHpPctRef.current,
+      miracleUsed: hopeSecondWindUsedRef.current,
     });
     moveUsageCountsRef.current = {};
     clearOnlineTimers();
@@ -4038,10 +4260,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       assistUses: assistUsedThisBattle ? 1 : 0,
       moveUsageCounts: { ...moveUsageCountsRef.current },
       won: false,
+      enemyName: opponentFighter?.name,
       enemySpeciesId: opponentFighter?.speciesId,
       enemyAttribute: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId]?.attribute : undefined,
       recoveryUsed: recoveryUsedCountRef.current,
       remainingHpPct: 0,
+      combosTriggered: combosCountRef.current,
+      twinStrikesTriggered: twinStrikesCountRef.current,
+      maxSingleHit: maxSingleHitRef.current,
+      lowestHpPct: lowestHpPctRef.current,
+      miracleUsed: hopeSecondWindUsedRef.current,
     });
     moveUsageCountsRef.current = {};
     clearOnlineTimers();
@@ -4085,6 +4313,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       assistUses: assistUsedThisBattle ? 1 : 0,
       moveUsageCounts: { ...moveUsageCountsRef.current },
       won,
+      enemyName: opponentFighter?.name,
       enemySpeciesId: opponentFighter?.speciesId,
       enemyAttribute: opponentFighter ? DIGIMON_DATABASE[opponentFighter.speciesId]?.attribute : undefined,
       recoveryUsed: recoveryUsedCountRef.current,
@@ -4094,6 +4323,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           : won
           ? 1
           : 0,
+      combosTriggered: combosCountRef.current,
+      twinStrikesTriggered: twinStrikesCountRef.current,
+      maxSingleHit: maxSingleHitRef.current,
+      lowestHpPct: lowestHpPctRef.current,
+      miracleUsed: hopeSecondWindUsedRef.current,
     });
     perfectHitsRef.current = 0;
     recoveryUsedCountRef.current = 0;
@@ -5709,9 +5943,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             {/* Equipped Techniques Row (Up to 4 Learned Attacks using MP) */}
             {playerFighter.equippedMoves && playerFighter.equippedMoves.length > 0 && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] font-chakra text-slate-400 px-0.5">
-                  <span>Equipped Techniques (1.5x Advantage · 0.75x Resisted)</span>
-                  <span className="text-cyan-300 font-semibold tabular-nums">
+                <div className="flex items-center justify-between text-[11px] font-chakra text-slate-400 px-0.5 gap-2">
+                  <span className="truncate">
+                    {primedElement && battleMode !== 'online_pvp'
+                      ? `Primed ${ATTACK_ELEMENT_META[primedElement].shortLabel} — Chain: ${
+                          getComboFollowupOptions(primedElement)
+                            .map((o) => `${ATTACK_ELEMENT_META[o.nextElement].shortLabel} (${o.combo.name})`)
+                            .slice(0, 2)
+                            .join(' / ') || 'Any combo element'
+                        }`
+                      : 'Equipped Techniques (1.5x Advantage · 0.75x Resisted)'}
+                  </span>
+                  <span className="text-cyan-300 font-semibold tabular-nums shrink-0">
                     MP {playerFighter.mp ?? 0}/{playerFighter.maxMp ?? 60}
                   </span>
                 </div>
@@ -5726,6 +5969,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     );
                     const elMeta = ATTACK_ELEMENT_META[move.element];
                     const tacticMeta = move.tacticalEffect ? TACTICAL_EFFECT_META[move.tacticalEffect] : null;
+                    const primedCombo =
+                      battleMode !== 'online_pvp'
+                        ? checkElementalChainCombo(primedElement, move.element)
+                        : null;
                     return (
                       <button
                         key={move.id}
@@ -5743,7 +5990,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                           <span className="font-chakra font-bold text-xs text-white truncate">
                             {move.name}
                           </span>
-                          {mult > 1 ? (
+                          {primedCombo ? (
+                            <span className="text-[9px] font-chakra font-bold text-amber-300 shrink-0">
+                              CHAIN
+                            </span>
+                          ) : mult > 1 ? (
                             <span className="text-[10px] font-chakra font-bold text-emerald-300 shrink-0">
                               1.5x
                             </span>
@@ -5848,6 +6099,52 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   <span className="text-[11px] font-semibold shrink-0 tabular-nums">
                     {odReady ? 'UNLEASH (100%)' : `${crestResonance}% · ${odSpec.tagline.split('·')[0]}`}
                   </span>
+                </button>
+              );
+            })()}
+
+            {battleMode !== 'online_pvp' && (() => {
+              const warpPlan = computeWarpDigivolvePlan(playerFighter.speciesId, pet, crestResonance);
+              if (warpPlan.chainLength === 0 && !warpedThisBattle) return null;
+              return (
+                <button
+                  type="button"
+                  disabled={!isPlayerTurn || Boolean(koPhase) || warpedThisBattle || !warpPlan.canWarp}
+                  onClick={handleWarpDigivolve}
+                  title={warpPlan.reason}
+                  className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl border flex flex-col gap-1 font-chakra text-xs font-bold transition-all ${
+                    warpedThisBattle
+                      ? 'bg-emerald-950/45 border-emerald-500/45 text-emerald-200 cursor-default'
+                      : warpPlan.canWarp
+                      ? warpPlan.isMegaWarp
+                        ? 'bg-gradient-to-r from-amber-400/30 via-fuchsia-500/25 to-cyan-400/30 hover:brightness-110 border-amber-300 text-amber-100 shadow-lg shadow-amber-500/20 cursor-pointer active:scale-[0.99]'
+                        : 'bg-gradient-to-r from-cyan-500/25 to-indigo-500/25 hover:brightness-110 border-cyan-400 text-cyan-100 cursor-pointer active:scale-[0.99]'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 opacity-75 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="w-full flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <Zap className={`w-3.5 h-3.5 shrink-0 ${warpPlan.isMegaWarp && !warpedThisBattle ? 'text-amber-300 animate-pulse' : 'text-cyan-300'}`} />
+                      <span className="truncate">
+                        {warpedThisBattle ? `Warped: ${playerFighter.name} (Battle Only)` : warpPlan.label}
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-semibold shrink-0 tabular-nums opacity-90">
+                      {warpedThisBattle ? 'ACTIVE' : `Bond ${warpPlan.bondScore} · ${warpPlan.barPct}%`}
+                    </span>
+                  </div>
+                  {!warpedThisBattle && (
+                    <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          warpPlan.isMegaWarp
+                            ? 'bg-gradient-to-r from-amber-300 via-pink-400 to-cyan-300'
+                            : 'bg-gradient-to-r from-cyan-400 to-indigo-400'
+                        }`}
+                        style={{ width: `${warpPlan.barPct}%` }}
+                      />
+                    </div>
+                  )}
                 </button>
               );
             })()}
@@ -6182,6 +6479,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           </motion.div>
         )}
         </AnimatePresence>
+        <CrestFlashOverlay
+          visible={Boolean(warpCutscene)}
+          crest={warpCutscene?.crest || 'courage'}
+          headline={warpCutscene?.headline || 'WARP DIGIVOLVE!'}
+          subline={warpCutscene?.subline}
+          isMega={warpCutscene?.isMega}
+          onComplete={() => setWarpCutscene(null)}
+        />
           </motion.div>
         </motion.div>
       )}

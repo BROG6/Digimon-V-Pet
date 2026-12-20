@@ -51,6 +51,48 @@ function formatCountdown(msRemaining: number): string {
   return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
 }
 
+const FARM_SELECTION_STORAGE_KEY = 'digipet_farm_last_selection_v1';
+
+interface SavedFarmSelection {
+  missionId: DigiFarmMissionId;
+  partnerId: string;
+  bySlot?: Record<string, { missionId: DigiFarmMissionId; partnerId: string }>;
+}
+
+function loadSavedFarmSelection(): SavedFarmSelection | null {
+  try {
+    const raw = window.localStorage.getItem(FARM_SELECTION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedFarmSelection;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function persistFarmSelection(
+  slotIndex: number | null,
+  missionId: DigiFarmMissionId,
+  partnerId: string
+): void {
+  try {
+    const existing = loadSavedFarmSelection();
+    const bySlot = { ...(existing?.bySlot || {}) };
+    if (slotIndex !== null) {
+      bySlot[String(slotIndex)] = { missionId, partnerId };
+    }
+    const payload: SavedFarmSelection = {
+      missionId,
+      partnerId,
+      bySlot,
+    };
+    window.localStorage.setItem(FARM_SELECTION_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
 export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
   isOpen,
   onClose,
@@ -98,9 +140,41 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
 
   const openDispatchPicker = (slotIndex: number) => {
     sound.playButton();
+    const saved = loadSavedFarmSelection();
+    const slotSaved = saved?.bySlot?.[String(slotIndex)];
+    const candidateMissionId = slotSaved?.missionId || saved?.missionId;
+    const validMissionId = DIGI_FARM_MISSIONS.some((m) => m.id === candidateMissionId)
+      ? (candidateMissionId as DigiFarmMissionId)
+      : 'forage_run';
+
+    const preferredPartnerId = slotSaved?.partnerId || saved?.partnerId || '';
+    const hasPreferredPartner = eligiblePartners.some((p) => p.id === preferredPartnerId);
+    const hasGlobalPartner =
+      !hasPreferredPartner &&
+      saved?.partnerId &&
+      eligiblePartners.some((p) => p.id === saved.partnerId);
+
+    const resolvedPartnerId = hasPreferredPartner
+      ? preferredPartnerId
+      : hasGlobalPartner
+      ? (saved!.partnerId as string)
+      : eligiblePartners[0]?.id || '';
+
     setDispatchingSlot(slotIndex);
-    setSelectedMissionId('forage_run');
-    setSelectedPartnerId(eligiblePartners[0]?.id || '');
+    setSelectedMissionId(validMissionId);
+    setSelectedPartnerId(resolvedPartnerId);
+  };
+
+  const handleSelectMission = (missionId: DigiFarmMissionId) => {
+    sound.playButton();
+    setSelectedMissionId(missionId);
+    persistFarmSelection(dispatchingSlot, missionId, selectedPartnerId);
+  };
+
+  const handleSelectPartner = (partnerId: string) => {
+    sound.playButton();
+    setSelectedPartnerId(partnerId);
+    persistFarmSelection(dispatchingSlot, selectedMissionId, partnerId);
   };
 
   const handleConfirmDispatch = () => {
@@ -109,6 +183,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
       return;
     }
     sound.playButton();
+    persistFarmSelection(dispatchingSlot, selectedMissionId, selectedPartnerId);
     onDispatchExpedition(dispatchingSlot, selectedMissionId, selectedPartnerId);
     setDispatchingSlot(null);
   };
@@ -449,10 +524,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => {
-                          sound.playButton();
-                          setSelectedMissionId(m.id);
-                        }}
+                        onClick={() => handleSelectMission(m.id)}
                         className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
                           active
                             ? `bg-slate-900 ${m.borderClass} ring-1 ring-emerald-400/50`
@@ -481,10 +553,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                         <button
                           key={sp.id}
                           type="button"
-                          onClick={() => {
-                            sound.playButton();
-                            setSelectedPartnerId(sp.id);
-                          }}
+                          onClick={() => handleSelectPartner(sp.id)}
                           className={`p-2 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition-colors ${
                             active
                               ? 'bg-emerald-950/60 border-emerald-400 text-white'

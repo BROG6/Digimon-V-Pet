@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Brain, Cpu, Play, RotateCcw, Shield, ShieldAlert, Trophy, X, Zap } from 'lucide-react';
+import { Brain, Cpu, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react';
 import { DigimonSpecies, FirewallBreakerResult, PartnerAuraId } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
+import { PixelFirewallShield, PixelVirusBug } from './PixelArcadeSprites';
+import { PixelStageBackdrop } from './PixelStageBackdrop';
+import serverCoreBg from '../assets/images/rhythm_firewall_server_bg_1797706064776.jpg';
 import { sound, triggerHaptic } from '../utils/audio';
 
 interface FirewallBreakerGameProps {
@@ -236,7 +239,7 @@ export const FirewallBreakerGame: React.FC<FirewallBreakerGameProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl bg-slate-900 border-2 border-indigo-500/55 p-4 sm:p-5 shadow-2xl space-y-4"
+        className="w-full max-w-lg rounded-2xl bg-[#0d1626] border-2 border-indigo-400/70 p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(99,102,241,0.24)] space-y-4"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
@@ -270,32 +273,39 @@ export const FirewallBreakerGame: React.FC<FirewallBreakerGameProps> = ({
         {/* Ready Phase */}
         {phase === 'ready' && (
           <div className="space-y-4 text-center">
-            <div className="p-4 rounded-xl bg-slate-950/85 border border-indigo-500/35 flex flex-col items-center gap-3">
-              <div className="[image-rendering:pixelated]">
+            <div className="relative rounded-xl border-2 border-indigo-400/55 overflow-hidden p-4 sm:p-5 flex flex-col items-center gap-3">
+              <PixelStageBackdrop
+                src={serverCoreBg}
+                alt="Digital Core server vault"
+                fallbackClassName="bg-slate-950"
+                scrimClassName="bg-indigo-950/65"
+                imgClassName="hue-rotate-15"
+              />
+              <div className="relative z-20 [image-rendering:pixelated]">
                 <DigimonSprite species={species} action="idle" scale={2} auraId={auraId} />
               </div>
-              <div className="space-y-1.5 max-w-sm">
-                <h4 className="font-chakra font-bold text-white text-base">
-                  Purge All Red Virus Nodes!
+              <div className="relative z-20 space-y-1.5 max-w-sm">
+                <h4 className="font-pixel text-xs text-cyan-200 tracking-wide drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
+                  PURGE VIRUS NODES!
                 </h4>
-                <p className="text-xs font-chakra text-slate-300 leading-relaxed">
-                  Tapping any sector node flips that tile and its <strong>4 orthogonal neighbors</strong> (Up, Down, Left, Right). Turn every tile cyan to clear the Firewall!
+                <p className="text-xs font-chakra text-slate-200 leading-relaxed">
+                  Tapping a sector flips that tile and its <strong>4 neighbors</strong> (Up, Down, Left, Right). Turn every node into a cyan shield to breach the firewall!
                 </p>
               </div>
-              <div className="grid grid-cols-3 gap-2 w-full text-[11px] font-chakra pt-1">
-                <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-cyan-300 font-semibold">
+              <div className="relative z-20 grid grid-cols-3 gap-2 w-full text-[11px] font-chakra pt-1">
+                <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-cyan-500/35 text-cyan-200 font-semibold">
                   +Brains &amp; DEF
                 </div>
-                <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-amber-300 font-semibold">
+                <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-amber-500/35 text-amber-200 font-semibold">
                   +2s Per Clear
                 </div>
-                <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-fuchsia-300 font-semibold">
+                <div className="p-2 rounded-lg bg-[#071122]/90 border-2 border-fuchsia-500/35 text-fuchsia-200 font-semibold">
                   Data Shards
                 </div>
               </div>
               {bestScore > 0 && (
-                <div className="text-xs font-chakra text-slate-400 tabular-nums">
-                  Personal Best: <strong className="text-indigo-300">{bestScore.toLocaleString()} pts</strong>
+                <div className="relative z-20 text-[10px] font-pixel text-indigo-200 tabular-nums drop-shadow-[0_2px_0_rgba(2,6,23,0.95)]">
+                  BEST: {bestScore.toLocaleString()} PTS
                 </div>
               )}
             </div>
@@ -308,10 +318,10 @@ export const FirewallBreakerGame: React.FC<FirewallBreakerGameProps> = ({
                 resetRunState();
                 setPhase('playing');
               }}
-              className="w-full min-h-[48px] rounded-xl bg-indigo-400 hover:bg-indigo-300 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] transition-all"
+              className="w-full min-h-[48px] rounded-lg bg-indigo-400 hover:bg-indigo-300 text-slate-950 font-pixel text-xs border-2 border-indigo-200 shadow-[0_4px_0_#3730a3] active:translate-y-0.5 active:shadow-[0_2px_0_#3730a3] flex items-center justify-center gap-2 cursor-pointer transition-all whitespace-nowrap"
             >
               <Play className="w-4 h-4" />
-              <span>BREACH FIREWALL (30s)</span>
+              <span>BREACH FIREWALL (30S)</span>
             </button>
           </div>
         )}
@@ -368,13 +378,20 @@ export const FirewallBreakerGame: React.FC<FirewallBreakerGameProps> = ({
 
             {/* 4x4 Interactive Grid */}
             <div
-              className={`p-3 rounded-2xl border-2 transition-colors ${
+              className={`relative p-3 rounded-xl border-2 overflow-hidden transition-colors ${
                 clearFlash
-                  ? 'bg-emerald-950/50 border-emerald-400 shadow-lg shadow-emerald-500/20'
-                  : 'bg-slate-950/95 border-indigo-500/40'
+                  ? 'border-emerald-300 shadow-lg shadow-emerald-500/25'
+                  : 'border-indigo-400/60'
               }`}
             >
-              <div className="grid grid-cols-4 gap-2 max-w-[320px] mx-auto">
+              <PixelStageBackdrop
+                src={serverCoreBg}
+                alt="Digital Core firewall vault"
+                fallbackClassName="bg-slate-950"
+                scrimClassName={clearFlash ? 'bg-emerald-950/60' : 'bg-indigo-950/62'}
+                imgClassName="hue-rotate-15"
+              />
+              <div className="relative z-20 grid grid-cols-4 gap-2 max-w-[320px] mx-auto">
                 {board.map((isVirus, idx) => {
                   const isLastTapped = lastTappedIdx === idx;
                   return (
@@ -384,21 +401,21 @@ export const FirewallBreakerGame: React.FC<FirewallBreakerGameProps> = ({
                       whileTap={{ scale: 0.92 }}
                       onClick={() => handleCellTap(idx)}
                       aria-label={`Sector ${idx + 1}: ${isVirus ? 'Virus' : 'Clean'}`}
-                      className={`aspect-square min-h-[58px] rounded-xl border-2 flex flex-col items-center justify-center cursor-pointer transition-all select-none ${
+                      className={`aspect-square min-h-[60px] rounded-lg border-2 flex flex-col items-center justify-center cursor-pointer transition-all select-none shadow-[0_3px_0_rgba(2,6,23,0.9)] ${
                         clearFlash
-                          ? 'bg-emerald-500/25 border-emerald-300 text-emerald-200'
+                          ? 'bg-emerald-900/85 border-emerald-300 text-emerald-100'
                           : isVirus
-                          ? 'bg-rose-600/25 hover:bg-rose-500/35 border-rose-400/80 text-rose-200 shadow-inner shadow-rose-500/20'
-                          : 'bg-cyan-500/10 hover:bg-cyan-500/20 border-cyan-500/45 text-cyan-300'
-                      } ${isLastTapped ? 'ring-2 ring-white/40' : ''}`}
+                          ? 'bg-rose-950/88 hover:bg-rose-900/90 border-rose-400 text-rose-200'
+                          : 'bg-[#071528]/88 hover:bg-cyan-950/90 border-cyan-400/75 text-cyan-200'
+                      } ${isLastTapped ? 'ring-2 ring-white/60' : ''}`}
                     >
                       {isVirus ? (
-                        <ShieldAlert className="w-6 h-6 text-rose-300" />
+                        <PixelVirusBug className="w-8 h-8" />
                       ) : (
-                        <Shield className="w-5 h-5 text-cyan-300/80" />
+                        <PixelFirewallShield className="w-7 h-7" />
                       )}
                       <span className="font-pixel text-[7px] mt-1 tracking-wider">
-                        {isVirus ? 'VIRUS' : 'OK'}
+                        {isVirus ? 'VIRUS' : 'SAFE'}
                       </span>
                     </motion.button>
                   );

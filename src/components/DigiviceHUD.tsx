@@ -44,10 +44,16 @@ import {
 } from 'lucide-react';
 import {
   DIGIVICE_SHELL_SPECS,
+  LCD_THEME_SPECS,
+  getActiveBiomeBonus,
   getActiveLcdThemeSpec,
   getActiveShellThemeId,
+  isLcdThemeUnlocked,
   isShellThemeUnlocked,
 } from '../utils/legacyAndThemes';
+import { ClassicLcdBackdrop } from './ClassicLcdBackdrop';
+import type { DigiviceBezelVariant } from '../utils/lcdAmbience';
+import { getActiveSeason, type HandheldScreenPrefs } from '../utils/handheldExtras';
 
 interface DigiviceHUDProps {
   pet: PetState;
@@ -97,7 +103,14 @@ interface DigiviceHUDProps {
   onVisitorGift?: (gift: VisitorGiftReward) => void;
   onSelectCharm?: (charmId: KeychainCharmId) => void;
   onSelectShellTheme?: (shellId: string) => void;
+  onSelectLcdTheme?: (lcdId: string) => void;
+  bezelVariant?: DigiviceBezelVariant;
+  dayNightPref?: 'auto' | 'day' | 'night';
   onOpenCustomization?: () => void;
+  onOpenExtras?: () => void;
+  screenPrefs?: HandheldScreenPrefs;
+  trainingHotStreak?: boolean;
+  onRivalSpar?: (rivalName: string) => void;
 }
 
 const KEYCHAIN_CHARMS: Array<{
@@ -363,7 +376,14 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   onVisitorGift,
   onSelectCharm,
   onSelectShellTheme,
+  onSelectLcdTheme,
+  bezelVariant = 'brick',
+  dayNightPref = 'auto',
   onOpenCustomization,
+  onOpenExtras,
+  screenPrefs,
+  trainingHotStreak = false,
+  onRivalSpar,
 }) => {
   const [shellIndex, setShellIndex] = useState<number>(() => {
     const activeId = getActiveShellThemeId(pet);
@@ -376,6 +396,29 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const [statsPage, setStatsPage] = useState<number>(0);
   const [isCharmMenuOpen, setIsCharmMenuOpen] = useState<boolean>(false);
   const [charmJingleNonce, setCharmJingleNonce] = useState<number>(0);
+  const [hwBtnPulse, setHwBtnPulse] = useState<{
+    btn: 'A' | 'B' | 'C' | 'RESET';
+    nonce: number;
+  } | null>(null);
+  const hwBtnTimerRef = useRef<number | null>(null);
+
+  const triggerHwBtnPulse = (btn: 'A' | 'B' | 'C' | 'RESET') => {
+    setHwBtnPulse({ btn, nonce: Date.now() });
+    if (hwBtnTimerRef.current) {
+      window.clearTimeout(hwBtnTimerRef.current);
+    }
+    hwBtnTimerRef.current = window.setTimeout(() => {
+      setHwBtnPulse(null);
+    }, 320);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (hwBtnTimerRef.current) {
+        window.clearTimeout(hwBtnTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const activeId = getActiveShellThemeId(pet);
@@ -438,7 +481,22 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     greeting: string;
     gift: VisitorGiftReward;
     giftClaimed: boolean;
+    isRival?: boolean;
   } | null>(null);
+  const [clockLabel, setClockLabel] = useState<string>(() => {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  });
+  useEffect(() => {
+    if (!screenPrefs?.clockMode) return;
+    const updateClock = () => {
+      const d = new Date();
+      setClockLabel(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 15000);
+    return () => window.clearInterval(id);
+  }, [screenPrefs?.clockMode]);
 
   const microMoodTimerRef = useRef<number | null>(null);
   const lcdSpeechTimerRef = useRef<number | null>(null);
@@ -466,6 +524,13 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const lastRubAtRef = useRef<number>(0);
   const lastCheckInWeatherRef = useRef<RoomWeatherTheme | undefined>(roomWeather);
   const didWelcomeBackRef = useRef<boolean>(false);
+  const didSpeakEvoLockedKeyRef = useRef<string | null>(null);
+
+  const getEvoLockedSpeech = () => {
+    const tamerName = pet.playerName?.trim() || 'Tamer';
+    const monName = species?.name || pet.nickname?.trim() || 'Digimon';
+    return `Sorry ${tamerName}, I wasn't able to digivolve this time. Looks like I'll be staying a ${monName} until I re-hatch.`;
+  };
 
   const canAutoSpeakLcd = (): boolean => {
     try {
@@ -490,13 +555,14 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     opts?: { voice?: boolean; forceVoice?: boolean }
   ) => {
     if (lcdSpeechTimerRef.current) window.clearTimeout(lcdSpeechTimerRef.current);
+    const effectiveDuration = Math.max(durationMs, Math.min(8500, text.length * 68));
     lcdSpeechRef.current = text;
     setLcdSpeech(text);
     lcdSpeechTimerRef.current = window.setTimeout(() => {
       lcdSpeechRef.current = null;
       setLcdSpeech(null);
       lcdSpeechTimerRef.current = null;
-    }, durationMs);
+    }, effectiveDuration);
 
     if (
       opts?.voice &&
@@ -584,9 +650,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   ];
 
   // Handle direct icon click (works for mouse, touch, and hardware buttons)
-  const handleIconClick = (idx: number, id: string) => {
+  const handleIconClick = (idx: number, id: string, silent = false) => {
     if (isExitingAway) return;
-    sound.playButton();
+    if (!silent) {
+      sound.playButton();
+    }
     setSelectedMenuIdx(idx);
     if (id === 'stats') {
       if (activeSubMenu === 'stats') {
@@ -834,7 +902,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   // Button A: Cycle selection forward
   const handleNextMenu = () => {
     if (isExitingAway) return;
-    sound.playButton();
+    triggerHwBtnPulse('A');
+    sound.playHardwareButton('select');
     if (activeSubMenu === 'stats') {
       setStatsPage((prev) => (prev + 1) % 3);
       return;
@@ -846,14 +915,17 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   // Button B: Confirm selection
   const handleSelectMenu = () => {
     if (isExitingAway) return;
+    triggerHwBtnPulse('B');
+    sound.playHardwareButton('confirm');
     const item = menuItems[selectedMenuIdx];
-    handleIconClick(selectedMenuIdx, item.id);
+    handleIconClick(selectedMenuIdx, item.id, true);
   };
 
   // Button C: Cancel / Back to main LCD screen
   const handleCancel = () => {
     if (isExitingAway) return;
-    sound.playButton();
+    triggerHwBtnPulse('C');
+    sound.playHardwareButton('cancel');
     if (activeSubMenu !== 'screen') {
       setActiveSubMenu('screen');
     } else {
@@ -990,6 +1062,43 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomWeather, pet.isDead, pet.isFrozen, pet.stage, pet.isSleeping, pet.lightsOff, isHiddenOnFloat]);
 
+  // Speak heartfelt apology line once per session when evolution is locked
+  useEffect(() => {
+    if (
+      !pet.evolutionLocked ||
+      pet.isDead ||
+      pet.isFrozen ||
+      pet.stage === 'egg' ||
+      pet.isSleeping ||
+      pet.lightsOff ||
+      isHiddenOnFloat ||
+      activeSubMenu !== 'screen'
+    ) {
+      return;
+    }
+    const key = `${pet.currentSpeciesId}:${pet.stageEnteredAt ?? 0}`;
+    if (didSpeakEvoLockedKeyRef.current === key) return;
+    didSpeakEvoLockedKeyRef.current = key;
+    const timer = window.setTimeout(() => {
+      if (lcdSpeechRef.current) return;
+      triggerLcdMicroMood('shiver', 2200);
+      showLcdSpeech(getEvoLockedSpeech(), 6500, { voice: true });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    pet.evolutionLocked,
+    pet.currentSpeciesId,
+    pet.stageEnteredAt,
+    pet.isDead,
+    pet.isFrozen,
+    pet.stage,
+    pet.isSleeping,
+    pet.lightsOff,
+    isHiddenOnFloat,
+    activeSubMenu,
+  ]);
+
   // Autonomous idle personality habits & spontaneous routine check-ins inside LCD
   useEffect(() => {
     if (
@@ -1032,19 +1141,24 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           else if (habit.mood === 'sneeze') sound.playSneeze();
         }
       } else if (roll < 0.68 && !lcdSpeechRef.current) {
-        const checkIn = pickSpontaneousCheckInQuote({
-          speciesName: species?.name,
-          playerName: pet.playerName,
-          tamerProfile: pet.tamerProfile,
-          happiness: pet.happiness,
-          hunger: pet.hunger,
-          energy: pet.energy,
-          weather: roomWeather,
-          canEvolve,
-          reason: canEvolve ? 'evo' : 'routine',
-        });
-        showLcdSpeech(checkIn, 3400, { voice: true });
-        if (!canAutoSpeakLcd()) sound.playChirp();
+        if (pet.evolutionLocked && Math.random() < 0.45) {
+          triggerLcdMicroMood('shiver', 2000);
+          showLcdSpeech(getEvoLockedSpeech(), 6500, { voice: true });
+        } else {
+          const checkIn = pickSpontaneousCheckInQuote({
+            speciesName: species?.name,
+            playerName: pet.playerName,
+            tamerProfile: pet.tamerProfile,
+            happiness: pet.happiness,
+            hunger: pet.hunger,
+            energy: pet.energy,
+            weather: roomWeather,
+            canEvolve,
+            reason: canEvolve ? 'evo' : 'routine',
+          });
+          showLcdSpeech(checkIn, 3400, { voice: true });
+          if (!canAutoSpeakLcd()) sound.playChirp();
+        }
       }
     }, 16500);
 
@@ -1099,19 +1213,26 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       const startX = enterLeft ? -24 : 124;
       const stopX = enterLeft ? 20 : 80;
       setFacing(enterLeft ? 'left' : 'right');
+      const isRival = Math.random() < 0.35;
       setLcdVisitor({
         species: plan.species,
         x: startX,
         facing: enterLeft ? 'right' : 'left',
-        greeting: plan.greeting,
+        greeting: isRival ? `${plan.species.name} wants to spar!` : plan.greeting,
         gift: plan.gift,
         giftClaimed: false,
+        isRival,
       });
       sound.playVisitorChime();
 
       walkTimer = window.setTimeout(() => {
         setLcdVisitor((prev) => (prev ? { ...prev, x: stopX } : null));
-        showLcdSpeech(`${plan.species.name} visited! Tap them!`, 3200);
+        showLcdSpeech(
+          isRival
+            ? `Rival ${plan.species.name} appeared! Tap to SPAR!`
+            : `${plan.species.name} visited! Tap them!`,
+          3200
+        );
       }, 80);
 
       leaveTimer = window.setTimeout(() => {
@@ -1341,6 +1462,28 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             </button>
           );
         })}
+        {onSelectLcdTheme && (() => {
+          const unlockedLcds = LCD_THEME_SPECS.filter((l) => isLcdThemeUnlocked(l.id, pet));
+          const activeLcdNow = getActiveLcdThemeSpec(pet);
+          const biomeInfo = getActiveBiomeBonus(pet, species);
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                if (unlockedLcds.length <= 1) return;
+                const idx = unlockedLcds.findIndex((l) => l.id === activeLcdNow.id);
+                const next = unlockedLcds[(idx + 1) % unlockedLcds.length];
+                sound.playButton();
+                onSelectLcdTheme(next.id);
+              }}
+              title={`Scene: ${activeLcdNow.name}${biomeInfo?.active ? ` (${biomeInfo.shortTag})` : ''} — Tap to cycle`}
+              className="ml-1 px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[10px] font-chakra font-bold text-amber-300 flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCw className="w-2.5 h-2.5" />
+              <span>Scene</span>
+            </button>
+          );
+        })()}
         {onOpenCustomization && (
           <button
             type="button"
@@ -1353,6 +1496,20 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           >
             <Sliders className="w-2.5 h-2.5" />
             <span>Themes</span>
+          </button>
+        )}
+        {onOpenExtras && (
+          <button
+            type="button"
+            onClick={() => {
+              sound.playButton();
+              onOpenExtras();
+            }}
+            title="File Island Map, Pedometer Steps, Daily Stamps, Snapshot Camera & Mood Diary"
+            className="ml-1 px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-amber-500/40 text-[10px] font-chakra font-bold text-amber-300 flex items-center gap-1 cursor-pointer"
+          >
+            <Sparkles className="w-2.5 h-2.5" />
+            <span>Extras</span>
           </button>
         )}
       </div>
@@ -1374,6 +1531,15 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
               <span>⚡</span>
               <span>DIGIVOLVE READY!</span>
             </motion.button>
+          )}
+          {trainingHotStreak && (
+            <div
+              className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 font-pixel text-[8px] font-bold flex items-center gap-1 shadow-[0_0_10px_rgba(251,191,36,0.35)]"
+              title="3+ consecutive days of training! +10% bonus training Bits"
+            >
+              <span>🔥</span>
+              <span>HOT STREAK</span>
+            </div>
           )}
         </div>
 
@@ -1421,7 +1587,13 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         </div>
 
         {/* Master Brick Casing with Chamfered Corners (Authentic Aspect Ratio) */}
-        <div 
+        <motion.div
+          animate={
+            hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET'
+              ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] }
+              : { y: 0, scale: 1 }
+          }
+          transition={{ duration: 0.16, ease: 'easeOut' }}
           className={`relative w-[400px] h-[256px] ${currentShell.bg} border-4 ${currentShell.border} p-3.5 shadow-[0_25px_50px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.35),inset_0_-3px_6px_rgba(0,0,0,0.6)] flex items-center justify-between`}
           style={{
             // Authentic 45-degree chamfered beveled corners
@@ -1454,44 +1626,117 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           {/* LEFT CHASSIS: BRUSHED METAL SCREEN CAGE & EXPANDED LCD SCREEN */}
           <div className="relative z-10 w-[266px] h-[220px] flex items-center justify-center shrink-0">
             
-            {/* THE BRUSHED METAL CAGE (FRAMING THE LCD SCREEN) */}
-            {/* Top Rail with Claws */}
-            <div className="absolute top-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#94a3b8] via-[#64748b] to-[#475569] border border-[#334155] shadow-md z-30 flex justify-around">
-              {/* Top Clamp 1 */}
-              <div className="w-3 h-5 bg-gradient-to-b from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mt-0.5" />
-              {/* Top Clamp 2 */}
-              <div className="w-3 h-5 bg-gradient-to-b from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mt-0.5" />
-            </div>
-
-            {/* Bottom Rail with Claws */}
-            <div className="absolute bottom-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#64748b] via-[#475569] to-[#334155] border border-[#1e293b] shadow-md z-30 flex justify-around">
-              {/* Bottom Clamp 1 */}
-              <div className="w-3 h-5 bg-gradient-to-t from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mb-0.5 self-end" />
-              {/* Bottom Clamp 2 */}
-              <div className="w-3 h-5 bg-gradient-to-t from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mb-0.5 self-end" />
-            </div>
-
-            {/* Left Vertical Bar */}
-            <div className="absolute top-0 bottom-0 left-0 w-3.5 bg-gradient-to-r from-[#64748b] via-[#475569] to-[#334155] border-t border-b border-l border-[#1e293b] z-30" />
-
-            {/* Right Vertical Bar & Iconic Keyhole Latch Plate */}
-            <div className="absolute top-0 bottom-0 right-4 w-3.5 bg-gradient-to-r from-[#475569] via-[#64748b] to-[#334155] z-30 flex items-center">
-              {/* Keyhole Latch Plate extending to the right over the brick plastic */}
-              <div 
-                className="absolute left-2 w-8 h-12 bg-gradient-to-r from-[#64748b] via-[#94a3b8] to-[#475569] rounded-r-md border border-[#1e293b] shadow-lg flex items-center justify-center pointer-events-none"
-                title="Bandai Digital Monster Keyhole Latch"
-              >
-                {/* The Keyhole shape */}
-                <div className="flex flex-col items-center">
-                  <div className="w-3 h-3 rounded-full bg-[#0f172a] shadow-inner" />
-                  <div className="w-1.5 h-3 bg-[#0f172a] -mt-0.5 rounded-b-xs shadow-inner" />
+            {/* BEZEL FRAME VARIANT */}
+            {bezelVariant === 'color-brick-white' ? (
+              <>
+                <div className="absolute top-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#ffffff] via-[#f1f5f9] to-[#cbd5e1] border border-[#94a3b8] shadow-md z-30 flex justify-around">
+                  <div className="w-3 h-5 bg-gradient-to-b from-[#f8fafc] to-[#cbd5e1] border border-[#94a3b8] shadow-sm -mt-0.5" />
+                  <div className="w-3 h-5 bg-gradient-to-b from-[#f8fafc] to-[#cbd5e1] border border-[#94a3b8] shadow-sm -mt-0.5" />
                 </div>
-              </div>
-            </div>
+                <div className="absolute bottom-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#f1f5f9] via-[#e2e8f0] to-[#cbd5e1] border border-[#94a3b8] shadow-md z-30 flex justify-around">
+                  <div className="w-3 h-5 bg-gradient-to-t from-[#f8fafc] to-[#cbd5e1] border border-[#94a3b8] shadow-sm -mb-0.5 self-end" />
+                  <div className="w-3 h-5 bg-gradient-to-t from-[#f8fafc] to-[#cbd5e1] border border-[#94a3b8] shadow-sm -mb-0.5 self-end" />
+                </div>
+                <div className="absolute top-0 bottom-0 left-0 w-3.5 bg-gradient-to-r from-[#ffffff] via-[#f1f5f9] to-[#cbd5e1] border-t border-b border-l border-[#94a3b8] z-30" />
+                <div className="absolute top-0 bottom-0 right-4 w-3.5 bg-gradient-to-r from-[#e2e8f0] via-[#ffffff] to-[#cbd5e1] z-30 flex items-center">
+                  <div
+                    className="absolute left-2 w-8 h-12 bg-gradient-to-r from-[#e2e8f0] via-[#ffffff] to-[#cbd5e1] rounded-r-md border border-[#94a3b8] shadow-lg flex items-center justify-center pointer-events-none"
+                    title="25th Color Brick White Latch"
+                  >
+                    <div className="flex flex-col items-center">
+                      <div className="w-3 h-3 rounded-full bg-[#cbd5e1] shadow-inner border border-[#94a3b8]/60" />
+                      <div className="w-1.5 h-3 bg-[#cbd5e1] -mt-0.5 rounded-b-xs shadow-inner border-x border-b border-[#94a3b8]/60" />
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : bezelVariant === 'pendulum-clip' ? (
+              <>
+                <div className="absolute top-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#475569] via-[#334155] to-[#0f172a] border border-[#64748b] rounded-t-md shadow-md z-30 flex items-center justify-between px-4">
+                  <div className="w-6 h-1 bg-cyan-400/70 rounded-full" />
+                  <div className="w-6 h-1 bg-cyan-400/70 rounded-full" />
+                </div>
+                <div className="absolute bottom-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#334155] via-[#1e293b] to-[#0f172a] border border-[#64748b] rounded-b-md shadow-md z-30 flex items-center justify-center">
+                  <div className="w-16 h-1 bg-slate-500/70 rounded-full" />
+                </div>
+                <div className="absolute top-0 bottom-0 left-0 w-3.5 bg-gradient-to-r from-[#334155] via-[#475569] to-[#1e293b] border-y border-l border-[#64748b] rounded-l-md z-30 flex flex-col justify-center gap-2 items-center">
+                  <div className="w-1 h-4 bg-black/50 rounded-full" />
+                  <div className="w-1 h-4 bg-black/50 rounded-full" />
+                </div>
+                <div className="absolute top-0 bottom-0 right-4 w-3.5 bg-gradient-to-r from-[#1e293b] via-[#475569] to-[#334155] border-y border-r border-[#64748b] rounded-r-md z-30 flex items-center">
+                  <div className="absolute left-2 w-6 h-14 bg-gradient-to-r from-[#334155] via-[#64748b] to-[#1e293b] rounded-r-lg border border-[#94a3b8]/60 shadow-lg pointer-events-none flex items-center justify-center">
+                    <div className="w-1.5 h-8 rounded-full bg-[#0f172a] shadow-inner" />
+                  </div>
+                </div>
+              </>
+            ) : bezelVariant === 'adventure-ring' ? (
+              <>
+                <div
+                  className={`absolute top-0.5 bottom-0.5 left-0.5 right-4 rounded-[22px] border-[6px] pointer-events-none z-30 shadow-[inset_0_0_12px_rgba(30,58,138,0.45),0_4px_12px_rgba(0,0,0,0.45)] transition-all ${
+                    canEvolve
+                      ? 'border-amber-300 ring-2 ring-amber-400/80 animate-pulse'
+                      : 'border-[#e0f2fe] ring-2 ring-[#1d4ed8]/60'
+                  }`}
+                >
+                  {/* Digi-Code rune ticks around the Adventure 25th ring */}
+                  <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 flex gap-2">
+                    <span className="w-2 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-1 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-2 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-1 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-2 h-1 bg-[#1e40af] rounded-xs" />
+                  </div>
+                  <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 flex gap-2">
+                    <span className="w-2 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-1 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-2 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-1 h-1 bg-[#1e40af] rounded-xs" />
+                    <span className="w-2 h-1 bg-[#1e40af] rounded-xs" />
+                  </div>
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 -ml-1.5 flex flex-col gap-2">
+                    <span className="w-1 h-2 bg-[#1e40af] rounded-xs" />
+                    <span className="w-1 h-2 bg-[#1e40af] rounded-xs" />
+                  </div>
+                  <div className="absolute right-0 top-1/2 -translate-y-1/2 -mr-1.5 flex flex-col gap-2">
+                    <span className="w-1 h-2 bg-[#1e40af] rounded-xs" />
+                    <span className="w-1 h-2 bg-[#1e40af] rounded-xs" />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Classic 1997 Brushed Metal Cage */}
+                <div className="absolute top-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#94a3b8] via-[#64748b] to-[#475569] border border-[#334155] shadow-md z-30 flex justify-around">
+                  <div className="w-3 h-5 bg-gradient-to-b from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mt-0.5" />
+                  <div className="w-3 h-5 bg-gradient-to-b from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mt-0.5" />
+                </div>
+                <div className="absolute bottom-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#64748b] via-[#475569] to-[#334155] border border-[#1e293b] shadow-md z-30 flex justify-around">
+                  <div className="w-3 h-5 bg-gradient-to-t from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mb-0.5 self-end" />
+                  <div className="w-3 h-5 bg-gradient-to-t from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mb-0.5 self-end" />
+                </div>
+                <div className="absolute top-0 bottom-0 left-0 w-3.5 bg-gradient-to-r from-[#64748b] via-[#475569] to-[#334155] border-t border-b border-l border-[#1e293b] z-30" />
+                <div className="absolute top-0 bottom-0 right-4 w-3.5 bg-gradient-to-r from-[#475569] via-[#64748b] to-[#334155] z-30 flex items-center">
+                  <div
+                    className="absolute left-2 w-8 h-12 bg-gradient-to-r from-[#64748b] via-[#94a3b8] to-[#475569] rounded-r-md border border-[#1e293b] shadow-lg flex items-center justify-center pointer-events-none"
+                    title="Bandai Digital Monster Keyhole Latch"
+                  >
+                    <div className="flex flex-col items-center">
+                      <div className="w-3 h-3 rounded-full bg-[#0f172a] shadow-inner" />
+                      <div className="w-1.5 h-3 bg-[#0f172a] -mt-0.5 rounded-b-xs shadow-inner" />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* THE LCD SCREEN WINDOW (FULL-COLOR DIGITAL WORLD LANDSCAPE) */}
             {(() => {
               const activeLcd = getActiveLcdThemeSpec(pet);
+              const useLightLcdText =
+                isLightsOff || isNightTime || Boolean(activeLcd.lightTextOnDay);
+              const iconToneClass = useLightLcdText
+                ? 'text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] hover:bg-black/25'
+                : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.65)] hover:bg-white/30';
               return (
             <div 
               className={`absolute top-3 bottom-3 left-3 right-7 rounded-lg border-2 border-[#090d16] p-1.5 sm:p-2 overflow-hidden flex flex-col justify-between shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] z-20 transition-colors duration-700 ${
@@ -1502,45 +1747,165 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   : `${activeLcd.dayBgClass} ${activeLcd.screenToneClass}`
               }`}
             >
-              {/* Landscape Pixel Art Elements (Daytime Digital World Hills & Grass) */}
-              {!isLightsOff && !isNightTime && (
-                <div className="absolute inset-0 pointer-events-none z-0">
-                  {/* Pixel Clouds */}
-                  <div className="absolute top-2 left-3 w-8 h-2 bg-white/70 rounded-full blur-[0.5px]" />
-                  <div className="absolute top-4 right-6 w-12 h-2.5 bg-white/60 rounded-full blur-[0.5px]" />
-                  
-                  {/* Distant Teal Mountain Ridges */}
-                  <svg viewBox="0 0 200 60" className="absolute bottom-[28px] left-0 right-0 w-full h-12 opacity-80" preserveAspectRatio="none">
-                    <polygon points="0,60 30,25 70,60" fill="#0284c7" />
-                    <polygon points="50,60 95,15 140,60" fill="#0369a1" />
-                    <polygon points="120,60 160,28 200,60" fill="#0284c7" />
-                  </svg>
-
-                  {/* Green Grassy Ground */}
-                  <div className="absolute bottom-0 left-0 right-0 h-[32px] bg-gradient-to-b from-[#22c55e] to-[#15803d] border-t border-[#16a34a] shadow-inner" />
+              {/* Scenic HD Pixel-Art Background Image (when theme has artwork) */}
+              {!isLightsOff && activeLcd.bgImage && (
+                <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+                  <img
+                    src={activeLcd.bgImage}
+                    alt={activeLcd.name}
+                    referrerPolicy="no-referrer"
+                    className={`absolute inset-0 w-full h-full object-cover object-bottom [image-rendering:pixelated] transition-all duration-700 ${
+                      isNightTime ? 'brightness-75 saturate-90' : 'brightness-100'
+                    }`}
+                  />
+                  {/* Readability & day/night atmosphere scrim */}
+                  <div
+                    className={`absolute inset-0 transition-opacity duration-700 ${
+                      isNightTime
+                        ? activeLcd.nightScrimClass || 'bg-indigo-950/55'
+                        : activeLcd.dayScrimClass || ''
+                    }`}
+                  />
+                  {/* Subtle pixel scanline sheen for crisp LCD feel */}
+                  <div
+                    className="absolute inset-0 opacity-[0.07]"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(0deg, rgba(0,0,0,0.9) 0px, rgba(0,0,0,0.9) 1px, transparent 1px, transparent 3px)',
+                    }}
+                  />
                 </div>
               )}
 
-              {/* Evening Natural Light Landscape (Starlit Sky, Crescent Moon & Dimmed Grass) */}
+              {/* Authentic Classic Original Digivice Dot-Matrix Hardware Landscapes */}
+              {!isLightsOff && activeLcd.classicVariant && (
+                <ClassicLcdBackdrop
+                  variant={activeLcd.classicVariant}
+                  isNightTime={isNightTime}
+                />
+              )}
+
+              {/* Evening Natural Light Sky Overlay (Starlit Dots & Glowing Crescent Moon) */}
               {!isLightsOff && isNightTime && (
                 <div className="absolute inset-0 pointer-events-none z-0">
-                  <div className="absolute top-3 left-6 w-1 h-1 bg-amber-100/80 rounded-full animate-pulse" />
-                  <div className="absolute top-6 left-16 w-0.5 h-0.5 bg-sky-200/70 rounded-full" />
-                  <div className="absolute top-4 right-14 w-1 h-1 bg-sky-100/75 rounded-full animate-pulse" />
-                  <div className="absolute top-9 right-20 w-0.5 h-0.5 bg-indigo-200/70 rounded-full" />
-                  {/* Glowing Crescent Moon */}
-                  <div className="absolute top-3 right-5 w-4 h-4 rounded-full bg-amber-200/90 shadow-[0_0_8px_rgba(253,230,138,0.65)]">
-                    <div className="w-3 h-3 rounded-full bg-[#111536] translate-x-1 -translate-y-0.5" />
+                  <div className="absolute top-5 left-7 w-1 h-1 bg-amber-100/90 rounded-none animate-pulse" />
+                  <div className="absolute top-8 left-16 w-1 h-1 bg-sky-100/75 rounded-none" />
+                  <div className="absolute top-6 right-16 w-1 h-1 bg-sky-100/85 rounded-none animate-pulse" />
+                  <div className="absolute top-11 right-24 w-0.5 h-0.5 bg-indigo-100/80 rounded-none" />
+                  <div className="absolute top-3.5 right-6 w-3.5 h-3.5 rounded-full bg-amber-200/90 shadow-[0_0_8px_rgba(253,230,138,0.75)]">
+                    <div className="w-2.5 h-2.5 rounded-full bg-[#111536] translate-x-1 -translate-y-0.5" />
                   </div>
-                  {/* Nocturnal Mountain Silhouettes */}
-                  <svg viewBox="0 0 200 60" className="absolute bottom-[28px] left-0 right-0 w-full h-12 opacity-85" preserveAspectRatio="none">
-                    <polygon points="0,60 30,25 70,60" fill="#0f172a" />
-                    <polygon points="50,60 95,15 140,60" fill="#1e1b4b" />
-                    <polygon points="120,60 160,28 200,60" fill="#0f172a" />
-                  </svg>
-                  {/* Dimmed Moonlit Grassy Ground */}
-                  <div className="absolute bottom-0 left-0 right-0 h-[32px] bg-gradient-to-b from-[#166534] to-[#052e16] border-t border-[#14532d] shadow-inner" />
                 </div>
+              )}
+
+              {/* Live Time-of-Day Dawn / Golden-Hour Sunset Tint */}
+              {!isLightsOff && !isNightTime && dayNightPref === 'auto' && (() => {
+                const hr = new Date().getHours();
+                if (hr >= 5 && hr < 8) {
+                  return (
+                    <div className="absolute inset-0 pointer-events-none z-0 bg-gradient-to-b from-rose-300/25 via-amber-200/15 to-transparent" />
+                  );
+                }
+                if (hr >= 17 && hr < 20) {
+                  return (
+                    <div className="absolute inset-0 pointer-events-none z-0 bg-gradient-to-b from-orange-400/25 via-rose-300/15 to-amber-950/15" />
+                  );
+                }
+                return null;
+              })()}
+
+              {/* Room Weather Sync Overlay (mirrors Digi-Room rain/snow on LCD) */}
+              {!isLightsOff && roomWeather === 'rainy' && (
+                <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden bg-slate-900/15">
+                  {[12, 24, 38, 52, 66, 78, 88].map((leftPct, i) => (
+                    <span
+                      key={leftPct}
+                      className="absolute w-[1.5px] h-3 bg-sky-200/75 -rotate-12 animate-pulse"
+                      style={{
+                        top: `${(i * 19) % 68}%`,
+                        left: `${leftPct}%`,
+                        animationDuration: `${0.7 + (i % 3) * 0.25}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              {!isLightsOff && roomWeather === 'snowy' && (
+                <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden bg-sky-100/10">
+                  {[10, 26, 44, 60, 74, 86].map((leftPct, i) => (
+                    <span
+                      key={leftPct}
+                      className="absolute w-1 h-1 bg-white/90 animate-bounce"
+                      style={{
+                        top: `${16 + (i * 11) % 52}%`,
+                        left: `${leftPct}%`,
+                        animationDuration: `${2.4 + (i % 3) * 0.55}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Subtle Biome Ambient Pixel Particles */}
+              {!isLightsOff && activeLcd.ambientEffect === 'snow' && (
+                <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+                  <span className="absolute top-[18%] left-[14%] w-1 h-1 bg-white/90 animate-pulse" />
+                  <span className="absolute top-[34%] left-[42%] w-1 h-1 bg-sky-50/85 animate-bounce" style={{ animationDuration: '3.4s' }} />
+                  <span className="absolute top-[26%] right-[18%] w-1 h-1 bg-white/90 animate-bounce" style={{ animationDuration: '2.9s' }} />
+                  <span className="absolute top-[52%] right-[32%] w-1 h-1 bg-white/80 animate-pulse" />
+                  <span className="absolute top-[62%] left-[26%] w-1 h-1 bg-sky-100/80 animate-bounce" style={{ animationDuration: '3.8s' }} />
+                </div>
+              )}
+              {!isLightsOff && activeLcd.ambientEffect === 'petals' && (
+                <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+                  <span className="absolute top-[20%] left-[18%] w-1.5 h-1 bg-pink-200/95 animate-bounce" style={{ animationDuration: '3.2s' }} />
+                  <span className="absolute top-[38%] left-[58%] w-1.5 h-1 bg-rose-200/90 animate-pulse" />
+                  <span className="absolute top-[28%] right-[16%] w-1.5 h-1 bg-pink-100/95 animate-bounce" style={{ animationDuration: '2.8s' }} />
+                  <span className="absolute top-[58%] left-[32%] w-1 h-1 bg-pink-200/90 animate-pulse" />
+                </div>
+              )}
+              {!isLightsOff && activeLcd.ambientEffect === 'embers' && (
+                <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+                  <span className="absolute bottom-[28%] left-[22%] w-1 h-1 bg-amber-300/90 animate-ping" style={{ animationDuration: '2.6s' }} />
+                  <span className="absolute bottom-[36%] right-[24%] w-1 h-1 bg-orange-400/90 animate-pulse" />
+                  <span className="absolute top-[42%] left-[64%] w-1 h-1 bg-yellow-300/85 animate-ping" style={{ animationDuration: '3.4s' }} />
+                </div>
+              )}
+              {!isLightsOff && activeLcd.ambientEffect === 'fireflies' && (
+                <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+                  <span className="absolute bottom-[34%] left-[18%] w-1 h-1 bg-lime-200/90 shadow-[0_0_4px_#bef264] animate-pulse" />
+                  <span className="absolute bottom-[46%] right-[20%] w-1 h-1 bg-amber-200/90 shadow-[0_0_4px_#fde68a] animate-pulse" style={{ animationDelay: '0.7s' }} />
+                  <span className="absolute top-[44%] left-[54%] w-1 h-1 bg-emerald-200/80 shadow-[0_0_4px_#6ee7b7] animate-pulse" style={{ animationDelay: '1.3s' }} />
+                </div>
+              )}
+
+              {/* Subtle Interactive-Feeling Biome Props */}
+              {!isLightsOff && activeLcd.propKind === 'campfire' && isNightTime && (
+                <div className="absolute bottom-[42px] left-[22%] pointer-events-none z-0 flex flex-col items-center">
+                  <span className="w-2.5 h-2.5 bg-amber-400/90 rounded-full blur-[2px] animate-pulse" />
+                  <span className="w-1.5 h-1.5 -mt-1.5 bg-yellow-200 animate-ping" style={{ animationDuration: '1.4s' }} />
+                </div>
+              )}
+              {!isLightsOff && activeLcd.propKind === 'water' && (
+                <div className="absolute bottom-[50%] left-[20%] right-[20%] pointer-events-none z-0 flex justify-around">
+                  <span className="w-3 h-[1.5px] bg-white/55 animate-pulse" />
+                  <span className="w-2.5 h-[1.5px] bg-white/45 animate-pulse" style={{ animationDelay: '0.8s' }} />
+                </div>
+              )}
+              {!isLightsOff && (activeLcd.propKind === 'cyber' || activeLcd.propKind === 'odaiba') && (
+                <div className="absolute top-[42%] left-[14%] right-[14%] pointer-events-none z-0 flex justify-between">
+                  <span className="w-1 h-1 bg-cyan-300/90 shadow-[0_0_4px_#67e8f9] animate-pulse" />
+                  <span className="w-1 h-1 bg-amber-300/90 shadow-[0_0_4px_#fcd34d] animate-ping" style={{ animationDuration: '2.2s' }} />
+                </div>
+              )}
+              {!isLightsOff && activeLcd.propKind === 'meadow' && (
+                <span className="absolute bottom-[34px] right-[16%] w-1.5 h-1.5 bg-amber-200/90 border border-white/60 rounded-none pointer-events-none z-0 animate-pulse" />
+              )}
+              {!isLightsOff && activeLcd.propKind === 'savanna' && (
+                <span className="absolute bottom-[48%] left-[31%] w-1.5 h-1.5 bg-amber-200/75 pointer-events-none z-0 animate-ping" style={{ animationDuration: '3.2s' }} />
+              )}
+              {!isLightsOff && activeLcd.propKind === 'volcano' && (
+                <div className="absolute bottom-[40%] left-1/2 -translate-x-1/2 w-12 h-4 bg-orange-500/20 blur-sm pointer-events-none z-0 animate-pulse" />
               )}
 
               {/* Night Mode Landscape (Lights off) */}
@@ -1555,6 +1920,65 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 <div className="absolute inset-0 pointer-events-none z-10 bg-sky-300/25 backdrop-blur-[1px] border border-cyan-200/40" />
               )}
 
+              {/* Handheld Screen Mode Overlays (Grid / Warm Backlight / Seasonal / Clock) */}
+              {screenPrefs?.warmBacklight && !isLightsOff && (
+                <div
+                  className="absolute inset-0 pointer-events-none z-10 mix-blend-multiply"
+                  style={{ background: 'radial-gradient(circle at 50% 40%, rgba(255,214,135,0.22), rgba(180,120,40,0.28))' }}
+                />
+              )}
+              {screenPrefs?.lcdGrid && (
+                <div
+                  className="absolute inset-0 pointer-events-none z-10 opacity-25"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(15,23,42,0.55) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.55) 1px, transparent 1px)',
+                    backgroundSize: '4px 4px',
+                  }}
+                />
+              )}
+              {!isLightsOff && screenPrefs && (() => {
+                const season = getActiveSeason(screenPrefs.seasonalOverlay);
+                if (season === 'spring') {
+                  return (
+                    <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
+                      <span className="absolute top-[16%] left-[22%] w-1.5 h-1 bg-pink-200/90 animate-bounce" style={{ animationDuration: '3.1s' }} />
+                      <span className="absolute top-[42%] right-[18%] w-1.5 h-1 bg-rose-200/85 animate-pulse" />
+                    </div>
+                  );
+                }
+                if (season === 'summer') {
+                  return (
+                    <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
+                      <span className="absolute top-[14%] right-[20%] w-1.5 h-1.5 rounded-full bg-amber-300/90 animate-ping" style={{ animationDuration: '2.6s' }} />
+                      <span className="absolute top-[22%] left-[18%] w-1 h-1 rounded-full bg-cyan-200/85 animate-ping" style={{ animationDuration: '3.4s' }} />
+                    </div>
+                  );
+                }
+                if (season === 'autumn') {
+                  return (
+                    <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
+                      <span className="absolute top-[20%] left-[28%] w-1.5 h-1 bg-orange-400/90 animate-bounce" style={{ animationDuration: '3.2s' }} />
+                      <span className="absolute top-[36%] right-[24%] w-1.5 h-1 bg-amber-500/85 animate-pulse" />
+                    </div>
+                  );
+                }
+                if (season === 'winter') {
+                  return (
+                    <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
+                      <span className="absolute top-[14%] left-[16%] w-1 h-1 bg-white/90 animate-bounce" style={{ animationDuration: '3.4s' }} />
+                      <span className="absolute top-[30%] right-[22%] w-1 h-1 bg-sky-100/90 animate-pulse" />
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+              {screenPrefs?.clockMode && activeSubMenu === 'screen' && (
+                <div className="absolute top-[34px] left-1/2 -translate-x-1/2 z-15 pointer-events-none px-2 py-0.5 rounded bg-slate-950/65 border border-white/20 font-pixel text-[11px] tracking-widest text-amber-200 shadow">
+                  {clockLabel}
+                </div>
+              )}
+
               {/* TOP 4 LCD STATUS ICONS */}
               <div className="relative z-20 flex justify-between items-center px-1 pt-0.5">
                 {menuItems.slice(0, 4).map((item, idx) => {
@@ -1566,9 +1990,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       className={`w-7 h-7 rounded flex flex-col items-center justify-center transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-[#0f172a] text-amber-300 font-bold scale-110 border border-amber-300 shadow-md ring-1 ring-amber-400'
-                          : isLightsOff || isNightTime
-                          ? 'text-sky-200/90 hover:bg-white/10'
-                          : 'text-[#0f172a] hover:bg-black/10'
+                          : iconToneClass
                       }`}
                       title={item.label}
                     >
@@ -1584,9 +2006,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   
                   {/* Top LCD Telemetry Row (matching Bandai 25th photo) */}
                   <div className={`relative z-20 flex justify-between items-center gap-1 px-1 text-[7.5px] sm:text-[8px] font-pixel font-bold select-none ${
-                    isLightsOff || isNightTime
-                      ? 'text-sky-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]'
-                      : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]'
+                    useLightLcdText
+                      ? 'text-sky-50 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
+                      : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]'
                   }`}>
                     <span className="min-w-0 truncate uppercase tracking-tight">
                       {pet.isDead
@@ -1726,7 +2148,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                             transform: 'translateX(-50%)',
                           }}
                         >
-                          <div className="relative bg-white/95 text-slate-950 border-2 border-slate-950 rounded-xl px-2.5 py-1 shadow-lg text-[8px] font-pixel font-bold whitespace-normal text-center leading-tight max-w-[205px]">
+                          <div className="relative bg-white/95 text-slate-950 border-2 border-slate-950 rounded-xl px-2.5 py-1 shadow-lg text-[8px] font-pixel font-bold whitespace-normal text-center leading-snug max-w-[235px]">
                             <span>{exitBubbleText || lcdSpeech}</span>
                             <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[5px] border-x-transparent border-t-[6px] border-t-slate-950" />
                             <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[4px] border-x-transparent border-t-[5px] border-t-white" />
@@ -1748,19 +2170,32 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           if (lcdVisitor.giftClaimed) return;
                           sound.playVisitorChime();
                           triggerHaptic('success');
-                          onVisitorGift?.(lcdVisitor.gift);
+                          if (lcdVisitor.isRival && onRivalSpar) {
+                            onRivalSpar(lcdVisitor.species.name);
+                            showLcdSpeech(`Quick spar vs ${lcdVisitor.species.name}!`, 3000);
+                          } else {
+                            onVisitorGift?.(lcdVisitor.gift);
+                            showLcdSpeech(`Gift from ${lcdVisitor.species.name}: ${lcdVisitor.gift.label}!`, 3000);
+                          }
                           setLcdVisitor((prev) => (prev ? { ...prev, giftClaimed: true } : null));
-                          showLcdSpeech(`Gift from ${lcdVisitor.species.name}: ${lcdVisitor.gift.label}!`, 3000);
                         }}
-                        title={`Tap ${lcdVisitor.species.name} to accept gift!`}
+                        title={
+                          lcdVisitor.isRival
+                            ? `Tap to quick-spar rival ${lcdVisitor.species.name}!`
+                            : `Tap ${lcdVisitor.species.name} to accept gift!`
+                        }
                       >
                         {!lcdVisitor.giftClaimed && (
                           <motion.span
                             animate={{ y: [-2, -6, -2] }}
                             transition={{ repeat: Infinity, duration: 1.1 }}
-                            className="mb-0.5 bg-amber-300 text-slate-950 border border-slate-950 rounded px-1 py-0.2 font-pixel text-[6.5px] font-bold whitespace-nowrap shadow"
+                            className={`mb-0.5 border border-slate-950 rounded px-1 py-0.2 font-pixel text-[6.5px] font-bold whitespace-nowrap shadow ${
+                              lcdVisitor.isRival
+                                ? 'bg-rose-400 text-slate-950'
+                                : 'bg-amber-300 text-slate-950'
+                            }`}
                           >
-                            🎁 {lcdVisitor.gift.label}
+                            {lcdVisitor.isRival ? '⚔️ SPAR!' : `🎁 ${lcdVisitor.gift.label}`}
                           </motion.span>
                         )}
                         <DigimonSprite
@@ -1780,7 +2215,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                         onPointerUp={handleLcdSpritePointerUpOrCancel}
                         onPointerCancel={handleLcdSpritePointerUpOrCancel}
                         onPointerLeave={handleLcdSpritePointerUpOrCancel}
-                        className={`absolute bottom-0.5 flex flex-col items-center z-20 touch-none ${
+                        className={`absolute flex flex-col items-center z-20 touch-none ${
+                          pet.stage === 'egg' ? 'top-1/2' : 'bottom-0.5'
+                        } ${
                           suppressLeftTransition
                             ? ''
                             : isExitingAway
@@ -1789,7 +2226,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                         }`}
                         style={{
                           left: `${pet.stage === 'egg' || pet.isDead ? 50 : monX}%`,
-                          transform: `translate(-50%, ${lcdLiftY}px)`,
+                          transform:
+                            pet.stage === 'egg'
+                              ? `translate(-50%, calc(-46% + ${lcdLiftY}px))`
+                              : `translate(-50%, ${lcdLiftY}px)`,
                         }}
                       >
                         <DigimonSprite
@@ -1835,15 +2275,38 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           }
                           onClick={canInteractWithLcdPet ? handleLcdSpriteTap : undefined}
                         />
+                        {/* Stage-Scaled Ground Contact Shadow */}
+                        {!isLightsOff && !pet.isDead && (
+                          <div
+                            className="rounded-full bg-black/30 blur-[1.5px] pointer-events-none -mt-1.5"
+                            style={{
+                              width:
+                                pet.stage === 'egg'
+                                  ? '26px'
+                                  : pet.stage === 'fresh'
+                                  ? '26px'
+                                  : pet.stage === 'in-training'
+                                  ? '30px'
+                                  : pet.stage === 'rookie'
+                                  ? '36px'
+                                  : pet.stage === 'champion'
+                                  ? '44px'
+                                  : pet.stage === 'ultimate'
+                                  ? '50px'
+                                  : '56px',
+                              height: '5px',
+                            }}
+                          />
+                        )}
                       </div>
                     )}
                   </div>
 
                   {/* Bottom LCD Telemetry Row (matching Bandai 25th photo) */}
                   <div className={`relative z-20 flex justify-between items-center px-1 text-[7px] font-pixel font-bold select-none ${
-                    isLightsOff || isNightTime
-                      ? 'text-emerald-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]'
-                      : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]'
+                    useLightLcdText
+                      ? 'text-emerald-50 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
+                      : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]'
                   }`}>
                     <span>
                       {pet.stage === 'egg'
@@ -1864,9 +2327,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           ? 'HATCHING...'
                           : 'INCUBATING'
                         : `STATUS: ${
-                            pet.evolutionLocked
-                              ? 'EVO LOCKED'
-                              : pet.isSick
+                            pet.isSick
                               ? 'SICK'
                               : pet.energy < 20
                               ? 'TIRED'
@@ -2158,9 +2619,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       className={`w-7 h-7 rounded flex flex-col items-center justify-center transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-[#0f172a] text-amber-300 font-bold scale-110 border border-amber-300 shadow-md ring-1 ring-amber-400'
-                          : isLightsOff || isNightTime
-                          ? 'text-emerald-100/90 hover:bg-white/10'
-                          : 'text-[#0f172a] hover:bg-black/10'
+                          : iconToneClass
                       }`}
                       title={item.label}
                     >
@@ -2178,82 +2637,180 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
           {/* RIGHT CHASSIS: MOLDED CIRCULAR WELLS & 3 DARK CHARCOAL BUTTONS (A, B, C) */}
           <div className="relative z-10 shrink-0 flex flex-col items-center justify-between h-[220px] pl-1 pr-1">
-            
+
             {/* BUTTON A: Select (with molded UP arrow above it) */}
             <div className="flex flex-col items-center">
-              {/* Molded Up Arrow in brick plastic */}
-              <div className="text-[10px] font-bold text-black/60 mb-0.5 tracking-tighter drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]">
+              <motion.div
+                animate={hwBtnPulse?.btn === 'A' ? { y: -2.5, scale: 1.2 } : { y: 0, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 700, damping: 22 }}
+                className="text-[10px] font-bold text-black/60 mb-0.5 tracking-tighter drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]"
+              >
                 ▲
-              </div>
-              {/* Circular Recessed Bezel Well */}
-              <div className="w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
-                <button
+              </motion.div>
+              <div className="relative w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
+                <AnimatePresence>
+                  {hwBtnPulse?.btn === 'A' && (
+                    <motion.span
+                      key={`ripple-A-${hwBtnPulse.nonce}`}
+                      initial={{ scale: 0.72, opacity: 0.85 }}
+                      animate={{ scale: 1.48, opacity: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.32, ease: 'easeOut' }}
+                      className="pointer-events-none absolute inset-0 rounded-full border-2 border-amber-300/90"
+                    />
+                  )}
+                </AnimatePresence>
+                <motion.button
+                  type="button"
+                  aria-label="Button A: Select Icon"
                   onClick={handleNextMenu}
-                  className={`w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} shadow-[0_3px_0_${currentShell.btnShadow},0_4px_6px_rgba(0,0,0,0.6)] active:translate-y-1 active:shadow-none flex items-center justify-center cursor-pointer transition-transform`}
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{
+                    y: 3,
+                    scale: 0.92,
+                    boxShadow: `0 0 0 ${currentShell.btnShadow}, 0 1px 2px rgba(0,0,0,0.55), inset 0 2px 4px rgba(0,0,0,0.35)`,
+                  }}
+                  transition={{ type: 'spring', stiffness: 760, damping: 24, mass: 0.5 }}
+                  style={{
+                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.55), inset 0 1.5px 2px rgba(255,255,255,0.45)`,
+                  }}
+                  className={`relative overflow-hidden w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} flex items-center justify-center cursor-pointer`}
                   title="Button A: Select Icon"
                 >
-                  <span className="font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
+                  <span className="pointer-events-none absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/30 blur-[0.5px]" />
+                  <span className="relative font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
                     A
                   </span>
-                </button>
+                </motion.button>
               </div>
             </div>
 
             {/* RESET PINHOLE: Between Button B and C, slightly to the left */}
             <div className="relative w-full flex items-center justify-start pl-0.5 -my-1">
-              <div 
+              <motion.button
+                type="button"
+                aria-label="Reset Digimon or Hatch New Egg"
+                whileHover={{ scale: 1.15 }}
+                whileTap={{ scale: 0.82, y: 1 }}
+                transition={{ type: 'spring', stiffness: 800, damping: 22 }}
                 onClick={() => {
-                  sound.playButton();
+                  triggerHwBtnPulse('RESET');
+                  sound.playHardwareButton('reset');
                   if (onResetEgg) {
                     onResetEgg();
                   } else {
                     handleCancel();
                   }
                 }}
-                className="w-3.5 h-3.5 rounded-full bg-black/90 border border-slate-700 shadow-[inset_0_1px_3px_rgba(0,0,0,0.95)] cursor-pointer hover:bg-slate-900 flex items-center justify-center group"
+                className="relative w-3.5 h-3.5 rounded-full bg-black/90 border border-slate-700 shadow-[inset_0_1px_3px_rgba(0,0,0,0.95)] cursor-pointer hover:bg-slate-900 flex items-center justify-center group"
                 title="Reset Digimon / Hatch New Egg (1997 Pinhole)"
               >
+                <AnimatePresence>
+                  {hwBtnPulse?.btn === 'RESET' && (
+                    <motion.span
+                      key={`ripple-RESET-${hwBtnPulse.nonce}`}
+                      initial={{ scale: 0.6, opacity: 0.9 }}
+                      animate={{ scale: 2.2, opacity: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.34, ease: 'easeOut' }}
+                      className="pointer-events-none absolute inset-0 rounded-full border border-amber-400"
+                    />
+                  )}
+                </AnimatePresence>
                 <div className="w-1.5 h-1.5 rounded-full bg-amber-500/80 group-hover:bg-amber-400 group-hover:scale-125 transition-all" />
-              </div>
+              </motion.button>
             </div>
 
             {/* BUTTON B: Confirm */}
             <div className="flex flex-col items-center">
-              <div className="w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
-                <button
+              <div className="relative w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
+                <AnimatePresence>
+                  {hwBtnPulse?.btn === 'B' && (
+                    <motion.span
+                      key={`ripple-B-${hwBtnPulse.nonce}`}
+                      initial={{ scale: 0.72, opacity: 0.9 }}
+                      animate={{ scale: 1.56, opacity: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.34, ease: 'easeOut' }}
+                      className="pointer-events-none absolute inset-0 rounded-full border-2 border-cyan-300/90"
+                    />
+                  )}
+                </AnimatePresence>
+                <motion.button
+                  type="button"
+                  aria-label="Button B: Confirm"
                   onClick={handleSelectMenu}
-                  className={`w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} shadow-[0_3px_0_${currentShell.btnShadow},0_4px_6px_rgba(0,0,0,0.6)] active:translate-y-1 active:shadow-none flex items-center justify-center cursor-pointer transition-transform`}
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{
+                    y: 3,
+                    scale: 0.91,
+                    boxShadow: `0 0 0 ${currentShell.btnShadow}, 0 1px 2px rgba(0,0,0,0.55), inset 0 2px 4px rgba(0,0,0,0.35)`,
+                  }}
+                  transition={{ type: 'spring', stiffness: 760, damping: 24, mass: 0.5 }}
+                  style={{
+                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.55), inset 0 1.5px 2px rgba(255,255,255,0.45)`,
+                  }}
+                  className={`relative overflow-hidden w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} flex items-center justify-center cursor-pointer`}
                   title="Button B: Confirm"
                 >
-                  <span className="font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
+                  <span className="pointer-events-none absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/30 blur-[0.5px]" />
+                  <span className="relative font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
                     B
                   </span>
-                </button>
+                </motion.button>
               </div>
             </div>
 
             {/* BUTTON C: Cancel (with molded DOWN arrow below it) */}
             <div className="flex flex-col items-center">
-              <div className="w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
-                <button
+              <div className="relative w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
+                <AnimatePresence>
+                  {hwBtnPulse?.btn === 'C' && (
+                    <motion.span
+                      key={`ripple-C-${hwBtnPulse.nonce}`}
+                      initial={{ scale: 0.72, opacity: 0.85 }}
+                      animate={{ scale: 1.48, opacity: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.32, ease: 'easeOut' }}
+                      className="pointer-events-none absolute inset-0 rounded-full border-2 border-rose-300/90"
+                    />
+                  )}
+                </AnimatePresence>
+                <motion.button
+                  type="button"
+                  aria-label="Button C: Cancel"
                   onClick={handleCancel}
-                  className={`w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} shadow-[0_3px_0_${currentShell.btnShadow},0_4px_6px_rgba(0,0,0,0.6)] active:translate-y-1 active:shadow-none flex items-center justify-center cursor-pointer transition-transform`}
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{
+                    y: 3,
+                    scale: 0.92,
+                    boxShadow: `0 0 0 ${currentShell.btnShadow}, 0 1px 2px rgba(0,0,0,0.55), inset 0 2px 4px rgba(0,0,0,0.35)`,
+                  }}
+                  transition={{ type: 'spring', stiffness: 760, damping: 24, mass: 0.5 }}
+                  style={{
+                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.55), inset 0 1.5px 2px rgba(255,255,255,0.45)`,
+                  }}
+                  className={`relative overflow-hidden w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} flex items-center justify-center cursor-pointer`}
                   title="Button C: Cancel"
                 >
-                  <span className="font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
+                  <span className="pointer-events-none absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/30 blur-[0.5px]" />
+                  <span className="relative font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
                     C
                   </span>
-                </button>
+                </motion.button>
               </div>
-              {/* Molded Down Arrow in brick plastic */}
-              <div className="text-[10px] font-bold text-black/60 mt-0.5 tracking-tighter drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]">
+              <motion.div
+                animate={hwBtnPulse?.btn === 'C' ? { y: 2.5, scale: 1.2 } : { y: 0, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 700, damping: 22 }}
+                className="text-[10px] font-bold text-black/60 mt-0.5 tracking-tighter drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]"
+              >
                 ▼
-              </div>
+              </motion.div>
             </div>
 
           </div>
 
-        </div>
+        </motion.div>
 
         {/* BOTTOM-RIGHT MOLDED CORNER EYELET LUG & AUTHENTIC CHROME KEYCHAIN + DANGLING CHARM */}
         <div className="absolute -bottom-20 right-2 z-30 flex flex-col items-center pointer-events-auto">

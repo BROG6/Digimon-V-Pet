@@ -2,10 +2,15 @@ import type { JukeboxTrackId } from '../types/digimon';
 
 export type SeasonalOverlayMode = 'auto' | 'none' | 'spring' | 'summer' | 'autumn' | 'winter';
 
+export type ShellFinishMode = 'glossy' | 'scratched' | 'brushed' | 'clear-smoke';
+
 export interface HandheldScreenPrefs {
   lcdGrid: boolean;
   warmBacklight: boolean;
   clockMode: boolean;
+  lcdGhosting: boolean;
+  bootChime: boolean;
+  shellFinish: ShellFinishMode;
   seasonalOverlay: SeasonalOverlayMode;
 }
 
@@ -51,6 +56,11 @@ const KEY_DIARY = 'digipet_mood_diary_v1';
 const KEY_TRAIN_STREAK = 'digipet_training_streak_v1';
 const KEY_SCENE_JUKEBOX = 'digipet_scene_jukebox_v1';
 const KEY_SNAPSHOTS = 'digipet_snapshots_v1';
+const KEY_PENDULUM = 'digipet_pendulum_charge_v1';
+const KEY_WARP_MILESTONES = 'digipet_warp_milestones_v1';
+const KEY_FAVORITES = 'digipet_species_favorites_v1';
+const KEY_BATTLE_STREAK = 'digipet_battle_streak_v1';
+const KEY_DREAMS = 'digipet_dream_log_v1';
 
 export function getTodayKey(): string {
   const d = new Date();
@@ -75,6 +85,14 @@ export function loadScreenPrefs(): HandheldScreenPrefs {
         lcdGrid: Boolean(p.lcdGrid),
         warmBacklight: Boolean(p.warmBacklight),
         clockMode: Boolean(p.clockMode),
+        lcdGhosting: Boolean(p.lcdGhosting),
+        bootChime: p.bootChime !== false,
+        shellFinish:
+          p.shellFinish === 'scratched' ||
+          p.shellFinish === 'brushed' ||
+          p.shellFinish === 'clear-smoke'
+            ? p.shellFinish
+            : 'glossy',
         seasonalOverlay:
           p.seasonalOverlay === 'none' ||
           p.seasonalOverlay === 'spring' ||
@@ -86,7 +104,15 @@ export function loadScreenPrefs(): HandheldScreenPrefs {
       };
     }
   } catch {}
-  return { lcdGrid: false, warmBacklight: false, clockMode: false, seasonalOverlay: 'auto' };
+  return {
+    lcdGrid: false,
+    warmBacklight: false,
+    clockMode: false,
+    lcdGhosting: false,
+    bootChime: true,
+    shellFinish: 'glossy',
+    seasonalOverlay: 'auto',
+  };
 }
 
 export function saveScreenPrefs(prefs: HandheldScreenPrefs): void {
@@ -322,6 +348,301 @@ export function saveSnapshot(snap: SavedSnapshot): SavedSnapshot[] {
   const next = [snap, ...loadSnapshots()].slice(0, 8);
   try {
     localStorage.setItem(KEY_SNAPSHOTS, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+export interface PendulumChargeState {
+  hits: number; // 0..10
+  updatedAt: number;
+}
+
+export const PENDULUM_MAX_HITS = 10;
+
+export function loadPendulumCharge(): PendulumChargeState {
+  try {
+    const raw = localStorage.getItem(KEY_PENDULUM);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return {
+        hits: Math.max(0, Math.min(PENDULUM_MAX_HITS, Number(p.hits) || 0)),
+        updatedAt: Number(p.updatedAt) || 0,
+      };
+    }
+  } catch {}
+  return { hits: 0, updatedAt: 0 };
+}
+
+export function addPendulumHit(delta = 1): PendulumChargeState {
+  const cur = loadPendulumCharge();
+  const next: PendulumChargeState = {
+    hits: Math.min(PENDULUM_MAX_HITS, cur.hits + Math.max(1, delta)),
+    updatedAt: Date.now(),
+  };
+  try {
+    localStorage.setItem(KEY_PENDULUM, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+export function consumePendulumCharge(): { consumedHits: number; bonusPct: number; next: PendulumChargeState } {
+  const cur = loadPendulumCharge();
+  const next: PendulumChargeState = { hits: 0, updatedAt: Date.now() };
+  if (cur.hits > 0) {
+    try {
+      localStorage.setItem(KEY_PENDULUM, JSON.stringify(next));
+    } catch {}
+  }
+  return {
+    consumedHits: cur.hits,
+    bonusPct: cur.hits >= PENDULUM_MAX_HITS ? 25 : cur.hits * 2,
+    next,
+  };
+}
+
+export interface WarpMilestoneState {
+  totalWarps: number;
+  plus1Warps: number;
+  plus2Warps: number;
+  megaWarps: number;
+  goldCrestUnlocked: boolean;
+}
+
+export const WARP_MEGA_BADGE_TARGET = 3;
+
+export function loadWarpMilestones(): WarpMilestoneState {
+  try {
+    const raw = localStorage.getItem(KEY_WARP_MILESTONES);
+    if (raw) {
+      const p = JSON.parse(raw);
+      const megaWarps = Math.max(0, Number(p.megaWarps) || 0);
+      return {
+        totalWarps: Math.max(0, Number(p.totalWarps) || 0),
+        plus1Warps: Math.max(0, Number(p.plus1Warps) || 0),
+        plus2Warps: Math.max(0, Number(p.plus2Warps) || 0),
+        megaWarps,
+        goldCrestUnlocked: Boolean(p.goldCrestUnlocked) || megaWarps >= WARP_MEGA_BADGE_TARGET,
+      };
+    }
+  } catch {}
+  return { totalWarps: 0, plus1Warps: 0, plus2Warps: 0, megaWarps: 0, goldCrestUnlocked: false };
+}
+
+export function recordWarpEvent(
+  stepsUp: number,
+  isMegaWarp: boolean
+): { next: WarpMilestoneState; newlyUnlockedGoldCrest: boolean } {
+  const cur = loadWarpMilestones();
+  const megaWarps = cur.megaWarps + (isMegaWarp ? 1 : 0);
+  const goldCrestUnlocked = cur.goldCrestUnlocked || megaWarps >= WARP_MEGA_BADGE_TARGET;
+  const newlyUnlockedGoldCrest = !cur.goldCrestUnlocked && goldCrestUnlocked;
+  const next: WarpMilestoneState = {
+    totalWarps: cur.totalWarps + 1,
+    plus1Warps: cur.plus1Warps + (!isMegaWarp && stepsUp === 1 ? 1 : 0),
+    plus2Warps: cur.plus2Warps + (!isMegaWarp && stepsUp >= 2 ? 1 : 0),
+    megaWarps,
+    goldCrestUnlocked,
+  };
+  try {
+    localStorage.setItem(KEY_WARP_MILESTONES, JSON.stringify(next));
+  } catch {}
+  return { next, newlyUnlockedGoldCrest };
+}
+
+// ------------------------------------------------------------------
+// Tomorrow Weather Forecast (deterministic by tomorrow's calendar date)
+// ------------------------------------------------------------------
+export interface TomorrowForecast {
+  weather: 'sunny' | 'rainy' | 'snowy';
+  label: string;
+  tip: string;
+  suggestedBiomeId: string;
+}
+
+export function getTomorrowForecast(): TomorrowForecast {
+  const t = new Date();
+  t.setDate(t.getDate() + 1);
+  const seed = t.getFullYear() * 372 + (t.getMonth() + 1) * 31 + t.getDate();
+  const bucket = Math.abs(seed) % 3;
+  if (bucket === 0) {
+    return {
+      weather: 'sunny',
+      label: 'Sunny Skies',
+      tip: 'Great day for File Island Meadow or Tropical Beach!',
+      suggestedBiomeId: 'adventure-beach',
+    };
+  }
+  if (bucket === 1) {
+    return {
+      weather: 'rainy',
+      label: 'Passing Rain',
+      tip: 'Cozy mood boost in Ancient Forest or Campfire Night.',
+      suggestedBiomeId: 'adventure-camp',
+    };
+  }
+  return {
+    weather: 'snowy',
+    label: 'Chilly Snowfall',
+    tip: 'Ideal for Frozen Peaks & high-focus winter drills.',
+    suggestedBiomeId: 'adventure-mountain',
+  };
+}
+
+// ------------------------------------------------------------------
+// Sleep-Talk Dreams & Morning Moods
+// ------------------------------------------------------------------
+const DREAM_TEMPLATES = [
+  'Dreamed of beating a giant dragon!',
+  'Dreamed of a mountain of crispy meat!',
+  'Dreamed of surfing across the File Island river!',
+  'Dreamed of finding a glowing golden Crest!',
+  'Dreamed of racing through a neon cyber city!',
+  'Dreamed of napping by a warm campfire!',
+];
+
+export interface MorningDreamState {
+  dateKey: string;
+  text: string;
+  bonusBits: number;
+}
+
+export function rollMorningDream(speciesName: string): { isNew: boolean; dream: MorningDreamState } {
+  const today = getTodayKey();
+  try {
+    const raw = localStorage.getItem(KEY_DREAMS);
+    if (raw) {
+      const parsed = JSON.parse(raw) as MorningDreamState;
+      if (parsed?.dateKey === today) return { isNew: false, dream: parsed };
+    }
+  } catch {}
+  const idx = Math.floor(Math.random() * DREAM_TEMPLATES.length);
+  const dream: MorningDreamState = {
+    dateKey: today,
+    text: `${speciesName}: "${DREAM_TEMPLATES[idx]}"`,
+    bonusBits: 15,
+  };
+  try {
+    localStorage.setItem(KEY_DREAMS, JSON.stringify(dream));
+  } catch {}
+  return { isNew: true, dream };
+}
+
+// ------------------------------------------------------------------
+// Favorite Food & Favorite Scene Discovery per species
+// ------------------------------------------------------------------
+const FAV_FOOD_POOL = ['meat', 'sirloin', 'mushroom', 'berry', 'vitamin'] as const;
+const FAV_SCENE_POOL = [
+  'classic',
+  'ancient-forest',
+  'adventure-river',
+  'adventure-camp',
+  'adventure-beach',
+  'adventure-savanna',
+  'adventure-mountain',
+  'adventure-odaiba',
+] as const;
+
+export function hashSpeciesKey(speciesId: string): number {
+  let h = 0;
+  for (let i = 0; i < speciesId.length; i++) {
+    h = (h * 31 + speciesId.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
+export function getSpeciesFavorites(speciesId: string): { food: string; sceneId: string } {
+  const h = hashSpeciesKey(speciesId || 'agumon');
+  return {
+    food: FAV_FOOD_POOL[h % FAV_FOOD_POOL.length],
+    sceneId: FAV_SCENE_POOL[(h >> 3) % FAV_SCENE_POOL.length],
+  };
+}
+
+export interface FavoritesDiscoveryState {
+  foods: string[]; // speciesIds whose favorite food was discovered
+  scenes: string[]; // speciesIds whose favorite scene was discovered
+}
+
+export function loadFavoritesDiscovery(): FavoritesDiscoveryState {
+  try {
+    const raw = localStorage.getItem(KEY_FAVORITES);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return {
+        foods: Array.isArray(p.foods) ? p.foods : [],
+        scenes: Array.isArray(p.scenes) ? p.scenes : [],
+      };
+    }
+  } catch {}
+  return { foods: [], scenes: [] };
+}
+
+export function recordFavoriteDiscovery(
+  speciesId: string,
+  kind: 'food' | 'scene'
+): { newlyDiscovered: boolean; next: FavoritesDiscoveryState } {
+  const cur = loadFavoritesDiscovery();
+  const list = kind === 'food' ? cur.foods : cur.scenes;
+  if (list.includes(speciesId)) return { newlyDiscovered: false, next: cur };
+  const next: FavoritesDiscoveryState = {
+    foods: kind === 'food' ? [...cur.foods, speciesId] : cur.foods,
+    scenes: kind === 'scene' ? [...cur.scenes, speciesId] : cur.scenes,
+  };
+  try {
+    localStorage.setItem(KEY_FAVORITES, JSON.stringify(next));
+  } catch {}
+  return { newlyDiscovered: true, next };
+}
+
+// ------------------------------------------------------------------
+// Battle Win Streak Title, Victory Quips & Walk-in Rival Victories
+// ------------------------------------------------------------------
+export interface BattleStreakState {
+  currentStreak: number;
+  bestStreak: number;
+  rivalWins: number;
+}
+
+export function loadBattleStreak(): BattleStreakState {
+  try {
+    const raw = localStorage.getItem(KEY_BATTLE_STREAK);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return {
+        currentStreak: Math.max(0, Number(p.currentStreak) || 0),
+        bestStreak: Math.max(0, Number(p.bestStreak) || 0),
+        rivalWins: Math.max(0, Number(p.rivalWins) || 0),
+      };
+    }
+  } catch {}
+  return { currentStreak: 0, bestStreak: 0, rivalWins: 0 };
+}
+
+export function getWinStreakTitle(streak: number): string {
+  if (streak >= 10) return 'Unstoppable Legend';
+  if (streak >= 6) return 'Arena Sovereign';
+  if (streak >= 3) return 'File Island Contender';
+  if (streak >= 1) return 'Rising Challenger';
+  return 'Tamer Rookie';
+}
+
+export function getVictoryQuip(streak: number, wasMegaWarp: boolean): string {
+  if (wasMegaWarp) return '"Nobody beats our Mega Warp bond!"';
+  if (streak >= 6) return '"That streak is blazing hot!"';
+  if (streak >= 3) return '"On a roll — who is next?"';
+  return '"Nice teamwork, Tamer!"';
+}
+
+export function recordBattleOutcome(won: boolean, isRivalDuel = false): BattleStreakState {
+  const cur = loadBattleStreak();
+  const nextCurrent = won ? cur.currentStreak + 1 : 0;
+  const next: BattleStreakState = {
+    currentStreak: nextCurrent,
+    bestStreak: Math.max(cur.bestStreak, nextCurrent),
+    rivalWins: cur.rivalWins + (won && isRivalDuel ? 1 : 0),
+  };
+  try {
+    localStorage.setItem(KEY_BATTLE_STREAK, JSON.stringify(next));
   } catch {}
   return next;
 }

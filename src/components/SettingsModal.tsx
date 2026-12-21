@@ -31,7 +31,7 @@ import { sound } from '../utils/audio';
 import { JUKEBOX_TRACKS } from '../utils/jukeboxAudio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import { DayNightPreference } from '../utils/dayNightCycle';
-import type { HandheldScreenPrefs, SeasonalOverlayMode } from '../utils/handheldExtras';
+import type { HandheldScreenPrefs, SeasonalOverlayMode, ShellFinishMode } from '../utils/handheldExtras';
 import {
   DIGIVICE_SHELL_SPECS,
   LCD_THEME_SPECS,
@@ -745,11 +745,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="text-[11px] font-chakra font-bold text-slate-300">
                     Handheld Screen Modes &amp; Seasonal Overlay
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {[
                       { key: 'lcdGrid' as const, label: 'Pixel Grid' },
                       { key: 'warmBacklight' as const, label: 'Warm Light' },
                       { key: 'clockMode' as const, label: 'Clock Mode' },
+                      { key: 'lcdGhosting' as const, label: 'Ghosting' },
+                      { key: 'bootChime' as const, label: 'Boot Chime' },
                     ].map((opt) => {
                       const active = screenPrefs[opt.key];
                       return (
@@ -771,6 +773,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       );
                     })}
                   </div>
+                  <div className="space-y-1">
+                    <div className="text-[10.5px] font-chakra font-bold text-slate-300">
+                      Shell Finish / Patina
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {(
+                        [
+                          { id: 'glossy', label: 'Glossy' },
+                          { id: 'scratched', label: 'Scratched' },
+                          { id: 'brushed', label: 'Brushed Metal' },
+                          { id: 'clear-smoke', label: 'Clear Smoke' },
+                        ] as Array<{ id: ShellFinishMode; label: string }>
+                      ).map((fin) => (
+                        <button
+                          key={fin.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onChangeScreenPrefs({ ...screenPrefs, shellFinish: fin.id });
+                          }}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold cursor-pointer ${
+                            screenPrefs.shellFinish === fin.id
+                              ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {fin.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="flex flex-wrap gap-1">
                     {(['auto', 'none', 'spring', 'summer', 'autumn', 'winter'] as SeasonalOverlayMode[]).map((mode) => (
                       <button
@@ -789,6 +822,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         {mode}
                       </button>
                     ))}
+                  </div>
+                  <div className="rounded-lg bg-slate-950/75 border border-slate-800 p-2.5 space-y-1 text-[10.5px] font-chakra text-slate-300">
+                    <div className="font-bold text-cyan-300">Computer Controls (Main Digivice)</div>
+                    <div>
+                      <span className="text-white font-bold">Button A (Select):</span> Z, →, or ↓
+                    </div>
+                    <div>
+                      <span className="text-white font-bold">Button B (Confirm):</span> X, Enter, or Space (hold briefly to peek Bond &amp; Evolution)
+                    </div>
+                    <div>
+                      <span className="text-white font-bold">Button C (Cancel):</span> C, Esc, or Backspace
+                    </div>
+                    <div className="text-amber-300/90">
+                      Secret combo: Press <span className="font-bold">A + C</span> together (Z + C) to quickly toggle mute.
+                    </div>
                   </div>
                 </div>
               )}

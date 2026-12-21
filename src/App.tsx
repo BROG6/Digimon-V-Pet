@@ -361,22 +361,35 @@ import {
   saveSeenUnlockedLcdIds,
 } from './utils/lcdAmbience';
 import { DigiviceExtrasModal } from './components/DigiviceExtrasModal';
+import { SoundTestModal } from './components/SoundTestModal';
 import { CrestFlashOverlay } from './components/CrestFlashOverlay';
 import {
+  BattleStreakState,
+  FavoritesDiscoveryState,
   HandheldScreenPrefs,
   MoodDiaryEntry,
+  PendulumChargeState,
   StampCardState,
   StepCounterState,
   TrainingStreakState,
+  WarpMilestoneState,
+  addPendulumHit,
   addSteps,
   claimTodayStamp,
+  consumePendulumCharge,
   ensureTodayDiaryEntry,
+  getSpeciesFavorites,
+  loadBattleStreak,
+  loadFavoritesDiscovery,
   loadMoodDiary,
+  loadPendulumCharge,
   loadSceneJukeboxPins,
   loadScreenPrefs,
   loadStampState,
   loadStepState,
   loadTrainingStreak,
+  loadWarpMilestones,
+  recordFavoriteDiscovery,
   recordTrainingStreak,
   recordTravelStop,
   saveSceneJukeboxPin,
@@ -460,6 +473,15 @@ export default function App() {
   const [stampState, setStampState] = useState<StampCardState>(() => loadStampState());
   const [diaryEntries, setDiaryEntries] = useState<MoodDiaryEntry[]>(() => loadMoodDiary());
   const [trainingStreak, setTrainingStreak] = useState<TrainingStreakState>(() => loadTrainingStreak());
+  const [pendulumState, setPendulumState] = useState<PendulumChargeState>(() => loadPendulumCharge());
+  const [warpMilestones, setWarpMilestones] = useState<WarpMilestoneState>(() => loadWarpMilestones());
+  const [pendingRivalSpeciesId, setPendingRivalSpeciesId] = useState<string | null>(null);
+  const [isSoundTestOpen, setIsSoundTestOpen] = useState<boolean>(false);
+  const [bootFlashNonce, setBootFlashNonce] = useState<number>(0);
+  const [battleStreak, setBattleStreak] = useState<BattleStreakState>(() => loadBattleStreak());
+  const [favoritesDiscovery, setFavoritesDiscovery] = useState<FavoritesDiscoveryState>(() =>
+    loadFavoritesDiscovery()
+  );
   const [sceneJukeboxPins, setSceneJukeboxPins] = useState<Record<string, JukeboxTrackId | null>>(() =>
     loadSceneJukeboxPins()
   );
@@ -2669,6 +2691,23 @@ export default function App() {
       showNotification('Fed sweet Digi-Berry! (+12 Hunger, +20 Happiness)');
     }
 
+    if (!forcedByScold) {
+      const favs = getSpeciesFavorites(pet.currentSpeciesId);
+      if (favs.food === food) {
+        const disc = recordFavoriteDiscovery(pet.currentSpeciesId, 'food');
+        setFavoritesDiscovery(disc.next);
+        if (disc.newlyDiscovered) {
+          setPet((prev) => ({
+            ...prev,
+            digiBits: prev.digiBits + 20,
+            tamerProfile: bumpBondScore(prev.tamerProfile, 4, now),
+          }));
+          sound.playHappy();
+          showNotification(`⭐ Discovered ${monName}'s favorite snack: ${FOOD_LABELS[food]}! (+20 Bits, +4 Bond)`);
+        }
+      }
+    }
+
     return { ok: true };
   };
 
@@ -2735,6 +2774,20 @@ export default function App() {
       );
     } else {
       showNotification(`Gave Vitamin Protein! 💊 (+${VITAMIN_ENERGY_GAIN} Energy, +2 STR, +5 DP)`);
+      const favs = getSpeciesFavorites(currentPet.currentSpeciesId);
+      if (favs.food === 'vitamin') {
+        const disc = recordFavoriteDiscovery(currentPet.currentSpeciesId, 'food');
+        setFavoritesDiscovery(disc.next);
+        if (disc.newlyDiscovered) {
+          setPet((prev) => ({
+            ...prev,
+            digiBits: prev.digiBits + 20,
+            tamerProfile: bumpBondScore(prev.tamerProfile, 4, now),
+          }));
+          sound.playHappy();
+          showNotification(`⭐ Discovered ${monName}'s favorite snack: Vitamin! (+20 Bits, +4 Bond)`);
+        }
+      }
     }
     return { ok: true, overused: preview.overused };
   };
@@ -3193,6 +3246,12 @@ export default function App() {
         streakRes.hotStreak && streakRes.bonusPct > 0
           ? Math.max(1, Math.round((baseTrainBits * streakRes.bonusPct) / 100))
           : 0;
+      const pendRes = consumePendulumCharge();
+      if (pendRes.consumedHits > 0) {
+        setPendulumState(pendRes.next);
+      }
+      const pendulumBonusBits =
+        pendRes.bonusPct > 0 ? Math.max(1, Math.round((baseTrainBits * pendRes.bonusPct) / 100)) : 0;
       const biomeHappyBonus = biomeBonus?.active ? biomeBonus.happinessBonus : 0;
 
       const trainedPet: PetState = {
@@ -3217,7 +3276,7 @@ export default function App() {
           )
         ),
         discipline: Math.min(100, (prev.discipline ?? 50) + (success ? 5 : 2)),
-        digiBits: prev.digiBits + baseTrainBits + biomeTrainBonusBits + hotStreakBonusBits,
+        digiBits: prev.digiBits + baseTrainBits + biomeTrainBonusBits + hotStreakBonusBits + pendulumBonusBits,
         battleStats: outcome.nextStats,
         currentHp: nextCurrentHp,
         learnedAttackIds: nextLearned,
@@ -5581,11 +5640,36 @@ export default function App() {
       },
     }));
     sound.playHappy();
+    const curPet = petRef.current;
+    const favs = getSpeciesFavorites(curPet.currentSpeciesId);
+    if (favs.sceneId === lcdId) {
+      const disc = recordFavoriteDiscovery(curPet.currentSpeciesId, 'scene');
+      setFavoritesDiscovery(disc.next);
+      if (disc.newlyDiscovered) {
+        const monName = curPet.nickname?.trim() || currentSpecies?.name || 'Partner';
+        setPet((prev) => ({
+          ...prev,
+          digiBits: prev.digiBits + 20,
+          tamerProfile: bumpBondScore(prev.tamerProfile, 4, Date.now()),
+        }));
+        showNotification(`⭐ Discovered ${monName}'s favorite scene: ${spec.name}! (+20 Bits, +4 Bond)`);
+        return;
+      }
+    }
     showNotification(
       pinnedTrack
         ? `🖥️ Switched to ${spec.name} (Auto-playing pinned track!)`
         : `🖥️ Switched LCD Theme to ${spec.name}!`
     );
+  };
+
+  const handleMorningDream = (bonusBits: number, _text: string) => {
+    setPet((prev) => ({
+      ...prev,
+      digiBits: prev.digiBits + Math.max(0, bonusBits),
+      happiness: Math.min(100, prev.happiness + 4),
+    }));
+    showNotification(`💤 Morning Dream bonus! +${bonusBits} Bits & +4 Happiness`);
   };
 
   const handleChangeScreenPrefs = (next: HandheldScreenPrefs) => {
@@ -5646,13 +5730,33 @@ export default function App() {
     }
   };
 
-  const handleRivalSpar = (rivalName: string) => {
-    setPet((prev) => ({
-      ...prev,
-      digiBits: prev.digiBits + 25,
-      tamerProfile: bumpBondScore(prev.tamerProfile, 3, Date.now()),
-    }));
-    showNotification(`⚔️ Friendly spar vs ${rivalName}! +25 Bits & +3 Bond!`);
+  const handleAddPendulumHit = () => {
+    const next = addPendulumHit(1);
+    setPendulumState(next);
+  };
+
+  const handleWarpMilestone = (info: {
+    megaWarps: number;
+    totalWarps: number;
+    newlyUnlockedGoldCrest: boolean;
+  }) => {
+    setWarpMilestones(loadWarpMilestones());
+    if (info.newlyUnlockedGoldCrest) {
+      setPet((prev) => ({
+        ...prev,
+        digiBits: prev.digiBits + 300,
+        tamerProfile: bumpBondScore(prev.tamerProfile, 30, Date.now()),
+      }));
+      sound.playHappy();
+      showNotification('🌟 Gold Crest Master unlocked (3+ Mega Warps)! +300 Bits & +30 Bond!');
+    }
+  };
+
+  const handleRivalSpar = (rivalSpeciesId: string, rivalName: string) => {
+    if (!requireAliveAndHatched()) return;
+    setPendingRivalSpeciesId(rivalSpeciesId);
+    showNotification(`⚔️ Walk-in Rival ${rivalName} challenged you!`);
+    handleOpenBattleMenu('colosseum');
   };
 
   // Auto-log nightly Mood Diary postcard for the active partner & biome
@@ -7100,6 +7204,25 @@ export default function App() {
           screenPrefs={screenPrefs}
           trainingHotStreak={trainingStreak.count >= 3}
           onRivalSpar={handleRivalSpar}
+          onToggleMuteShortcut={toggleSound}
+          onOpenSoundTest={() => setIsSoundTestOpen(true)}
+          bootFlashNonce={bootFlashNonce}
+          onMorningDream={handleMorningDream}
+          keyboardActive={
+            !isColosseumOpen &&
+            !isAdventureOpen &&
+            !isTrainingOpen &&
+            !isRoomOpen &&
+            !isDigidexOpen &&
+            !isStatsOpen &&
+            !isShopOpen &&
+            !isSettingsOpen &&
+            !isExtrasOpen &&
+            !isSoundTestOpen &&
+            !isEggModalOpen &&
+            !isEvolutionModalOpen &&
+            !isTalkModalOpen
+          }
         />
 
         {/* Quick Care Actions Ribbon */}
@@ -8083,6 +8206,11 @@ export default function App() {
         onVirusOutbreakVictory={handleVirusOutbreakVictory}
         onToggleBattleDirective={handleToggleBattleDirective}
         onRecordCombatStats={handleRecordCombatStats}
+        initialRivalSpeciesId={pendingRivalSpeciesId}
+        onConsumeInitialRivalSpecies={() => setPendingRivalSpeciesId(null)}
+        onWarpMilestone={handleWarpMilestone}
+        onPendulumConsumed={(_hits, _bonusPct) => setPendulumState(loadPendulumCharge())}
+        onBattleStreakUpdated={setBattleStreak}
       />
 
       <AdventureModal
@@ -8552,6 +8680,18 @@ export default function App() {
         onClaimStamp={handleClaimDailyStamp}
         diaryEntries={diaryEntries}
         onTravelToScene={handleTravelToScene}
+        pendulumState={pendulumState}
+        onAddPendulumHit={handleAddPendulumHit}
+        warpMilestones={warpMilestones}
+        battleStreak={battleStreak}
+        trainingStreakCount={trainingStreak.count}
+        favoritesDiscovery={favoritesDiscovery}
+      />
+
+      <SoundTestModal
+        isOpen={isSoundTestOpen}
+        onClose={() => setIsSoundTestOpen(false)}
+        onTriggerFlashTest={() => setBootFlashNonce((n) => n + 1)}
       />
 
       <CrestFlashOverlay

@@ -53,7 +53,7 @@ import {
 } from '../utils/legacyAndThemes';
 import { ClassicLcdBackdrop } from './ClassicLcdBackdrop';
 import type { DigiviceBezelVariant } from '../utils/lcdAmbience';
-import { getActiveSeason, type HandheldScreenPrefs } from '../utils/handheldExtras';
+import { getActiveSeason, rollMorningDream, type HandheldScreenPrefs } from '../utils/handheldExtras';
 
 interface DigiviceHUDProps {
   pet: PetState;
@@ -110,7 +110,12 @@ interface DigiviceHUDProps {
   onOpenExtras?: () => void;
   screenPrefs?: HandheldScreenPrefs;
   trainingHotStreak?: boolean;
-  onRivalSpar?: (rivalName: string) => void;
+  onRivalSpar?: (rivalSpeciesId: string, rivalName: string) => void;
+  onToggleMuteShortcut?: () => void;
+  keyboardActive?: boolean;
+  onOpenSoundTest?: () => void;
+  bootFlashNonce?: number;
+  onMorningDream?: (bonusBits: number, text: string) => void;
 }
 
 const KEYCHAIN_CHARMS: Array<{
@@ -384,6 +389,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   screenPrefs,
   trainingHotStreak = false,
   onRivalSpar,
+  onToggleMuteShortcut,
+  keyboardActive = true,
+  onOpenSoundTest,
+  bootFlashNonce = 0,
+  onMorningDream,
 }) => {
   const [shellIndex, setShellIndex] = useState<number>(() => {
     const activeId = getActiveShellThemeId(pet);
@@ -401,9 +411,50 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     nonce: number;
   } | null>(null);
   const hwBtnTimerRef = useRef<number | null>(null);
+  const holdBPeekTimerRef = useRef<number | null>(null);
+  const holdBTriggeredRef = useRef<boolean>(false);
+  const pressedKeysRef = useRef<Set<string>>(new Set());
+  const prevMonXRef = useRef<number>(50);
+  const [ghostX, setGhostX] = useState<number>(50);
+  const [bondPeekText, setBondPeekText] = useState<string | null>(null);
+  const bondPeekHideTimerRef = useRef<number | null>(null);
+  const hwSeqRef = useRef<Array<'A' | 'B' | 'C'>>([]);
+  const [showBootSweep, setShowBootSweep] = useState<boolean>(false);
+  const bootSweepTimerRef = useRef<number | null>(null);
+  const didBootMountRef = useRef<boolean>(false);
+  const prevLightsOffRef = useRef<boolean>(Boolean(pet.lightsOff));
+
+  const triggerBootSweep = (playChime: boolean) => {
+    setShowBootSweep(true);
+    if (playChime && screenPrefs?.bootChime !== false) {
+      sound.playHardwareButton('confirm');
+      window.setTimeout(() => sound.playHappy(), 140);
+    }
+    if (bootSweepTimerRef.current) window.clearTimeout(bootSweepTimerRef.current);
+    bootSweepTimerRef.current = window.setTimeout(() => {
+      setShowBootSweep(false);
+    }, 680);
+  };
 
   const triggerHwBtnPulse = (btn: 'A' | 'B' | 'C' | 'RESET') => {
     setHwBtnPulse({ btn, nonce: Date.now() });
+    if (btn === 'RESET') {
+      hwSeqRef.current = [];
+    } else {
+      const nextSeq = [...hwSeqRef.current, btn].slice(-4);
+      hwSeqRef.current = nextSeq;
+      if (
+        nextSeq.length === 4 &&
+        nextSeq[0] === 'A' &&
+        nextSeq[1] === 'A' &&
+        nextSeq[2] === 'B' &&
+        nextSeq[3] === 'C'
+      ) {
+        hwSeqRef.current = [];
+        sound.playEvolution();
+        onOpenSoundTest?.();
+      }
+    }
     if (hwBtnTimerRef.current) {
       window.clearTimeout(hwBtnTimerRef.current);
     }
@@ -412,11 +463,49 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     }, 320);
   };
 
+  const triggerBondPeek = () => {
+    const bondScore = Math.max(0, pet.tamerProfile?.bondScore ?? 0);
+    const evoInfo = checkEvolutionEligibility(pet, species);
+    const nextHint = evoInfo.goalsMet
+      ? 'DIGIVOLVE READY!'
+      : species?.nextEvolutions?.length
+      ? `${evoInfo.reason.slice(0, 26)}${evoInfo.reason.length > 26 ? '…' : ''}`
+      : 'Peak Stage';
+    setBondPeekText(`BOND ${bondScore} • ${nextHint}`);
+    triggerHwBtnPulse('B');
+    sound.playHardwareButton('select');
+    if (bondPeekHideTimerRef.current) {
+      window.clearTimeout(bondPeekHideTimerRef.current);
+    }
+    bondPeekHideTimerRef.current = window.setTimeout(() => {
+      setBondPeekText(null);
+    }, 2800);
+  };
+
+  const startHoldBPeek = () => {
+    holdBTriggeredRef.current = false;
+    if (holdBPeekTimerRef.current) {
+      window.clearTimeout(holdBPeekTimerRef.current);
+    }
+    holdBPeekTimerRef.current = window.setTimeout(() => {
+      holdBTriggeredRef.current = true;
+      triggerBondPeek();
+    }, 520);
+  };
+
+  const cancelHoldBPeek = () => {
+    if (holdBPeekTimerRef.current) {
+      window.clearTimeout(holdBPeekTimerRef.current);
+      holdBPeekTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
-      if (hwBtnTimerRef.current) {
-        window.clearTimeout(hwBtnTimerRef.current);
-      }
+      if (hwBtnTimerRef.current) window.clearTimeout(hwBtnTimerRef.current);
+      if (holdBPeekTimerRef.current) window.clearTimeout(holdBPeekTimerRef.current);
+      if (bondPeekHideTimerRef.current) window.clearTimeout(bondPeekHideTimerRef.current);
+      if (bootSweepTimerRef.current) window.clearTimeout(bootSweepTimerRef.current);
     };
   }, []);
 
@@ -580,6 +669,37 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       digimonVoice.speak(text, profile);
     }
   };
+
+  useEffect(() => {
+    if (!didBootMountRef.current) {
+      didBootMountRef.current = true;
+      if (screenPrefs?.bootChime !== false) {
+        triggerBootSweep(true);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (bootFlashNonce > 0) {
+      triggerBootSweep(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootFlashNonce]);
+
+  useEffect(() => {
+    const wasOff = prevLightsOffRef.current;
+    prevLightsOffRef.current = Boolean(pet.lightsOff);
+    if (wasOff && !pet.lightsOff && pet.stage !== 'egg' && !pet.isDead) {
+      triggerBootSweep(true);
+      const rolled = rollMorningDream(pet.nickname?.trim() || species?.name || 'Partner');
+      showLcdSpeech(rolled.dream.text, 4400, { voice: true });
+      if (rolled.isNew) {
+        onMorningDream?.(rolled.dream.bonusBits, rolled.dream.text);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pet.lightsOff]);
 
   useEffect(() => {
     if (pet.poopCount > 0) {
@@ -932,6 +1052,106 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       setSelectedMenuIdx(0);
     }
   };
+
+  // Track subtle trailing ghost position when LCD Pixel Ghosting is enabled
+  useEffect(() => {
+    if (!screenPrefs?.lcdGhosting) {
+      prevMonXRef.current = monX;
+      setGhostX(monX);
+      return;
+    }
+    const prev = prevMonXRef.current;
+    setGhostX(prev);
+    prevMonXRef.current = monX;
+  }, [monX, screenPrefs?.lcdGhosting]);
+
+  // Invisible desktop keyboard controls mapped to hardware A / B / C (+ A+C mute combo & Hold B Bond peek)
+  const hwActionsRef = useRef({ handleNextMenu, handleSelectMenu, handleCancel, triggerBondPeek, onToggleMuteShortcut });
+  hwActionsRef.current = { handleNextMenu, handleSelectMenu, handleCancel, triggerBondPeek, onToggleMuteShortcut };
+
+  useEffect(() => {
+    if (!keyboardActive) return;
+
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
+      const key = e.key.toLowerCase();
+      const mapped =
+        key === 'z' || key === 'arrowright' || key === 'arrowdown'
+          ? 'A'
+          : key === 'x' || key === 'enter' || key === ' '
+          ? 'B'
+          : key === 'c' || key === 'escape' || key === 'backspace'
+          ? 'C'
+          : null;
+      if (!mapped) return;
+
+      e.preventDefault();
+      if (e.repeat) return;
+
+      const pressed = pressedKeysRef.current;
+      pressed.add(mapped);
+
+      // Secret classic toy combo: A + C toggles mute quickly
+      if (pressed.has('A') && pressed.has('C') && hwActionsRef.current.onToggleMuteShortcut) {
+        pressed.delete('A');
+        pressed.delete('C');
+        hwActionsRef.current.onToggleMuteShortcut();
+        triggerHwBtnPulse('RESET');
+        return;
+      }
+
+      if (mapped === 'A') {
+        hwActionsRef.current.handleNextMenu();
+      } else if (mapped === 'B') {
+        startHoldBPeek();
+      } else if (mapped === 'C') {
+        hwActionsRef.current.handleCancel();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const mapped =
+        key === 'z' || key === 'arrowright' || key === 'arrowdown'
+          ? 'A'
+          : key === 'x' || key === 'enter' || key === ' '
+          ? 'B'
+          : key === 'c' || key === 'escape' || key === 'backspace'
+          ? 'C'
+          : null;
+      if (!mapped) return;
+
+      pressedKeysRef.current.delete(mapped);
+      if (mapped === 'B') {
+        const wasPeek = holdBTriggeredRef.current;
+        cancelHoldBPeek();
+        if (!wasPeek && !isEditableTarget(e.target)) {
+          hwActionsRef.current.handleSelectMenu();
+        }
+        holdBTriggeredRef.current = false;
+      }
+    };
+
+    const onBlur = () => {
+      pressedKeysRef.current.clear();
+      cancelHoldBPeek();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [keyboardActive]);
 
   const playPoseSequence = (pose: DigimonPose | 'flushing', eatItem: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' = 'meat') => {
     clearExitTimers();
@@ -1623,6 +1843,36 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             <div className="absolute top-[75%] bottom-0 left-[86%] w-[2.5px] bg-black/55" />
           </div>
 
+          {/* Shell Finish / Patina Overlay */}
+          {screenPrefs?.shellFinish === 'scratched' && (
+            <div
+              className="absolute inset-0 pointer-events-none z-[1] opacity-40"
+              style={{
+                backgroundImage:
+                  'linear-gradient(128deg, transparent 22%, rgba(255,255,255,0.28) 22.4%, transparent 23%), linear-gradient(32deg, transparent 62%, rgba(255,255,255,0.2) 62.3%, transparent 62.9%), linear-gradient(155deg, transparent 46%, rgba(0,0,0,0.32) 46.3%, transparent 46.9%), linear-gradient(12deg, transparent 78%, rgba(255,255,255,0.22) 78.3%, transparent 78.8%)',
+              }}
+            />
+          )}
+          {screenPrefs?.shellFinish === 'brushed' && (
+            <div
+              className="absolute inset-0 pointer-events-none z-[1] opacity-30 mix-blend-overlay"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(0deg, rgba(255,255,255,0.35) 0px, rgba(255,255,255,0.35) 1px, transparent 1px, transparent 3px), linear-gradient(135deg, rgba(255,255,255,0.25), transparent 50%, rgba(0,0,0,0.25))',
+              }}
+            />
+          )}
+          {screenPrefs?.shellFinish === 'clear-smoke' && (
+            <div
+              className="absolute inset-0 pointer-events-none z-[1] opacity-55"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle at 28% 22%, rgba(148,163,184,0.38), rgba(15,23,42,0.52) 62%, rgba(2,6,23,0.72) 100%)',
+                boxShadow: 'inset 0 0 18px rgba(15,23,42,0.75)',
+              }}
+            />
+          )}
+
           {/* LEFT CHASSIS: BRUSHED METAL SCREEN CAGE & EXPANDED LCD SCREEN */}
           <div className="relative z-10 w-[266px] h-[220px] flex items-center justify-center shrink-0">
             
@@ -1908,17 +2158,93 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 <div className="absolute bottom-[40%] left-1/2 -translate-x-1/2 w-12 h-4 bg-orange-500/20 blur-sm pointer-events-none z-0 animate-pulse" />
               )}
 
-              {/* Night Mode Landscape (Lights off) */}
-              {isLightsOff && (
-                <div className="absolute inset-0 pointer-events-none z-0">
-                  <div className="absolute bottom-0 left-0 right-0 h-[32px] bg-[#0f291e] border-t border-[#22c55e]/40" />
-                </div>
+              {/* Dynamic Ambient Pixel Critters */}
+              {!isLightsOff &&
+                (activeLcd.propKind === 'meadow' ||
+                  activeLcd.id === 'ancient-forest' ||
+                  activeLcd.id === 'classic') &&
+                !isNightTime && (
+                  <motion.div
+                    className="absolute top-[42%] left-[12%] pointer-events-none z-[1] flex items-center gap-0.5"
+                    animate={{ x: [0, 38, 72, 26, 0], y: [0, -10, -3, -14, 0] }}
+                    transition={{ repeat: Infinity, duration: 9, ease: 'easeInOut' }}
+                  >
+                    <span className="w-1 h-1.5 bg-amber-200/95 shadow-[0_0_3px_#fef08a] animate-pulse" />
+                    <span className="w-1 h-1 bg-yellow-100/90 -mt-1" />
+                  </motion.div>
+                )}
+              {!isLightsOff &&
+                (isNightTime || activeLcd.propKind === 'campfire') && (
+                  <div className="absolute inset-0 pointer-events-none z-[1] overflow-hidden">
+                    <motion.span
+                      className="absolute bottom-[38%] left-[18%] w-1 h-1 rounded-full bg-lime-200/95 shadow-[0_0_6px_#d9f99d]"
+                      animate={{ x: [0, 14, -6, 0], y: [0, -12, -4, 0], opacity: [0.3, 1, 0.4, 0.3] }}
+                      transition={{ repeat: Infinity, duration: 4.2, ease: 'easeInOut' }}
+                    />
+                    <motion.span
+                      className="absolute bottom-[44%] right-[22%] w-1 h-1 rounded-full bg-amber-200/95 shadow-[0_0_6px_#fde68a]"
+                      animate={{ x: [0, -16, 8, 0], y: [0, -10, -18, 0], opacity: [0.25, 0.95, 0.35, 0.25] }}
+                      transition={{ repeat: Infinity, duration: 5.1, ease: 'easeInOut', delay: 1.1 }}
+                    />
+                  </div>
+                )}
+              {!isLightsOff && activeLcd.propKind === 'water' && (
+                <motion.span
+                  className="absolute bottom-[42%] left-[64%] w-2 h-1 rounded-full bg-sky-200/95 border-b border-cyan-500/80 pointer-events-none z-[1]"
+                  animate={{ y: [6, -14, 6], x: [0, 10, 20], opacity: [0, 1, 0], rotate: [-25, 10, 35] }}
+                  transition={{ repeat: Infinity, duration: 5.6, repeatDelay: 2.8, ease: 'easeInOut' }}
+                />
               )}
+
+              {/* Night Mode Landscape (Lights off) with smooth fade/dim transition */}
+              <div
+                className={`absolute inset-0 pointer-events-none z-0 transition-opacity duration-700 ease-in-out ${
+                  isLightsOff ? 'opacity-100' : 'opacity-0'
+                }`}
+              >
+                <div className="absolute inset-0 bg-[#04110c]/72" />
+                <div className="absolute bottom-0 left-0 right-0 h-[32px] bg-[#0f291e] border-t border-[#22c55e]/40" />
+              </div>
+
+              {/* Boot-Up / Wake LCD Test Sweep Flash */}
+              <AnimatePresence>
+                {showBootSweep && (
+                  <motion.div
+                    initial={{ opacity: 0.95 }}
+                    animate={{ opacity: [0.95, 0.55, 0] }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.65, ease: 'easeOut' }}
+                    className="absolute inset-0 pointer-events-none z-40 overflow-hidden bg-emerald-200/35"
+                  >
+                    <motion.div
+                      initial={{ y: '-100%' }}
+                      animate={{ y: '220%' }}
+                      transition={{ duration: 0.55, ease: 'easeInOut' }}
+                      className="w-full h-1/2 bg-gradient-to-b from-transparent via-white/80 to-transparent"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Fridge / Cold Mode Frost Overlay */}
               {pet.isFrozen && (
                 <div className="absolute inset-0 pointer-events-none z-10 bg-sky-300/25 backdrop-blur-[1px] border border-cyan-200/40" />
               )}
+
+              {/* Hold-B Secret Bond & Evolution Peek Overlay */}
+              <AnimatePresence>
+                {bondPeekText && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.18 }}
+                    className="absolute top-[34px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-2.5 py-1 rounded-md bg-slate-950/90 border border-amber-300/75 font-pixel text-[7.5px] text-amber-200 whitespace-nowrap shadow-lg"
+                  >
+                    {bondPeekText}
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Handheld Screen Mode Overlays (Grid / Warm Backlight / Seasonal / Clock) */}
               {screenPrefs?.warmBacklight && !isLightsOff && (
@@ -2171,8 +2497,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           sound.playVisitorChime();
                           triggerHaptic('success');
                           if (lcdVisitor.isRival && onRivalSpar) {
-                            onRivalSpar(lcdVisitor.species.name);
-                            showLcdSpeech(`Quick spar vs ${lcdVisitor.species.name}!`, 3000);
+                            onRivalSpar(lcdVisitor.species.id, lcdVisitor.species.name);
+                            showLcdSpeech(`Rival duel vs ${lcdVisitor.species.name}!`, 3000);
                           } else {
                             onVisitorGift?.(lcdVisitor.gift);
                             showLcdSpeech(`Gift from ${lcdVisitor.species.name}: ${lcdVisitor.gift.label}!`, 3000);
@@ -2203,6 +2529,26 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           action={lcdVisitor.x < 10 || lcdVisitor.x > 90 ? 'walk' : 'happy'}
                           facing={lcdVisitor.facing}
                           scale={0.78}
+                          showMoodIndicator={false}
+                        />
+                      </div>
+                    )}
+
+                    {/* Optional subtle LCD pixel ghosting trail */}
+                    {screenPrefs?.lcdGhosting && !isHiddenOnFloat && pet.stage !== 'egg' && !pet.isDead && (
+                      <div
+                        className="absolute bottom-0.5 z-10 pointer-events-none opacity-22 transition-[left] duration-[1900ms] ease-out blur-[0.4px]"
+                        style={{
+                          left: `${ghostX}%`,
+                          transform: 'translateX(-50%)',
+                        }}
+                      >
+                        <DigimonSprite
+                          species={species}
+                          pose={internalPose}
+                          facing={facing}
+                          lcdMode={false}
+                          scale={0.92}
                           showMoodIndicator={false}
                         />
                       </div>
@@ -2739,7 +3085,16 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 <motion.button
                   type="button"
                   aria-label="Button B: Confirm"
-                  onClick={handleSelectMenu}
+                  onPointerDown={startHoldBPeek}
+                  onPointerUp={() => {
+                    const wasPeek = holdBTriggeredRef.current;
+                    cancelHoldBPeek();
+                    holdBTriggeredRef.current = false;
+                    if (wasPeek) return;
+                    handleSelectMenu();
+                  }}
+                  onPointerLeave={cancelHoldBPeek}
+                  onPointerCancel={cancelHoldBPeek}
                   whileHover={{ scale: 1.04 }}
                   whileTap={{
                     y: 3,
@@ -2751,7 +3106,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.55), inset 0 1.5px 2px rgba(255,255,255,0.45)`,
                   }}
                   className={`relative overflow-hidden w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} flex items-center justify-center cursor-pointer`}
-                  title="Button B: Confirm"
+                  title="Button B: Confirm (Hold for Bond peek)"
                 >
                   <span className="pointer-events-none absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/30 blur-[0.5px]" />
                   <span className="relative font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">

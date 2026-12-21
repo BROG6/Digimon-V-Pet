@@ -12,22 +12,47 @@ import {
   Sparkles,
   Check,
   Smartphone,
+  Trophy,
+  Award,
+  Sun,
+  CloudRain,
+  Snowflake,
+  Flame,
+  Heart,
 } from 'lucide-react';
 import { DigimonSpecies, PetState } from '../types/digimon';
-import { LCD_THEME_SPECS, getActiveLcdThemeSpec, isLcdThemeUnlocked } from '../utils/legacyAndThemes';
 import {
+  LCD_THEME_SPECS,
+  getActiveLcdThemeSpec,
+  hasMiniGameMedalForTheme,
+  isLcdThemeUnlocked,
+} from '../utils/legacyAndThemes';
+import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
+import {
+  BattleStreakState,
+  FavoritesDiscoveryState,
+  PENDULUM_MAX_HITS,
+  PendulumChargeState,
   STEP_MILESTONES,
   StepCounterState,
   StampCardState,
   MoodDiaryEntry,
   SavedSnapshot,
+  WARP_MEGA_BADGE_TARGET,
+  WarpMilestoneState,
+  getSpeciesFavorites,
   getTodayKey,
+  getTomorrowForecast,
+  getWinStreakTitle,
   loadSnapshots,
   saveSnapshot,
 } from '../utils/handheldExtras';
 import { sound } from '../utils/audio';
 
-export type ExtrasTabId = 'map' | 'steps' | 'stamps' | 'snap' | 'diary';
+type PostcardFrameId = 'classic' | 'gold-crest' | 'cyber-grid' | 'sunset';
+type PostcardStickerId = 'crest' | 'flame' | 'heart' | 'star' | 'digivice';
+
+export type ExtrasTabId = 'map' | 'steps' | 'stamps' | 'snap' | 'diary' | 'trophies';
 
 interface DigiviceExtrasModalProps {
   isOpen: boolean;
@@ -41,6 +66,12 @@ interface DigiviceExtrasModalProps {
   onClaimStamp: () => void;
   diaryEntries: MoodDiaryEntry[];
   onTravelToScene: (lcdId: string) => void;
+  pendulumState?: PendulumChargeState;
+  onAddPendulumHit?: () => void;
+  warpMilestones?: WarpMilestoneState;
+  battleStreak?: BattleStreakState;
+  trainingStreakCount?: number;
+  favoritesDiscovery?: FavoritesDiscoveryState;
 }
 
 export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
@@ -55,10 +86,19 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
   onClaimStamp,
   diaryEntries,
   onTravelToScene,
+  pendulumState,
+  onAddPendulumHit,
+  warpMilestones,
+  battleStreak,
+  trainingStreakCount = 0,
+  favoritesDiscovery,
 }) => {
   const [tab, setTab] = useState<ExtrasTabId>(initialTab);
   const [motionEnabled, setMotionEnabled] = useState(false);
   const [caption, setCaption] = useState('');
+  const [postcardFrame, setPostcardFrame] = useState<PostcardFrameId>('classic');
+  const [includeCrestMark, setIncludeCrestMark] = useState(true);
+  const [selectedStickers, setSelectedStickers] = useState<PostcardStickerId[]>(['star']);
   const [snapshots, setSnapshots] = useState<SavedSnapshot[]>(() => loadSnapshots());
   const [snapPreviewUrl, setSnapPreviewUrl] = useState<string | null>(null);
   const [snapBusy, setSnapBusy] = useState(false);
@@ -89,11 +129,12 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
         lastShakeRef.current = now;
         sound.playButton();
         onAddSteps(2);
+        onAddPendulumHit?.();
       }
     };
     window.addEventListener('devicemotion', handleMotion);
     return () => window.removeEventListener('devicemotion', handleMotion);
-  }, [isOpen, motionEnabled, onAddSteps]);
+  }, [isOpen, motionEnabled, onAddSteps, onAddPendulumHit]);
 
   const activeLcd = getActiveLcdThemeSpec(pet);
   const travelStops = LCD_THEME_SPECS.filter(
@@ -177,34 +218,127 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
         }
       }
 
-      // Draw partner nameplate stamp in lower center of scene
-      const badgeText = partnerName.toUpperCase();
-      ctx.font = 'bold 14px monospace';
-      const tw = ctx.measureText(badgeText).width;
-      const bx = vx + (vw - (tw + 24)) / 2;
-      const by = vy + vh - 46;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-      ctx.fillRect(bx, by, tw + 24, 28);
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(bx, by, tw + 24, 28);
-      ctx.fillStyle = '#fde68a';
-      ctx.fillText(badgeText, bx + 12, by + 19);
+      // Composite live partner pixel sprite frame onto postcard canvas
+      let drewSprite = false;
+      const spriteCfg = species?.id ? getEffectiveSpriteConfig(species.id) : undefined;
+      const firstFrame =
+        spriteCfg?.frames?.happy?.[0] || spriteCfg?.frames?.standing?.[0];
+      if (spriteCfg && firstFrame && spriteCfg.sheetPath) {
+        const sheetSrc = normalizeDigidestinedSheetPath(spriteCfg.sheetPath);
+        await new Promise<void>((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            try {
+              ctx.imageSmoothingEnabled = false;
+              const isRot = firstFrame.rotate === 90 || firstFrame.rotate === -90 || firstFrame.rotate === 270;
+              const fw = Math.max(1, firstFrame.w);
+              const fh = Math.max(1, firstFrame.h);
+              const drawScale = Math.min(4.2, Math.max(2, Math.floor(110 / Math.max(fw, fh))));
+              const dw = (isRot ? fh : fw) * drawScale;
+              const dh = (isRot ? fw : fh) * drawScale;
+              const cx = vx + vw / 2;
+              const bottomY = vy + vh - 22;
+              // Soft ground contact shadow
+              ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+              ctx.beginPath();
+              ctx.ellipse(cx, bottomY, Math.max(22, dw * 0.36), 6, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.drawImage(
+                img,
+                firstFrame.x,
+                firstFrame.y,
+                fw,
+                fh,
+                cx - dw / 2,
+                bottomY - dh,
+                dw,
+                dh
+              );
+              drewSprite = true;
+            } catch {}
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = sheetSrc;
+        });
+      }
 
-      // Bezel outline
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 4;
+      if (!drewSprite) {
+        const badgeText = partnerName.toUpperCase();
+        ctx.font = 'bold 14px monospace';
+        const tw = ctx.measureText(badgeText).width;
+        const bx = vx + (vw - (tw + 24)) / 2;
+        const by = vy + vh - 46;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fillRect(bx, by, tw + 24, 28);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, tw + 24, 28);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(badgeText, bx + 12, by + 19);
+      }
+
+      // Optional Crest Watermark
+      if (includeCrestMark && species?.crest) {
+        ctx.fillStyle = 'rgba(15,23,42,0.7)';
+        ctx.fillRect(vx + vw - 98, vy + 8, 90, 20);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText(`★ ${species.crest.toUpperCase()}`, vx + vw - 92, vy + 22);
+      }
+
+      // Optional Postcard Caption Stickers
+      if (selectedStickers.length > 0) {
+        const stickerMap: Record<PostcardStickerId, { sym: string; bg: string; fg: string }> = {
+          crest: { sym: '✦', bg: '#78350f', fg: '#fde68a' },
+          flame: { sym: '▲', bg: '#7c2d12', fg: '#fdba74' },
+          heart: { sym: '♥', bg: '#831843', fg: '#fbcfe8' },
+          star: { sym: '★', bg: '#1e3a8a', fg: '#fef08a' },
+          digivice: { sym: '▣', bg: '#164e63', fg: '#67e8f9' },
+        };
+        selectedStickers.slice(0, 5).forEach((sid, idx) => {
+          const st = stickerMap[sid];
+          const sx = vx + 10 + idx * 28;
+          const sy = vy + 8;
+          ctx.fillStyle = st.bg;
+          ctx.fillRect(sx, sy, 22, 22);
+          ctx.strokeStyle = st.fg;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx, sy, 22, 22);
+          ctx.fillStyle = st.fg;
+          ctx.font = 'bold 13px monospace';
+          ctx.fillText(st.sym, sx + 5, sy + 16);
+        });
+      }
+
+      // Frame border styling
+      const frameColor =
+        postcardFrame === 'gold-crest'
+          ? '#fbbf24'
+          : postcardFrame === 'cyber-grid'
+          ? '#22d3ee'
+          : postcardFrame === 'sunset'
+          ? '#fb7185'
+          : '#38bdf8';
+      ctx.strokeStyle = frameColor;
+      ctx.lineWidth = postcardFrame === 'gold-crest' ? 6 : 4;
       ctx.strokeRect(vx, vy, vw, vh);
+      if (postcardFrame === 'cyber-grid') {
+        ctx.strokeStyle = 'rgba(34,211,238,0.22)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(vx + 6, vy + 6, vw - 12, vh - 12);
+      }
 
       // Postcard text band
-      ctx.fillStyle = '#1e293b';
+      ctx.fillStyle = postcardFrame === 'sunset' ? '#3b0764' : '#1e293b';
       ctx.fillRect(28, 272, vw, 64);
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = postcardFrame === 'cyber-grid' ? '#67e8f9' : '#fbbf24';
       ctx.font = 'bold 16px monospace';
       const label = (caption.trim() || `${partnerName} at ${activeLcd.name}`).slice(0, 38);
       ctx.fillText(label, 42, 300);
 
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#cbd5e1';
       ctx.font = '12px monospace';
       const dateStr = new Date().toLocaleDateString(undefined, {
         year: 'numeric',
@@ -243,7 +377,14 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
     { id: 'stamps', label: 'Stamps', icon: <Star className="w-3.5 h-3.5" /> },
     { id: 'snap', label: 'Snap', icon: <Camera className="w-3.5 h-3.5" /> },
     { id: 'diary', label: 'Diary', icon: <BookOpen className="w-3.5 h-3.5" /> },
+    { id: 'trophies', label: 'Trophies', icon: <Trophy className="w-3.5 h-3.5" /> },
   ];
+
+  const forecast = getTomorrowForecast();
+  const miniGameMedalsCount = LCD_THEME_SPECS.filter((l) => hasMiniGameMedalForTheme(l, pet)).length;
+  const activeFavs = getSpeciesFavorites(pet.currentSpeciesId);
+  const discoveredFavFood = Boolean(favoritesDiscovery?.foods.includes(pet.currentSpeciesId));
+  const discoveredFavScene = Boolean(favoritesDiscovery?.scenes.includes(pet.currentSpeciesId));
 
   return (
     <AnimatePresence>
@@ -280,7 +421,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
             </div>
 
             {/* Tabs */}
-            <div className="grid grid-cols-5 gap-1 p-2 bg-slate-950/50 border-b border-slate-800">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-2 bg-slate-950/50 border-b border-slate-800">
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -289,7 +430,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                     sound.playButton();
                     setTab(t.id);
                   }}
-                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-2 px-1 rounded-xl font-chakra text-[11px] font-bold transition-colors cursor-pointer ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 py-2 px-1 rounded-xl font-chakra text-[10.5px] font-bold transition-colors cursor-pointer ${
                     tab === t.id
                       ? 'bg-amber-400 text-slate-950 shadow'
                       : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
@@ -305,6 +446,26 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {tab === 'map' && (
                 <>
+                  {/* Mini-Weather Forecast Signpost */}
+                  <div className="rounded-xl bg-slate-950/85 border border-cyan-500/35 px-3 py-2.5 flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-amber-300 shrink-0">
+                      {forecast.weather === 'sunny' ? (
+                        <Sun className="w-4 h-4 text-amber-300" />
+                      ) : forecast.weather === 'rainy' ? (
+                        <CloudRain className="w-4 h-4 text-sky-300" />
+                      ) : (
+                        <Snowflake className="w-4 h-4 text-cyan-200" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] font-pixel text-cyan-300 uppercase">
+                        Tomorrow&apos;s Forecast · {forecast.label}
+                      </div>
+                      <div className="text-[11px] font-chakra text-slate-300 leading-snug">
+                        {forecast.tip}
+                      </div>
+                    </div>
+                  </div>
                   <div className="text-xs text-slate-300 font-chakra">
                     Tap any unlocked File Island stop to travel there. Your first visit of the day earns <span className="text-amber-300 font-bold">+15 Bits & +2 Bond</span>.
                   </div>
@@ -396,12 +557,36 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                       onClick={() => {
                         sound.playButton();
                         onAddSteps(5);
+                        onAddPendulumHit?.();
                       }}
                       className="col-span-2 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:brightness-110 active:scale-95 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 shadow cursor-pointer"
                     >
                       <Footprints className="w-4 h-4" />
-                      SHAKE / WALK (+5 Steps)
+                      SHAKE / WALK (+5 Steps · +1 Pendulum Hit)
                     </button>
+                    {pendulumState && (
+                      <div className="col-span-2 rounded-xl bg-slate-950/80 border border-cyan-500/35 p-3 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-chakra">
+                          <span className="font-bold text-cyan-300">Pendulum Shake Charge</span>
+                          <span className="font-bold text-amber-300 tabular-nums">
+                            {pendulumState.hits}/{PENDULUM_MAX_HITS} hits
+                            {pendulumState.hits > 0
+                              ? ` (+${pendulumState.hits >= PENDULUM_MAX_HITS ? 25 : pendulumState.hits * 2}% next battle/drill)`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full transition-all ${
+                              pendulumState.hits >= PENDULUM_MAX_HITS
+                                ? 'bg-gradient-to-r from-amber-300 to-pink-400'
+                                : 'bg-gradient-to-r from-cyan-400 to-indigo-400'
+                            }`}
+                            style={{ width: `${Math.round((pendulumState.hits / PENDULUM_MAX_HITS) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={toggleMotion}
@@ -485,6 +670,29 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                       ? "Today's Stamp Claimed ✓"
                       : `Claim Day ${stampState.stamps >= 7 ? 1 : stampState.stamps + 1} Stamp`}
                   </button>
+                  {warpMilestones && (
+                    <div className="rounded-xl bg-slate-950/80 border border-amber-500/35 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-chakra">
+                        <span className="font-bold text-amber-300">Warp Digivolve Milestones</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-amber-400/50 text-amber-200">
+                          {warpMilestones.goldCrestUnlocked
+                            ? 'Gold Crest Master ★'
+                            : `${warpMilestones.megaWarps}/${WARP_MEGA_BADGE_TARGET} Mega Warps`}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-chakra text-slate-300">
+                        Total Battle Warps: <span className="text-white font-bold">{warpMilestones.totalWarps}</span> · +1 Stage: {warpMilestones.plus1Warps} · +2 Stage: {warpMilestones.plus2Warps} · Mega: {warpMilestones.megaWarps}
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-amber-300 to-fuchsia-400 transition-all"
+                          style={{
+                            width: `${Math.min(100, Math.round((warpMilestones.megaWarps / WARP_MEGA_BADGE_TARGET) * 100))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -492,6 +700,82 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                 <div className="space-y-3">
                   <div className="text-xs font-chakra text-slate-300">
                     Create a framed postcard of <span className="text-white font-bold">{partnerName}</span> at <span className="text-cyan-300 font-bold">{activeLcd.name}</span>.
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'classic', label: 'Classic' },
+                        { id: 'gold-crest', label: 'Gold Crest' },
+                        { id: 'cyber-grid', label: 'Cyber Grid' },
+                        { id: 'sunset', label: 'Sunset' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          setPostcardFrame(f.id);
+                        }}
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold cursor-pointer ${
+                          postcardFrame === f.id
+                            ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setIncludeCrestMark((v) => !v);
+                      }}
+                      className={`ml-auto px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold cursor-pointer ${
+                        includeCrestMark
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      Crest Stamp {includeCrestMark ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-chakra font-bold text-slate-400 mr-1">Stickers:</span>
+                    {(
+                      [
+                        { id: 'crest', label: 'Crest', icon: <Sparkles className="w-3 h-3" /> },
+                        { id: 'flame', label: 'Flame', icon: <Flame className="w-3 h-3" /> },
+                        { id: 'heart', label: 'Heart', icon: <Heart className="w-3 h-3" /> },
+                        { id: 'star', label: 'Star', icon: <Star className="w-3 h-3" /> },
+                        { id: 'digivice', label: 'Brick', icon: <Award className="w-3 h-3" /> },
+                      ] as const
+                    ).map((st) => {
+                      const active = selectedStickers.includes(st.id);
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            setSelectedStickers((prev) =>
+                              prev.includes(st.id)
+                                ? prev.filter((x) => x !== st.id)
+                                : [...prev, st.id]
+                            );
+                          }}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer ${
+                            active
+                              ? 'bg-pink-500/20 border-pink-400 text-pink-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {st.icon}
+                          <span>{st.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                   <input
                     type="text"
@@ -585,6 +869,91 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                       </div>
                     ))
                   )}
+                </div>
+              )}
+
+              {tab === 'trophies' && (
+                <div className="space-y-3">
+                  <div className="text-xs font-chakra text-slate-300">
+                    Earned ribbons, medals, and favorite discoveries for <span className="text-white font-bold">{partnerName}</span>.
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {[
+                      {
+                        label: 'Mini-Game Medals',
+                        detail: `${miniGameMedalsCount} biome medals earned`,
+                        unlocked: miniGameMedalsCount > 0,
+                      },
+                      {
+                        label: 'Gold Crest Master',
+                        detail: warpMilestones?.goldCrestUnlocked
+                          ? '3+ Mega Warps unlocked!'
+                          : `${warpMilestones?.megaWarps ?? 0}/${WARP_MEGA_BADGE_TARGET} Mega Warps`,
+                        unlocked: Boolean(warpMilestones?.goldCrestUnlocked),
+                      },
+                      {
+                        label: 'Hot Streak Champ',
+                        detail: `${trainingStreakCount} consecutive training days`,
+                        unlocked: trainingStreakCount >= 3,
+                      },
+                      {
+                        label: '7-Day Stamp Star',
+                        detail: `${stampState.stamps}/7 stamps on current card`,
+                        unlocked: stampState.stamps >= 7,
+                      },
+                      {
+                        label: 'Walk-In Rival Champ',
+                        detail: `${battleStreak?.rivalWins ?? 0} rival duel wins`,
+                        unlocked: (battleStreak?.rivalWins ?? 0) >= 1,
+                      },
+                      {
+                        label: 'Win Streak Contender',
+                        detail: `Best ${battleStreak?.bestStreak ?? 0} • ${getWinStreakTitle(battleStreak?.currentStreak ?? 0)}`,
+                        unlocked: (battleStreak?.bestStreak ?? 0) >= 3,
+                      },
+                      {
+                        label: 'Favorite Snack Found',
+                        detail: discoveredFavFood
+                          ? `Loves ${activeFavs.food.toUpperCase()}!`
+                          : 'Try feeding different foods',
+                        unlocked: discoveredFavFood,
+                      },
+                      {
+                        label: 'Favorite Scene Found',
+                        detail: discoveredFavScene
+                          ? `Feels at home in ${LCD_THEME_SPECS.find((l) => l.id === activeFavs.sceneId)?.name || activeFavs.sceneId}`
+                          : 'Travel scenes to discover it',
+                        unlocked: discoveredFavScene,
+                      },
+                    ].map((r) => (
+                      <div
+                        key={r.label}
+                        className={`rounded-xl border p-2.5 flex items-start gap-2.5 ${
+                          r.unlocked
+                            ? 'bg-amber-950/25 border-amber-400/55 text-amber-100'
+                            : 'bg-slate-950/70 border-slate-800 text-slate-400 opacity-75'
+                        }`}
+                      >
+                        <div
+                          className={`p-1.5 rounded-lg border shrink-0 ${
+                            r.unlocked
+                              ? 'bg-amber-400/20 border-amber-400/60 text-amber-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-500'
+                          }`}
+                        >
+                          {r.unlocked ? <Award className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-chakra font-bold text-xs truncate">
+                            {r.label}
+                          </div>
+                          <div className="text-[10.5px] font-chakra text-slate-300 leading-snug">
+                            {r.detail}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

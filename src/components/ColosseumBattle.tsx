@@ -65,6 +65,16 @@ import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
 import { computeWarpDigivolvePlan } from '../utils/warpDigivolve';
 import { CrestFlashOverlay } from './CrestFlashOverlay';
+import { getActiveLcdThemeSpec } from '../utils/legacyAndThemes';
+import {
+  BattleStreakState,
+  consumePendulumCharge,
+  getVictoryQuip,
+  getWinStreakTitle,
+  loadBattleStreak,
+  recordBattleOutcome,
+  recordWarpEvent,
+} from '../utils/handheldExtras';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import {
   BATTLE_VOICE_CRIES_CHANGED_EVENT,
@@ -229,6 +239,15 @@ interface ColosseumBattleProps {
     lowestHpPct?: number;
     miracleUsed?: boolean;
   }) => void;
+  initialRivalSpeciesId?: string | null;
+  onConsumeInitialRivalSpecies?: () => void;
+  onWarpMilestone?: (info: {
+    megaWarps: number;
+    totalWarps: number;
+    newlyUnlockedGoldCrest: boolean;
+  }) => void;
+  onPendulumConsumed?: (hits: number, bonusPct: number) => void;
+  onBattleStreakUpdated?: (next: BattleStreakState) => void;
 }
 
 type ColosseumArenaId =
@@ -237,7 +256,8 @@ type ColosseumArenaId =
   | 'crimson-arena'
   | 'grand-prix'
   | 'wooden-dojo'
-  | 'gallery-colosseum';
+  | 'gallery-colosseum'
+  | 'active-lcd';
 
 interface ColosseumArenaTheme {
   id: ColosseumArenaId;
@@ -354,6 +374,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onVirusOutbreakVictory,
   onToggleBattleDirective,
   onRecordCombatStats,
+  initialRivalSpeciesId = null,
+  onConsumeInitialRivalSpecies,
+  onWarpMilestone,
+  onPendulumConsumed,
+  onBattleStreakUpdated,
 }) => {
   const MAX_RAID_TURNS = 7;
   const prefersReducedMotion = useReducedMotion();
@@ -411,6 +436,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const recoveryUsedCountRef = useRef<number>(0);
   const moveUsageCountsRef = useRef<Record<string, number>>({});
   const [warpedThisBattle, setWarpedThisBattle] = useState<boolean>(false);
+  const [battleStreak, setBattleStreak] = useState<BattleStreakState>(() => loadBattleStreak());
+  const isRivalDuelBattleRef = useRef<boolean>(false);
+  const [photoFinishFlash, setPhotoFinishFlash] = useState<boolean>(false);
   const [warpCutscene, setWarpCutscene] = useState<{
     crest: string;
     headline: string;
@@ -639,6 +667,28 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     clearPendingCriticalCry();
     digimonVoice.stopSpeaking();
 
+    if (won) {
+      setPhotoFinishFlash(true);
+      const tFlash = window.setTimeout(() => setPhotoFinishFlash(false), 700);
+      koTimersRef.current.push(tFlash);
+      const nextStreak = recordBattleOutcome(true, isRivalDuelBattleRef.current);
+      setBattleStreak(nextStreak);
+      onBattleStreakUpdated?.(nextStreak);
+      const quip = getVictoryQuip(nextStreak.currentStreak, warpedThisBattle);
+      setBattleLogs((logs) => [
+        {
+          id: `quip-${Date.now()}`,
+          text: `${quip} [${getWinStreakTitle(nextStreak.currentStreak)} • Streak ${nextStreak.currentStreak}]`,
+          type: 'special',
+        },
+        ...logs,
+      ]);
+    } else {
+      const nextStreak = recordBattleOutcome(false, false);
+      setBattleStreak(nextStreak);
+      onBattleStreakUpdated?.(nextStreak);
+    }
+
     const t1 = window.setTimeout(() => {
       setPlayerEffect('none');
       setOpponentEffect('none');
@@ -654,7 +704,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setOpponentActionAnim('idle');
         showDamagePopup('player', 'FAINTED!', 'text-rose-400 font-black text-sm');
       }
-    }, startDelayMs);
+    }, startDelayMs + (won ? 240 : 0));
 
     const t2 = window.setTimeout(() => {
       if (won) {
@@ -662,14 +712,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       } else {
         setOpponentActionAnim('happy');
       }
-    }, startDelayMs + 720);
+    }, startDelayMs + 720 + (won ? 240 : 0));
 
     const t3 = window.setTimeout(() => {
       if (won) sound.playVictory();
       koPhaseRef.current = null;
       setKoPhase(null);
       setMatchState(outcome);
-    }, startDelayMs + 1480);
+    }, startDelayMs + 1480 + (won ? 260 : 0));
 
     koTimersRef.current.push(t1, t2, t3);
   };
@@ -804,7 +854,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     hopeSecondWindUsedRef.current = false;
     resetHighlightRefs(startingHp, chipMaxHp);
 
-    const player: BattleFighter = {
+    const rawPlayer: BattleFighter = {
       id: 'player-fighter',
       name: pet.nickname || species.name,
       speciesId: species.id,
@@ -827,6 +877,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       equippedMoves,
       isPlayer: true,
     };
+    const { fighter: player, log: pendulumStartLog } = applyPendulumBonusIfCharged(rawPlayer);
 
     // Match against stage rival (with rare cross-stage challengers up to Mega!)
     let oppSpecies: DigimonSpecies;
@@ -885,16 +936,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isPlayer: false,
     };
 
-    const chosenArena =
-      selectedArenaChoice === 'random'
-        ? (() => {
-            const otherArenas = COLOSSEUM_ARENAS.filter((a) => a.id !== arenaTheme.id);
-            return (
-              otherArenas[Math.floor(Math.random() * otherArenas.length)] ||
-              COLOSSEUM_ARENAS[Math.floor(Math.random() * COLOSSEUM_ARENAS.length)]
-            );
-          })()
-        : COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice) || COLOSSEUM_ARENAS[0];
+    const chosenArena = resolveChosenArena();
     setArenaTheme(chosenArena);
 
     prevPlayerHpRef.current = player.currentHp;
@@ -934,6 +976,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         text: opening.logText,
         type: 'special',
       },
+      ...(pendulumStartLog
+        ? [{ id: 'start-pend', text: pendulumStartLog, type: 'special' as const }]
+        : []),
       {
         id: 'start-1',
         text: `Colosseum Match [${chosenArena.name}]: ${player.name} (${ATTACK_ELEMENT_META[playerEl].label} · ${player.spd} SPD) vs ${opponent.name} (${ATTACK_ELEMENT_META[oppEl].label} · ${opponent.spd} SPD)`,
@@ -978,7 +1023,36 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     };
   };
 
+  const applyPendulumBonusIfCharged = (fighter: BattleFighter): { fighter: BattleFighter; log?: string } => {
+    const res = consumePendulumCharge();
+    if (res.consumedHits <= 0) return { fighter };
+    onPendulumConsumed?.(res.consumedHits, res.bonusPct);
+    const mult = 1 + res.bonusPct / 100;
+    return {
+      fighter: {
+        ...fighter,
+        atk: Math.round(fighter.atk * mult),
+      },
+      log: `Pendulum Hit ×${res.consumedHits}! Opening surge boosted ATK by +${res.bonusPct}%!`,
+    };
+  };
+
+  const buildActiveLcdArenaTheme = (): ColosseumArenaTheme => {
+    const activeLcd = getActiveLcdThemeSpec(pet);
+    return {
+      id: 'active-lcd',
+      name: `${activeLcd.name} (LCD)`,
+      imagePath: activeLcd.bgImage || '/assets/backgrounds/arena/cyber-dome.webp',
+      skyGradient: activeLcd.dayBgClass || 'from-slate-900 via-slate-950 to-black',
+      borderClass: 'border-cyan-400/55',
+      accentLineColor: activeLcd.previewHex || 'rgba(56, 189, 248, 0.35)',
+    };
+  };
+
   const resolveChosenArena = (): ColosseumArenaTheme => {
+    if (selectedArenaChoice === 'active-lcd') {
+      return buildActiveLcdArenaTheme();
+    }
     if (selectedArenaChoice === 'random') {
       const otherArenas = COLOSSEUM_ARENAS.filter((a) => a.id !== arenaTheme.id);
       return (
@@ -1062,6 +1136,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     clearKoTimers();
     koPhaseRef.current = null;
     setKoPhase(null);
+    isRivalDuelBattleRef.current = false;
     setPlayerActionAnim('idle');
     setOpponentActionAnim('idle');
     setBattleMode('offline_cpu');
@@ -1254,6 +1329,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     clearKoTimers();
     koPhaseRef.current = null;
     setKoPhase(null);
+    isRivalDuelBattleRef.current = false;
     setPlayerActionAnim('idle');
     setOpponentActionAnim('idle');
     setBattleMode('offline_cpu');
@@ -1361,6 +1437,123 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       handleStartOutbreakBoss();
     }
   }, [isOpen, initialOutbreakMode]);
+
+  const handleStartRivalDuel = (rivalSpeciesId: string) => {
+    if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
+      sound.playAlert();
+      return;
+    }
+    const oppSpecies = DIGIMON_DATABASE[rivalSpeciesId];
+    if (!oppSpecies) return;
+
+    unlockVoiceAudio();
+    sound.playAlert();
+    clearKoTimers();
+    koPhaseRef.current = null;
+    setKoPhase(null);
+    isRivalDuelBattleRef.current = true;
+    setPlayerActionAnim('idle');
+    setOpponentActionAnim('idle');
+    setBattleMode('offline_cpu');
+    setIsOutbreakBattle(false);
+    hopeSecondWindUsedRef.current = false;
+    setCrestResonance(25);
+    setOnlineRoomId(null);
+    setOnlineRole(null);
+    setOnlineRoom(null);
+    setRoomCode('');
+    setOnlineError(null);
+    setActiveTimingEvent(null);
+    timingComboRef.current = 0;
+    perfectHitsRef.current = 0;
+    recoveryUsedCountRef.current = 0;
+    setTimingComboStreak(0);
+    setAssistUsedThisBattle(false);
+    setActiveAssistFlash(null);
+
+    const rawPlayer = buildLocalBattleFighter();
+    if (!rawPlayer) return;
+    const { fighter: player, log: pendLog } = applyPendulumBonusIfCharged(rawPlayer);
+    resetHighlightRefs(player.currentHp, player.maxHp);
+
+    const stats = getEffectiveBattleStats(pet, species);
+    const oppEl = getSpeciesElementType(oppSpecies);
+    const oppStats = computeColosseumOpponentStats({
+      oppSpecies,
+      playerEffective: stats,
+      playerSpecies: species,
+    });
+    const opponent: BattleFighter = {
+      id: `rival-ambush-${oppSpecies.id}`,
+      name: `${oppSpecies.name} [RIVAL]`,
+      speciesId: oppSpecies.id,
+      stage: oppSpecies.stage,
+      crest: oppSpecies.crest,
+      element: oppEl,
+      currentHp: oppStats.maxHp,
+      maxHp: oppStats.maxHp,
+      mp: oppStats.maxMp,
+      maxMp: oppStats.maxMp,
+      sp: 15,
+      atk: Math.round(oppStats.offense * directiveMods.enemyAtkMult),
+      def: oppStats.defense,
+      spd: Math.round(oppStats.speed * directiveMods.enemySpdMult),
+      brains: oppStats.brains,
+      signatureMove: {
+        ...oppSpecies.signatureMove,
+        power: oppStats.sigPower,
+      },
+      equippedMoves: oppStats.equippedMoves,
+      isPlayer: false,
+    };
+
+    const chosenArena = buildActiveLcdArenaTheme();
+    setArenaTheme(chosenArena);
+    prevPlayerHpRef.current = player.currentHp;
+    prevOpponentHpRef.current = opponent.currentHp;
+    playerCriticalSpokenRef.current = false;
+    opponentCriticalSpokenRef.current = false;
+    setPlayerStatus(createInitialCombatStatus());
+    setOpponentStatus(createInitialCombatStatus());
+    setTurnTick(0);
+    const gap = getStageOrderIndex(oppSpecies.stage) - getStageOrderIndex(pet.stage);
+    setCpuMatchMeta({
+      stageGap: gap,
+      isCrossStage: gap !== 0,
+      tierLabel: 'TRAIL RIVAL DUEL',
+    });
+
+    const opening = determineOpeningTurn(player.name, player.spd, opponent.name, opponent.spd);
+    openingFirstTurnRef.current = opening.playerFirst;
+    setPlayerFighter(player);
+    setOpponentFighter(opponent);
+    preloadBattleVfxSheets([player.speciesId, opponent.speciesId]);
+    setBattleLogs([
+      { id: 'rival-spd', text: opening.logText, type: 'special' },
+      ...(pendLog ? [{ id: 'rival-pend', text: pendLog, type: 'special' as const }] : []),
+      {
+        id: 'rival-start',
+        text: `Walk-in Rival ${oppSpecies.name} challenged ${player.name} in ${chosenArena.name}! Win for bonus Bits & Bond!`,
+        type: 'special',
+      },
+    ]);
+    setMatchState('matching');
+    setTimeout(() => {
+      setMatchState('battling');
+      if (!openingFirstTurnRef.current) {
+        playerActionReadyAtRef.current = Date.now() + 250;
+      }
+      setIsPlayerTurn(openingFirstTurnRef.current);
+    }, 900);
+  };
+
+  useEffect(() => {
+    if (!isOpen || !initialRivalSpeciesId) return;
+    onConsumeInitialRivalSpecies?.();
+    if (persistentCurrentHp > 0 && hasEnoughEnergy) {
+      handleStartRivalDuel(initialRivalSpeciesId);
+    }
+  }, [isOpen, initialRivalSpeciesId]);
 
   const handleStartWeeklyRaid = () => {
     if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
@@ -3827,9 +4020,25 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       };
     });
 
+    const warpRes = recordWarpEvent(plan.stepsUp, plan.isMegaWarp);
+    onWarpMilestone?.({
+      megaWarps: warpRes.next.megaWarps,
+      totalWarps: warpRes.next.totalWarps,
+      newlyUnlockedGoldCrest: warpRes.newlyUnlockedGoldCrest,
+    });
+
     setPlayerActionAnim('happy');
     setTimeout(() => setPlayerActionAnim('idle'), 1200);
     setBattleLogs((logs) => [
+      ...(warpRes.newlyUnlockedGoldCrest
+        ? [
+            {
+              id: `warp-badge-${Date.now()}`,
+              text: `GOLD CREST MASTER UNLOCKED! Completed 3+ Mega Warps — bonus reward awarded!`,
+              type: 'special' as const,
+            },
+          ]
+        : []),
       {
         id: `warp-${Date.now()}`,
         text: plan.isMegaWarp
@@ -4528,10 +4737,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 <span className="text-indigo-300 font-semibold">
                   {selectedArenaChoice === 'random'
                     ? 'Random Rotation (6 Stages)'
+                    : selectedArenaChoice === 'active-lcd'
+                    ? `Active LCD: ${getActiveLcdThemeSpec(pet).name}`
                     : COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice)?.name}
                 </span>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-7 gap-1.5">
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -4545,6 +4756,32 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   }`}
                 >
                   Random
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setSelectedArenaChoice('active-lcd');
+                    setArenaTheme(buildActiveLcdArenaTheme());
+                  }}
+                  title={`Fight inside ${getActiveLcdThemeSpec(pet).name}`}
+                  className={`relative h-12 rounded-xl border overflow-hidden cursor-pointer transition-all flex items-center justify-center ${
+                    selectedArenaChoice === 'active-lcd'
+                      ? 'border-cyan-400 ring-1 ring-cyan-400/70'
+                      : 'border-slate-700/80 hover:border-cyan-400/60'
+                  }`}
+                >
+                  {getActiveLcdThemeSpec(pet).bgImage && (
+                    <img
+                      src={getActiveLcdThemeSpec(pet).bgImage}
+                      alt={getActiveLcdThemeSpec(pet).name}
+                      className="absolute inset-0 w-full h-full object-cover [image-rendering:pixelated]"
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-slate-950/60" />
+                  <span className="relative z-10 text-[9px] font-chakra font-bold text-cyan-200 px-1 text-center leading-tight">
+                    My LCD
+                  </span>
                 </button>
                 {COLOSSEUM_ARENAS.map((arena) => {
                   const active = selectedArenaChoice === arena.id;
@@ -5523,11 +5760,30 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 battleMode === 'weekly_raid'
                   ? 'h-72 sm:h-80 items-end pt-10 pb-3 sm:pb-4'
                   : 'h-56 sm:h-64 items-center p-3.5 sm:p-4'
-              } bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} px-3.5 sm:px-4 flex justify-between overflow-hidden [--battle-dash:125px] sm:[--battle-dash:260px] ${
+              } bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} px-3.5 sm:px-4 flex justify-between overflow-hidden transition-transform duration-300 [--battle-dash:125px] sm:[--battle-dash:260px] ${
                 arenaShake ? 'battle-arena-shake' : ''
-              }`}
+              } ${photoFinishFlash ? 'scale-[1.03] ring-2 ring-amber-300/80' : ''}`}
             >
               <ColosseumBackdropArt arena={arenaTheme} />
+              <AnimatePresence>
+                {photoFinishFlash && (
+                  <motion.div
+                    initial={{ opacity: 0.9 }}
+                    animate={{ opacity: [0.9, 0.25, 0] }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.65, ease: 'easeOut' }}
+                    className={`absolute inset-0 pointer-events-none z-40 flex items-center justify-center ${
+                      warpedThisBattle
+                        ? 'bg-gradient-to-r from-amber-300/65 via-white/80 to-fuchsia-300/60'
+                        : 'bg-amber-200/55'
+                    }`}
+                  >
+                    <span className="font-pixel text-lg sm:text-xl text-slate-950 drop-shadow-[0_2px_0_rgba(255,255,255,0.9)] tracking-widest">
+                      {warpedThisBattle ? 'MEGA FINISH!' : 'PHOTO FINISH!'}
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <BattleAttackVfx activeVfx={activeVfx} />
 
@@ -5597,6 +5853,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     <span className="text-[10px] text-slate-300 shrink-0">
                       {ATTACK_ELEMENT_META[playerFighter.element || 'neutral'].shortLabel} · {getEffectiveSpeed(playerFighter, playerStatus)} SPD
                     </span>
+                  </div>
+                  <div className="text-[9px] font-chakra font-bold text-amber-300/95 truncate">
+                    {getWinStreakTitle(battleStreak.currentStreak)}
+                    {battleStreak.currentStreak > 0 ? ` · ${battleStreak.currentStreak}W` : ''}
                   </div>
                   <div className="flex justify-between text-[10px] text-slate-300 mt-0.5 mb-0.5">
                     <span>HP {playerFighter.currentHp}/{playerFighter.maxHp}</span>
@@ -6354,6 +6614,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                         HP Carried Over: {playerFighter.currentHp}/{playerFighter.maxHp}
                       </span>
                     )}
+                  </div>
+                  <div className="text-xs font-chakra font-bold text-amber-200">
+                    {getVictoryQuip(battleStreak.currentStreak, warpedThisBattle)}
                   </div>
                   {victoryStatTags.length > 0 && (
                     <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t border-slate-800 w-full">

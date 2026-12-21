@@ -442,7 +442,7 @@ class FloatingDigimonService : Service() {
         {activeTab === 'native_code' && (
           <div className="py-2 space-y-3 text-xs overflow-y-auto max-h-[500px] pr-1">
             <div className="p-3 bg-amber-950/30 border border-amber-500/40 rounded-xl text-amber-200 leading-relaxed text-[11px]">
-              <strong>Building a 100% Native Overlay in Android Studio:</strong> In pure native Android, Hellopet / Shimeji apps require a Kotlin <code className="bg-black/40 px-1 rounded">Service</code> with <code className="bg-black/40 px-1 rounded">SYSTEM_ALERT_WINDOW</code>. Because cloud web sandboxes lack the Android SDK compiler, here is the complete, production-ready code ready to drop into Android Studio or Capacitor:
+              <strong>Building a 100% Native Overlay in Android Studio:</strong> In pure native Android, floating virtual pet overlay apps require a Kotlin <code className="bg-black/40 px-1 rounded">Service</code> with <code className="bg-black/40 px-1 rounded">SYSTEM_ALERT_WINDOW</code>. Because cloud web sandboxes lack the Android SDK compiler, here is the complete, production-ready code ready to drop into Android Studio or Capacitor:
             </div>
 
             {/* Kotlin Service Code */}

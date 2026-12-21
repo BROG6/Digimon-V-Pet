@@ -54,6 +54,13 @@ import {
 import { ClassicLcdBackdrop } from './ClassicLcdBackdrop';
 import type { DigiviceBezelVariant } from '../utils/lcdAmbience';
 import { getActiveSeason, rollMorningDream, type HandheldScreenPrefs } from '../utils/handheldExtras';
+import {
+  clampLcdDepthPos,
+  getLcdDepthScale,
+  getLcdDepthSpec,
+  getLcdDepthZIndex,
+  pickLcdRoamTarget,
+} from '../utils/lcdDepth';
 
 interface DigiviceHUDProps {
   pet: PetState;
@@ -191,6 +198,184 @@ const PixelKeychainCharmSvg: React.FC<{ charmId: KeychainCharmId; crestColor?: s
       <rect x="5" y="4" width="6" height="7" fill={crestColor} />
       <rect x="6" y="5" width="2" height="2" fill="#ffffff" />
       <rect x="6" y="12" width="4" height="2" fill="#475569" />
+    </svg>
+  );
+};
+
+// Authentic 1997 Digital Monster Straight-Groove Molded Cracked Brick Shell Texture
+const CrackedBrickShellSvg: React.FC<{ isLightShell?: boolean }> = ({ isLightShell = false }) => {
+  const grooveDark = isLightShell ? 'rgba(51,65,85,0.68)' : 'rgba(18,8,5,0.82)';
+  const grooveMid = isLightShell ? 'rgba(71,85,105,0.28)' : 'rgba(28,12,6,0.42)';
+  const bevelLight = isLightShell ? 'rgba(255,255,255,0.9)' : 'rgba(255,244,224,0.26)';
+  const bevelShadow = isLightShell ? 'rgba(30,41,59,0.28)' : 'rgba(0,0,0,0.48)';
+  const crackDark = isLightShell ? 'rgba(51,65,85,0.62)' : 'rgba(14,6,3,0.78)';
+  const crackHi = isLightShell ? 'rgba(255,255,255,0.75)' : 'rgba(255,244,224,0.22)';
+
+  // Exact inner shell dimensions: 400x256 outer box minus 3px border on each side = 394x250
+  // Crisp, strictly straight horizontal & vertical molded masonry courses
+  const horizontalSeams: Array<[number, number, number]> = [
+    // [y, x1, x2]
+    // Top course aligned with upper edge of the metal screen cage
+    [22, 0, 394],
+    // Right button panel straight horizontal courses (between keyhole & 3 buttons)
+    [68, 258, 394],
+    [125, 258, 394],
+    [182, 258, 394],
+    // Bottom course aligned with lower edge of the metal screen cage
+    [228, 0, 394],
+    // Left narrow side border horizontal courses beside cage
+    [72, 0, 18],
+    [128, 0, 18],
+    [184, 0, 18],
+  ];
+
+  const verticalSeams: Array<[number, number, number]> = [
+    // [x, y1, y2]
+    // Top row vertical brick joints (0..22)
+    [64, 0, 22],
+    [144, 0, 22],
+    [224, 0, 22],
+    [306, 0, 22],
+    // Right face staggered vertical brick joints (strictly 90° perpendicular)
+    [282, 22, 68],
+    [346, 22, 68],
+    [314, 68, 125],
+    [282, 125, 182],
+    [346, 125, 182],
+    [314, 182, 228],
+    // Bottom row staggered vertical brick joints (228..250)
+    [52, 228, 250],
+    [136, 228, 250],
+    [216, 228, 250],
+    [298, 228, 250],
+    [362, 228, 250],
+  ];
+
+  // Crisp, short straight-segmented molded hairline cracks & corner chips (matching real toy mold)
+  const crackPaths = [
+    // Top row chips
+    'M36 0 L41 11',
+    'M106 22 L101 11 L107 6',
+    'M184 0 L189 10 L185 16',
+    'M264 22 L259 12',
+    'M342 0 L342 12 M342 12 L334 22 M342 12 L351 20',
+    // Right upper course
+    'M306 22 L313 36 L309 44',
+    'M394 46 L380 51',
+    'M264 68 L272 56',
+    // Mid-right bricks around buttons & keyhole
+    'M276 88 L286 95 L283 106',
+    'M394 98 L382 103 L387 112',
+    'M298 125 L292 138 L299 144',
+    'M332 152 L326 164',
+    'M394 156 L381 162',
+    'M268 182 L276 196 L271 206',
+    'M348 182 L342 194',
+    'M394 206 L382 211 L386 220',
+    // Bottom row chips
+    'M24 228 L19 240',
+    'M94 250 L99 238 L94 233',
+    'M178 228 L173 239 L179 245',
+    'M256 228 L252 241',
+    'M330 250 L335 239',
+    // Left border hairline nicks
+    'M0 44 L10 49',
+    'M0 156 L11 151',
+    'M0 208 L9 213',
+  ];
+
+  return (
+    <svg
+      viewBox="0 0 394 250"
+      preserveAspectRatio="none"
+      shapeRendering="crispEdges"
+      className="absolute inset-0 w-full h-full pointer-events-none"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="digiviceMoldGrain" x="0%" y="0%" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.95" numOctaves="2" seed="7" result="noise" />
+          <feColorMatrix type="matrix" values="0 0 0 0 0.2  0 0 0 0 0.16  0 0 0 0 0.14  0 0 0 0.08 0" />
+        </filter>
+        <linearGradient id="digiviceFaceSheen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={isLightShell ? '0.32' : '0.14'} />
+          <stop offset="18%" stopColor="#ffffff" stopOpacity="0.03" />
+          <stop offset="82%" stopColor="#000000" stopOpacity="0.04" />
+          <stop offset="100%" stopColor="#000000" stopOpacity={isLightShell ? '0.14' : '0.28'} />
+        </linearGradient>
+        <radialGradient id="digiviceCornerVignette" cx="50%" cy="50%" r="76%">
+          <stop offset="68%" stopColor="#000000" stopOpacity="0" />
+          <stop offset="100%" stopColor={isLightShell ? '#334155' : '#0f0704'} stopOpacity={isLightShell ? '0.16' : '0.32'} />
+        </radialGradient>
+      </defs>
+
+      {/* Subtle injection-molded matte plastic texture */}
+      <rect x="0" y="0" width="394" height="250" filter="url(#digiviceMoldGrain)" opacity={isLightShell ? '0.45' : '0.7'} />
+
+      {/* Pass 1: Soft outer recessed chamfer across all straight grooves */}
+      <g fill="none" strokeLinecap="butt">
+        {horizontalSeams.map(([y, x1, x2], idx) => (
+          <line key={`hm-${idx}`} x1={x1} y1={y} x2={x2} y2={y} stroke={grooveMid} strokeWidth="5" />
+        ))}
+        {verticalSeams.map(([x, y1, y2], idx) => (
+          <line key={`vm-${idx}`} x1={x} y1={y1} x2={x} y2={y2} stroke={grooveMid} strokeWidth="5" />
+        ))}
+      </g>
+
+      {/* Pass 2: Crisp top/left shadow bevel & bottom/right raised highlight */}
+      <g fill="none" strokeLinecap="butt">
+        {horizontalSeams.map(([y, x1, x2], idx) => (
+          <React.Fragment key={`hb-${idx}`}>
+            <line x1={x1} y1={y - 1.5} x2={x2} y2={y - 1.5} stroke={bevelShadow} strokeWidth="1" />
+            <line x1={x1} y1={y + 1.8} x2={x2} y2={y + 1.8} stroke={bevelLight} strokeWidth="1.2" />
+          </React.Fragment>
+        ))}
+        {verticalSeams.map(([x, y1, y2], idx) => (
+          <React.Fragment key={`vb-${idx}`}>
+            <line x1={x - 1.5} y1={y1} x2={x - 1.5} y2={y2} stroke={bevelShadow} strokeWidth="1" />
+            <line x1={x + 1.8} y1={y1} x2={x + 1.8} y2={y2} stroke={bevelLight} strokeWidth="1.2" />
+          </React.Fragment>
+        ))}
+      </g>
+
+      {/* Pass 3: Unbroken dark straight mortar groove cores meeting cleanly at every T-junction */}
+      <g fill="none" strokeLinecap="butt">
+        {horizontalSeams.map(([y, x1, x2], idx) => (
+          <line key={`hc-${idx}`} x1={x1} y1={y} x2={x2} y2={y} stroke={grooveDark} strokeWidth="2.2" />
+        ))}
+        {verticalSeams.map(([x, y1, y2], idx) => (
+          <line key={`vc-${idx}`} x1={x} y1={y1} x2={x} y2={y2} stroke={grooveDark} strokeWidth="2.2" />
+        ))}
+      </g>
+
+      {/* Sharp Angular Molded Hairline Cracks & Edge Chips */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="miter" shapeRendering="geometricPrecision">
+        {crackPaths.map((d, idx) => (
+          <React.Fragment key={`c-${idx}`}>
+            <path d={d} stroke={crackHi} strokeWidth="1.0" transform="translate(0.9, 0.9)" />
+            <path d={d} stroke={crackDark} strokeWidth="1.45" />
+          </React.Fragment>
+        ))}
+      </g>
+
+      {/* Clean molded plastic lighting sheen & gentle edge vignette */}
+      <rect x="0" y="0" width="394" height="250" fill="url(#digiviceFaceSheen)" />
+      <rect x="0" y="0" width="394" height="250" fill="url(#digiviceCornerVignette)" />
+
+      {/* Crisp inner rounded perimeter rim highlight */}
+      <rect
+        x="2"
+        y="2"
+        width="390"
+        height="246"
+        rx="11"
+        ry="11"
+        fill="none"
+        stroke={bevelLight}
+        strokeWidth="1.4"
+        opacity="0.7"
+        shapeRendering="geometricPrecision"
+      />
     </svg>
   );
 };
@@ -414,8 +599,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const holdBPeekTimerRef = useRef<number | null>(null);
   const holdBTriggeredRef = useRef<boolean>(false);
   const pressedKeysRef = useRef<Set<string>>(new Set());
+  const initialLcdSpec = getLcdDepthSpec(getActiveLcdThemeSpec(pet).id);
   const prevMonXRef = useRef<number>(50);
+  const prevMonYRef = useRef<number>(initialLcdSpec.defaultY);
   const [ghostX, setGhostX] = useState<number>(50);
+  const [ghostY, setGhostY] = useState<number>(initialLcdSpec.defaultY);
   const [bondPeekText, setBondPeekText] = useState<string | null>(null);
   const bondPeekHideTimerRef = useRef<number | null>(null);
   const hwSeqRef = useRef<Array<'A' | 'B' | 'C'>>([]);
@@ -541,7 +729,15 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const isAwayForFloat = Boolean((isFloatingActive || holdHidden) && !pet.isDead && pet.stage !== 'egg');
   const isAwayForTraining = Boolean(isTrainingOpen && !pet.isDead && pet.stage !== 'egg');
   const isHiddenOnFloat = !isExitingAway && (isAwayForFloat || isAwayForTraining);
-  const [monX, setMonX] = useState<number>(50); // percentage 15% to 85%
+  const activeLcdTheme = getActiveLcdThemeSpec(pet);
+  const activeLcdId = activeLcdTheme.id;
+  const activeDepthSpec = getLcdDepthSpec(activeLcdId);
+  const [monX, setMonX] = useState<number>(50); // percentage within scene bounds
+  const [monY, setMonY] = useState<number>(activeDepthSpec.defaultY); // % from top of LCD matching image Y%
+  const [walkDurationMs, setWalkDurationMs] = useState<number>(1600);
+  const [walkTapRipple, setWalkTapRipple] = useState<{ x: number; y: number; nonce: number } | null>(null);
+  const walkTapRippleTimerRef = useRef<number | null>(null);
+  const walkArrivalTimerRef = useRef<number | null>(null);
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [internalPose, setInternalPose] = useState<DigimonPose>('standing');
   const [suppressLeftTransition, setSuppressLeftTransition] = useState<boolean>(false);
@@ -566,6 +762,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const [lcdVisitor, setLcdVisitor] = useState<{
     species: DigimonSpecies;
     x: number;
+    y: number;
     facing: 'left' | 'right';
     greeting: string;
     gift: VisitorGiftReward;
@@ -822,15 +1019,19 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     isActionLockedRef.current = true;
     isMovingRef.current = true;
     const enterFromLeft = Math.random() < 0.5;
+    const targetDepthY = getLcdDepthSpec(activeLcdId).defaultY;
 
     setSuppressLeftTransition(true);
+    setWalkDurationMs(1600);
     setMonX(enterFromLeft ? -26 : 126);
+    setMonY(targetDepthY);
     setFacing(enterFromLeft ? 'right' : 'left');
     setInternalPose('walking');
 
     const t1 = window.setTimeout(() => {
       setSuppressLeftTransition(false);
       setMonX(50);
+      setMonY(targetDepthY);
     }, 60);
 
     const t2 = window.setTimeout(() => {
@@ -943,31 +1144,52 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHiddenOnFloat, isExitingAway, activeSubMenu]);
 
-  // Autonomous Digimon movement loop inside LCD
+  // Re-clamp partner smoothly onto the new biome's walkable ground whenever the LCD theme changes
+  useEffect(() => {
+    const spec = getLcdDepthSpec(activeLcdId);
+    const clamped = clampLcdDepthPos(activeLcdId, monX, monY);
+    if (pet.isDead || pet.isFrozen || pet.stage === 'egg') {
+      setMonX(activeLcdId === 'digital-lake' ? 44 : 50);
+      setMonY(spec.defaultY);
+    } else if (Math.abs(clamped.x - monX) > 0.2 || Math.abs(clamped.y - monY) > 0.2) {
+      setWalkDurationMs(700);
+      setMonX(clamped.x);
+      setMonY(clamped.y);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLcdId]);
+
+  // Autonomous 2.5D Digimon movement loop inside LCD (walks across depth up to rivers, hills, piers & edges)
   useEffect(() => {
     if (isHiddenOnFloat || isExitingAway || isActionLockedRef.current) {
       return;
     }
+    const spec = getLcdDepthSpec(activeLcdId);
     if (pet.isDead) {
-      setMonX(50);
+      setMonX(activeLcdId === 'digital-lake' ? 44 : 50);
+      setMonY(spec.defaultY);
       setFacing('right');
       setInternalPose('dead');
       return;
     }
     if (pet.isFrozen) {
-      setMonX(50);
+      setMonX(activeLcdId === 'digital-lake' ? 44 : 50);
+      setMonY(spec.defaultY);
       setFacing('right');
       setInternalPose('standing');
       return;
     }
     if (pet.stage === 'egg') {
-      setMonX(50);
+      setMonX(activeLcdId === 'digital-lake' ? 44 : 50);
+      setMonY(spec.defaultY);
       setFacing('right');
       setInternalPose(isHatchingEgg ? 'hatching' : 'standing');
       return;
     }
     if (pet.isSleeping || pet.lightsOff) {
-      setMonX((prev) => Math.max(24, Math.min(76, prev)));
+      const rest = clampLcdDepthPos(activeLcdId, Math.max(24, Math.min(76, monX)), spec.defaultY);
+      setMonX(rest.x);
+      setMonY(rest.y);
       setInternalPose('sleeping');
       return;
     }
@@ -981,43 +1203,46 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       if (isMovingRef.current || isActionLockedRef.current) return;
 
       const roll = Math.random();
-      if (roll < 0.45) {
-        // Walk widely across the expanded LCD screen (15% to 85%)
-        const goLeft = monX > 72 ? true : monX < 28 ? false : Math.random() < 0.5;
-        const step = 22 + Math.random() * 26;
-        const targetX = goLeft
-          ? Math.max(15, Math.round(monX - step))
-          : Math.min(85, Math.round(monX + step));
-        const newFacing = targetX > monX ? 'right' : 'left';
+      if (roll < 0.56) {
+        const target = pickLcdRoamTarget(activeLcdId, monX, monY);
+        const dist = Math.hypot(target.x - monX, (target.y - monY) * 1.45);
+        const dur = Math.round(Math.max(850, Math.min(2200, dist * 34)));
+        const newFacing = target.x >= monX ? 'right' : 'left';
         setFacing(newFacing);
+        setWalkDurationMs(dur);
         setInternalPose('walking');
         isMovingRef.current = true;
 
         setTimeout(() => {
-          if (!isActionLockedRef.current) setMonX(targetX);
-        }, 100);
-
-        setTimeout(() => {
           if (!isActionLockedRef.current) {
-            setInternalPose(Math.random() < 0.3 ? 'sitting' : 'standing');
+            setMonX(target.x);
+            setMonY(target.y);
+          }
+        }, 80);
+
+        if (walkArrivalTimerRef.current) window.clearTimeout(walkArrivalTimerRef.current);
+        walkArrivalTimerRef.current = window.setTimeout(() => {
+          if (!isActionLockedRef.current) {
+            setInternalPose(target.isScenic ? 'standing' : Math.random() < 0.3 ? 'sitting' : 'standing');
           }
           isMovingRef.current = false;
-        }, 1800);
-      } else if (roll < 0.75) {
+          walkArrivalTimerRef.current = null;
+        }, dur + 180);
+      } else if (roll < 0.80) {
         // Look around or sit
         setInternalPose(Math.random() < 0.5 ? 'sitting' : 'standing');
         setFacing((prev) => (prev === 'left' ? 'right' : 'left'));
-      } else if (roll < 0.90) {
+      } else if (roll < 0.92) {
         // Cute happy jump
         setInternalPose('happy');
         setTimeout(() => {
           if (!isActionLockedRef.current) setInternalPose('standing');
         }, 1400);
       }
-    }, 4200);
+    }, 4400);
 
     return () => clearInterval(moveInterval);
-  }, [isHiddenOnFloat, pet.isDead, pet.isFrozen, pet.stage, isHatchingEgg, pet.isSleeping, pet.lightsOff, pet.isSick, activeSubMenu, monX]);
+  }, [activeLcdId, isHiddenOnFloat, pet.isDead, pet.isFrozen, pet.stage, isHatchingEgg, pet.isSleeping, pet.lightsOff, pet.isSick, activeSubMenu, monX, monY]);
 
   // Button A: Cycle selection forward
   const handleNextMenu = () => {
@@ -1057,13 +1282,16 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   useEffect(() => {
     if (!screenPrefs?.lcdGhosting) {
       prevMonXRef.current = monX;
+      prevMonYRef.current = monY;
       setGhostX(monX);
+      setGhostY(monY);
       return;
     }
-    const prev = prevMonXRef.current;
-    setGhostX(prev);
+    setGhostX(prevMonXRef.current);
+    setGhostY(prevMonYRef.current);
     prevMonXRef.current = monX;
-  }, [monX, screenPrefs?.lcdGhosting]);
+    prevMonYRef.current = monY;
+  }, [monX, monY, screenPrefs?.lcdGhosting]);
 
   // Invisible desktop keyboard controls mapped to hardware A / B / C (+ A+C mute combo & Hold B Bond peek)
   const hwActionsRef = useRef({ handleNextMenu, handleSelectMenu, handleCancel, triggerBondPeek, onToggleMuteShortcut });
@@ -1186,8 +1414,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       }, 880);
       actionTimersRef.current.push(t1);
     } else if (pose === 'eating') {
-      // Center Digimon inside LCD facing right so the meat prop is never clipped at screen edge
-      setMonX(46);
+      // Bring Digimon forward inside LCD facing right so the food prop is crisp and never clipped
+      const spec = getLcdDepthSpec(activeLcdId);
+      setWalkDurationMs(550);
+      setMonX(activeLcdId === 'digital-lake' ? 40 : 46);
+      setMonY(spec.defaultY);
       setFacing('right');
       setActiveEatItem(eatItem);
       setInternalPose('eating');
@@ -1234,6 +1465,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       if (microMoodTimerRef.current) window.clearTimeout(microMoodTimerRef.current);
       if (lcdSpeechTimerRef.current) window.clearTimeout(lcdSpeechTimerRef.current);
       if (holdDangleTimerRef.current) window.clearTimeout(holdDangleTimerRef.current);
+      if (walkArrivalTimerRef.current) window.clearTimeout(walkArrivalTimerRef.current);
+      if (walkTapRippleTimerRef.current) window.clearTimeout(walkTapRippleTimerRef.current);
     };
   }, []);
 
@@ -1430,13 +1663,19 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       if (!plan) return;
 
       const enterLeft = monX >= 50;
+      const spec = getLcdDepthSpec(activeLcdId);
       const startX = enterLeft ? -24 : 124;
-      const stopX = enterLeft ? 20 : 80;
+      const stopPos = clampLcdDepthPos(
+        activeLcdId,
+        enterLeft ? 22 : 76,
+        spec.minY + (spec.maxY - spec.minY) * 0.55
+      );
       setFacing(enterLeft ? 'left' : 'right');
       const isRival = Math.random() < 0.35;
       setLcdVisitor({
         species: plan.species,
         x: startX,
+        y: stopPos.y,
         facing: enterLeft ? 'right' : 'left',
         greeting: isRival ? `${plan.species.name} wants to spar!` : plan.greeting,
         gift: plan.gift,
@@ -1446,7 +1685,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       sound.playVisitorChime();
 
       walkTimer = window.setTimeout(() => {
-        setLcdVisitor((prev) => (prev ? { ...prev, x: stopX } : null));
+        setLcdVisitor((prev) => (prev ? { ...prev, x: stopPos.x } : null));
         showLcdSpeech(
           isRival
             ? `Rival ${plan.species.name} appeared! Tap to SPAR!`
@@ -1493,6 +1732,46 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
   const canInteractWithLcdPet =
     !pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !isExitingAway;
+
+  // Tap any spot on the LCD scenery to walk right up to a river edge, distant hill, pier, or foreground path
+  const handleLcdSceneTap = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteractWithLcdPet || isActionLockedRef.current || activeSubMenu !== 'screen') return;
+    if ((e.target as HTMLElement).closest('button, [data-lcd-entity="true"]')) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const rawX = ((e.clientX - rect.left) / rect.width) * 100;
+    const rawY = ((e.clientY - rect.top) / rect.height) * 100;
+    const target = clampLcdDepthPos(activeLcdId, rawX, rawY);
+    const dist = Math.hypot(target.x - monX, (target.y - monY) * 1.45);
+    if (dist < 2.5) return;
+
+    unlockVoiceAudio();
+    const dur = Math.round(Math.max(480, Math.min(1850, dist * 28)));
+    setSuppressLeftTransition(false);
+    setFacing(target.x >= monX ? 'right' : 'left');
+    setWalkDurationMs(dur);
+    setInternalPose('walking');
+    isMovingRef.current = true;
+    setMonX(target.x);
+    setMonY(target.y);
+    setWalkTapRipple({ x: target.x, y: target.y, nonce: Date.now() });
+
+    if (walkTapRippleTimerRef.current) window.clearTimeout(walkTapRippleTimerRef.current);
+    walkTapRippleTimerRef.current = window.setTimeout(() => {
+      setWalkTapRipple(null);
+      walkTapRippleTimerRef.current = null;
+    }, 620);
+
+    if (walkArrivalTimerRef.current) window.clearTimeout(walkArrivalTimerRef.current);
+    walkArrivalTimerRef.current = window.setTimeout(() => {
+      if (!isActionLockedRef.current) {
+        setInternalPose('standing');
+      }
+      isMovingRef.current = false;
+      walkArrivalTimerRef.current = null;
+    }, dur + 120);
+  };
 
   const handleLcdSpritePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     unlockVoiceAudio();
@@ -1797,16 +2076,26 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         }}
       >
         
-        {/* Top authentic molded connectors & pins on top edge */}
-        <div className="absolute -top-3 left-1/3 -translate-x-1/2 flex items-end gap-3 pointer-events-none z-20">
-          {/* Rectangular plastic peg */}
-          <div className="w-5 h-3 bg-[#6b1b1b] rounded-t-sm border border-[#3b0f0f] shadow-inner" />
-          {/* Metal electrical pins */}
-          <div className="w-2.5 h-2 bg-[#94a3b8] rounded-t-sm border border-[#475569] shadow-sm" />
-          <div className="w-2.5 h-2 bg-[#94a3b8] rounded-t-sm border border-[#475569] shadow-sm" />
+        {/* Top authentic 1997 battle-link connector prongs & molded plastic tab */}
+        <div className="absolute -top-3.5 left-[34%] -translate-x-1/2 flex items-end gap-2.5 pointer-events-none z-20">
+          {/* Left metallic battle contact blade */}
+          <div className="relative w-3 h-2.5 rounded-t-[2px] bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] border border-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_-1px_3px_rgba(0,0,0,0.4)]">
+            <span className="absolute inset-y-0.5 left-[2px] w-[1px] bg-white/75" />
+          </div>
+          {/* Central molded plastic separator lug matching shell colorway */}
+          <div
+            className="w-6 h-3.5 rounded-t-[3px] border border-black/65 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.28),0_-2px_4px_rgba(0,0,0,0.45)] flex items-center justify-center"
+            style={{ backgroundColor: currentShell.colorHex }}
+          >
+            <span className="w-3 h-[1.5px] bg-black/35 rounded-full" />
+          </div>
+          {/* Right metallic battle contact blade */}
+          <div className="relative w-3 h-2.5 rounded-t-[2px] bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] border border-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_-1px_3px_rgba(0,0,0,0.4)]">
+            <span className="absolute inset-y-0.5 left-[2px] w-[1px] bg-white/75" />
+          </div>
         </div>
 
-        {/* Master Brick Casing with Chamfered Corners (Authentic Aspect Ratio) */}
+        {/* Master Brick Casing with Soft Rounded Box Silhouette (Reference-Matched, Zero Text) */}
         <motion.div
           animate={
             hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET'
@@ -1814,34 +2103,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
               : { y: 0, scale: 1 }
           }
           transition={{ duration: 0.16, ease: 'easeOut' }}
-          className={`relative w-[400px] h-[256px] ${currentShell.bg} border-4 ${currentShell.border} p-3.5 shadow-[0_25px_50px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.35),inset_0_-3px_6px_rgba(0,0,0,0.6)] flex items-center justify-between`}
-          style={{
-            // Authentic 45-degree chamfered beveled corners
-            clipPath: 'polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px)',
-          }}
+          className={`relative w-[400px] h-[256px] rounded-[15px] ${currentShell.bg} border-[3px] ${currentShell.border} p-3.5 shadow-[0_28px_56px_rgba(0,0,0,0.86),0_6px_0_rgba(0,0,0,0.48),inset_0_3px_4px_rgba(255,255,255,0.34),inset_0_-6px_10px_rgba(0,0,0,0.58)] flex items-center justify-between overflow-hidden`}
         >
-          {/* EMBOSSED BRICK WALL GROOVE PATTERN (MATCHING REFERENCE PHOTO) */}
-          <div className="absolute inset-0 pointer-events-none opacity-40">
-            {/* Horizontal stone mortar grooves */}
-            <div className="absolute top-[22%] left-0 right-0 h-[2.5px] bg-black/55 shadow-[0_1px_1px_rgba(255,255,255,0.15)]" />
-            <div className="absolute top-[48%] left-0 right-0 h-[2.5px] bg-black/55 shadow-[0_1px_1px_rgba(255,255,255,0.15)]" />
-            <div className="absolute top-[75%] left-0 right-0 h-[2.5px] bg-black/55 shadow-[0_1px_1px_rgba(255,255,255,0.15)]" />
-            
-            {/* Vertical brick seams */}
-            <div className="absolute top-0 bottom-[78%] left-[24%] w-[2.5px] bg-black/55" />
-            <div className="absolute top-0 bottom-[78%] left-[68%] w-[2.5px] bg-black/55" />
-            
-            <div className="absolute top-[22%] bottom-[52%] left-[10%] w-[2.5px] bg-black/55" />
-            <div className="absolute top-[22%] bottom-[52%] left-[44%] w-[2.5px] bg-black/55" />
-            <div className="absolute top-[22%] bottom-[52%] left-[82%] w-[2.5px] bg-black/55" />
-            
-            <div className="absolute top-[48%] bottom-[25%] left-[28%] w-[2.5px] bg-black/55" />
-            <div className="absolute top-[48%] bottom-[25%] left-[72%] w-[2.5px] bg-black/55" />
-
-            <div className="absolute top-[75%] bottom-0 left-[16%] w-[2.5px] bg-black/55" />
-            <div className="absolute top-[75%] bottom-0 left-[54%] w-[2.5px] bg-black/55" />
-            <div className="absolute top-[75%] bottom-0 left-[86%] w-[2.5px] bg-black/55" />
-          </div>
+          {/* Deeply sculpted cracked stone masonry & weathered mortar washes */}
+          <CrackedBrickShellSvg isLightShell={currentShell.id === 'bone-white'} />
 
           {/* Shell Finish / Patina Overlay */}
           {screenPrefs?.shellFinish === 'scratched' && (
@@ -1955,25 +2220,28 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
               </>
             ) : (
               <>
-                {/* Classic 1997 Brushed Metal Cage */}
-                <div className="absolute top-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#94a3b8] via-[#64748b] to-[#475569] border border-[#334155] shadow-md z-30 flex justify-around">
-                  <div className="w-3 h-5 bg-gradient-to-b from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mt-0.5" />
-                  <div className="w-3 h-5 bg-gradient-to-b from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mt-0.5" />
+                {/* Classic 1997 Weathered Steel Cage with Inward Locking Clips & Bold Padlock Keyhole */}
+                <div className="absolute top-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#b4c0be] via-[#7c8a88] to-[#4a5452] rounded-t-[4px] border border-[#222927] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_2px_4px_rgba(0,0,0,0.55)] z-30 flex justify-around px-6">
+                  <div className="w-3.5 h-5 bg-gradient-to-b from-[#a8b5b2] via-[#6e7b78] to-[#3f4845] rounded-b-[2px] border border-[#1d2321] shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_2px_3px_rgba(0,0,0,0.6)] -mt-0.5" />
+                  <div className="w-3.5 h-5 bg-gradient-to-b from-[#a8b5b2] via-[#6e7b78] to-[#3f4845] rounded-b-[2px] border border-[#1d2321] shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_2px_3px_rgba(0,0,0,0.6)] -mt-0.5" />
                 </div>
-                <div className="absolute bottom-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#64748b] via-[#475569] to-[#334155] border border-[#1e293b] shadow-md z-30 flex justify-around">
-                  <div className="w-3 h-5 bg-gradient-to-t from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mb-0.5 self-end" />
-                  <div className="w-3 h-5 bg-gradient-to-t from-[#64748b] to-[#334155] border border-[#1e293b] shadow-sm -mb-0.5 self-end" />
+                <div className="absolute bottom-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#73807e] via-[#576361] to-[#333c3a] rounded-b-[4px] border border-[#222927] shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_2px_5px_rgba(0,0,0,0.65)] z-30 flex justify-around px-6">
+                  <div className="w-3.5 h-5 bg-gradient-to-t from-[#3f4845] via-[#6e7b78] to-[#a8b5b2] rounded-t-[2px] border border-[#1d2321] shadow-[inset_0_-1px_0_rgba(0,0,0,0.45),0_-1px_3px_rgba(0,0,0,0.55)] -mb-0.5 self-end" />
+                  <div className="w-3.5 h-5 bg-gradient-to-t from-[#3f4845] via-[#6e7b78] to-[#a8b5b2] rounded-t-[2px] border border-[#1d2321] shadow-[inset_0_-1px_0_rgba(0,0,0,0.45),0_-1px_3px_rgba(0,0,0,0.55)] -mb-0.5 self-end" />
                 </div>
-                <div className="absolute top-0 bottom-0 left-0 w-3.5 bg-gradient-to-r from-[#64748b] via-[#475569] to-[#334155] border-t border-b border-l border-[#1e293b] z-30" />
-                <div className="absolute top-0 bottom-0 right-4 w-3.5 bg-gradient-to-r from-[#475569] via-[#64748b] to-[#334155] z-30 flex items-center">
+                <div className="absolute top-0 bottom-0 left-0 w-3.5 bg-gradient-to-r from-[#b4c0be] via-[#7c8a88] to-[#4a5452] rounded-l-[4px] border-y border-l border-[#222927] shadow-[inset_1px_0_0_rgba(255,255,255,0.5),2px_0_4px_rgba(0,0,0,0.4)] z-30" />
+                <div className="absolute top-0 bottom-0 right-4 w-3.5 bg-gradient-to-r from-[#4a5452] via-[#7c8a88] to-[#a8b5b2] rounded-r-[4px] border-y border-r border-[#222927] shadow-[-2px_0_4px_rgba(0,0,0,0.38),inset_-1px_0_0_rgba(255,255,255,0.45)] z-30">
+                  {/* Thick raised padlock keyhole block matching the real Digivice */}
                   <div
-                    className="absolute left-2 w-8 h-12 bg-gradient-to-r from-[#64748b] via-[#94a3b8] to-[#475569] rounded-r-md border border-[#1e293b] shadow-lg flex items-center justify-center pointer-events-none"
-                    title="Bandai Digital Monster Keyhole Latch"
+                    className="absolute top-1/2 -translate-y-1/2 -left-2.5 w-[38px] h-[54px] bg-gradient-to-br from-[#a3b0ad] via-[#7a8784] to-[#48524f] rounded-[6px] border-2 border-[#1f2624] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.55),inset_0_-2px_4px_rgba(0,0,0,0.45),2px_4px_9px_rgba(0,0,0,0.68)] flex items-center justify-center pointer-events-none"
+                    title="Keyhole Latch"
                   >
-                    <div className="flex flex-col items-center">
-                      <div className="w-3 h-3 rounded-full bg-[#0f172a] shadow-inner" />
-                      <div className="w-1.5 h-3 bg-[#0f172a] -mt-0.5 rounded-b-xs shadow-inner" />
-                    </div>
+                    <svg viewBox="0 0 28 40" className="w-6 h-8.5 drop-shadow-[0_1px_0_rgba(255,255,255,0.28)]" aria-hidden="true">
+                      <path
+                        d="M14 5 C8.8 5 5 8.8 5 13.8 C5 17.2 7 20.1 9.8 21.5 L7.2 34.5 C7 35.4 7.7 36 8.6 36 L19.4 36 C20.3 36 21 35.4 20.8 34.5 L18.2 21.5 C21 20.1 23 17.2 23 13.8 C23 8.8 19.2 5 14 5 Z"
+                        fill="#05080d"
+                      />
+                    </svg>
                   </div>
                 </div>
               </>
@@ -1989,7 +2257,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.65)] hover:bg-white/30';
               return (
             <div 
+              onPointerDown={handleLcdSceneTap}
               className={`absolute top-3 bottom-3 left-3 right-7 rounded-lg border-2 border-[#090d16] p-1.5 sm:p-2 overflow-hidden flex flex-col justify-between shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] z-20 transition-colors duration-700 ${
+                activeSubMenu === 'screen' && canInteractWithLcdPet ? 'cursor-pointer' : ''
+              } ${
                 isLightsOff
                   ? 'bg-[#081813]'
                   : isNightTime
@@ -2305,6 +2576,261 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 </div>
               )}
 
+              {/* FULL-SCREEN 2.5D DEPTH STAGE (aligned 1:1 with background artwork so Digimon can walk right up to rivers, hills, piers & edges) */}
+              {activeSubMenu === 'screen' && (() => {
+                const effMonX = pet.stage === 'egg' || pet.isDead ? (activeLcdId === 'digital-lake' ? 44 : 50) : monX;
+                const effMonY = pet.stage === 'egg' ? activeDepthSpec.defaultY : monY;
+                const monScale = pet.stage === 'egg' ? 0.92 : getLcdDepthScale(activeLcdId, effMonY);
+                const monZ = getLcdDepthZIndex(effMonY);
+                const ghostScale = getLcdDepthScale(activeLcdId, ghostY);
+                const visitorScale = lcdVisitor ? getLcdDepthScale(activeLcdId, lcdVisitor.y) : 0.78;
+                const visitorZ = lcdVisitor ? getLcdDepthZIndex(lcdVisitor.y) : 12;
+                const poopY = Math.min(activeDepthSpec.maxY, Math.max(activeDepthSpec.minY, activeDepthSpec.defaultY + 2.5));
+                const poopZ = getLcdDepthZIndex(poopY);
+                const shadowBaseW =
+                  pet.stage === 'egg'
+                    ? 26
+                    : pet.stage === 'fresh'
+                    ? 26
+                    : pet.stage === 'in-training'
+                    ? 30
+                    : pet.stage === 'rookie'
+                    ? 36
+                    : pet.stage === 'champion'
+                    ? 44
+                    : pet.stage === 'ultimate'
+                    ? 50
+                    : 56;
+                const depthRatio = Math.max(0.5, Math.min(1.05, monScale / 0.92));
+
+                return (
+                  <div className="absolute inset-0 pointer-events-none overflow-hidden z-[12]">
+                    {/* Tap-to-Walk subtle ripple ring on ground */}
+                    <AnimatePresence>
+                      {walkTapRipple && (
+                        <motion.span
+                          key={`walk-ripple-${walkTapRipple.nonce}`}
+                          initial={{ scale: 0.3, opacity: 0.85 }}
+                          animate={{ scale: 1.9, opacity: 0 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.55, ease: 'easeOut' }}
+                          style={{
+                            left: `${walkTapRipple.x}%`,
+                            bottom: `${100 - walkTapRipple.y}%`,
+                            transform: 'translate(-50%, 50%) scaleY(0.45)',
+                          }}
+                          className="absolute w-7 h-7 rounded-full border-2 border-white/90 shadow-[0_0_6px_rgba(255,255,255,0.65)] pointer-events-none z-[10]"
+                        />
+                      )}
+                    </AnimatePresence>
+
+                    {/* Depth-sorted Poop on LCD ground */}
+                    {!isFlushing && pet.poopCount > 0 && (
+                      <motion.div
+                        data-lcd-entity="true"
+                        animate={{ y: [-1, 1, -1] }}
+                        transition={{ repeat: Infinity, duration: 0.8 }}
+                        onClick={triggerPoopClean}
+                        style={{
+                          right: '14%',
+                          bottom: `${100 - poopY}%`,
+                          zIndex: poopZ,
+                        }}
+                        className="absolute pointer-events-auto cursor-pointer filter drop-shadow flex items-end gap-0.5"
+                        title="Click to Flush!"
+                      >
+                        {Array.from({ length: Math.min(3, pet.poopCount) }).map((_, i) => (
+                          <PixelPoopIcon key={i} className="w-5 h-5" />
+                        ))}
+                      </motion.div>
+                    )}
+
+                    {/* Friendly Drop-In Visitor inside LCD (depth-scaled & z-sorted) */}
+                    {lcdVisitor && !isHiddenOnFloat && (
+                      <div
+                        data-lcd-entity="true"
+                        className="absolute flex flex-col items-center pointer-events-auto transition-[left,bottom,transform] duration-[1300ms] ease-linear cursor-pointer origin-bottom"
+                        style={{
+                          left: `${lcdVisitor.x}%`,
+                          bottom: `${100 - lcdVisitor.y}%`,
+                          transform: `translateX(-50%) scale(${visitorScale})`,
+                          zIndex: visitorZ,
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (lcdVisitor.giftClaimed) return;
+                          sound.playVisitorChime();
+                          triggerHaptic('success');
+                          if (lcdVisitor.isRival && onRivalSpar) {
+                            onRivalSpar(lcdVisitor.species.id, lcdVisitor.species.name);
+                            showLcdSpeech(`Rival duel vs ${lcdVisitor.species.name}!`, 3000);
+                          } else {
+                            onVisitorGift?.(lcdVisitor.gift);
+                            showLcdSpeech(`Gift from ${lcdVisitor.species.name}: ${lcdVisitor.gift.label}!`, 3000);
+                          }
+                          setLcdVisitor((prev) => (prev ? { ...prev, giftClaimed: true } : null));
+                        }}
+                        title={
+                          lcdVisitor.isRival
+                            ? `Tap to quick-spar rival ${lcdVisitor.species.name}!`
+                            : `Tap ${lcdVisitor.species.name} to accept gift!`
+                        }
+                      >
+                        {!lcdVisitor.giftClaimed && (
+                          <motion.span
+                            animate={{ y: [-2, -6, -2] }}
+                            transition={{ repeat: Infinity, duration: 1.1 }}
+                            className={`mb-0.5 border border-slate-950 rounded px-1 py-0.2 font-pixel text-[6.5px] font-bold whitespace-nowrap shadow ${
+                              lcdVisitor.isRival
+                                ? 'bg-rose-400 text-slate-950'
+                                : 'bg-amber-300 text-slate-950'
+                            }`}
+                          >
+                            {lcdVisitor.isRival ? '⚔️ SPAR!' : `🎁 ${lcdVisitor.gift.label}`}
+                          </motion.span>
+                        )}
+                        <DigimonSprite
+                          species={lcdVisitor.species}
+                          action={lcdVisitor.x < 10 || lcdVisitor.x > 90 ? 'walk' : 'happy'}
+                          facing={lcdVisitor.facing}
+                          scale={0.86}
+                          showMoodIndicator={false}
+                        />
+                      </div>
+                    )}
+
+                    {/* Optional subtle LCD pixel ghosting trail matching 2.5D depth */}
+                    {screenPrefs?.lcdGhosting && !isHiddenOnFloat && pet.stage !== 'egg' && !pet.isDead && (
+                      <div
+                        className="absolute pointer-events-none opacity-22 transition-[left,bottom,transform] duration-[1900ms] ease-out blur-[0.4px] origin-bottom"
+                        style={{
+                          left: `${ghostX}%`,
+                          bottom: `${100 - ghostY}%`,
+                          transform: `translateX(-50%) scale(${ghostScale})`,
+                          zIndex: Math.max(9, monZ - 1),
+                        }}
+                      >
+                        <DigimonSprite
+                          species={species}
+                          pose={internalPose}
+                          facing={facing}
+                          lcdMode={false}
+                          scale={1}
+                          showMoodIndicator={false}
+                        />
+                      </div>
+                    )}
+
+                    {/* Speech bubble floating cleanly above the Digimon's depth-scaled position */}
+                    <AnimatePresence>
+                      {(exitBubbleText || lcdSpeech) && !isHiddenOnFloat && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.72, y: 4 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.72, y: 4 }}
+                          className="absolute z-[19] pointer-events-none select-none transition-[left,bottom] duration-[900ms] ease-linear max-w-[92%]"
+                          style={{
+                            left: `${Math.max(32, Math.min(68, effMonX))}%`,
+                            bottom: `${Math.min(72, Math.max(38, 100 - effMonY + 26 * depthRatio))}%`,
+                            transform: 'translateX(-50%)',
+                          }}
+                        >
+                          <div className="relative bg-white/95 text-slate-950 border-2 border-slate-950 rounded-xl px-2.5 py-1 shadow-lg text-[8px] font-pixel font-bold whitespace-normal text-center leading-snug max-w-[205px]">
+                            <span>{exitBubbleText || lcdSpeech}</span>
+                            <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[5px] border-x-transparent border-t-[6px] border-t-slate-950" />
+                            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[4px] border-x-transparent border-t-[5px] border-t-white" />
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    {/* Partner Digimon Sprite (depth-scaled, horizon-grounded, z-sorted) */}
+                    {!isHiddenOnFloat && (
+                      <div
+                        data-lcd-entity="true"
+                        onPointerDown={handleLcdSpritePointerDown}
+                        onPointerMove={handleLcdSpritePointerMove}
+                        onPointerUp={handleLcdSpritePointerUpOrCancel}
+                        onPointerCancel={handleLcdSpritePointerUpOrCancel}
+                        onPointerLeave={handleLcdSpritePointerUpOrCancel}
+                        className={`absolute flex flex-col items-center pointer-events-auto touch-none origin-bottom ${
+                          suppressLeftTransition
+                            ? ''
+                            : 'ease-linear'
+                        }`}
+                        style={{
+                          left: `${effMonX}%`,
+                          bottom: `${100 - effMonY}%`,
+                          zIndex: monZ,
+                          transform: `translate(-50%, ${lcdLiftY}px) scale(${monScale})`,
+                          transitionProperty: suppressLeftTransition ? 'none' : 'left, bottom, transform',
+                          transitionDuration: suppressLeftTransition
+                            ? '0ms'
+                            : isExitingAway
+                            ? '900ms'
+                            : `${walkDurationMs}ms`,
+                        }}
+                      >
+                        <DigimonSprite
+                          species={pet.stage === 'egg' || pet.isDead ? undefined : species}
+                          egg={pet.stage === 'egg' ? egg : undefined}
+                          pose={
+                            pet.isDead
+                              ? 'dead'
+                              : pet.stage === 'egg'
+                              ? isHatchingEgg
+                                ? 'hatching'
+                                : 'standing'
+                              : internalPose
+                          }
+                          isCracking={
+                            pet.stage === 'egg' &&
+                            !isHatchingEgg &&
+                            typeof evoRemainingMs === 'number' &&
+                            evoRemainingMs <= 10_000
+                          }
+                          eatItem={activeEatItem}
+                          facing={pet.stage === 'egg' || pet.isDead ? 'right' : facing}
+                          lcdMode={false}
+                          scale={1}
+                          auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
+                          isOverclocked={pet.stage !== 'egg' && !pet.isDead && isXOverclockActive(pet)}
+                          hunger={pet.hunger}
+                          happiness={pet.happiness}
+                          energy={pet.energy}
+                          poopCount={pet.poopCount}
+                          isSick={pet.isSick}
+                          isSleepy={isBedtime}
+                          isInjured={currentHp <= Math.round(rpgStats.maxHp * 0.45)}
+                          canEvolve={canEvolve}
+                          microMood={lcdMicroMood}
+                          showMoodIndicator={
+                            !pet.isDead &&
+                            !pet.isFrozen &&
+                            pet.stage !== 'egg' &&
+                            !pet.isSleeping &&
+                            !pet.lightsOff &&
+                            !lcdMicroMood
+                          }
+                          onClick={canInteractWithLcdPet ? handleLcdSpriteTap : undefined}
+                        />
+                        {/* Stage- & Depth-Scaled Ground Contact Shadow */}
+                        {!isLightsOff && !pet.isDead && (
+                          <div
+                            className="rounded-full bg-black/32 blur-[1.4px] pointer-events-none -mt-1.5"
+                            style={{
+                              width: `${shadowBaseW}px`,
+                              height: `${Math.max(3.5, Math.round(5.5 * depthRatio))}px`,
+                              opacity: Math.max(0.45, Math.min(1, 0.45 + 0.55 * depthRatio)),
+                            }}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* TOP 4 LCD STATUS ICONS */}
               <div className="relative z-20 flex justify-between items-center px-1 pt-0.5">
                 {menuItems.slice(0, 4).map((item, idx) => {
@@ -2393,21 +2919,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       </div>
                     )}
 
-                  {/* Poop on LCD screen if present */}
-                  {!isFlushing && pet.poopCount > 0 && (
-                    <motion.div
-                      animate={{ y: [-1, 1, -1] }}
-                      transition={{ repeat: Infinity, duration: 0.8 }}
-                      onClick={triggerPoopClean}
-                      className="absolute bottom-4 right-2 cursor-pointer z-20 filter drop-shadow flex items-end gap-0.5"
-                      title="Click to Flush!"
-                    >
-                      {Array.from({ length: Math.min(3, pet.poopCount) }).map((_, i) => (
-                        <PixelPoopIcon key={i} className="w-6 h-6" />
-                      ))}
-                    </motion.div>
-                  )}
-
                   {/* Classic 1997 Digivice Screen Flush Wave sweeping right-to-left */}
                   <AnimatePresence>
                     {isFlushing && (
@@ -2460,193 +2971,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     )}
                   </AnimatePresence>
 
-                  {/* Center stage: Digimon Sprite walking and moving across full LCD width (hidden while float overlay or training is active) */}
-                  <div className="relative flex-1 w-full pb-0.5">
-                    <AnimatePresence>
-                      {(exitBubbleText || lcdSpeech) && !isHiddenOnFloat && (
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.72, y: 4 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.72, y: 4 }}
-                          className="absolute top-0.5 z-10 pointer-events-none select-none transition-[left] duration-[900ms] ease-linear max-w-[92%]"
-                          style={{
-                            left: `${Math.max(32, Math.min(68, monX))}%`,
-                            transform: 'translateX(-50%)',
-                          }}
-                        >
-                          <div className="relative bg-white/95 text-slate-950 border-2 border-slate-950 rounded-xl px-2.5 py-1 shadow-lg text-[8px] font-pixel font-bold whitespace-normal text-center leading-snug max-w-[235px]">
-                            <span>{exitBubbleText || lcdSpeech}</span>
-                            <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[5px] border-x-transparent border-t-[6px] border-t-slate-950" />
-                            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-0 h-0 border-x-[4px] border-x-transparent border-t-[5px] border-t-white" />
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    {/* Friendly Drop-In Visitor inside LCD */}
-                    {lcdVisitor && !isHiddenOnFloat && (
-                      <div
-                        className="absolute bottom-0.5 z-15 flex flex-col items-center transition-[left] duration-[1300ms] ease-linear cursor-pointer"
-                        style={{
-                          left: `${lcdVisitor.x}%`,
-                          transform: 'translateX(-50%)',
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (lcdVisitor.giftClaimed) return;
-                          sound.playVisitorChime();
-                          triggerHaptic('success');
-                          if (lcdVisitor.isRival && onRivalSpar) {
-                            onRivalSpar(lcdVisitor.species.id, lcdVisitor.species.name);
-                            showLcdSpeech(`Rival duel vs ${lcdVisitor.species.name}!`, 3000);
-                          } else {
-                            onVisitorGift?.(lcdVisitor.gift);
-                            showLcdSpeech(`Gift from ${lcdVisitor.species.name}: ${lcdVisitor.gift.label}!`, 3000);
-                          }
-                          setLcdVisitor((prev) => (prev ? { ...prev, giftClaimed: true } : null));
-                        }}
-                        title={
-                          lcdVisitor.isRival
-                            ? `Tap to quick-spar rival ${lcdVisitor.species.name}!`
-                            : `Tap ${lcdVisitor.species.name} to accept gift!`
-                        }
-                      >
-                        {!lcdVisitor.giftClaimed && (
-                          <motion.span
-                            animate={{ y: [-2, -6, -2] }}
-                            transition={{ repeat: Infinity, duration: 1.1 }}
-                            className={`mb-0.5 border border-slate-950 rounded px-1 py-0.2 font-pixel text-[6.5px] font-bold whitespace-nowrap shadow ${
-                              lcdVisitor.isRival
-                                ? 'bg-rose-400 text-slate-950'
-                                : 'bg-amber-300 text-slate-950'
-                            }`}
-                          >
-                            {lcdVisitor.isRival ? '⚔️ SPAR!' : `🎁 ${lcdVisitor.gift.label}`}
-                          </motion.span>
-                        )}
-                        <DigimonSprite
-                          species={lcdVisitor.species}
-                          action={lcdVisitor.x < 10 || lcdVisitor.x > 90 ? 'walk' : 'happy'}
-                          facing={lcdVisitor.facing}
-                          scale={0.78}
-                          showMoodIndicator={false}
-                        />
-                      </div>
-                    )}
-
-                    {/* Optional subtle LCD pixel ghosting trail */}
-                    {screenPrefs?.lcdGhosting && !isHiddenOnFloat && pet.stage !== 'egg' && !pet.isDead && (
-                      <div
-                        className="absolute bottom-0.5 z-10 pointer-events-none opacity-22 transition-[left] duration-[1900ms] ease-out blur-[0.4px]"
-                        style={{
-                          left: `${ghostX}%`,
-                          transform: 'translateX(-50%)',
-                        }}
-                      >
-                        <DigimonSprite
-                          species={species}
-                          pose={internalPose}
-                          facing={facing}
-                          lcdMode={false}
-                          scale={0.92}
-                          showMoodIndicator={false}
-                        />
-                      </div>
-                    )}
-
-                    {!isHiddenOnFloat && (
-                      <div
-                        onPointerDown={handleLcdSpritePointerDown}
-                        onPointerMove={handleLcdSpritePointerMove}
-                        onPointerUp={handleLcdSpritePointerUpOrCancel}
-                        onPointerCancel={handleLcdSpritePointerUpOrCancel}
-                        onPointerLeave={handleLcdSpritePointerUpOrCancel}
-                        className={`absolute flex flex-col items-center z-20 touch-none ${
-                          pet.stage === 'egg' ? 'top-1/2' : 'bottom-0.5'
-                        } ${
-                          suppressLeftTransition
-                            ? ''
-                            : isExitingAway
-                            ? 'transition-[left,transform] duration-[900ms] ease-linear'
-                            : 'transition-[left,transform] duration-[1600ms] ease-linear'
-                        }`}
-                        style={{
-                          left: `${pet.stage === 'egg' || pet.isDead ? 50 : monX}%`,
-                          transform:
-                            pet.stage === 'egg'
-                              ? `translate(-50%, calc(-46% + ${lcdLiftY}px))`
-                              : `translate(-50%, ${lcdLiftY}px)`,
-                        }}
-                      >
-                        <DigimonSprite
-                          species={pet.stage === 'egg' || pet.isDead ? undefined : species}
-                          egg={pet.stage === 'egg' ? egg : undefined}
-                          pose={
-                            pet.isDead
-                              ? 'dead'
-                              : pet.stage === 'egg'
-                              ? isHatchingEgg
-                                ? 'hatching'
-                                : 'standing'
-                              : internalPose
-                          }
-                          isCracking={
-                            pet.stage === 'egg' &&
-                            !isHatchingEgg &&
-                            typeof evoRemainingMs === 'number' &&
-                            evoRemainingMs <= 10_000
-                          }
-                          eatItem={activeEatItem}
-                          facing={pet.stage === 'egg' || pet.isDead ? 'right' : facing}
-                          lcdMode={false}
-                          scale={0.92}
-                          auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
-                          isOverclocked={pet.stage !== 'egg' && !pet.isDead && isXOverclockActive(pet)}
-                          hunger={pet.hunger}
-                          happiness={pet.happiness}
-                          energy={pet.energy}
-                          poopCount={pet.poopCount}
-                          isSick={pet.isSick}
-                          isSleepy={isBedtime}
-                          isInjured={currentHp <= Math.round(rpgStats.maxHp * 0.45)}
-                          canEvolve={canEvolve}
-                          microMood={lcdMicroMood}
-                          showMoodIndicator={
-                            !pet.isDead &&
-                            !pet.isFrozen &&
-                            pet.stage !== 'egg' &&
-                            !pet.isSleeping &&
-                            !pet.lightsOff &&
-                            !lcdMicroMood
-                          }
-                          onClick={canInteractWithLcdPet ? handleLcdSpriteTap : undefined}
-                        />
-                        {/* Stage-Scaled Ground Contact Shadow */}
-                        {!isLightsOff && !pet.isDead && (
-                          <div
-                            className="rounded-full bg-black/30 blur-[1.5px] pointer-events-none -mt-1.5"
-                            style={{
-                              width:
-                                pet.stage === 'egg'
-                                  ? '26px'
-                                  : pet.stage === 'fresh'
-                                  ? '26px'
-                                  : pet.stage === 'in-training'
-                                  ? '30px'
-                                  : pet.stage === 'rookie'
-                                  ? '36px'
-                                  : pet.stage === 'champion'
-                                  ? '44px'
-                                  : pet.stage === 'ultimate'
-                                  ? '50px'
-                                  : '56px',
-                              height: '5px',
-                            }}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  {/* Center spacer (entities render in the full-screen 2.5D depth stage layer above) */}
+                  <div className="relative flex-1 w-full pointer-events-none" />
 
                   {/* Bottom LCD Telemetry Row (matching Bandai 25th photo) */}
                   <div className={`relative z-20 flex justify-between items-center px-1 text-[7px] font-pixel font-bold select-none ${
@@ -2981,19 +3307,12 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
           </div>
 
-          {/* RIGHT CHASSIS: MOLDED CIRCULAR WELLS & 3 DARK CHARCOAL BUTTONS (A, B, C) */}
-          <div className="relative z-10 shrink-0 flex flex-col items-center justify-between h-[220px] pl-1 pr-1">
+          {/* RIGHT CHASSIS: MOLDED CIRCULAR WELLS & 3 BLANK DOMED BUTTONS (Exact Reference Layout) */}
+          <div className="relative z-10 shrink-0 flex flex-col items-center justify-center gap-3.5 h-[220px] pl-1 pr-2">
 
-            {/* BUTTON A: Select (with molded UP arrow above it) */}
+            {/* BUTTON A: Select (blank smooth domed cap) */}
             <div className="flex flex-col items-center">
-              <motion.div
-                animate={hwBtnPulse?.btn === 'A' ? { y: -2.5, scale: 1.2 } : { y: 0, scale: 1 }}
-                transition={{ type: 'spring', stiffness: 700, damping: 22 }}
-                className="text-[10px] font-bold text-black/60 mb-0.5 tracking-tighter drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]"
-              >
-                ▲
-              </motion.div>
-              <div className="relative w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
+              <div className="relative w-12 h-12 rounded-full border-2 border-black/60 bg-black/35 flex items-center justify-center shadow-[inset_0_3px_7px_rgba(0,0,0,0.82),0_1.5px_0_rgba(255,255,255,0.22)]">
                 <AnimatePresence>
                   {hwBtnPulse?.btn === 'A' && (
                     <motion.span
@@ -3018,58 +3337,19 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   }}
                   transition={{ type: 'spring', stiffness: 760, damping: 24, mass: 0.5 }}
                   style={{
-                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.55), inset 0 1.5px 2px rgba(255,255,255,0.45)`,
+                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.58), inset 0 2px 3px rgba(255,255,255,0.42)`,
                   }}
-                  className={`relative overflow-hidden w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} flex items-center justify-center cursor-pointer`}
+                  className={`relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
                   title="Button A: Select Icon"
                 >
-                  <span className="pointer-events-none absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/30 blur-[0.5px]" />
-                  <span className="relative font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
-                    A
-                  </span>
+                  <span className="pointer-events-none absolute inset-x-1.5 top-1 h-2.5 rounded-full bg-white/28 blur-[0.6px]" />
                 </motion.button>
               </div>
             </div>
 
-            {/* RESET PINHOLE: Between Button B and C, slightly to the left */}
-            <div className="relative w-full flex items-center justify-start pl-0.5 -my-1">
-              <motion.button
-                type="button"
-                aria-label="Reset Digimon or Hatch New Egg"
-                whileHover={{ scale: 1.15 }}
-                whileTap={{ scale: 0.82, y: 1 }}
-                transition={{ type: 'spring', stiffness: 800, damping: 22 }}
-                onClick={() => {
-                  triggerHwBtnPulse('RESET');
-                  sound.playHardwareButton('reset');
-                  if (onResetEgg) {
-                    onResetEgg();
-                  } else {
-                    handleCancel();
-                  }
-                }}
-                className="relative w-3.5 h-3.5 rounded-full bg-black/90 border border-slate-700 shadow-[inset_0_1px_3px_rgba(0,0,0,0.95)] cursor-pointer hover:bg-slate-900 flex items-center justify-center group"
-                title="Reset Digimon / Hatch New Egg (1997 Pinhole)"
-              >
-                <AnimatePresence>
-                  {hwBtnPulse?.btn === 'RESET' && (
-                    <motion.span
-                      key={`ripple-RESET-${hwBtnPulse.nonce}`}
-                      initial={{ scale: 0.6, opacity: 0.9 }}
-                      animate={{ scale: 2.2, opacity: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.34, ease: 'easeOut' }}
-                      className="pointer-events-none absolute inset-0 rounded-full border border-amber-400"
-                    />
-                  )}
-                </AnimatePresence>
-                <div className="w-1.5 h-1.5 rounded-full bg-amber-500/80 group-hover:bg-amber-400 group-hover:scale-125 transition-all" />
-              </motion.button>
-            </div>
-
-            {/* BUTTON B: Confirm */}
-            <div className="flex flex-col items-center">
-              <div className="relative w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
+            {/* BUTTON B: Confirm (blank smooth domed cap) */}
+            <div className="relative flex flex-col items-center">
+              <div className="relative w-12 h-12 rounded-full border-2 border-black/60 bg-black/35 flex items-center justify-center shadow-[inset_0_3px_7px_rgba(0,0,0,0.82),0_1.5px_0_rgba(255,255,255,0.22)]">
                 <AnimatePresence>
                   {hwBtnPulse?.btn === 'B' && (
                     <motion.span
@@ -3103,22 +3383,51 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   }}
                   transition={{ type: 'spring', stiffness: 760, damping: 24, mass: 0.5 }}
                   style={{
-                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.55), inset 0 1.5px 2px rgba(255,255,255,0.45)`,
+                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.58), inset 0 2px 3px rgba(255,255,255,0.42)`,
                   }}
-                  className={`relative overflow-hidden w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} flex items-center justify-center cursor-pointer`}
+                  className={`relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
                   title="Button B: Confirm (Hold for Bond peek)"
                 >
-                  <span className="pointer-events-none absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/30 blur-[0.5px]" />
-                  <span className="relative font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
-                    B
-                  </span>
+                  <span className="pointer-events-none absolute inset-x-1.5 top-1 h-2.5 rounded-full bg-white/28 blur-[0.6px]" />
                 </motion.button>
               </div>
+              {/* RESET PINHOLE: Clean recessed dark hole between B and C, slightly left (matches reference) */}
+              <motion.button
+                type="button"
+                aria-label="Reset Digimon or Hatch New Egg"
+                whileHover={{ scale: 1.15 }}
+                whileTap={{ scale: 0.84, y: 0.5 }}
+                transition={{ type: 'spring', stiffness: 800, damping: 22 }}
+                onClick={() => {
+                  triggerHwBtnPulse('RESET');
+                  sound.playHardwareButton('reset');
+                  if (onResetEgg) {
+                    onResetEgg();
+                  } else {
+                    handleCancel();
+                  }
+                }}
+                className="absolute -bottom-3 -left-3.5 w-3.5 h-3.5 rounded-full bg-[#1a1816] border border-black/80 shadow-[inset_0_2px_3px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.2)] cursor-pointer"
+                title="Reset Digimon / Hatch New Egg"
+              >
+                <AnimatePresence>
+                  {hwBtnPulse?.btn === 'RESET' && (
+                    <motion.span
+                      key={`ripple-RESET-${hwBtnPulse.nonce}`}
+                      initial={{ scale: 0.6, opacity: 0.9 }}
+                      animate={{ scale: 2.2, opacity: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.34, ease: 'easeOut' }}
+                      className="pointer-events-none absolute inset-0 rounded-full border border-amber-400"
+                    />
+                  )}
+                </AnimatePresence>
+              </motion.button>
             </div>
 
-            {/* BUTTON C: Cancel (with molded DOWN arrow below it) */}
+            {/* BUTTON C: Cancel (blank smooth domed cap) */}
             <div className="flex flex-col items-center">
-              <div className="relative w-11 h-11 rounded-full border-2 border-black/40 bg-black/25 flex items-center justify-center shadow-inner">
+              <div className="relative w-12 h-12 rounded-full border-2 border-black/60 bg-black/35 flex items-center justify-center shadow-[inset_0_3px_7px_rgba(0,0,0,0.82),0_1.5px_0_rgba(255,255,255,0.22)]">
                 <AnimatePresence>
                   {hwBtnPulse?.btn === 'C' && (
                     <motion.span
@@ -3143,24 +3452,14 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   }}
                   transition={{ type: 'spring', stiffness: 760, damping: 24, mass: 0.5 }}
                   style={{
-                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.55), inset 0 1.5px 2px rgba(255,255,255,0.45)`,
+                    boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.58), inset 0 2px 3px rgba(255,255,255,0.42)`,
                   }}
-                  className={`relative overflow-hidden w-8.5 h-8.5 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} flex items-center justify-center cursor-pointer`}
+                  className={`relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
                   title="Button C: Cancel"
                 >
-                  <span className="pointer-events-none absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/30 blur-[0.5px]" />
-                  <span className="relative font-pixel font-bold text-[11px] text-amber-950 select-none drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">
-                    C
-                  </span>
+                  <span className="pointer-events-none absolute inset-x-1.5 top-1 h-2.5 rounded-full bg-white/28 blur-[0.6px]" />
                 </motion.button>
               </div>
-              <motion.div
-                animate={hwBtnPulse?.btn === 'C' ? { y: 2.5, scale: 1.2 } : { y: 0, scale: 1 }}
-                transition={{ type: 'spring', stiffness: 700, damping: 22 }}
-                className="text-[10px] font-bold text-black/60 mt-0.5 tracking-tighter drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]"
-              >
-                ▼
-              </motion.div>
             </div>
 
           </div>

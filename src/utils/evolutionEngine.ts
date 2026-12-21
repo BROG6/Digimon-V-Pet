@@ -10,7 +10,7 @@ import {
   DIGI_EGGS,
   DIGIMON_DATABASE,
   EGG_LINE_MATRIX,
-  HELLOPET_QUOTES,
+  COMPANION_QUOTES,
   resolveUnlockedSpeciesIds,
   resolveValidSpeciesId,
   SPECIAL_ITEMS,
@@ -1233,7 +1233,7 @@ function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, pl
     ...profile.happyQuotes,
     ...profile.hungryQuotes,
     ...profile.battleQuotes,
-    ...HELLOPET_QUOTES,
+    ...COMPANION_QUOTES,
   ].map((q) => personalizeQuoteForPlayer(q, playerName));
 
   return {

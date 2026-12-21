@@ -314,7 +314,7 @@ export const ROOM_THEMES: RoomTheme[] = [
   },
 ];
 
-export const HELLOPET_QUOTES: string[] = [
+export const COMPANION_QUOTES: string[] = [
   "Tamer! I'm starving, got any Big Meat? 🍖",
   "Let's go train at the punching bag! I wanna digivolve!",
   "Check out my stats in the Digivice! I'm getting stronger!",

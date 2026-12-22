@@ -179,6 +179,8 @@ interface FloatingOverlayProps {
   onFloatInvasionComplete?: (result: FloatInvasionResult) => void;
   isOverlayActive: boolean;
   onToggleOverlay: () => void;
+  roomExitTrigger?: { nonce: number; speechText?: string } | null;
+  onRoomExitComplete?: (nonce: number) => void;
 }
 
 const SPRITE_FOOT_OFFSET = 86;
@@ -288,6 +290,8 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   onFloatInvasionComplete,
   isOverlayActive,
   onToggleOverlay,
+  roomExitTrigger,
+  onRoomExitComplete,
 }) => {
   const winW = typeof window !== 'undefined' ? window.innerWidth : 380;
   const winH = typeof window !== 'undefined' ? window.innerHeight : 760;
@@ -482,6 +486,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const onForageRewardRef = useRef(onForageReward);
   onForageRewardRef.current = onForageReward;
 
+  const onRoomExitCompleteRef = useRef(onRoomExitComplete);
+  onRoomExitCompleteRef.current = onRoomExitComplete;
+  const pendingRoomExitNonceRef = useRef<number | null>(null);
+  const lastRoomExitNonceRef = useRef<number | null>(null);
+  const roomExitSprintAtRef = useRef<number>(0);
+  const roomExitSpeedRef = useRef<number>(10);
+  const startRoomExitRef = useRef<((speechText?: string, nonce?: number) => void) | null>(null);
+
   const physicsRef = useRef<{
     petState: OverlayPetState;
     offScreenPhase: 'none' | 'exiting' | 'hidden' | 'entering';
@@ -501,7 +513,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     lastOffScreenAtMs: number;
     exitToRight: boolean;
     enterFromTop: boolean;
-    forageKind: 'initial_entry' | 'forage_meat' | 'visit_friends';
+    forageKind: 'initial_entry' | 'forage_meat' | 'visit_friends' | 'room_exit';
     cyclesSinceForage: number;
     hoverPhase: number;
   }>({
@@ -754,6 +766,43 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       );
     };
 
+    startRoomExitRef.current = (speechText?: string, nonce?: number) => {
+      const p = physicsRef.current;
+      if (typeof nonce === 'number') {
+        pendingRoomExitNonceRef.current = nonce;
+      }
+      if (p.petState === 'OFF_SCREEN' && p.offScreenPhase === 'hidden') {
+        const doneNonce = pendingRoomExitNonceRef.current;
+        pendingRoomExitNonceRef.current = null;
+        p.offScreenPhase = 'none';
+        p.forageKind = 'forage_meat';
+        p.petState = isFlying ? 'FLYING' : 'IDLE';
+        if (doneNonce !== null) {
+          onRoomExitCompleteRef.current?.(doneNonce);
+        }
+        return;
+      }
+
+      const { w } = getBounds();
+      const petCenterX = p.posX + SPRITE_BOX_WIDTH * 0.5;
+      p.petState = 'OFF_SCREEN';
+      p.offScreenPhase = 'exiting';
+      p.forageKind = 'room_exit';
+      p.exitToRight = petCenterX >= w * 0.5;
+      p.targetX = p.exitToRight ? w + 110 : -130;
+      const dist = Math.abs(p.targetX - p.posX);
+      // Keep sprint crisp (~0.85s) across phone and desktop viewports
+      roomExitSpeedRef.current = Math.max(9, Math.min(28, dist / 26));
+      roomExitSprintAtRef.current = Date.now() + 240;
+      eatLockUntilRef.current = 0;
+      isMenuOpenRef.current = false;
+      setIsOffScreenHidden(false);
+      setIsMenuOpen(false);
+      setFacing(p.exitToRight ? 'right' : 'left');
+      setCurrentAction('happy');
+      showShortSpeech(speechText || 'Going to my room! 🏠', 2200);
+    };
+
     const completeCycle = (now: number) => {
       const p = physicsRef.current;
       p.cyclesSinceForage += 1;
@@ -859,6 +908,28 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
     const tick = setInterval(() => {
       const p = physicsRef.current;
+      if (p.petState === 'OFF_SCREEN' && p.forageKind === 'room_exit' && p.offScreenPhase === 'exiting') {
+        const now = Date.now();
+        if (now < roomExitSprintAtRef.current) {
+          return;
+        }
+        const { w } = getBounds();
+        setCurrentAction('walk');
+        const speed = roomExitSpeedRef.current;
+        p.posX += p.exitToRight ? speed : -speed;
+        xMotion.set(p.posX);
+        if ((p.exitToRight && p.posX >= w + 90) || (!p.exitToRight && p.posX <= -120)) {
+          const doneNonce = pendingRoomExitNonceRef.current;
+          pendingRoomExitNonceRef.current = null;
+          p.offScreenPhase = 'none';
+          p.forageKind = 'forage_meat';
+          p.petState = isFlying ? 'FLYING' : 'IDLE';
+          if (doneNonce !== null) {
+            onRoomExitCompleteRef.current?.(doneNonce);
+          }
+        }
+        return;
+      }
       if (
         isDraggingRef.current ||
         isMenuOpenRef.current ||
@@ -1160,9 +1231,17 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
     return () => {
       clearInterval(tick);
+      startRoomExitRef.current = null;
       if (carriedTimerRef.current) clearTimeout(carriedTimerRef.current);
     };
   }, [isOverlayActive, isFlying, gridPreset, isPetSleeping, isChatInputOpen, xMotion, yMotion]);
+
+  useEffect(() => {
+    if (!roomExitTrigger || !isOverlayActive) return;
+    if (lastRoomExitNonceRef.current === roomExitTrigger.nonce) return;
+    lastRoomExitNonceRef.current = roomExitTrigger.nonce;
+    startRoomExitRef.current?.(roomExitTrigger.speechText, roomExitTrigger.nonce);
+  }, [roomExitTrigger, isOverlayActive]);
 
   // Live in-place evolution reaction while overlay remains open
   useEffect(() => {

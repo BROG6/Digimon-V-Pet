@@ -278,6 +278,7 @@ import {
   Backpack,
   Award,
   Camera,
+  ChefHat,
   Sprout,
   Settings,
   Cloud,
@@ -684,6 +685,7 @@ export default function App() {
   const [isBountiesOpen, setIsBountiesOpen] = useState<boolean>(false);
   const [isTamerRankOpen, setIsTamerRankOpen] = useState<boolean>(false);
   const [isInventoryOpen, setIsInventoryOpen] = useState<boolean>(false);
+  const [inventoryInitialTab, setInventoryInitialTab] = useState<'items' | 'kitchen' | 'relics'>('items');
   const [isDigiFarmOpen, setIsDigiFarmOpen] = useState<boolean>(false);
   const [isMemoriesOpen, setIsMemoriesOpen] = useState<boolean>(false);
   const [activeMemoryPreview, setActiveMemoryPreview] = useState<DigiMemoryEntry | null>(null);
@@ -751,9 +753,15 @@ export default function App() {
     bubbleText?: string;
     exitToRight?: boolean;
   } | null>(null);
+  const [floatRoomExitTrigger, setFloatRoomExitTrigger] = useState<{
+    nonce: number;
+    speechText?: string;
+  } | null>(null);
   const [celebrationBurst, setCelebrationBurst] = useState<{ key: number; colors?: string[] } | null>(null);
   const pendingFloatLaunchRef = useRef<{ presetId: GridLayoutPresetId; nonce: number } | null>(null);
   const pendingTrainingNonceRef = useRef<number | null>(null);
+  const pendingRoomExitNonceRef = useRef<number | null>(null);
+  const roomExitSafetyTimerRef = useRef<number | null>(null);
   const exitSafetyTimerRef = useRef<number | null>(null);
   const webPipWindowRef = useRef<Window | null>(null);
 
@@ -2532,6 +2540,78 @@ export default function App() {
       pendingTrainingNonceRef.current = null;
       setIsTrainingOpen(true);
     }
+  };
+
+  const clearRoomExitSafetyTimer = () => {
+    if (roomExitSafetyTimerRef.current !== null) {
+      window.clearTimeout(roomExitSafetyTimerRef.current);
+      roomExitSafetyTimerRef.current = null;
+    }
+  };
+
+  const handleFloatRoomExitComplete = (nonce: number) => {
+    if (pendingRoomExitNonceRef.current !== nonce) return;
+    clearRoomExitSafetyTimer();
+    pendingRoomExitNonceRef.current = null;
+    setFloatRoomExitTrigger(null);
+    setIsWebFloatActive(false);
+    setIsRoomOpen(true);
+  };
+
+  const handleOpenRoom = () => {
+    if (pendingRoomExitNonceRef.current !== null) return;
+    sound.playButton();
+    triggerHaptic('light');
+
+    const isWebOverlayVisible =
+      !Capacitor.isNativePlatform() &&
+      isWebFloatActive &&
+      !isColosseumOpen &&
+      !isAdventureOpen &&
+      !isTrainingOpen;
+
+    if (isWebOverlayVisible) {
+      const isResting = Boolean(pet.isSleeping || pet.lightsOff);
+      const lines = isResting
+        ? ['Heading to bed in my room... 💤', 'Sleepy... going to my room... 💤']
+        : [
+            'Going to my room! 🏠',
+            'Heading to my room!',
+            'See you in my room! ♪',
+            'Running to my room! 🏠',
+          ];
+      const spokenLine = lines[Math.floor(Math.random() * lines.length)];
+
+      unlockVoiceAudio();
+      const canAutoSpeak = (() => {
+        try {
+          return localStorage.getItem('digipet_voice_autospeak') !== 'false';
+        } catch {
+          return true;
+        }
+      })();
+      if (!sound.getMuted() && canAutoSpeak) {
+        const profile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, currentSpecies);
+        digimonVoice.speak(spokenLine, profile);
+      }
+
+      const nonce = Date.now() + Math.random();
+      pendingRoomExitNonceRef.current = nonce;
+      clearRoomExitSafetyTimer();
+      roomExitSafetyTimerRef.current = window.setTimeout(() => {
+        if (pendingRoomExitNonceRef.current === nonce) {
+          pendingRoomExitNonceRef.current = null;
+          setFloatRoomExitTrigger(null);
+          setIsWebFloatActive(false);
+          setIsRoomOpen(true);
+        }
+      }, 2200);
+      setFloatRoomExitTrigger({ nonce, speechText: spokenLine });
+      return;
+    }
+
+    setIsWebFloatActive(false);
+    setIsRoomOpen(true);
   };
 
   // CARE ACTIONS
@@ -6882,6 +6962,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   sound.playButton();
+                  setInventoryInitialTab('items');
                   setIsInventoryOpen(true);
                 }}
                 title={`Battle HP: ${currentBattleHp}/${effectiveMaxHp}${isDamaged ? ' (Regenerating outside battle — tap for Recovery Disks)' : ''}`}
@@ -7037,7 +7118,7 @@ export default function App() {
           refusedFood={refusedFood}
           onOpenTraining={handleOpenTraining}
           onOpenColosseum={() => handleOpenBattleMenu('colosseum')}
-          onOpenRoom={() => setIsRoomOpen(true)}
+          onOpenRoom={handleOpenRoom}
           onOpenDigidex={() => setIsDigidexOpen(true)}
           onOpenStatsModal={() => setIsStatsOpen(true)}
           onOpenShop={() => setIsShopOpen(true)}
@@ -7573,12 +7654,26 @@ export default function App() {
                         onClick={() => {
                           sound.playButton();
                           setIsMoreSheetOpen(false);
+                          setInventoryInitialTab('items');
                           setIsInventoryOpen(true);
                         }}
                         className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
                       >
                         <Backpack className="w-5 h-5 text-cyan-400 shrink-0" />
                         <span className="truncate">INVENTORY &amp; RELICS</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setInventoryInitialTab('kitchen');
+                          setIsInventoryOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/45 rounded-2xl flex items-center gap-2.5 text-amber-200 cursor-pointer"
+                      >
+                        <ChefHat className="w-5 h-5 text-amber-400 shrink-0" />
+                        <span className="truncate">DIGI-KITCHEN</span>
                       </button>
 
                       <button
@@ -7943,11 +8038,7 @@ export default function App() {
 
           {/* 4. ROOM */}
           <button
-            onClick={() => {
-              sound.playButton();
-              triggerHaptic('light');
-              setIsRoomOpen(true);
-            }}
+            onClick={handleOpenRoom}
             className="flex flex-col items-center justify-center py-1 rounded-xl hover:bg-slate-800 active:scale-90 transition-transform cursor-pointer text-teal-400"
           >
             <Home className="w-4.5 h-4.5 text-teal-400" />
@@ -8323,7 +8414,7 @@ export default function App() {
         onClose={() => setIsTamerRankOpen(false)}
         pet={pet}
         onOpenShop={() => setIsShopOpen(true)}
-        onOpenRoom={() => setIsRoomOpen(true)}
+        onOpenRoom={handleOpenRoom}
         onOpenAdventure={() => handleOpenBattleMenu('adventure')}
       />
 
@@ -8340,6 +8431,7 @@ export default function App() {
         onEquipSpecialItem={handleEquipSpecialItem}
         onTemperSpecialItem={handleTemperSpecialItem}
         onCookBento={handleCookBento}
+        initialTab={inventoryInitialTab}
       />
 
       <PwaInstallModal
@@ -8357,10 +8449,7 @@ export default function App() {
         onGiveVitamin={handleGiveVitamin}
         onCleanPoop={handleCleanPoop}
         onPet={handlePetDigimon}
-        onOpenRoom={() => {
-          setIsWebFloatActive(false);
-          setIsRoomOpen(true);
-        }}
+        onOpenRoom={handleOpenRoom}
         onOpenColosseum={() => {
           setIsWebFloatActive(false);
           handleOpenBattleMenu('colosseum');
@@ -8391,6 +8480,8 @@ export default function App() {
         onFloatInvasionComplete={handleFloatInvasionComplete}
         isOverlayActive={!Capacitor.isNativePlatform() && isWebFloatActive && !isColosseumOpen && !isAdventureOpen && !isTrainingOpen}
         onToggleOverlay={() => setIsWebFloatActive(false)}
+        roomExitTrigger={floatRoomExitTrigger}
+        onRoomExitComplete={handleFloatRoomExitComplete}
       />
 
       <NativePipOverlay

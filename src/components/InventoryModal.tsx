@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Backpack, Check, ChefHat, HeartPulse, Lock, Shield, Sparkles, Utensils, X } from 'lucide-react';
 import { BentoRecipeId, PetState, SpecialItemId } from '../types/digimon';
@@ -8,6 +8,7 @@ import { getEffectiveBattleStats } from '../data/battleTechniques';
 import { getWeightClass } from '../utils/evolutionEngine';
 import {
   BENTO_RECIPES,
+  BentoRecipeSpec,
   canCookBentoRecipe,
   getActiveMealBuffBonuses,
   isBentoRecipeUnlocked,
@@ -27,6 +28,7 @@ import {
   getRecoveryStockCount,
 } from '../utils/carePacing';
 import { DigimonSprite } from './DigimonSprite';
+import { DigiKitchenScene, PixelBentoDishIcon } from './DigiKitchenScene';
 import {
   PixelBerryIcon,
   PixelMeatIcon,
@@ -50,6 +52,7 @@ interface InventoryModalProps {
   onEquipSpecialItem: (itemId: SpecialItemId | null) => void;
   onTemperSpecialItem?: (itemId: SpecialItemId) => void;
   onCookBento?: (recipeId: BentoRecipeId) => void;
+  initialTab?: 'items' | 'kitchen' | 'relics';
 }
 
 export const InventoryModal: React.FC<InventoryModalProps> = ({
@@ -65,8 +68,20 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onEquipSpecialItem,
   onTemperSpecialItem,
   onCookBento,
+  initialTab = 'items',
 }) => {
-  const [activeTab, setActiveTab] = useState<'items' | 'kitchen' | 'relics'>('items');
+  const [activeTab, setActiveTab] = useState<'items' | 'kitchen' | 'relics'>(initialTab);
+  const [cookingTrigger, setCookingTrigger] = useState<{
+    nonce: number;
+    recipe: BentoRecipeSpec;
+  } | null>(null);
+  const kitchenTopRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
@@ -389,7 +404,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
           )}
 
           {activeTab === 'kitchen' && (
-            <div className="space-y-3">
+            <div ref={kitchenTopRef} className="space-y-3">
               {isDisabledForPet && (
                 <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs font-chakra">
                   {pet.isDead
@@ -400,44 +415,14 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 </div>
               )}
 
-              {/* Weight Class + Pantry Summary */}
-              <div className="p-3 rounded-2xl bg-slate-950/85 border border-emerald-500/35 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <ChefHat className="w-4 h-4 text-emerald-300" />
-                    <span className="font-chakra font-bold text-white text-sm">
-                      Weight &amp; Pantry
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs font-chakra tabular-nums">
-                    <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold">
-                      {pet.weight ?? 15}g · {weightClass}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-yellow-300 font-bold">
-                      {pet.digiBits ?? 0} Bits
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2 text-center text-[11px] font-chakra tabular-nums">
-                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
-                    <PixelMeatIcon className="w-4 h-4 shrink-0" />
-                    <span className="text-amber-200 font-bold">x{pet.bigMeatStock ?? 0}</span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
-                    <PixelSirloinIcon className="w-4 h-4 shrink-0" />
-                    <span className="text-rose-200 font-bold">x{sirloinStock}</span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
-                    <PixelMushroomIcon className="w-4 h-4 shrink-0" />
-                    <span className="text-emerald-200 font-bold">x{mushroomStock}</span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center gap-1.5">
-                    <PixelBerryIcon className="w-4 h-4 shrink-0" />
-                    <span className="text-pink-200 font-bold">x{berryStock}</span>
-                  </div>
-                </div>
-              </div>
+              {/* Cozy Animated Pixel Kitchen Diorama where your Digimon cooks */}
+              <DigiKitchenScene
+                pet={pet}
+                species={currentSpecies}
+                weightClass={weightClass}
+                isDisabledForPet={isDisabledForPet}
+                cookingTrigger={cookingTrigger}
+              />
 
               {/* Active Meal Buff Banner */}
               {activeMealBuff && (
@@ -475,7 +460,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       key={recipe.id}
                       className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${recipe.accentClass}`}
                     >
-                      <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-12 h-12 rounded-xl bg-[#2c1d14] border border-amber-700/60 flex items-center justify-center shrink-0 shadow-inner">
+                          <PixelBentoDishIcon recipeId={recipe.id} className="w-9 h-9" />
+                        </div>
+                        <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h4 className="font-chakra font-bold text-white text-sm sm:text-base">
                             {recipe.name}
@@ -545,6 +534,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                             {recipe.ingredients.bits} Bits
                           </span>
                         </div>
+                        </div>
                       </div>
 
                       <button
@@ -553,6 +543,14 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                         onClick={() => {
                           if (!onCookBento) return;
                           triggerHaptic('medium');
+                          setCookingTrigger((prev) => ({
+                            nonce: (prev?.nonce ?? 0) + 1,
+                            recipe,
+                          }));
+                          kitchenTopRef.current?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start',
+                          });
                           onCookBento(recipe.id);
                         }}
                         className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra font-bold text-xs sm:text-sm cursor-pointer active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed shrink-0"

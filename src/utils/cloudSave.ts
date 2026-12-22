@@ -191,6 +191,11 @@ const ALLOWED_CLOUD_PET_KEYS = new Set<string>([
   'sirloinStock',
   'mushroomStock',
   'berryStock',
+  'carrotStock',
+  'broccoliStock',
+  'bananaStock',
+  'melonStock',
+  'fishStock',
   'lastFedFood',
   'vitaminStock',
   'activeRoomTheme',
@@ -281,6 +286,11 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
     sirloinStock: safeNonNegNum(pet.sirloinStock, 0),
     mushroomStock: safeNonNegNum(pet.mushroomStock, 0),
     berryStock: safeNonNegNum(pet.berryStock, 0),
+    carrotStock: safeNonNegNum(pet.carrotStock, 0),
+    broccoliStock: safeNonNegNum(pet.broccoliStock, 0),
+    bananaStock: safeNonNegNum(pet.bananaStock, 0),
+    melonStock: safeNonNegNum(pet.melonStock, 0),
+    fishStock: safeNonNegNum(pet.fishStock, 0),
     vitaminStock: safeNonNegNum(pet.vitaminStock, 0),
     poopCount: clampInt(pet.poopCount, 0, 10, 0),
     careMistakes: safeNonNegInt(pet.careMistakes, 0),
@@ -308,7 +318,12 @@ export function sanitizePetForCloud(pet: PetState, unlockedSpeciesIds: string[])
     sanitized.lastFedFood !== 'meat' &&
     sanitized.lastFedFood !== 'sirloin' &&
     sanitized.lastFedFood !== 'mushroom' &&
-    sanitized.lastFedFood !== 'berry'
+    sanitized.lastFedFood !== 'berry' &&
+    sanitized.lastFedFood !== 'carrot' &&
+    sanitized.lastFedFood !== 'broccoli' &&
+    sanitized.lastFedFood !== 'banana' &&
+    sanitized.lastFedFood !== 'melon' &&
+    sanitized.lastFedFood !== 'fish'
   ) {
     delete sanitized.lastFedFood;
   }
@@ -1061,6 +1076,11 @@ export function hydrateCloudPetToLocal(rawPet: Partial<PetState>, isNightMode: b
     sirloinStock: 0,
     mushroomStock: 0,
     berryStock: 0,
+    carrotStock: 0,
+    broccoliStock: 0,
+    bananaStock: 0,
+    melonStock: 0,
+    fishStock: 0,
     recoverySmallStock: 0,
     recoveryMediumStock: 0,
     recoveryLargeStock: 0,

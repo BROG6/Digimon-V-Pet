@@ -16,8 +16,13 @@ import {
   getRecoveryStockCount,
 } from '../utils/carePacing';
 import {
+  PixelBananaIcon,
   PixelBerryIcon,
+  PixelBroccoliIcon,
+  PixelCarrotIcon,
+  PixelFishIcon,
   PixelMeatIcon,
+  PixelMelonIcon,
   PixelMushroomIcon,
   PixelRecoveryDiskIcon,
   PixelSirloinIcon,
@@ -202,6 +207,34 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         </div>
       ),
       discountBadge: 'VALUE PACK',
+      minTamerRank: 1,
+    },
+    {
+      id: 'fresh_fish',
+      name: 'Fresh Digi-Fish',
+      category: 'Food',
+      description: 'Sparkling lake fish (+30 Hunger, +10 Energy, +18 Happiness, +2g Weight). Also caught in Digital Lake Fishing!',
+      price: 260,
+      rewardText: '+1 Digi-Fish',
+      icon: <PixelFishIcon className="w-8 h-8" />,
+      minTamerRank: 1,
+    },
+    {
+      id: 'produce_crate',
+      name: 'Garden Produce Crate',
+      category: 'Food',
+      description: 'Fresh harvest bundle with veggies & fruit: 2 Carrots, 2 Broccoli, 2 Bananas, and 2 juicy Melon slices!',
+      price: 680,
+      rewardText: '+2 Each Veggie & Fruit',
+      icon: (
+        <div className="grid grid-cols-2 gap-0.5">
+          <PixelCarrotIcon className="w-4 h-4" />
+          <PixelBroccoliIcon className="w-4 h-4" />
+          <PixelBananaIcon className="w-4 h-4" />
+          <PixelMelonIcon className="w-4 h-4" />
+        </div>
+      ),
+      discountBadge: 'HARVEST PACK',
       minTamerRank: 1,
     },
     ...recoveryItems,

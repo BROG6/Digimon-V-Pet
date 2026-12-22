@@ -39,7 +39,12 @@ export interface OverlayLaunchParams {
   sirloinStock?: number;
   mushroomStock?: number;
   berryStock?: number;
-  lastFedFood?: 'meat' | 'sirloin' | 'mushroom' | 'berry';
+  carrotStock?: number;
+  broccoliStock?: number;
+  bananaStock?: number;
+  melonStock?: number;
+  fishStock?: number;
+  lastFedFood?: 'meat' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish';
   vitaminStock?: number;
   stage?: string;
   isFrozen?: boolean;
@@ -85,12 +90,28 @@ export interface OverlayPluginInterface {
     eventName: 'overlayStateChanged',
     listenerFunc: (event: { active: boolean }) => void
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'stepsUpdated',
+    listenerFunc: (event: { delta: number; todaySteps: number }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'pedometerStateChanged',
+    listenerFunc: (event: { enabled: boolean }) => void
+  ): Promise<PluginListenerHandle>;
+  getPedometerStatus(): Promise<PedometerStatus>;
+  setPedometerEnabled(options: { enabled: boolean; partnerName?: string }): Promise<PedometerStatus>;
+  consumePendingSteps(): Promise<{ delta: number; todaySteps: number; enabled: boolean; sensorType: string }>;
   consumePendingEvolution(): Promise<{ speciesId: string | null; evolvedAt: number }>;
   consumePendingCareActions(): Promise<{
     meatUsed: number;
     sirloinUsed?: number;
     mushroomUsed?: number;
     berryUsed?: number;
+    carrotUsed?: number;
+    broccoliUsed?: number;
+    bananaUsed?: number;
+    melonUsed?: number;
+    fishUsed?: number;
     vitUsed: number;
     vitHealCount?: number;
     vitTimestampsJson?: string;
@@ -260,6 +281,11 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   sirloinUsed: number;
   mushroomUsed: number;
   berryUsed: number;
+  carrotUsed: number;
+  broccoliUsed: number;
+  bananaUsed: number;
+  melonUsed: number;
+  fishUsed: number;
   vitUsed: number;
   vitHealCount: number;
   vitTimestampsMs: number[];
@@ -278,6 +304,11 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       sirloinUsed: 0,
       mushroomUsed: 0,
       berryUsed: 0,
+      carrotUsed: 0,
+      broccoliUsed: 0,
+      bananaUsed: 0,
+      melonUsed: 0,
+      fishUsed: 0,
       vitUsed: 0,
       vitHealCount: 0,
       vitTimestampsMs: [],
@@ -317,6 +348,11 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       sirloinUsed: typeof res?.sirloinUsed === 'number' ? res.sirloinUsed : 0,
       mushroomUsed: typeof res?.mushroomUsed === 'number' ? res.mushroomUsed : 0,
       berryUsed: typeof res?.berryUsed === 'number' ? res.berryUsed : 0,
+      carrotUsed: typeof res?.carrotUsed === 'number' ? res.carrotUsed : 0,
+      broccoliUsed: typeof res?.broccoliUsed === 'number' ? res.broccoliUsed : 0,
+      bananaUsed: typeof res?.bananaUsed === 'number' ? res.bananaUsed : 0,
+      melonUsed: typeof res?.melonUsed === 'number' ? res.melonUsed : 0,
+      fishUsed: typeof res?.fishUsed === 'number' ? res.fishUsed : 0,
       vitUsed: typeof res?.vitUsed === 'number' ? res.vitUsed : 0,
       vitHealCount: typeof res?.vitHealCount === 'number' ? res.vitHealCount : 0,
       vitTimestampsMs,
@@ -335,6 +371,11 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       sirloinUsed: 0,
       mushroomUsed: 0,
       berryUsed: 0,
+      carrotUsed: 0,
+      broccoliUsed: 0,
+      bananaUsed: 0,
+      melonUsed: 0,
+      fishUsed: 0,
       vitUsed: 0,
       vitHealCount: 0,
       vitTimestampsMs: [],
@@ -355,4 +396,99 @@ export async function syncNativeOverlayMute(muted: boolean): Promise<void> {
   try {
     await OverlayPlugin.setSoundMuted({ muted });
   } catch {}
+}
+
+export interface PedometerStatus {
+  available: boolean;
+  enabled: boolean;
+  permissionGranted: boolean;
+  permissionRequired?: boolean;
+  todaySteps: number;
+  pendingSteps: number;
+  sensorType: 'step_counter' | 'step_detector' | 'accelerometer' | 'none' | string;
+}
+
+export async function getNativePedometerStatus(): Promise<PedometerStatus | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    return await OverlayPlugin.getPedometerStatus();
+  } catch {
+    return null;
+  }
+}
+
+export async function setNativePedometerEnabled(
+  enabled: boolean,
+  partnerName?: string
+): Promise<PedometerStatus | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    return await OverlayPlugin.setPedometerEnabled({ enabled, partnerName });
+  } catch {
+    return null;
+  }
+}
+
+export async function consumeNativePendingSteps(): Promise<{
+  delta: number;
+  todaySteps: number;
+  enabled: boolean;
+  sensorType: string;
+} | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    return await OverlayPlugin.consumePendingSteps();
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeNativeSteps(
+  callback: (delta: number, todaySteps: number) => void
+): () => void {
+  if (!Capacitor.isNativePlatform()) return () => {};
+  let handle: PluginListenerHandle | null = null;
+  let cancelled = false;
+  OverlayPlugin.addListener('stepsUpdated', (event) => {
+    if (event && typeof event.delta === 'number' && event.delta > 0) {
+      callback(event.delta, typeof event.todaySteps === 'number' ? event.todaySteps : 0);
+    }
+  })
+    .then((h) => {
+      if (cancelled) {
+        h.remove().catch(() => {});
+      } else {
+        handle = h;
+      }
+    })
+    .catch(() => {});
+  return () => {
+    cancelled = true;
+    handle?.remove().catch(() => {});
+  };
+}
+
+export function subscribeNativePedometerState(
+  callback: (enabled: boolean) => void
+): () => void {
+  if (!Capacitor.isNativePlatform()) return () => {};
+  let handle: PluginListenerHandle | null = null;
+  let cancelled = false;
+  OverlayPlugin.addListener('pedometerStateChanged', (event) => {
+    if (event && typeof event.enabled === 'boolean') {
+      callback(event.enabled);
+    }
+  })
+    .then((h) => {
+      if (cancelled) {
+        h.remove().catch(() => {});
+      } else {
+        handle = h;
+      }
+    })
+    .catch(() => {});
+  return () => {
+    cancelled = true;
+    handle?.remove().catch(() => {});
+  };
 }

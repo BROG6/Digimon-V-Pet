@@ -30,6 +30,11 @@ import {
   PixelSirloinIcon,
   PixelMushroomIcon,
   PixelBerryIcon,
+  PixelCarrotIcon,
+  PixelBroccoliIcon,
+  PixelBananaIcon,
+  PixelMelonIcon,
+  PixelFishIcon,
   PixelVitaminIcon,
   PixelPoopIcon,
 } from './PixelItemIcons';
@@ -307,7 +312,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [currentAction, setCurrentAction] = useState<'idle' | 'walk' | 'sleep' | 'sick' | 'eat' | 'happy' | 'sit' | 'poop'>('idle');
   const [floatMicroMood, setFloatMicroMood] = useState<SpriteMicroMood | null>(null);
-  const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry'>('meat');
+  const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish'>('meat');
   const [speechBubble, setSpeechBubble] = useState<string | null>(null);
   const [bubblePlacement, setBubblePlacement] = useState<{ align: 'left' | 'center' | 'right'; below: boolean }>({
     align: 'center',
@@ -440,7 +445,12 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     if (food === 'meat') return pet.bigMeatStock;
     if (food === 'sirloin') return pet.sirloinStock ?? 0;
     if (food === 'mushroom') return pet.mushroomStock ?? 0;
-    return pet.berryStock ?? 0;
+    if (food === 'berry') return pet.berryStock ?? 0;
+    if (food === 'carrot') return pet.carrotStock ?? 0;
+    if (food === 'broccoli') return pet.broccoliStock ?? 0;
+    if (food === 'banana') return pet.bananaStock ?? 0;
+    if (food === 'melon') return pet.melonStock ?? 0;
+    return pet.fishStock ?? 0;
   };
   const activeFoodStock = getFoodStock(activeFood);
   const activeFoodShort =
@@ -450,7 +460,17 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       ? 'SIRLOIN'
       : activeFood === 'mushroom'
       ? 'SHROOM'
-      : 'BERRY';
+      : activeFood === 'berry'
+      ? 'BERRY'
+      : activeFood === 'carrot'
+      ? 'CARROT'
+      : activeFood === 'broccoli'
+      ? 'BROCC'
+      : activeFood === 'banana'
+      ? 'BANANA'
+      : activeFood === 'melon'
+      ? 'MELON'
+      : 'FISH';
   const activeFoodRef = useRef<FoodKind>(activeFood);
   activeFoodRef.current = activeFood;
   const activeFoodStockRef = useRef<number>(activeFoodStock);
@@ -2622,6 +2642,11 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     if (food === 'sirloin') return <PixelSirloinIcon className={className} />;
     if (food === 'mushroom') return <PixelMushroomIcon className={className} />;
     if (food === 'berry') return <PixelBerryIcon className={className} />;
+    if (food === 'carrot') return <PixelCarrotIcon className={className} />;
+    if (food === 'broccoli') return <PixelBroccoliIcon className={className} />;
+    if (food === 'banana') return <PixelBananaIcon className={className} />;
+    if (food === 'melon') return <PixelMelonIcon className={className} />;
+    if (food === 'fish') return <PixelFishIcon className={className} />;
     return <PixelMeatIcon className={className} />;
   };
 

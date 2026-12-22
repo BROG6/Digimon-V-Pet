@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
@@ -48,6 +48,7 @@ import {
   saveSnapshot,
 } from '../utils/handheldExtras';
 import { sound } from '../utils/audio';
+import type { PedometerStatus } from '../utils/nativeOverlay';
 
 type PostcardFrameId = 'classic' | 'gold-crest' | 'cyber-grid' | 'sunset';
 type PostcardStickerId = 'crest' | 'flame' | 'heart' | 'star' | 'digivice';
@@ -72,6 +73,10 @@ interface DigiviceExtrasModalProps {
   battleStreak?: BattleStreakState;
   trainingStreakCount?: number;
   favoritesDiscovery?: FavoritesDiscoveryState;
+  pedometerEnabled?: boolean;
+  pedometerBusy?: boolean;
+  pedometerStatus?: PedometerStatus | null;
+  onTogglePedometer?: (nextEnabled: boolean) => void;
 }
 
 export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
@@ -92,9 +97,12 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
   battleStreak,
   trainingStreakCount = 0,
   favoritesDiscovery,
+  pedometerEnabled = false,
+  pedometerBusy = false,
+  pedometerStatus = null,
+  onTogglePedometer,
 }) => {
   const [tab, setTab] = useState<ExtrasTabId>(initialTab);
-  const [motionEnabled, setMotionEnabled] = useState(false);
   const [caption, setCaption] = useState('');
   const [postcardFrame, setPostcardFrame] = useState<PostcardFrameId>('classic');
   const [includeCrestMark, setIncludeCrestMark] = useState(true);
@@ -102,7 +110,6 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
   const [snapshots, setSnapshots] = useState<SavedSnapshot[]>(() => loadSnapshots());
   const [snapPreviewUrl, setSnapPreviewUrl] = useState<string | null>(null);
   const [snapBusy, setSnapBusy] = useState(false);
-  const lastShakeRef = useRef<number>(0);
 
   const partnerName = pet.nickname?.trim() || species?.name || 'Partner';
 
@@ -117,25 +124,6 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
     }
   }, [isOpen, initialTab]);
 
-  // Mobile shake-to-walk accelerometer listener when toggled on
-  useEffect(() => {
-    if (!isOpen || !motionEnabled) return;
-    const handleMotion = (e: DeviceMotionEvent) => {
-      const acc = e.accelerationIncludingGravity;
-      if (!acc) return;
-      const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
-      const now = Date.now();
-      if (mag > 15 && now - lastShakeRef.current > 360) {
-        lastShakeRef.current = now;
-        sound.playButton();
-        onAddSteps(2);
-        onAddPendulumHit?.();
-      }
-    };
-    window.addEventListener('devicemotion', handleMotion);
-    return () => window.removeEventListener('devicemotion', handleMotion);
-  }, [isOpen, motionEnabled, onAddSteps, onAddPendulumHit]);
-
   const activeLcd = getActiveLcdThemeSpec(pet);
   const travelStops = LCD_THEME_SPECS.filter(
     (s) => s.category === 'adventure' || s.category === 'hd'
@@ -148,23 +136,30 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
     STEP_MILESTONES[STEP_MILESTONES.length - 1];
   const stepPct = Math.min(100, Math.round((stepState.steps / nextMilestone.steps) * 100));
 
-  const toggleMotion = async () => {
-    if (motionEnabled) {
-      setMotionEnabled(false);
-      return;
-    }
-    try {
-      const dme = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> };
-      if (typeof dme?.requestPermission === 'function') {
-        const res = await dme.requestPermission();
-        if (res !== 'granted') return;
+  const isNativePedometer = Boolean(pedometerStatus);
+  const pedometerSubtext = (() => {
+    if (isNativePedometer) {
+      if (pedometerStatus?.available === false) {
+        return 'No step or motion sensor detected on this device.';
       }
-      setMotionEnabled(true);
-      sound.playHappy();
-    } catch {
-      setMotionEnabled(true);
+      if (pedometerStatus?.permissionRequired) {
+        return 'Allow Physical Activity permission to count steps when closed.';
+      }
+      if (pedometerEnabled) {
+        const sensorLabel =
+          pedometerStatus?.sensorType === 'step_counter'
+            ? 'low-power hardware step sensor'
+            : pedometerStatus?.sensorType === 'step_detector'
+              ? 'hardware step detector'
+              : 'motion sensor';
+        return `Counting via ${sensorLabel} — works even when the app is closed.`;
+      }
+      return 'Off — turn on to count steps in the background with screen off.';
     }
-  };
+    return pedometerEnabled
+      ? 'Active while app is open. Install the Android app for closed-app counting.'
+      : 'Counts steps/shakes while the app is open (Android app counts when closed).';
+  })();
 
   const handleCaptureSnapshot = async () => {
     if (snapBusy) return;
@@ -587,18 +582,60 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                         </div>
                       </div>
                     )}
-                    <button
-                      type="button"
-                      onClick={toggleMotion}
-                      className={`col-span-2 py-2.5 rounded-xl border font-chakra text-xs font-bold flex items-center justify-center gap-2 cursor-pointer ${
-                        motionEnabled
-                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                          : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                    <div
+                      className={`col-span-2 rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
+                        pedometerEnabled
+                          ? 'bg-emerald-950/35 border-emerald-500/50'
+                          : 'bg-slate-950/80 border-slate-800'
                       }`}
                     >
-                      <Smartphone className="w-4 h-4" />
-                      {motionEnabled ? 'Shake Sensor Active' : 'Enable Mobile Shake Sensor'}
-                    </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <Smartphone
+                            className={`w-4 h-4 shrink-0 ${
+                              pedometerEnabled ? 'text-emerald-300' : 'text-slate-400'
+                            }`}
+                          />
+                          <span className="font-chakra text-xs font-bold text-slate-100">
+                            Background Pedometer
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-pixel text-[8px] uppercase ${
+                              pedometerEnabled
+                                ? 'bg-emerald-500/25 text-emerald-200'
+                                : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {pedometerEnabled ? 'ON' : 'OFF'}
+                          </span>
+                        </div>
+                        <p className="mt-1 font-chakra text-[11px] leading-snug text-slate-400">
+                          {pedometerSubtext}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={pedometerEnabled}
+                        aria-label="Toggle background pedometer"
+                        disabled={pedometerBusy || (isNativePedometer && pedometerStatus?.available === false)}
+                        onClick={() => {
+                          sound.playButton();
+                          onTogglePedometer?.(!pedometerEnabled);
+                        }}
+                        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                          pedometerEnabled
+                            ? 'bg-emerald-500 border-emerald-300'
+                            : 'bg-slate-800 border-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                            pedometerEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">

@@ -3,6 +3,7 @@ import { Anchor, Sparkles, Trophy, Waves, X } from 'lucide-react';
 import { DigimonSpecies, DigitalFishingResult, PetState } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelFishingBobber } from './PixelArcadeSprites';
+import { PixelFishIcon } from './PixelItemIcons';
 import { PixelStageBackdrop } from './PixelStageBackdrop';
 import digitalLakeFishingBg from '../assets/images/digital_lake_fishing_bg_1797706065916.jpg';
 import { getActivePartnerAura } from '../utils/companionAddons';
@@ -28,6 +29,7 @@ interface CatchSpec {
   mushroom: number;
   berry: number;
   meat: number;
+  fish: number;
   bits: number;
   shards: number;
   cores: number;
@@ -44,11 +46,12 @@ const COMMON_CATCHES: CatchSpec[] = [
     sirloin: 0,
     mushroom: 0,
     berry: 1,
-    meat: 1,
+    meat: 0,
+    fish: 1,
     bits: 16,
     shards: 0,
     cores: 0,
-    tagline: 'Fresh Big Meat & Wild Berry haul!',
+    tagline: 'Fresh Digi-Fish & Wild Berry haul!',
   },
   {
     name: 'Shellmon Kelp Bundle',
@@ -58,23 +61,25 @@ const COMMON_CATCHES: CatchSpec[] = [
     mushroom: 1,
     berry: 1,
     meat: 0,
+    fish: 1,
     bits: 14,
     shards: 0,
     cores: 0,
-    tagline: 'Foraged Digi-Mushrooms & Berries!',
+    tagline: 'Fresh Digi-Fish, Mushrooms & Berries!',
   },
   {
     name: 'Seadramon Scale Trout',
     rarity: 'common',
     points: 75,
-    sirloin: 1,
+    sirloin: 0,
     mushroom: 0,
     berry: 0,
     meat: 0,
+    fish: 2,
     bits: 22,
     shards: 1,
     cores: 0,
-    tagline: 'Prime Sirloin + 1 Data Shard!',
+    tagline: '+2 Fresh Digi-Fish & +1 Data Shard!',
   },
 ];
 
@@ -87,23 +92,25 @@ const RARE_CATCHES: CatchSpec[] = [
     mushroom: 1,
     berry: 1,
     meat: 0,
+    fish: 2,
     bits: 36,
     shards: 1,
     cores: 0,
-    tagline: 'Rare Catch! Full Bento Ingredients + Shard!',
+    tagline: 'Rare Catch! +2 Digi-Fish, Bento Loot & Shard!',
   },
   {
     name: 'Chrome Coelamon',
     rarity: 'legend',
     points: 185,
-    sirloin: 2,
+    sirloin: 1,
     mushroom: 0,
     berry: 1,
     meat: 1,
+    fish: 3,
     bits: 48,
     shards: 2,
     cores: 0,
-    tagline: 'Legendary Catch! +2 Sirloin & +2 Shards!',
+    tagline: 'Legendary Catch! +3 Digi-Fish & +2 Shards!',
   },
 ];
 
@@ -130,6 +137,7 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
     mushroom: 0,
     berry: 0,
     meat: 0,
+    fish: 0,
     bits: 0,
     shards: 0,
     cores: 0,
@@ -180,6 +188,7 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
       mushroomGain: lootRef.current.mushroom,
       berryGain: lootRef.current.berry,
       meatGain: lootRef.current.meat,
+      fishGain: lootRef.current.fish,
       bitsGain: Math.max(12, lootRef.current.bits),
       shardsGain: lootRef.current.shards,
       coresGain: lootRef.current.cores + bonusCore,
@@ -203,6 +212,7 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
       mushroom: 0,
       berry: 0,
       meat: 0,
+      fish: 0,
       bits: 0,
       shards: 0,
       cores: 0,
@@ -360,6 +370,7 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
       lootRef.current.mushroom += catchSpec.mushroom;
       lootRef.current.berry += catchSpec.berry;
       lootRef.current.meat += catchSpec.meat;
+      lootRef.current.fish += catchSpec.fish;
       lootRef.current.bits += catchSpec.bits;
       lootRef.current.shards += catchSpec.shards;
 
@@ -623,6 +634,12 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
                 <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200">
                   +{summary.bitsGain} Bits
                 </span>
+                {(summary.fishGain ?? 0) > 0 && (
+                  <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/45 text-sky-200 inline-flex items-center gap-1">
+                    <PixelFishIcon className="w-4 h-4" />
+                    +{summary.fishGain} Digi-Fish
+                  </span>
+                )}
                 {summary.sirloinGain > 0 && (
                   <span className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-400/40 text-rose-200">
                     +{summary.sirloinGain} Sirloin

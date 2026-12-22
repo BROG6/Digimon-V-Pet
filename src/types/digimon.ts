@@ -221,6 +221,8 @@ export type ShopItemId =
   | 'meat_bundle'
   | 'sirloin'
   | 'forage_basket'
+  | 'produce_crate'
+  | 'fresh_fish'
   | 'vitamin'
   | 'vitamin_bundle'
   | 'medicine'
@@ -320,7 +322,12 @@ export interface PetState {
   sirloinStock?: number;
   mushroomStock?: number;
   berryStock?: number;
-  lastFedFood?: 'meat' | 'sirloin' | 'mushroom' | 'berry';
+  carrotStock?: number;
+  broccoliStock?: number;
+  bananaStock?: number;
+  melonStock?: number;
+  fishStock?: number;
+  lastFedFood?: 'meat' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish';
   vitaminStock: number;
   activeRoomTheme: string;
   roomWeather?: RoomWeatherTheme;
@@ -607,6 +614,7 @@ export interface DigitalFishingResult {
   mushroomGain: number;
   berryGain: number;
   meatGain: number;
+  fishGain?: number;
   bitsGain: number;
   shardsGain: number;
   coresGain: number;

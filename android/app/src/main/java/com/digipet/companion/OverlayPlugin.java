@@ -19,18 +19,29 @@ import android.util.Rational;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "OverlayPlugin")
+@CapacitorPlugin(
+    name = "OverlayPlugin",
+    permissions = {
+        @Permission(
+            alias = "activityRecognition",
+            strings = { "android.permission.ACTIVITY_RECOGNITION" }
+        )
+    }
+)
 public class OverlayPlugin extends Plugin {
     public static volatile boolean isAppInForeground = false;
     private static WeakReference<OverlayPlugin> activeInstance = new WeakReference<>(null);
@@ -44,6 +55,35 @@ public class OverlayPlugin extends Plugin {
                     JSObject data = new JSObject();
                     data.put("active", active);
                     plugin.notifyListeners("overlayStateChanged", data);
+                }
+            }
+        });
+    }
+
+    public static void notifyStepsUpdated(final int delta, final int todaySteps) {
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                OverlayPlugin plugin = activeInstance.get();
+                if (plugin != null) {
+                    JSObject data = new JSObject();
+                    data.put("delta", delta);
+                    data.put("todaySteps", todaySteps);
+                    plugin.notifyListeners("stepsUpdated", data);
+                }
+            }
+        });
+    }
+
+    public static void notifyPedometerStateChanged(final boolean enabled) {
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                OverlayPlugin plugin = activeInstance.get();
+                if (plugin != null) {
+                    JSObject data = new JSObject();
+                    data.put("enabled", enabled);
+                    plugin.notifyListeners("pedometerStateChanged", data);
                 }
             }
         });
@@ -232,6 +272,11 @@ public class OverlayPlugin extends Plugin {
         int sirloinStock = readIntOption(call, "sirloinStock", -1);
         int mushroomStock = readIntOption(call, "mushroomStock", -1);
         int berryStock = readIntOption(call, "berryStock", -1);
+        int carrotStock = readIntOption(call, "carrotStock", -1);
+        int broccoliStock = readIntOption(call, "broccoliStock", -1);
+        int bananaStock = readIntOption(call, "bananaStock", -1);
+        int melonStock = readIntOption(call, "melonStock", -1);
+        int fishStock = readIntOption(call, "fishStock", -1);
         String lastFedFood = normalizeFoodKind(call.getString("lastFedFood", "meat"));
         int vitaminStock = readIntOption(call, "vitaminStock", -1);
         String stage = call.getString("stage", "rookie");
@@ -278,6 +323,11 @@ public class OverlayPlugin extends Plugin {
         int pendingSirloin = Math.max(0, syncPrefs.getInt("pendingSirloinUsed", 0));
         int pendingMushroom = Math.max(0, syncPrefs.getInt("pendingMushroomUsed", 0));
         int pendingBerry = Math.max(0, syncPrefs.getInt("pendingBerryUsed", 0));
+        int pendingCarrot = Math.max(0, syncPrefs.getInt("pendingCarrotUsed", 0));
+        int pendingBroccoli = Math.max(0, syncPrefs.getInt("pendingBroccoliUsed", 0));
+        int pendingBanana = Math.max(0, syncPrefs.getInt("pendingBananaUsed", 0));
+        int pendingMelon = Math.max(0, syncPrefs.getInt("pendingMelonUsed", 0));
+        int pendingFish = Math.max(0, syncPrefs.getInt("pendingFishUsed", 0));
         int pendingVit = Math.max(0, syncPrefs.getInt("pendingVitUsed", 0));
         int pendingVitOveruse = Math.max(0, syncPrefs.getInt("pendingVitOveruseCount", 0));
         int pendingPraise = Math.max(0, syncPrefs.getInt("pendingPraiseCount", 0));
@@ -306,17 +356,58 @@ public class OverlayPlugin extends Plugin {
         } else {
             berryStock = Math.max(0, berryStock - pendingBerry);
         }
+        if (carrotStock < 0) {
+            carrotStock = Math.max(0, syncPrefs.getInt("lastKnownCarrotStock", 0) - pendingCarrot);
+        } else {
+            carrotStock = Math.max(0, carrotStock - pendingCarrot);
+        }
+        if (broccoliStock < 0) {
+            broccoliStock = Math.max(0, syncPrefs.getInt("lastKnownBroccoliStock", 0) - pendingBroccoli);
+        } else {
+            broccoliStock = Math.max(0, broccoliStock - pendingBroccoli);
+        }
+        if (bananaStock < 0) {
+            bananaStock = Math.max(0, syncPrefs.getInt("lastKnownBananaStock", 0) - pendingBanana);
+        } else {
+            bananaStock = Math.max(0, bananaStock - pendingBanana);
+        }
+        if (melonStock < 0) {
+            melonStock = Math.max(0, syncPrefs.getInt("lastKnownMelonStock", 0) - pendingMelon);
+        } else {
+            melonStock = Math.max(0, melonStock - pendingMelon);
+        }
+        if (fishStock < 0) {
+            fishStock = Math.max(0, syncPrefs.getInt("lastKnownFishStock", 0) - pendingFish);
+        } else {
+            fishStock = Math.max(0, fishStock - pendingFish);
+        }
         if (vitaminStock < 0) {
             vitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", 0) - pendingVit);
         } else {
             vitaminStock = Math.max(0, vitaminStock - pendingVit);
         }
 
-        int totalPendingFood = pendingMeat + pendingSirloin + pendingMushroom + pendingBerry;
+        int totalPendingFood = pendingMeat + pendingSirloin + pendingMushroom + pendingBerry
+            + pendingCarrot + pendingBroccoli + pendingBanana + pendingMelon + pendingFish;
         if (totalPendingFood > 0) {
-            hunger = Math.min(100, hunger + pendingMeat * 25 + pendingSirloin * 50 + pendingMushroom * 18 + pendingBerry * 12);
-            if (pendingMushroom > 0) {
-                energy = Math.min(100, energy + pendingMushroom * 15);
+            hunger = Math.min(100, hunger
+                + pendingMeat * 25
+                + pendingSirloin * 50
+                + pendingMushroom * 18
+                + pendingBerry * 12
+                + pendingCarrot * 14
+                + pendingBroccoli * 16
+                + pendingBanana * 14
+                + pendingMelon * 15
+                + pendingFish * 30);
+            int energyGain = pendingMushroom * 15
+                + pendingCarrot * 8
+                + pendingBroccoli * 12
+                + pendingBanana * 14
+                + pendingMelon * 8
+                + pendingFish * 10;
+            if (energyGain > 0) {
+                energy = Math.min(100, energy + energyGain);
             }
             if (lastOverlayMeatAtMs > lastHungerDropAtMs) {
                 lastHungerDropAtMs = lastOverlayMeatAtMs;
@@ -337,7 +428,16 @@ public class OverlayPlugin extends Plugin {
             }
         }
         if (totalPendingFood > 0 || pendingVitOveruse > 0 || pendingPraise > 0 || pendingPoopCleaned) {
-            int happyGain = pendingMeat * 10 + pendingSirloin * 20 + pendingBerry * 20 + pendingPraise * 15 + (pendingPoopCleaned ? 5 : 0);
+            int happyGain = pendingMeat * 10
+                + pendingSirloin * 20
+                + pendingBerry * 20
+                + pendingCarrot * 12
+                + pendingBroccoli * 6
+                + pendingBanana * 16
+                + pendingMelon * 24
+                + pendingFish * 18
+                + pendingPraise * 15
+                + (pendingPoopCleaned ? 5 : 0);
             int happyLoss = pendingVitOveruse * 25;
             happiness = Math.max(0, Math.min(100, happiness + happyGain - happyLoss));
         }
@@ -361,6 +461,11 @@ public class OverlayPlugin extends Plugin {
             .putInt("lastKnownSirloinStock", sirloinStock)
             .putInt("lastKnownMushroomStock", mushroomStock)
             .putInt("lastKnownBerryStock", berryStock)
+            .putInt("lastKnownCarrotStock", carrotStock)
+            .putInt("lastKnownBroccoliStock", broccoliStock)
+            .putInt("lastKnownBananaStock", bananaStock)
+            .putInt("lastKnownMelonStock", melonStock)
+            .putInt("lastKnownFishStock", fishStock)
             .putString("activeFoodKind", lastFedFood)
             .putInt("lastKnownVitStock", vitaminStock)
             .putString("lastKnownVitHistoryJson", mergedVitHistoryJson)
@@ -433,6 +538,11 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("sirloinStock", sirloinStock);
         serviceIntent.putExtra("mushroomStock", mushroomStock);
         serviceIntent.putExtra("berryStock", berryStock);
+        serviceIntent.putExtra("carrotStock", carrotStock);
+        serviceIntent.putExtra("broccoliStock", broccoliStock);
+        serviceIntent.putExtra("bananaStock", bananaStock);
+        serviceIntent.putExtra("melonStock", melonStock);
+        serviceIntent.putExtra("fishStock", fishStock);
         serviceIntent.putExtra("lastFedFood", lastFedFood);
         serviceIntent.putExtra("vitaminStock", vitaminStock);
         serviceIntent.putExtra("stage", stage != null ? stage : "rookie");
@@ -544,6 +654,11 @@ public class OverlayPlugin extends Plugin {
         int sirloinUsed = prefs.getInt("pendingSirloinUsed", 0);
         int mushroomUsed = prefs.getInt("pendingMushroomUsed", 0);
         int berryUsed = prefs.getInt("pendingBerryUsed", 0);
+        int carrotUsed = prefs.getInt("pendingCarrotUsed", 0);
+        int broccoliUsed = prefs.getInt("pendingBroccoliUsed", 0);
+        int bananaUsed = prefs.getInt("pendingBananaUsed", 0);
+        int melonUsed = prefs.getInt("pendingMelonUsed", 0);
+        int fishUsed = prefs.getInt("pendingFishUsed", 0);
         int vitUsed = prefs.getInt("pendingVitUsed", 0);
         int vitHealCount = prefs.getInt("pendingVitHealCount", 0);
         String vitTimestampsJson = prefs.getString("pendingVitTimestampsJson", "[]");
@@ -562,6 +677,11 @@ public class OverlayPlugin extends Plugin {
             sirloinUsed != 0 ||
             mushroomUsed != 0 ||
             berryUsed != 0 ||
+            carrotUsed != 0 ||
+            broccoliUsed != 0 ||
+            bananaUsed != 0 ||
+            melonUsed != 0 ||
+            fishUsed != 0 ||
             vitUsed != 0 ||
             vitHealCount != 0 ||
             hasVitTimestamps ||
@@ -579,6 +699,11 @@ public class OverlayPlugin extends Plugin {
                 .remove("pendingSirloinUsed")
                 .remove("pendingMushroomUsed")
                 .remove("pendingBerryUsed")
+                .remove("pendingCarrotUsed")
+                .remove("pendingBroccoliUsed")
+                .remove("pendingBananaUsed")
+                .remove("pendingMelonUsed")
+                .remove("pendingFishUsed")
                 .remove("pendingVitUsed")
                 .remove("pendingVitHealCount")
                 .remove("pendingVitOveruseCount")
@@ -598,6 +723,11 @@ public class OverlayPlugin extends Plugin {
         ret.put("sirloinUsed", sirloinUsed);
         ret.put("mushroomUsed", mushroomUsed);
         ret.put("berryUsed", berryUsed);
+        ret.put("carrotUsed", carrotUsed);
+        ret.put("broccoliUsed", broccoliUsed);
+        ret.put("bananaUsed", bananaUsed);
+        ret.put("melonUsed", melonUsed);
+        ret.put("fishUsed", fishUsed);
         ret.put("vitUsed", vitUsed);
         ret.put("vitHealCount", vitHealCount);
         ret.put("vitTimestampsJson", hasVitTimestamps ? vitTimestampsJson : "[]");
@@ -613,7 +743,16 @@ public class OverlayPlugin extends Plugin {
     }
 
     private static String normalizeFoodKind(String raw) {
-        if ("sirloin".equals(raw) || "mushroom".equals(raw) || "berry".equals(raw)) {
+        if (
+            "sirloin".equals(raw) ||
+            "mushroom".equals(raw) ||
+            "berry".equals(raw) ||
+            "carrot".equals(raw) ||
+            "broccoli".equals(raw) ||
+            "banana".equals(raw) ||
+            "melon".equals(raw) ||
+            "fish".equals(raw)
+        ) {
             return raw;
         }
         return "meat";
@@ -1042,6 +1181,192 @@ public class OverlayPlugin extends Plugin {
             .apply();
         JSObject ret = new JSObject();
         ret.put("success", true);
+        call.resolve(ret);
+    }
+
+    private boolean hasActivityRecognitionPermission(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return true;
+        }
+        return ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACTIVITY_RECOGNITION)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private JSObject buildPedometerStatusJson(Context ctx, boolean permissionRequired) {
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences(
+            StepCounterService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        );
+        String sensorType = StepCounterService.detectBestSensorType(ctx);
+        boolean available = !"none".equals(sensorType);
+        boolean enabled = prefs.getBoolean(StepCounterService.KEY_ENABLED, false)
+            && StepCounterService.isServiceRunning;
+        String today = StepCounterService.getTodayKey();
+        String savedDate = prefs.getString(StepCounterService.KEY_DATE_KEY, "");
+        int todaySteps = today.equals(savedDate) ? prefs.getInt(StepCounterService.KEY_TODAY_STEPS, 0) : 0;
+        int pendingSteps = prefs.getInt(StepCounterService.KEY_PENDING_STEPS, 0);
+
+        JSObject ret = new JSObject();
+        ret.put("available", available);
+        ret.put("enabled", enabled);
+        ret.put("permissionGranted", hasActivityRecognitionPermission(ctx));
+        ret.put("permissionRequired", permissionRequired);
+        ret.put("todaySteps", todaySteps);
+        ret.put("pendingSteps", pendingSteps);
+        ret.put("sensorType", sensorType);
+        return ret;
+    }
+
+    private void startStepCounterService(Context ctx, String partnerName) {
+        Intent serviceIntent = new Intent(ctx, StepCounterService.class);
+        serviceIntent.setAction(StepCounterService.ACTION_START);
+        if (partnerName != null && !partnerName.trim().isEmpty()) {
+            serviceIntent.putExtra(StepCounterService.KEY_PARTNER_NAME, partnerName.trim());
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(serviceIntent);
+            } else {
+                ctx.startService(serviceIntent);
+            }
+        } catch (Exception ignored) {
+            // Safe guard
+        }
+    }
+
+    @PluginMethod
+    public void getPedometerStatus(PluginCall call) {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences(
+            StepCounterService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        );
+        boolean savedEnabled = prefs.getBoolean(StepCounterService.KEY_ENABLED, false);
+        String sensorType = StepCounterService.detectBestSensorType(ctx);
+        boolean hasPerm = hasActivityRecognitionPermission(ctx)
+            || (!"step_counter".equals(sensorType) && !"step_detector".equals(sensorType));
+        if (savedEnabled && !StepCounterService.isServiceRunning && hasPerm && !"none".equals(sensorType)) {
+            startStepCounterService(ctx, prefs.getString(StepCounterService.KEY_PARTNER_NAME, "Partner"));
+        }
+        JSObject ret = buildPedometerStatusJson(ctx, false);
+        if (savedEnabled && hasPerm && !"none".equals(sensorType)) {
+            ret.put("enabled", true);
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setPedometerEnabled(PluginCall call) {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        boolean enable = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        String partnerName = call.getString("partnerName", "Partner");
+
+        if (!enable) {
+            Intent stopIntent = new Intent(ctx, StepCounterService.class);
+            stopIntent.setAction(StepCounterService.ACTION_STOP);
+            try {
+                ctx.startService(stopIntent);
+            } catch (Exception ignored) {
+                ctx.stopService(new Intent(ctx, StepCounterService.class));
+            }
+            ctx.getSharedPreferences(StepCounterService.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(StepCounterService.KEY_ENABLED, false)
+                .putLong(StepCounterService.KEY_LAST_SENSOR_VALUE, -1L)
+                .apply();
+            StepCounterService.isServiceRunning = false;
+            JSObject ret = buildPedometerStatusJson(ctx, false);
+            ret.put("enabled", false);
+            call.resolve(ret);
+            return;
+        }
+
+        String sensorType = StepCounterService.detectBestSensorType(ctx);
+        if ("none".equals(sensorType)) {
+            call.resolve(buildPedometerStatusJson(ctx, false));
+            return;
+        }
+
+        boolean needsActivityPerm =
+            ("step_counter".equals(sensorType) || "step_detector".equals(sensorType))
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            && !hasActivityRecognitionPermission(ctx);
+
+        if (needsActivityPerm) {
+            requestPermissionForAlias("activityRecognition", call, "pedometerPermissionCallback");
+            return;
+        }
+
+        // Gently request notification permission on Android 13+ so the ongoing counter is visible,
+        // without blocking step counting if declined.
+        if (Build.VERSION.SDK_INT >= 33 && getActivity() != null) {
+            boolean notifGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+            if (!notifGranted) {
+                ActivityCompat.requestPermissions(
+                    getActivity(),
+                    new String[] { Manifest.permission.POST_NOTIFICATIONS },
+                    4102
+                );
+            }
+        }
+
+        startStepCounterService(ctx, partnerName);
+        JSObject ret = buildPedometerStatusJson(ctx, false);
+        ret.put("enabled", true);
+        call.resolve(ret);
+    }
+
+    @PermissionCallback
+    private void pedometerPermissionCallback(PluginCall call) {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        String partnerName = call.getString("partnerName", "Partner");
+        if (hasActivityRecognitionPermission(ctx) || getPermissionState("activityRecognition") == PermissionState.GRANTED) {
+            if (Build.VERSION.SDK_INT >= 33 && getActivity() != null) {
+                boolean notifGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+                if (!notifGranted) {
+                    ActivityCompat.requestPermissions(
+                        getActivity(),
+                        new String[] { Manifest.permission.POST_NOTIFICATIONS },
+                        4102
+                    );
+                }
+            }
+            startStepCounterService(ctx, partnerName);
+            JSObject ret = buildPedometerStatusJson(ctx, false);
+            ret.put("enabled", true);
+            call.resolve(ret);
+        } else {
+            JSObject ret = buildPedometerStatusJson(ctx, true);
+            ret.put("enabled", false);
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void consumePendingSteps(PluginCall call) {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences(
+            StepCounterService.PREFS_NAME,
+            Context.MODE_PRIVATE
+        );
+        int delta = prefs.getInt(StepCounterService.KEY_PENDING_STEPS, 0);
+        if (delta > 0) {
+            prefs.edit().putInt(StepCounterService.KEY_PENDING_STEPS, 0).apply();
+        }
+        String today = StepCounterService.getTodayKey();
+        String savedDate = prefs.getString(StepCounterService.KEY_DATE_KEY, "");
+        int todaySteps = today.equals(savedDate) ? prefs.getInt(StepCounterService.KEY_TODAY_STEPS, 0) : 0;
+        boolean enabled = prefs.getBoolean(StepCounterService.KEY_ENABLED, false)
+            && StepCounterService.isServiceRunning;
+        String sensorType = StepCounterService.detectBestSensorType(ctx);
+
+        JSObject ret = new JSObject();
+        ret.put("delta", Math.max(0, delta));
+        ret.put("todaySteps", todaySteps);
+        ret.put("enabled", enabled);
+        ret.put("sensorType", sensorType);
         call.resolve(ret);
     }
 }

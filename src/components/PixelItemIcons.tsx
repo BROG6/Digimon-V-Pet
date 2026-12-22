@@ -614,6 +614,206 @@ export const PixelBerryIcon: React.FC<{
 );
 
 // ============================================================================
+// 8b. DIGI-CARROT (Crisp diagonal orange carrot with lush green leafy fronds)
+// ============================================================================
+const CARROT_PALETTE: Record<string, string> = {
+  K: '#231107', // Warm espresso outline
+  L: '#86efac', // Leaf lime highlight
+  G: '#22c55e', // Leaf mid green
+  g: '#15803d', // Leaf forest shadow
+  H: '#fed7aa', // Specular cream-peach shine
+  O: '#fb923c', // Bright carrot orange
+  M: '#ea580c', // Mid carrot body
+  D: '#9a3412', // Deep orange crease/shadow
+};
+
+const CARROT_GRID = [
+  '..........KK..KK',
+  '.........KLLKKGK',
+  '........KGLGKLGK',
+  '.......KKgGGgGKK',
+  '......KHHKggGGgK',
+  '.....KHOOMKgggKK',
+  '....KHOMMMMKgKK.',
+  '....KHMMDMMMK...',
+  '...KHOMMMMMK....',
+  '...KOMMDMMDK....',
+  '..KHOMMMMDK.....',
+  '..KOMMDDDK......',
+  '.KMMMDMDK.......',
+  '.KMDDDK.........',
+  '..KKKK..........',
+  '................',
+];
+
+export const PixelCarrotIcon: React.FC<{
+  className?: string;
+  size?: number;
+}> = ({ className = 'w-5 h-5', size }) => (
+  <PixelGridIcon grid={CARROT_GRID} palette={CARROT_PALETTE} className={className} size={size} label="Digi-Carrot" />
+);
+
+// ============================================================================
+// 8c. DIGI-BROCCOLI (Lush rounded emerald floret crown on pale sage stalk)
+// ============================================================================
+const BROCCOLI_PALETTE: Record<string, string> = {
+  K: '#0b1e10', // Deep forest ink outline
+  L: '#86efac', // Bright floret highlight
+  G: '#4ade80', // Crisp lime bud
+  M: '#16a34a', // Rich emerald midtone
+  D: '#166534', // Deep forest floret shadow
+  W: '#d9f99d', // Stalk pale highlight
+  S: '#84cc16', // Stalk mid green
+  T: '#4d7c0f', // Stalk underside shadow
+};
+
+const BROCCOLI_GRID = [
+  '.....KKKKKK.....',
+  '...KKLLGGMMKK...',
+  '..KLLGGLGMMMMK..',
+  '.KLLGGMMGGMMMDK.',
+  'KLGGMMLLGMMMDMDK',
+  'KGMMMMGGMMMDDMDK',
+  'KMMGGMMMMDDMDMDK',
+  '.KMDMMDDMMDDDDK.',
+  '..KKDMDWWSDDKK..',
+  '....KKWWSSKK....',
+  '.....KWWSSK.....',
+  '.....KWWSTK.....',
+  '.....KWWSSTK....',
+  '.....KWSTTK.....',
+  '......KKKK......',
+  '................',
+];
+
+export const PixelBroccoliIcon: React.FC<{
+  className?: string;
+  size?: number;
+}> = ({ className = 'w-5 h-5', size }) => (
+  <PixelGridIcon grid={BROCCOLI_GRID} palette={BROCCOLI_PALETTE} className={className} size={size} label="Digi-Broccoli" />
+);
+
+// ============================================================================
+// 8d. DIGI-BANANA (Sunny curved golden crescent banana with brown tips)
+// ============================================================================
+const BANANA_PALETTE: Record<string, string> = {
+  K: '#241704', // Dark warm outline
+  B: '#713f12', // Stem & tip brown
+  W: '#fef9c3', // Cream specular highlight
+  Y: '#fde047', // Sunny yellow body
+  G: '#facc15', // Rich golden midtone
+  A: '#ca8a04', // Warm amber shadow
+};
+
+const BANANA_GRID = [
+  '..........KKK...',
+  '.........KBBK...',
+  '........KBBKK...',
+  '........KWWYK...',
+  '.......KWWYYGK..',
+  '.......KWYYGGAK.',
+  '......KWYYGGAK..',
+  '.....KWYYYGAK...',
+  '....KWYYYGGAK...',
+  '...KWYYYGGAK....',
+  '..KYYYYGGAK.....',
+  '.KYYYGAAAK......',
+  'KBGGAAKKK.......',
+  '.KKKKK..........',
+  '................',
+  '................',
+];
+
+export const PixelBananaIcon: React.FC<{
+  className?: string;
+  size?: number;
+}> = ({ className = 'w-5 h-5', size }) => (
+  <PixelGridIcon grid={BANANA_GRID} palette={BANANA_PALETTE} className={className} size={size} label="Digi-Banana" />
+);
+
+// ============================================================================
+// 8e. DIGI-MELON (Juicy watermelon slice with emerald rind, pink flesh & seeds)
+// ============================================================================
+const MELON_PALETTE: Record<string, string> = {
+  K: '#1a0c0e', // Crisp dark outline
+  H: '#fecdd3', // Pink specular glint
+  P: '#fb7185', // Bright juicy pink flesh
+  R: '#e11d48', // Rich crimson melon body
+  D: '#9f1239', // Deep flesh shadow
+  S: '#18181b', // Melon seed
+  W: '#ecfccb', // Pale cream pith
+  G: '#22c55e', // Bright green rind
+  g: '#15803d', // Deep green rind shadow
+};
+
+const MELON_GRID = [
+  '................',
+  '.......KK.......',
+  '......KHPK......',
+  '.....KHHPRK.....',
+  '....KHPPRPRK....',
+  '...KHPPSRPRDK...',
+  '..KPPPRRRSRPDK..',
+  '.KHPRSRRPRRSRDK.',
+  '.KPPPRRRPRRRDDK.',
+  'KWWWWWWWWWWWWWKK',
+  'KGGGGGGGGGGGGGgK',
+  '.KGGGGGGGGGGggK.',
+  '..KKggggggggKK..',
+  '....KKKKKKKK....',
+  '................',
+  '................',
+];
+
+export const PixelMelonIcon: React.FC<{
+  className?: string;
+  size?: number;
+}> = ({ className = 'w-5 h-5', size }) => (
+  <PixelGridIcon grid={MELON_GRID} palette={MELON_PALETTE} className={className} size={size} label="Digi-Melon" />
+);
+
+// ============================================================================
+// 8f. DIGI-FISH (Fresh sparkling lake fish from Digital Lake Fishing)
+// ============================================================================
+const FISH_PALETTE: Record<string, string> = {
+  K: '#081826', // Crisp navy-ink outline
+  T: '#0284c7', // Dorsal fin / deep ocean blue
+  B: '#38bdf8', // Bright sky-blue scales
+  C: '#7dd3fc', // Shimmering aqua highlight
+  W: '#f0f9ff', // Pearly silver-white belly
+  S: '#bae6fd', // Belly midtone
+  F: '#fb923c', // Warm orange accent fin
+  f: '#ea580c', // Fin shadow
+  E: '#0f172a', // Glossy eye pupil
+};
+
+const FISH_GRID = [
+  '................',
+  '................',
+  '......KKKK......',
+  '.....KTTTTK..KK.',
+  '....KTBBBBKKKTTK',
+  '...KTBCCCCBKKBTK',
+  '..KTBCCCCBBKTBBK',
+  '.KTBWECCCCBBKBTK',
+  'KBBWWCBBBCBBKBBK',
+  'KWWWSSSFBBBBKKTK',
+  '.KWWWSSffBBBTKK.',
+  '..KWWSSSBBTTK...',
+  '...KKSSSTTTK....',
+  '.....KKKKKK.....',
+  '................',
+  '................',
+];
+
+export const PixelFishIcon: React.FC<{
+  className?: string;
+  size?: number;
+}> = ({ className = 'w-5 h-5', size }) => (
+  <PixelGridIcon grid={FISH_GRID} palette={FISH_PALETTE} className={className} size={size} label="Digi-Fish" />
+);
+
+// ============================================================================
 // 9. DIGI RELICS (Armor Digi-Egg / Crest Relics + Supply Cache for Zone Cards)
 // ============================================================================
 const RELIC_GRIDS: Record<SpecialItemId, { grid: string[]; palette: Record<string, string>; label: string }> = {

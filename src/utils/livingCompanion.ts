@@ -522,7 +522,16 @@ export function pickSpontaneousCheckInQuote(params: {
   return `Getting late, ${tamer}... don't stay up too long without rest! 🌙`;
 }
 
-export type FoodKind = 'meat' | 'sirloin' | 'mushroom' | 'berry';
+export type FoodKind =
+  | 'meat'
+  | 'sirloin'
+  | 'mushroom'
+  | 'berry'
+  | 'carrot'
+  | 'broccoli'
+  | 'banana'
+  | 'melon'
+  | 'fish';
 export type FoodAffinityLevel = 'favorite' | 'neutral' | 'dislike';
 
 export interface FoodAffinityResult {
@@ -538,74 +547,402 @@ export const FOOD_LABELS: Record<FoodKind, string> = {
   sirloin: 'Prime Sirloin',
   mushroom: 'Digi-Mushroom',
   berry: 'Digi-Berry',
+  carrot: 'Digi-Carrot',
+  broccoli: 'Digi-Broccoli',
+  banana: 'Digi-Banana',
+  melon: 'Digi-Melon',
+  fish: 'Digi-Fish',
 };
 
-type SpeciesDietaryArchetype = 'carnivore' | 'botanical' | 'aquatic' | 'cyber' | 'balanced';
+type SpeciesDietaryArchetype =
+  | 'carnivore'
+  | 'feline_beast'
+  | 'aquatic'
+  | 'botanical'
+  | 'rabbit_rodent'
+  | 'avian'
+  | 'insect'
+  | 'cyber'
+  | 'dark_mystic'
+  | 'balanced';
+
+export interface SpeciesDietaryProfile {
+  archetype: SpeciesDietaryArchetype;
+  favorites: FoodKind[];
+  dislikes: FoodKind[];
+  favoriteLabel: string;
+  dislikeLabel: string | null;
+  quirkBadge: string;
+}
+
+const ARCHETYPE_DIETS: Record<
+  SpeciesDietaryArchetype,
+  {
+    favorites: FoodKind[];
+    dislikes: FoodKind[];
+    quirkBadge: string;
+    favMood: SpriteMicroMood;
+    favBonusHappy: number;
+    favBonusBond: number;
+  }
+> = {
+  carnivore: {
+    favorites: ['sirloin', 'meat', 'fish'],
+    dislikes: ['broccoli', 'mushroom', 'carrot'],
+    quirkBadge: 'Hearty Meat Eater · Craves grills & fresh catch',
+    favMood: 'purr',
+    favBonusHappy: 8,
+    favBonusBond: 3,
+  },
+  feline_beast: {
+    favorites: ['fish', 'sirloin', 'meat'],
+    dislikes: ['broccoli', 'carrot', 'mushroom'],
+    quirkBadge: 'Hunter Palate · Goes wild for fresh fish & meat',
+    favMood: 'purr',
+    favBonusHappy: 9,
+    favBonusBond: 3,
+  },
+  aquatic: {
+    favorites: ['fish', 'melon', 'berry'],
+    dislikes: ['sirloin', 'meat', 'broccoli'],
+    quirkBadge: 'Ocean Forager · Loves lake fish & juicy fruit',
+    favMood: 'purr',
+    favBonusHappy: 10,
+    favBonusBond: 4,
+  },
+  botanical: {
+    favorites: ['carrot', 'broccoli', 'melon', 'berry'],
+    dislikes: ['meat', 'sirloin', 'fish'],
+    quirkBadge: 'Sunbeam Grazer · Thrives on crisp veggies & fruit',
+    favMood: 'bask',
+    favBonusHappy: 9,
+    favBonusBond: 3,
+  },
+  rabbit_rodent: {
+    favorites: ['carrot', 'banana', 'berry', 'broccoli'],
+    dislikes: ['fish', 'sirloin', 'mushroom'],
+    quirkBadge: 'Crunchy Nibbler · Always chasing carrots & fruit',
+    favMood: 'bask',
+    favBonusHappy: 8,
+    favBonusBond: 3,
+  },
+  avian: {
+    favorites: ['berry', 'banana', 'melon', 'carrot'],
+    dislikes: ['mushroom', 'broccoli', 'sirloin'],
+    quirkBadge: 'Sweet Forager · Prefers bright fruit & light bites',
+    favMood: 'bask',
+    favBonusHappy: 8,
+    favBonusBond: 3,
+  },
+  insect: {
+    favorites: ['melon', 'banana', 'mushroom', 'berry'],
+    dislikes: ['fish', 'sirloin', 'meat'],
+    quirkBadge: 'Nectar Lover · Drawn to sweet melon & sap',
+    favMood: 'bask',
+    favBonusHappy: 8,
+    favBonusBond: 3,
+  },
+  cyber: {
+    favorites: ['banana', 'mushroom', 'sirloin'],
+    dislikes: ['broccoli', 'carrot', 'melon', 'fish'],
+    quirkBadge: 'High-Voltage Appetite · Dislikes wet produce',
+    favMood: 'bask',
+    favBonusHappy: 7,
+    favBonusBond: 3,
+  },
+  dark_mystic: {
+    favorites: ['mushroom', 'sirloin', 'fish'],
+    dislikes: ['broccoli', 'carrot', 'berry'],
+    quirkBadge: 'Midnight Taster · Prefers rich & earthy fare',
+    favMood: 'purr',
+    favBonusHappy: 8,
+    favBonusBond: 3,
+  },
+  balanced: {
+    favorites: ['sirloin', 'fish', 'melon', 'banana'],
+    dislikes: ['mushroom', 'broccoli'],
+    quirkBadge: 'Open Palate · Enjoys variety, picky about greens',
+    favMood: 'purr',
+    favBonusHappy: 6,
+    favBonusBond: 2,
+  },
+};
+
+function formatFoodList(foods: FoodKind[]): string {
+  const names = foods.map((f) => FOOD_LABELS[f].replace(/^Digi-/, ''));
+  if (names.length === 0) return 'None';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} & ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
 
 function resolveSpeciesDietaryArchetype(speciesId?: string, species?: DigimonSpecies): SpeciesDietaryArchetype {
   const id = (speciesId || species?.id || '').toLowerCase();
-  const typeText = `${species?.type || ''} ${species?.name || ''} ${species?.description || ''}`.toLowerCase();
+  const resolved = species || (speciesId ? DIGIMON_DATABASE[speciesId] : undefined);
+  const typeText = `${resolved?.type || ''} ${resolved?.name || ''} ${resolved?.description || ''}`.toLowerCase();
 
+  // Machine / Cyborg checked early so MetalGreymon/MetalGarurumon stay authentic
   if (
-    id.includes('agumon') ||
-    id.includes('greymon') ||
-    id.includes('guilmon') ||
-    id.includes('tyrannomon') ||
-    id.includes('gabumon') ||
-    id.includes('garurumon') ||
-    id.includes('veemon') ||
-    id.includes('koromon') ||
-    id.includes('tsunomon') ||
-    typeText.includes('dinosaur') ||
-    typeText.includes('dragon') ||
-    typeText.includes('reptile') ||
-    typeText.includes('wolf')
+    id.includes('hagurumon') ||
+    id.includes('andromon') ||
+    id.includes('guardromon') ||
+    id.includes('clockmon') ||
+    id.includes('datamon') ||
+    id.includes('machinedramon') ||
+    typeText.includes('machine') ||
+    typeText.includes('cyborg') ||
+    typeText.includes('android') ||
+    typeText.includes('robot') ||
+    typeText.includes('puppet')
   ) {
-    return 'carnivore';
+    return 'cyber';
   }
+  // Aquatic & Marine species
+  if (
+    id.includes('gomamon') ||
+    id.includes('ikkakumon') ||
+    id.includes('zudomon') ||
+    id.includes('vikemon') ||
+    id.includes('bukamon') ||
+    id.includes('seadramon') ||
+    id.includes('coelamon') ||
+    id.includes('shellmon') ||
+    id.includes('crabmon') ||
+    id.includes('whamon') ||
+    id.includes('otamamon') ||
+    id.includes('syakomon') ||
+    id.includes('octmon') ||
+    id.includes('tobiumon') ||
+    id.includes('leviamon') ||
+    typeText.includes('sea') ||
+    typeText.includes('aquatic') ||
+    typeText.includes('marine') ||
+    typeText.includes('fish') ||
+    typeText.includes('amphibian') ||
+    typeText.includes('crustacean') ||
+    typeText.includes('mollusk') ||
+    typeText.includes('plesiosaur')
+  ) {
+    return 'aquatic';
+  }
+  // Insect & Bug species
+  if (
+    id.includes('tentomon') ||
+    id.includes('kabuterimon') ||
+    id.includes('kuwagamon') ||
+    id.includes('wormmon') ||
+    id.includes('stingmon') ||
+    id.includes('kunemon') ||
+    id.includes('motimon') ||
+    typeText.includes('insect') ||
+    typeText.includes('beetle') ||
+    typeText.includes('larva') ||
+    typeText.includes('bug') ||
+    typeText.includes('ant')
+  ) {
+    return 'insect';
+  }
+  // Plant / Botanical species
   if (
     id.includes('palmon') ||
     id.includes('togemon') ||
     id.includes('lillymon') ||
     id.includes('rosemon') ||
     id.includes('tanemon') ||
-    id.includes('patamon') ||
-    id.includes('biyomon') ||
-    id.includes('terriermon') ||
-    id.includes('tokomon') ||
+    id.includes('floramon') ||
+    id.includes('yuramon') ||
+    id.includes('mushroomon') ||
     typeText.includes('plant') ||
     typeText.includes('vegetation') ||
-    typeText.includes('fairy') ||
-    typeText.includes('angel') ||
-    typeText.includes('bird')
+    typeText.includes('flower') ||
+    typeText.includes('seed') ||
+    typeText.includes('fairy')
   ) {
     return 'botanical';
   }
+  // Rabbit / Bunny / Small mammal nibblers
   if (
-    id.includes('gomamon') ||
-    id.includes('ikkakumon') ||
-    id.includes('tentomon') ||
-    id.includes('kabuterimon') ||
-    id.includes('gatomon') ||
-    typeText.includes('sea') ||
-    typeText.includes('insect')
+    id.includes('terriermon') ||
+    id.includes('lopmon') ||
+    id.includes('gargomon') ||
+    id.includes('antylamon') ||
+    id.includes('tokomon') ||
+    id.includes('tsunomon') ||
+    id.includes('chuumon') ||
+    id.includes('gazimon') ||
+    typeText.includes('rabbit') ||
+    typeText.includes('bunny') ||
+    typeText.includes('rodent')
   ) {
-    return 'aquatic';
+    return 'rabbit_rodent';
   }
+  // Dark / Demon / Mystic / Ghost species
   if (
-    id.includes('hagurumon') ||
-    id.includes('andromon') ||
     id.includes('devimon') ||
     id.includes('demidevimon') ||
     id.includes('impmon') ||
     id.includes('wizardmon') ||
-    typeText.includes('machine') ||
-    typeText.includes('cyborg') ||
-    typeText.includes('demon')
+    id.includes('myotismon') ||
+    id.includes('bakemon') ||
+    id.includes('phantomon') ||
+    id.includes('piedmon') ||
+    id.includes('beelzemon') ||
+    typeText.includes('demon') ||
+    typeText.includes('devil') ||
+    typeText.includes('ghost') ||
+    typeText.includes('undead') ||
+    typeText.includes('wizard') ||
+    typeText.includes('imp')
   ) {
-    return 'cyber';
+    return 'dark_mystic';
+  }
+  // Feline / Canine / Beast hunters
+  if (
+    id.includes('gatomon') ||
+    id.includes('tailmon') ||
+    id.includes('salamon') ||
+    id.includes('mikemon') ||
+    id.includes('gabumon') ||
+    id.includes('garurumon') ||
+    id.includes('leomon') ||
+    id.includes('bearmon') ||
+    id.includes('renamon') ||
+    id.includes('nyaromon') ||
+    typeText.includes('cat') ||
+    typeText.includes('feline') ||
+    typeText.includes('wolf') ||
+    typeText.includes('fox') ||
+    typeText.includes('dog') ||
+    typeText.includes('beast') ||
+    typeText.includes('mammal')
+  ) {
+    return 'feline_beast';
+  }
+  // Avian & Angelic / Flying species
+  if (
+    id.includes('biyomon') ||
+    id.includes('birdramon') ||
+    id.includes('garudamon') ||
+    id.includes('hawkmon') ||
+    id.includes('falcomon') ||
+    id.includes('patamon') ||
+    id.includes('angemon') ||
+    id.includes('angewomon') ||
+    id.includes('poyomon') ||
+    typeText.includes('bird') ||
+    typeText.includes('avian') ||
+    typeText.includes('angel') ||
+    typeText.includes('holy') ||
+    typeText.includes('poultry')
+  ) {
+    return 'avian';
+  }
+  // Dinosaurs, Dragons & Reptiles
+  if (
+    id.includes('agumon') ||
+    id.includes('greymon') ||
+    id.includes('guilmon') ||
+    id.includes('tyrannomon') ||
+    id.includes('veemon') ||
+    id.includes('koromon') ||
+    id.includes('monodramon') ||
+    id.includes('growlmon') ||
+    typeText.includes('dinosaur') ||
+    typeText.includes('dragon') ||
+    typeText.includes('reptile')
+  ) {
+    return 'carnivore';
   }
   return 'balanced';
+}
+
+export function getSpeciesDietaryProfile(
+  speciesId?: string,
+  species?: DigimonSpecies
+): SpeciesDietaryProfile {
+  const archetype = resolveSpeciesDietaryArchetype(speciesId, species);
+  const spec = ARCHETYPE_DIETS[archetype];
+  return {
+    archetype,
+    favorites: spec.favorites,
+    dislikes: spec.dislikes,
+    favoriteLabel: formatFoodList(spec.favorites),
+    dislikeLabel: spec.dislikes.length > 0 ? formatFoodList(spec.dislikes) : null,
+    quirkBadge: spec.quirkBadge,
+  };
+}
+
+export function getSpeciesSignatureFavoriteFood(speciesId: string, hashValue: number): FoodKind {
+  const species = DIGIMON_DATABASE[speciesId];
+  const profile = getSpeciesDietaryProfile(speciesId, species);
+  return profile.favorites[Math.abs(hashValue) % profile.favorites.length];
+}
+
+function getFavoriteReactionLine(archetype: SpeciesDietaryArchetype, food: FoodKind): string {
+  const label = FOOD_LABELS[food];
+  if (food === 'fish') {
+    if (archetype === 'aquatic') return 'SPLASH! Fresh Digi-Fish straight from the lake!! 🐟✨';
+    if (archetype === 'feline_beast') return 'Purr~! Fresh Digi-Fish is heavenly!! 🐟';
+    return 'Snap! Fresh Digi-Fish tastes awesome!! 🐟';
+  }
+  if (food === 'carrot') {
+    return archetype === 'rabbit_rodent'
+      ? 'CRUNCH! Crisp Digi-Carrot is my #1 treat!! 🥕'
+      : `Mmmm~ Sweet crisp ${label}! Love it! ⭐`;
+  }
+  if (food === 'broccoli') {
+    return `Fresh green ${label}! So nutritious and yummy! 🥦✨`;
+  }
+  if (food === 'banana') {
+    return archetype === 'cyber'
+      ? `Battery boosted by ${label}! Maximum charge! ⚡`
+      : `Yum! Sunny ${label} hits the spot! 🍌`;
+  }
+  if (food === 'melon') {
+    return `So juicy! Chilled ${label} is amazing!! 🍉✨`;
+  }
+  if (food === 'sirloin') {
+    return `ROAR! Juicy ${label} is the BEST!! ⭐`;
+  }
+  if (food === 'meat') {
+    return `Chomp chomp! ${label} is SO good!! ⭐`;
+  }
+  if (food === 'mushroom') {
+    return `Ooh, rich earthy ${label}! Hits the spot! ⭐`;
+  }
+  return `Mmmm~ Sweet ${label} is my absolute favorite!! ⭐`;
+}
+
+function getDislikeReactionLine(archetype: SpeciesDietaryArchetype, food: FoodKind): string {
+  const label = FOOD_LABELS[food];
+  if (food === 'broccoli') {
+    return archetype === 'cyber'
+      ? 'Error: crunchy green tree detected! Prefer Sirloin or Banana! 😅'
+      : 'Hmph... crunchy green trees?! Give me something tasty! 😅';
+  }
+  if (food === 'carrot') {
+    return 'Too crunchy and veggie-tasting for me... 😅';
+  }
+  if (food === 'fish') {
+    return archetype === 'cyber'
+      ? 'Bzzt! Too wet and fishy for my circuits! 😅'
+      : 'Ugh, way too fishy for my taste! 😅';
+  }
+  if (food === 'melon') {
+    return archetype === 'cyber'
+      ? 'Too drippy! Keep juice away from my circuits! 😅'
+      : 'Too watery and sweet for me... 😅';
+  }
+  if (food === 'mushroom') {
+    return 'Ugh, spongy mushrooms?! Next time bring something better! 😅';
+  }
+  if (food === 'berry') {
+    return 'Way too sweet for my taste buds! 😅';
+  }
+  if (food === 'sirloin') {
+    return 'Too heavy and greasy for me... 😅';
+  }
+  return `Whoa, not a fan of ${label}! 😅`;
 }
 
 export function getSpeciesFoodAffinity(
@@ -613,103 +950,27 @@ export function getSpeciesFoodAffinity(
   species: DigimonSpecies | undefined,
   food: FoodKind
 ): FoodAffinityResult {
-  const archetype = resolveSpeciesDietaryArchetype(speciesId, species);
+  const resolved = species || (speciesId ? DIGIMON_DATABASE[speciesId] : undefined);
+  const archetype = resolveSpeciesDietaryArchetype(speciesId, resolved);
+  const spec = ARCHETYPE_DIETS[archetype];
 
-  if (archetype === 'carnivore') {
-    if (food === 'sirloin' || food === 'meat') {
-      return {
-        level: 'favorite',
-        bonusHappiness: 8,
-        bonusBond: 3,
-        microMood: 'purr',
-        reactionLine: food === 'sirloin' ? 'ROAR! Juicy Prime Sirloin is the BEST!!' : 'Chomp chomp! Big Meat is SO good!!',
-      };
-    }
-    if (food === 'mushroom') {
-      return {
-        level: 'dislike',
-        bonusHappiness: 0,
-        bonusBond: 1,
-        microMood: 'curious',
-        reactionLine: 'Blech... earthy mushrooms? Next time bring meat! 😅',
-      };
-    }
-  } else if (archetype === 'botanical') {
-    if (food === 'berry') {
-      return {
-        level: 'favorite',
-        bonusHappiness: 8,
-        bonusBond: 3,
-        microMood: 'bask',
-        reactionLine: 'Mmmm~ Sweet Digi-Berries are my absolute favorite!! ⭐',
-      };
-    }
-    if (food === 'meat') {
-      return {
-        level: 'dislike',
-        bonusHappiness: 0,
-        bonusBond: 1,
-        microMood: 'curious',
-        reactionLine: 'Whoa, heavy meat! I like sweet berries way more~ 😅',
-      };
-    }
-  } else if (archetype === 'aquatic') {
-    if (food === 'mushroom' || food === 'berry') {
-      return {
-        level: 'favorite',
-        bonusHappiness: 7,
-        bonusBond: 3,
-        microMood: 'purr',
-        reactionLine: `Ooh, fresh ${FOOD_LABELS[food]}! Hits the spot!! ⭐`,
-      };
-    }
-    if (food === 'sirloin') {
-      return {
-        level: 'dislike',
-        bonusHappiness: 0,
-        bonusBond: 1,
-        microMood: 'curious',
-        reactionLine: 'Too greasy for me! Fresh mushrooms or berries please~ 😅',
-      };
-    }
-  } else if (archetype === 'cyber') {
-    if (food === 'mushroom' || food === 'sirloin') {
-      return {
-        level: 'favorite',
-        bonusHappiness: 7,
-        bonusBond: 3,
-        microMood: 'bask',
-        reactionLine: `Power surge from ${FOOD_LABELS[food]}! Love it! ⚡`,
-      };
-    }
-    if (food === 'berry') {
-      return {
-        level: 'dislike',
-        bonusHappiness: 0,
-        bonusBond: 1,
-        microMood: 'curious',
-        reactionLine: 'Way too sweet for my taste buds! 😅',
-      };
-    }
-  } else {
-    if (food === 'sirloin') {
-      return {
-        level: 'favorite',
-        bonusHappiness: 6,
-        bonusBond: 2,
-        microMood: 'purr',
-        reactionLine: 'Delicious Prime Sirloin! Feeling spoiled! ⭐',
-      };
-    }
-    if (food === 'mushroom') {
-      return {
-        level: 'dislike',
-        bonusHappiness: 0,
-        bonusBond: 1,
-        microMood: 'curious',
-        reactionLine: 'Ugh, spongy mushrooms?! Next time bring meat or berries! 😅',
-      };
-    }
+  if (spec.favorites.includes(food)) {
+    return {
+      level: 'favorite',
+      bonusHappiness: spec.favBonusHappy,
+      bonusBond: spec.favBonusBond,
+      microMood: spec.favMood,
+      reactionLine: getFavoriteReactionLine(archetype, food),
+    };
+  }
+  if (spec.dislikes.includes(food)) {
+    return {
+      level: 'dislike',
+      bonusHappiness: 0,
+      bonusBond: 1,
+      microMood: 'curious',
+      reactionLine: getDislikeReactionLine(archetype, food),
+    };
   }
 
   return {
@@ -725,39 +986,12 @@ export function getSpeciesFavoriteFoodSummary(
   speciesId: string | undefined,
   species: DigimonSpecies | undefined
 ): { favoriteLabel: string; dislikeLabel: string | null; quirkBadge: string } {
-  const archetype = resolveSpeciesDietaryArchetype(speciesId, species);
-  switch (archetype) {
-    case 'carnivore':
-      return {
-        favoriteLabel: 'Big Meat & Prime Sirloin',
-        dislikeLabel: 'Digi-Mushrooms',
-        quirkBadge: 'Hearty Meat Lover · Sniffs out grills',
-      };
-    case 'botanical':
-      return {
-        favoriteLabel: 'Sweet Digi-Berries',
-        dislikeLabel: 'Heavy Big Meat',
-        quirkBadge: 'Sunbeam Seeker · Loves fruity snacks',
-      };
-    case 'aquatic':
-      return {
-        favoriteLabel: 'Digi-Mushrooms & Berries',
-        dislikeLabel: 'Prime Sirloin',
-        quirkBadge: 'Curious Forager · Loves trail snacks',
-      };
-    case 'cyber':
-      return {
-        favoriteLabel: 'Digi-Mushrooms & Prime Sirloin',
-        dislikeLabel: 'Sweet Digi-Berries',
-        quirkBadge: 'High-Voltage Appetite · Bold palate',
-      };
-    default:
-      return {
-        favoriteLabel: 'Prime Sirloin',
-        dislikeLabel: 'Digi-Mushrooms',
-        quirkBadge: 'Versatile Taster · Dislikes mushrooms',
-      };
-  }
+  const profile = getSpeciesDietaryProfile(speciesId, species);
+  return {
+    favoriteLabel: profile.favoriteLabel,
+    dislikeLabel: profile.dislikeLabel,
+    quirkBadge: profile.quirkBadge,
+  };
 }
 
 export interface FurnitureTapReward {

@@ -144,6 +144,12 @@ import {
   onNativeOverlayStateChanged,
   consumeNativeOverlayEvolution,
   consumeNativeOverlayCareActions,
+  PedometerStatus,
+  getNativePedometerStatus,
+  setNativePedometerEnabled,
+  consumeNativePendingSteps,
+  subscribeNativeSteps,
+  subscribeNativePedometerState,
 } from './utils/nativeOverlay';
 import {
   applyEvolutionToPetState,
@@ -385,6 +391,7 @@ import {
   loadBattleStreak,
   loadFavoritesDiscovery,
   loadMoodDiary,
+  loadPedometerEnabled,
   loadPendulumCharge,
   loadSceneJukeboxPins,
   loadScreenPrefs,
@@ -395,6 +402,7 @@ import {
   recordFavoriteDiscovery,
   recordTrainingStreak,
   recordTravelStop,
+  savePedometerEnabled,
   saveSceneJukeboxPin,
   saveScreenPrefs,
 } from './utils/handheldExtras';
@@ -473,6 +481,10 @@ export default function App() {
   const [isExtrasOpen, setIsExtrasOpen] = useState<boolean>(false);
   const [screenPrefs, setScreenPrefs] = useState<HandheldScreenPrefs>(() => loadScreenPrefs());
   const [stepState, setStepState] = useState<StepCounterState>(() => loadStepState());
+  const [pedometerEnabled, setPedometerEnabled] = useState<boolean>(() => loadPedometerEnabled());
+  const [pedometerBusy, setPedometerBusy] = useState<boolean>(false);
+  const [pedometerStatus, setPedometerStatus] = useState<PedometerStatus | null>(null);
+  const lastWebStepShakeRef = useRef<number>(0);
   const [stampState, setStampState] = useState<StampCardState>(() => loadStampState());
   const [diaryEntries, setDiaryEntries] = useState<MoodDiaryEntry[]>(() => loadMoodDiary());
   const [trainingStreak, setTrainingStreak] = useState<TrainingStreakState>(() => loadTrainingStreak());
@@ -555,6 +567,11 @@ export default function App() {
           sirloinStock: 0,
           mushroomStock: 0,
           berryStock: 0,
+          carrotStock: 0,
+          broccoliStock: 0,
+          bananaStock: 0,
+          melonStock: 0,
+          fishStock: 0,
           recoverySmallStock: 0,
           recoveryMediumStock: 0,
           recoveryLargeStock: 0,
@@ -634,6 +651,11 @@ export default function App() {
       sirloinStock: 0,
       mushroomStock: 0,
       berryStock: 0,
+      carrotStock: 0,
+      broccoliStock: 0,
+      bananaStock: 0,
+      melonStock: 0,
+      fishStock: 0,
       recoverySmallStock: 0,
       recoveryMediumStock: 0,
       recoveryLargeStock: 0,
@@ -934,7 +956,7 @@ export default function App() {
   const [hudAction, setHudAction] = useState<{
     pose: 'standing' | 'eating' | 'happy' | 'flushing';
     nonce: number;
-    eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry';
+    eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish';
     microMood?: SpriteMicroMood;
     speech?: string;
   } | null>(null);
@@ -1987,6 +2009,11 @@ export default function App() {
           care.sirloinUsed > 0 ||
           care.mushroomUsed > 0 ||
           care.berryUsed > 0 ||
+          care.carrotUsed > 0 ||
+          care.broccoliUsed > 0 ||
+          care.bananaUsed > 0 ||
+          care.melonUsed > 0 ||
+          care.fishUsed > 0 ||
           care.vitUsed > 0 ||
           care.praiseCount > 0 ||
           ballPlays > 0 ||
@@ -2001,15 +2028,51 @@ export default function App() {
             const usedSirloin = Math.min(prev.sirloinStock ?? 0, Math.max(0, care.sirloinUsed));
             const usedMushroom = Math.min(prev.mushroomStock ?? 0, Math.max(0, care.mushroomUsed));
             const usedBerry = Math.min(prev.berryStock ?? 0, Math.max(0, care.berryUsed));
-            const totalFoodUsed = usedMeat + usedSirloin + usedMushroom + usedBerry;
+            const usedCarrot = Math.min(prev.carrotStock ?? 0, Math.max(0, care.carrotUsed));
+            const usedBroccoli = Math.min(prev.broccoliStock ?? 0, Math.max(0, care.broccoliUsed));
+            const usedBanana = Math.min(prev.bananaStock ?? 0, Math.max(0, care.bananaUsed));
+            const usedMelon = Math.min(prev.melonStock ?? 0, Math.max(0, care.melonUsed));
+            const usedFish = Math.min(prev.fishStock ?? 0, Math.max(0, care.fishUsed));
+            const totalFoodUsed =
+              usedMeat +
+              usedSirloin +
+              usedMushroom +
+              usedBerry +
+              usedCarrot +
+              usedBroccoli +
+              usedBanana +
+              usedMelon +
+              usedFish;
             const usedVit = Math.min(prev.vitaminStock, Math.max(0, care.vitUsed));
             const praises = Math.max(0, care.praiseCount);
 
             const hungerGain =
-              usedMeat * 25 + usedSirloin * 50 + usedMushroom * 18 + usedBerry * 12;
-            const weightGain = usedMeat * 2 + usedSirloin * 4 + usedMushroom * 1;
-            const foodEnergyGain = usedMushroom * 15;
-            const foodHappyGain = usedMeat * 10 + usedSirloin * 20 + usedBerry * 20;
+              usedMeat * 25 +
+              usedSirloin * 50 +
+              usedMushroom * 18 +
+              usedBerry * 12 +
+              usedCarrot * 14 +
+              usedBroccoli * 16 +
+              usedBanana * 14 +
+              usedMelon * 15 +
+              usedFish * 30;
+            const weightGain = usedMeat * 2 + usedSirloin * 4 + usedMushroom * 1 + usedFish * 2;
+            const foodEnergyGain =
+              usedMushroom * 15 +
+              usedCarrot * 8 +
+              usedBroccoli * 12 +
+              usedBanana * 14 +
+              usedMelon * 8 +
+              usedFish * 10;
+            const foodHappyGain =
+              usedMeat * 10 +
+              usedSirloin * 20 +
+              usedBerry * 20 +
+              usedCarrot * 12 +
+              usedBroccoli * 6 +
+              usedBanana * 16 +
+              usedMelon * 24 +
+              usedFish * 18;
 
             let working: PetState = {
               ...prev,
@@ -2017,6 +2080,11 @@ export default function App() {
               sirloinStock: (prev.sirloinStock ?? 0) - usedSirloin,
               mushroomStock: (prev.mushroomStock ?? 0) - usedMushroom,
               berryStock: (prev.berryStock ?? 0) - usedBerry,
+              carrotStock: (prev.carrotStock ?? 0) - usedCarrot,
+              broccoliStock: (prev.broccoliStock ?? 0) - usedBroccoli,
+              bananaStock: (prev.bananaStock ?? 0) - usedBanana,
+              melonStock: (prev.melonStock ?? 0) - usedMelon,
+              fishStock: (prev.fishStock ?? 0) - usedFish,
               hunger: Math.min(100, prev.hunger + hungerGain),
               weight: prev.weight + weightGain,
               energy: Math.min(100, prev.energy + foodEnergyGain),
@@ -2637,7 +2705,17 @@ export default function App() {
         ? pet.sirloinStock ?? 0
         : food === 'mushroom'
         ? pet.mushroomStock ?? 0
-        : pet.berryStock ?? 0;
+        : food === 'berry'
+        ? pet.berryStock ?? 0
+        : food === 'carrot'
+        ? pet.carrotStock ?? 0
+        : food === 'broccoli'
+        ? pet.broccoliStock ?? 0
+        : food === 'banana'
+        ? pet.bananaStock ?? 0
+        : food === 'melon'
+        ? pet.melonStock ?? 0
+        : pet.fishStock ?? 0;
 
     if (stockCount <= 0) {
       sound.playAlert();
@@ -2647,8 +2725,12 @@ export default function App() {
         showNotification('Out of Prime Sirloin! Defeat Ultimates/Megas in Adventure Mode or visit the Shop.');
       } else if (food === 'mushroom') {
         showNotification('Out of Digi-Mushrooms! Forage in Adventure Mode or visit the Shop.');
-      } else {
+      } else if (food === 'berry') {
         showNotification('Out of Digi-Berries! Forage in Adventure Mode or visit the Shop.');
+      } else if (food === 'fish') {
+        showNotification('Out of Digi-Fish! Catch some in Digital Lake Fishing or visit the Shop.');
+      } else {
+        showNotification(`Out of ${FOOD_LABELS[food]}! Grab a Garden Produce Crate in the Shop.`);
       }
       return { ok: false };
     }
@@ -2699,15 +2781,71 @@ export default function App() {
       });
     }
 
-    const hungerGain = food === 'meat' ? 25 : food === 'sirloin' ? 50 : food === 'mushroom' ? 18 : 12;
-    const weightGain = food === 'meat' ? 2 : food === 'sirloin' ? 4 : food === 'mushroom' ? 1 : 0;
-    const energyGain = food === 'mushroom' ? 15 : 0;
-    const baseHappyGain = food === 'meat' ? 10 : food === 'sirloin' ? 20 : food === 'berry' ? 20 : 0;
+    const hungerGain =
+      food === 'meat'
+        ? 25
+        : food === 'sirloin'
+        ? 50
+        : food === 'mushroom'
+        ? 18
+        : food === 'berry'
+        ? 12
+        : food === 'carrot'
+        ? 14
+        : food === 'broccoli'
+        ? 16
+        : food === 'banana'
+        ? 14
+        : food === 'melon'
+        ? 15
+        : 30;
+    const weightGain =
+      food === 'meat'
+        ? 2
+        : food === 'sirloin'
+        ? 4
+        : food === 'mushroom'
+        ? 1
+        : food === 'fish'
+        ? 2
+        : 0;
+    const energyGain =
+      food === 'mushroom'
+        ? 15
+        : food === 'carrot'
+        ? 8
+        : food === 'broccoli'
+        ? 12
+        : food === 'banana'
+        ? 14
+        : food === 'melon'
+        ? 8
+        : food === 'fish'
+        ? 10
+        : 0;
+    const baseHappyGain =
+      food === 'meat'
+        ? 10
+        : food === 'sirloin'
+        ? 20
+        : food === 'berry'
+        ? 20
+        : food === 'carrot'
+        ? 12
+        : food === 'broccoli'
+        ? 6
+        : food === 'banana'
+        ? 16
+        : food === 'melon'
+        ? 24
+        : food === 'fish'
+        ? 18
+        : 0;
 
     setPet((prev) => {
       const trait = resolvePetHatchTrait(prev);
       const effectiveHungerGain =
-        food === 'meat' || food === 'sirloin'
+        food === 'meat' || food === 'sirloin' || food === 'fish'
           ? Math.round(hungerGain * (1 + trait.foodBonusHungerPct))
           : hungerGain;
       const nextHunger = Math.min(100, prev.hunger + effectiveHungerGain);
@@ -2733,6 +2871,11 @@ export default function App() {
         mushroomStock:
           food === 'mushroom' ? Math.max(0, (prev.mushroomStock ?? 0) - 1) : (prev.mushroomStock ?? 0),
         berryStock: food === 'berry' ? Math.max(0, (prev.berryStock ?? 0) - 1) : (prev.berryStock ?? 0),
+        carrotStock: food === 'carrot' ? Math.max(0, (prev.carrotStock ?? 0) - 1) : (prev.carrotStock ?? 0),
+        broccoliStock: food === 'broccoli' ? Math.max(0, (prev.broccoliStock ?? 0) - 1) : (prev.broccoliStock ?? 0),
+        bananaStock: food === 'banana' ? Math.max(0, (prev.bananaStock ?? 0) - 1) : (prev.bananaStock ?? 0),
+        melonStock: food === 'melon' ? Math.max(0, (prev.melonStock ?? 0) - 1) : (prev.melonStock ?? 0),
+        fishStock: food === 'fish' ? Math.max(0, (prev.fishStock ?? 0) - 1) : (prev.fishStock ?? 0),
         lastFedFood: food,
         hunger: nextHunger,
         weight: prev.weight + weightGain,
@@ -2777,8 +2920,18 @@ export default function App() {
       showNotification('Fed Prime Sirloin (2x Meat)! (+50 Hunger, +4g Weight, +20 Happy)');
     } else if (food === 'mushroom') {
       showNotification('Fed Digi-Mushroom! (+18 Hunger, +15 Energy, +1g Weight)');
-    } else {
+    } else if (food === 'berry') {
       showNotification('Fed sweet Digi-Berry! (+12 Hunger, +20 Happiness)');
+    } else if (food === 'carrot') {
+      showNotification('Fed crisp Digi-Carrot! (+14 Hunger, +8 Energy, +12 Happiness)');
+    } else if (food === 'broccoli') {
+      showNotification('Fed healthy Digi-Broccoli! (+16 Hunger, +12 Energy, +6 Happiness)');
+    } else if (food === 'banana') {
+      showNotification('Fed sunny Digi-Banana! (+14 Hunger, +14 Energy, +16 Happiness)');
+    } else if (food === 'melon') {
+      showNotification('Fed juicy Digi-Melon! (+15 Hunger, +8 Energy, +24 Happiness)');
+    } else {
+      showNotification('Fed fresh Digi-Fish! (+30 Hunger, +10 Energy, +18 Happiness, +2g Weight)');
     }
 
     if (!forcedByScold) {
@@ -2815,6 +2968,26 @@ export default function App() {
 
   const handleFeedBerry = () => {
     handleFeedFood('berry');
+  };
+
+  const handleFeedCarrot = () => {
+    handleFeedFood('carrot');
+  };
+
+  const handleFeedBroccoli = () => {
+    handleFeedFood('broccoli');
+  };
+
+  const handleFeedBanana = () => {
+    handleFeedFood('banana');
+  };
+
+  const handleFeedMelon = () => {
+    handleFeedFood('melon');
+  };
+
+  const handleFeedFish = () => {
+    handleFeedFood('fish');
   };
 
   const handleGiveVitamin = (): { ok: boolean; overused?: boolean } => {
@@ -3712,6 +3885,7 @@ export default function App() {
         bigMeatStock: prev.bigMeatStock + result.meatGain,
         mushroomStock: (prev.mushroomStock ?? 0) + result.mushroomGain,
         berryStock: (prev.berryStock ?? 0) + result.berryGain,
+        fishStock: (prev.fishStock ?? 0) + (result.fishGain ?? 0),
         happiness: Math.min(100, prev.happiness + 6),
         companionSystems: {
           ...(prev.companionSystems || {}),
@@ -3739,10 +3913,10 @@ export default function App() {
     }
     showNotification(
       `🎣 Digital Lake (${result.score} pts): +${displayBits} Bits${
-        result.shardsGain > 0 ? `, +${result.shardsGain} Shards` : ''
-      }${result.coresGain > 0 ? `, +${result.coresGain} Boss Core!` : ''}${
-        result.unlockedSecretBento ? ' · Unlocked Lakefront Sushi Platter!' : ''
-      }`
+        (result.fishGain ?? 0) > 0 ? `, +${result.fishGain} Digi-Fish` : ''
+      }${result.shardsGain > 0 ? `, +${result.shardsGain} Shards` : ''}${
+        result.coresGain > 0 ? `, +${result.coresGain} Boss Core!` : ''
+      }${result.unlockedSecretBento ? ' · Unlocked Lakefront Sushi Platter!' : ''}`
     );
   };
 
@@ -4509,6 +4683,8 @@ export default function App() {
       recovery_max: HEAL_ITEM_SPECS.recovery_max.price,
       sirloin: 1200,
       forage_basket: 1900,
+      fresh_fish: 260,
+      produce_crate: 680,
       training_chip: 6250,
       miracle_elixir: 8750,
       sovereign_core: 17000,
@@ -4532,6 +4708,10 @@ export default function App() {
       purchaseMessage = `Bought ${spec.name} (${spec.tierLabel})! (-${effectiveCost} Bits · Added to Recovery Pouch)`;
     } else if (itemId === 'forage_basket') {
       purchaseMessage = `Bought Trail Ration Crate! (-${effectiveCost} Bits · +2 Digi-Mushrooms & +2 Digi-Berries)`;
+    } else if (itemId === 'fresh_fish') {
+      purchaseMessage = `Bought Fresh Digi-Fish! (-${effectiveCost} Bits · +1 Digi-Fish)`;
+    } else if (itemId === 'produce_crate') {
+      purchaseMessage = `Bought Garden Produce Crate! (-${effectiveCost} Bits · +2 Carrots, Broccoli, Bananas & Melon)`;
     } else if (itemId === 'training_chip') {
       purchaseMessage = `Installed Gym Mastery Chip! (-${effectiveCost} Bits · +6 OFF/DEF, +4 SPD/BRN, +2 Effort, +25 EXP)`;
     } else if (itemId === 'miracle_elixir') {
@@ -4547,6 +4727,11 @@ export default function App() {
       let sirloinStock = prev.sirloinStock ?? 0;
       let mushroomStock = prev.mushroomStock ?? 0;
       let berryStock = prev.berryStock ?? 0;
+      let carrotStock = prev.carrotStock ?? 0;
+      let broccoliStock = prev.broccoliStock ?? 0;
+      let bananaStock = prev.bananaStock ?? 0;
+      let melonStock = prev.melonStock ?? 0;
+      let fishStock = prev.fishStock ?? 0;
       let recoverySmallStock = prev.recoverySmallStock ?? 0;
       let recoveryMediumStock = prev.recoveryMediumStock ?? 0;
       let recoveryLargeStock = prev.recoveryLargeStock ?? 0;
@@ -4577,6 +4762,13 @@ export default function App() {
       } else if (itemId === 'forage_basket') {
         mushroomStock += 2;
         berryStock += 2;
+      } else if (itemId === 'fresh_fish') {
+        fishStock += 1;
+      } else if (itemId === 'produce_crate') {
+        carrotStock += 2;
+        broccoliStock += 2;
+        bananaStock += 2;
+        melonStock += 2;
       } else if (itemId === 'recovery_small') {
         recoverySmallStock += 1;
       } else if (itemId === 'recovery_medium') {
@@ -4643,6 +4835,11 @@ export default function App() {
         sirloinStock,
         mushroomStock,
         berryStock,
+        carrotStock,
+        broccoliStock,
+        bananaStock,
+        melonStock,
+        fishStock,
         recoverySmallStock,
         recoveryMediumStock,
         recoveryLargeStock,
@@ -5775,10 +5972,10 @@ export default function App() {
     }
   };
 
-  const handleAddSteps = (delta: number) => {
+  const handleAddSteps = (delta: number, opts?: { silent?: boolean }) => {
     const res = addSteps(delta);
     setStepState(res.next);
-    if (res.unlockedMilestone) {
+    if (res.unlockedMilestone && !opts?.silent) {
       const m = res.unlockedMilestone;
       setPet((prev) => ({
         ...prev,
@@ -5787,8 +5984,146 @@ export default function App() {
       }));
       sound.playHappy();
       showNotification(`👟 Step Milestone "${m.label}"! +${m.bits} Bits & +${m.bond} Bond!`);
+    } else if (res.unlockedMilestone) {
+      const m = res.unlockedMilestone;
+      setPet((prev) => ({
+        ...prev,
+        digiBits: prev.digiBits + m.bits,
+        tamerProfile: bumpBondScore(prev.tamerProfile, m.bond, Date.now()),
+      }));
     }
   };
+
+  const handleAddStepsRef = useRef(handleAddSteps);
+  handleAddStepsRef.current = handleAddSteps;
+
+  const handleTogglePedometer = async (nextEnabled: boolean) => {
+    if (pedometerBusy) return;
+    setPedometerBusy(true);
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const partnerName = petRef.current.nickname?.trim() || currentSpecies?.name || 'Partner';
+        const status = await setNativePedometerEnabled(nextEnabled, partnerName);
+        if (status) {
+          setPedometerStatus(status);
+          setPedometerEnabled(status.enabled);
+          savePedometerEnabled(status.enabled);
+          if (status.permissionRequired) {
+            showNotification('Grant Physical Activity permission to count steps in the background.');
+          } else if (nextEnabled && status.enabled) {
+            sound.playHappy();
+            showNotification('👟 Background pedometer ON! Counts steps even when closed.');
+          } else if (!nextEnabled) {
+            showNotification('👟 Background pedometer turned off.');
+          } else if (!status.available) {
+            showNotification('No step or motion sensor found on this device.');
+          }
+        }
+        return;
+      }
+
+      if (nextEnabled) {
+        try {
+          const dme = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> };
+          if (typeof dme?.requestPermission === 'function') {
+            const res = await dme.requestPermission();
+            if (res !== 'granted') {
+              showNotification('Motion sensor permission was denied.');
+              return;
+            }
+          }
+        } catch {}
+        setPedometerEnabled(true);
+        savePedometerEnabled(true);
+        sound.playHappy();
+        showNotification('👟 Pedometer ON! Counts steps/shakes while app is open.');
+      } else {
+        setPedometerEnabled(false);
+        savePedometerEnabled(false);
+        showNotification('👟 Pedometer turned off.');
+      }
+    } finally {
+      setPedometerBusy(false);
+    }
+  };
+
+  // Native background pedometer sync (startup, resume, live updates, notification stop)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let disposed = false;
+    let syncing = false;
+
+    const syncNativeSteps = async (announceReturn: boolean) => {
+      if (syncing || disposed) return;
+      syncing = true;
+      try {
+        const status = await getNativePedometerStatus();
+        if (disposed) return;
+        if (status) {
+          setPedometerStatus(status);
+          setPedometerEnabled(status.enabled);
+          savePedometerEnabled(status.enabled);
+        }
+        const pending = await consumeNativePendingSteps();
+        if (disposed || !pending) return;
+        if (pending.delta > 0) {
+          handleAddStepsRef.current(pending.delta);
+          if (announceReturn && pending.delta >= 5) {
+            showNotification(`👟 Welcome back! +${pending.delta} steps counted while away!`);
+          }
+        }
+      } finally {
+        syncing = false;
+      }
+    };
+
+    void syncNativeSteps(true);
+
+    const unsubSteps = subscribeNativeSteps(() => {
+      void syncNativeSteps(false);
+    });
+    const unsubState = subscribeNativePedometerState((enabled) => {
+      setPedometerEnabled(enabled);
+      savePedometerEnabled(enabled);
+      setPedometerStatus((prev) => (prev ? { ...prev, enabled } : prev));
+    });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncNativeSteps(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncNativeSteps(false);
+      }
+    }, 10000);
+
+    return () => {
+      disposed = true;
+      unsubSteps();
+      unsubState();
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(pollId);
+    };
+  }, []);
+
+  // Web/browser foreground accelerometer listener (stays active even after closing the modal)
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() || !pedometerEnabled) return;
+    const handleMotion = (e: DeviceMotionEvent) => {
+      const acc = e.accelerationIncludingGravity;
+      if (!acc) return;
+      const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
+      const now = Date.now();
+      if (mag > 14.5 && now - lastWebStepShakeRef.current > 360) {
+        lastWebStepShakeRef.current = now;
+        handleAddStepsRef.current(1);
+      }
+    };
+    window.addEventListener('devicemotion', handleMotion);
+    return () => window.removeEventListener('devicemotion', handleMotion);
+  }, [pedometerEnabled]);
 
   const handleClaimDailyStamp = () => {
     const res = claimTodayStamp();
@@ -8426,6 +8761,11 @@ export default function App() {
         onFeedSirloin={handleFeedSirloin}
         onFeedMushroom={handleFeedMushroom}
         onFeedBerry={handleFeedBerry}
+        onFeedCarrot={handleFeedCarrot}
+        onFeedBroccoli={handleFeedBroccoli}
+        onFeedBanana={handleFeedBanana}
+        onFeedMelon={handleFeedMelon}
+        onFeedFish={handleFeedFish}
         onGiveVitamin={handleGiveVitamin}
         onUseRecoveryItem={handleUseRecoveryItem}
         onEquipSpecialItem={handleEquipSpecialItem}
@@ -8715,6 +9055,10 @@ export default function App() {
         battleStreak={battleStreak}
         trainingStreakCount={trainingStreak.count}
         favoritesDiscovery={favoritesDiscovery}
+        pedometerEnabled={pedometerEnabled}
+        pedometerBusy={pedometerBusy}
+        pedometerStatus={pedometerStatus}
+        onTogglePedometer={handleTogglePedometer}
       />
 
       <SoundTestModal

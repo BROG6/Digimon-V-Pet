@@ -1394,7 +1394,22 @@ export function buildNativeOverlayPayload(params: {
     sirloinStock: Math.max(0, Math.round(Number(pet.sirloinStock) || 0)),
     mushroomStock: Math.max(0, Math.round(Number(pet.mushroomStock) || 0)),
     berryStock: Math.max(0, Math.round(Number(pet.berryStock) || 0)),
-    lastFedFood: pet.lastFedFood || 'meat',
+    carrotStock: Math.max(0, Math.round(Number(pet.carrotStock) || 0)),
+    broccoliStock: Math.max(0, Math.round(Number(pet.broccoliStock) || 0)),
+    bananaStock: Math.max(0, Math.round(Number(pet.bananaStock) || 0)),
+    melonStock: Math.max(0, Math.round(Number(pet.melonStock) || 0)),
+    fishStock: Math.max(0, Math.round(Number(pet.fishStock) || 0)),
+    lastFedFood:
+      pet.lastFedFood === 'sirloin' ||
+      pet.lastFedFood === 'mushroom' ||
+      pet.lastFedFood === 'berry' ||
+      pet.lastFedFood === 'carrot' ||
+      pet.lastFedFood === 'broccoli' ||
+      pet.lastFedFood === 'banana' ||
+      pet.lastFedFood === 'melon' ||
+      pet.lastFedFood === 'fish'
+        ? pet.lastFedFood
+        : 'meat',
     vitaminStock: Math.max(0, Math.round(Number(pet.vitaminStock) || 0)),
     stage: pet.stage,
     isFrozen: Boolean(pet.isFrozen),

@@ -7,7 +7,18 @@ import {
 } from '../utils/battleSpiritSprites';
 import { NEW_DIGIMON_SPRITES, SpriteFrame } from '../utils/newDigimonSprites';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
-import { PixelBerryIcon, PixelMeatIcon, PixelMushroomIcon, PixelSirloinIcon, PixelVitaminIcon } from './PixelItemIcons';
+import {
+  PixelBananaIcon,
+  PixelBerryIcon,
+  PixelBroccoliIcon,
+  PixelCarrotIcon,
+  PixelFishIcon,
+  PixelMeatIcon,
+  PixelMelonIcon,
+  PixelMushroomIcon,
+  PixelSirloinIcon,
+  PixelVitaminIcon,
+} from './PixelItemIcons';
 import { PartnerAuraLayer } from './PartnerAuraLayer';
 
 // Cached HTMLImageElement loader so spritesheet frames blit onto native-pixel canvases
@@ -425,7 +436,7 @@ interface DigimonSpriteProps {
     | 'hatch'
     | 'dead';
   pose?: DigimonPose;
-  eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry';
+  eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish';
   isCracking?: boolean;
   scale?: number;
   facing?: 'left' | 'right';
@@ -1428,6 +1439,16 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                 <PixelMushroomIcon className="w-6 h-6" />
               ) : eatItem === 'berry' ? (
                 <PixelBerryIcon className="w-6 h-6" />
+              ) : eatItem === 'carrot' ? (
+                <PixelCarrotIcon className="w-6 h-6" />
+              ) : eatItem === 'broccoli' ? (
+                <PixelBroccoliIcon className="w-6 h-6" />
+              ) : eatItem === 'banana' ? (
+                <PixelBananaIcon className="w-6 h-6" />
+              ) : eatItem === 'melon' ? (
+                <PixelMelonIcon className="w-6 h-6" />
+              ) : eatItem === 'fish' ? (
+                <PixelFishIcon className="w-7 h-7" />
               ) : (
                 <PixelMeatIcon
                   biteStage={eatBeat === 0 ? 0 : eatBeat === 1 ? 1 : eatBeat === 2 ? 2 : 3}

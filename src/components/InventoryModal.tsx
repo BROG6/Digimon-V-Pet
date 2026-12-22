@@ -30,14 +30,20 @@ import {
 import { DigimonSprite } from './DigimonSprite';
 import { DigiKitchenScene, PixelBentoDishIcon } from './DigiKitchenScene';
 import {
+  PixelBananaIcon,
   PixelBerryIcon,
+  PixelBroccoliIcon,
+  PixelCarrotIcon,
+  PixelFishIcon,
   PixelMeatIcon,
+  PixelMelonIcon,
   PixelMushroomIcon,
   PixelRecoveryDiskIcon,
   PixelSirloinIcon,
   PixelVitaminIcon,
 } from './PixelItemIcons';
 import { sound, triggerHaptic } from '../utils/audio';
+import { FoodKind, getSpeciesDietaryProfile } from '../utils/livingCompanion';
 
 interface InventoryModalProps {
   isOpen: boolean;
@@ -47,6 +53,11 @@ interface InventoryModalProps {
   onFeedSirloin: () => void;
   onFeedMushroom: () => void;
   onFeedBerry: () => void;
+  onFeedCarrot?: () => void;
+  onFeedBroccoli?: () => void;
+  onFeedBanana?: () => void;
+  onFeedMelon?: () => void;
+  onFeedFish?: () => void;
   onGiveVitamin: () => void;
   onUseRecoveryItem: (tier: HealItemTier) => void;
   onEquipSpecialItem: (itemId: SpecialItemId | null) => void;
@@ -63,6 +74,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onFeedSirloin,
   onFeedMushroom,
   onFeedBerry,
+  onFeedCarrot,
+  onFeedBroccoli,
+  onFeedBanana,
+  onFeedMelon,
+  onFeedFish,
   onGiveVitamin,
   onUseRecoveryItem,
   onEquipSpecialItem,
@@ -88,10 +104,16 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   const sirloinStock = pet.sirloinStock ?? 0;
   const mushroomStock = pet.mushroomStock ?? 0;
   const berryStock = pet.berryStock ?? 0;
+  const carrotStock = pet.carrotStock ?? 0;
+  const broccoliStock = pet.broccoliStock ?? 0;
+  const bananaStock = pet.bananaStock ?? 0;
+  const melonStock = pet.melonStock ?? 0;
+  const fishStock = pet.fishStock ?? 0;
   const weightClass = getWeightClass(pet.weight ?? 15, pet.stage);
   const { buff: activeMealBuff } = getActiveMealBuffBonuses(pet);
 
   const currentSpecies = DIGIMON_DATABASE[pet.currentSpeciesId];
+  const dietaryProfile = getSpeciesDietaryProfile(pet.currentSpeciesId, currentSpecies);
   const maxHp = getEffectiveBattleStats(pet, currentSpecies).maxHp;
   const currentHp = getEffectivePetCurrentHp(pet, maxHp);
 
@@ -144,7 +166,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
     {
       id: 'berry',
       name: 'Digi-Berry',
-      tag: 'Sweet Treat',
+      tag: 'Sweet Fruit',
       effect: '+12 Hunger · +20 Happiness',
       sourceHint: 'Found on Adventure trails & random battle drops',
       stock: berryStock,
@@ -153,6 +175,71 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       buttonClass: 'bg-pink-400 hover:bg-pink-300 text-slate-950',
       actionLabel: 'FEED',
       onUse: onFeedBerry,
+    },
+    {
+      id: 'fish',
+      name: 'Digi-Fish',
+      tag: 'Lake Catch',
+      effect: '+30 Hunger · +10 Energy · +18 Happiness · +2g Weight',
+      sourceHint: 'Digital Lake Fishing & Digi-Shop',
+      stock: fishStock,
+      icon: <PixelFishIcon className="w-8 h-8" />,
+      borderClass: 'border-sky-500/40',
+      buttonClass: 'bg-sky-400 hover:bg-sky-300 text-slate-950',
+      actionLabel: 'FEED',
+      onUse: () => onFeedFish?.(),
+    },
+    {
+      id: 'carrot',
+      name: 'Digi-Carrot',
+      tag: 'Crisp Veggie',
+      effect: '+14 Hunger · +8 Energy · +12 Happiness',
+      sourceHint: 'Garden Produce Crate in Digi-Shop',
+      stock: carrotStock,
+      icon: <PixelCarrotIcon className="w-8 h-8" />,
+      borderClass: 'border-orange-500/40',
+      buttonClass: 'bg-orange-400 hover:bg-orange-300 text-slate-950',
+      actionLabel: 'FEED',
+      onUse: () => onFeedCarrot?.(),
+    },
+    {
+      id: 'broccoli',
+      name: 'Digi-Broccoli',
+      tag: 'Healthy Veggie',
+      effect: '+16 Hunger · +12 Energy · +6 Happiness',
+      sourceHint: 'Garden Produce Crate in Digi-Shop',
+      stock: broccoliStock,
+      icon: <PixelBroccoliIcon className="w-8 h-8" />,
+      borderClass: 'border-green-500/40',
+      buttonClass: 'bg-green-400 hover:bg-green-300 text-slate-950',
+      actionLabel: 'FEED',
+      onUse: () => onFeedBroccoli?.(),
+    },
+    {
+      id: 'banana',
+      name: 'Digi-Banana',
+      tag: 'Energy Fruit',
+      effect: '+14 Hunger · +14 Energy · +16 Happiness',
+      sourceHint: 'Garden Produce Crate in Digi-Shop',
+      stock: bananaStock,
+      icon: <PixelBananaIcon className="w-8 h-8" />,
+      borderClass: 'border-yellow-500/40',
+      buttonClass: 'bg-yellow-400 hover:bg-yellow-300 text-slate-950',
+      actionLabel: 'FEED',
+      onUse: () => onFeedBanana?.(),
+    },
+    {
+      id: 'melon',
+      name: 'Digi-Melon',
+      tag: 'Juicy Fruit',
+      effect: '+15 Hunger · +8 Energy · +24 Happiness',
+      sourceHint: 'Garden Produce Crate in Digi-Shop',
+      stock: melonStock,
+      icon: <PixelMelonIcon className="w-8 h-8" />,
+      borderClass: 'border-rose-400/40',
+      buttonClass: 'bg-rose-400 hover:bg-rose-300 text-slate-950',
+      actionLabel: 'FEED',
+      onUse: () => onFeedMelon?.(),
     },
     {
       id: 'vitamin',
@@ -352,11 +439,28 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                 </div>
               </div>
 
-              <div className="font-pixel text-[9px] text-amber-300 px-1 pt-2">
-                FOOD &amp; VITAMINS
+              <div className="px-1 pt-2 space-y-1">
+                <div className="font-pixel text-[9px] text-amber-300">
+                  FOOD &amp; VITAMINS
+                </div>
+                {pet.stage !== 'egg' && !pet.isDead && (
+                  <p className="text-[11px] font-chakra text-slate-300 leading-snug">
+                    <span className="text-amber-300 font-bold">Loves:</span> {dietaryProfile.favoriteLabel}
+                    {dietaryProfile.dislikeLabel && (
+                      <>
+                        <span className="text-slate-600 mx-1.5">·</span>
+                        <span className="text-rose-300 font-bold">Dislikes:</span> {dietaryProfile.dislikeLabel}
+                      </>
+                    )}
+                  </p>
+                )}
               </div>
 
-              {consumables.map((item) => (
+              {consumables.map((item) => {
+                const isFood = item.id !== 'vitamin';
+                const isFav = isFood && dietaryProfile.favorites.includes(item.id as FoodKind);
+                const isDislike = isFood && dietaryProfile.dislikes.includes(item.id as FoodKind);
+                return (
                 <div
                   key={item.id}
                   className={`p-3.5 bg-slate-950/85 border ${item.borderClass} rounded-2xl flex items-center justify-between gap-3`}
@@ -366,13 +470,23 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       {item.icon}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <h4 className="font-chakra font-bold text-white text-sm sm:text-base">
                           {item.name}
                         </h4>
                         <span className="text-[10px] font-chakra font-semibold px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">
                           {item.tag}
                         </span>
+                        {isFav && (
+                          <span className="text-[9px] font-pixel px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200">
+                            ★ LOVES
+                          </span>
+                        )}
+                        {isDislike && (
+                          <span className="text-[9px] font-pixel px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200">
+                            DISLIKES
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-emerald-300 font-chakra font-semibold mt-0.5">
                         {item.effect}
@@ -399,7 +513,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </>
           )}
 

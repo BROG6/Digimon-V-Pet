@@ -7,6 +7,11 @@ import {
   PixelSirloinIcon,
   PixelMushroomIcon,
   PixelBerryIcon,
+  PixelCarrotIcon,
+  PixelBroccoliIcon,
+  PixelBananaIcon,
+  PixelMelonIcon,
+  PixelFishIcon,
   PixelVitaminIcon,
   PixelPoopIcon,
 } from './PixelItemIcons';
@@ -100,7 +105,7 @@ interface DigiviceHUDProps {
   externalAction?: {
     pose: DigimonPose | 'flushing';
     nonce: number;
-    eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry';
+    eatItem?: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish';
     microMood?: SpriteMicroMood;
     speech?: string;
   } | null;
@@ -741,7 +746,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [internalPose, setInternalPose] = useState<DigimonPose>('standing');
   const [suppressLeftTransition, setSuppressLeftTransition] = useState<boolean>(false);
-  const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry'>('meat');
+  const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish'>('meat');
   const [isFlushing, setIsFlushing] = useState<boolean>(false);
   const [flushKey, setFlushKey] = useState<number>(0);
   const [flushedPoopCount, setFlushedPoopCount] = useState<number>(0);
@@ -937,12 +942,27 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   // Active shell theme
   const currentShell = SHELL_STYLES[shellIndex];
 
-  const FOOD_ORDER: FoodKind[] = ['meat', 'sirloin', 'mushroom', 'berry'];
+  const FOOD_ORDER: FoodKind[] = [
+    'meat',
+    'sirloin',
+    'fish',
+    'mushroom',
+    'carrot',
+    'broccoli',
+    'berry',
+    'banana',
+    'melon',
+  ];
   const getFoodStock = (food: FoodKind): number => {
     if (food === 'meat') return pet.bigMeatStock ?? 0;
     if (food === 'sirloin') return pet.sirloinStock ?? 0;
     if (food === 'mushroom') return pet.mushroomStock ?? 0;
-    return pet.berryStock ?? 0;
+    if (food === 'berry') return pet.berryStock ?? 0;
+    if (food === 'carrot') return pet.carrotStock ?? 0;
+    if (food === 'broccoli') return pet.broccoliStock ?? 0;
+    if (food === 'banana') return pet.bananaStock ?? 0;
+    if (food === 'melon') return pet.melonStock ?? 0;
+    return pet.fishStock ?? 0;
   };
   const stockedFoods = FOOD_ORDER.filter((f) => getFoodStock(f) > 0);
   const handleCycleFood = () => {
@@ -1381,7 +1401,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     };
   }, [keyboardActive]);
 
-  const playPoseSequence = (pose: DigimonPose | 'flushing', eatItem: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' = 'meat') => {
+  const playPoseSequence = (pose: DigimonPose | 'flushing', eatItem: 'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish' = 'meat') => {
     clearExitTimers();
     setIsExitingAway(false);
     setExitBubbleText(null);
@@ -3123,7 +3143,17 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     ? 'SIRLOIN'
                     : selectedFood === 'mushroom'
                     ? 'SHROOM'
-                    : 'BERRY';
+                    : selectedFood === 'berry'
+                    ? 'BERRY'
+                    : selectedFood === 'carrot'
+                    ? 'CARROT'
+                    : selectedFood === 'broccoli'
+                    ? 'BROCC'
+                    : selectedFood === 'banana'
+                    ? 'BANANA'
+                    : selectedFood === 'melon'
+                    ? 'MELON'
+                    : 'FISH';
                 return (
                   <div className="relative z-20 flex-1 flex flex-col items-center justify-center gap-1 bg-slate-950/90 rounded border border-slate-700 px-2 py-1.5">
                     <div className="w-full flex items-center justify-between gap-1">
@@ -3148,6 +3178,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                         {selectedFood === 'sirloin' && <PixelSirloinIcon className="w-5 h-5" />}
                         {selectedFood === 'mushroom' && <PixelMushroomIcon className="w-5 h-5" />}
                         {selectedFood === 'berry' && <PixelBerryIcon className="w-5 h-5" />}
+                        {selectedFood === 'carrot' && <PixelCarrotIcon className="w-5 h-5" />}
+                        {selectedFood === 'broccoli' && <PixelBroccoliIcon className="w-5 h-5" />}
+                        {selectedFood === 'banana' && <PixelBananaIcon className="w-5 h-5" />}
+                        {selectedFood === 'melon' && <PixelMelonIcon className="w-5 h-5" />}
+                        {selectedFood === 'fish' && <PixelFishIcon className="w-5 h-5" />}
                         <span className="text-[6.5px] font-pixel text-white mt-0.5">
                           {shortFoodName} ({foodStock})
                         </span>

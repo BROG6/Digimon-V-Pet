@@ -1,4 +1,5 @@
 import type { JukeboxTrackId } from '../types/digimon';
+import { getSpeciesSignatureFavoriteFood } from './livingCompanion';
 
 export type SeasonalOverlayMode = 'auto' | 'none' | 'spring' | 'summer' | 'autumn' | 'winter';
 
@@ -179,6 +180,22 @@ export function addSteps(delta: number): {
     localStorage.setItem(KEY_STEPS, JSON.stringify(next));
   } catch {}
   return { next, unlockedMilestone };
+}
+
+const KEY_PEDOMETER_ENABLED = 'digipet_pedometer_enabled';
+
+export function loadPedometerEnabled(): boolean {
+  try {
+    return localStorage.getItem(KEY_PEDOMETER_ENABLED) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function savePedometerEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(KEY_PEDOMETER_ENABLED, enabled ? 'true' : 'false');
+  } catch {}
 }
 
 export function loadStampState(): StampCardState {
@@ -528,9 +545,7 @@ export function rollMorningDream(speciesName: string): { isNew: boolean; dream: 
 }
 
 // ------------------------------------------------------------------
-// Favorite Food & Favorite Scene Discovery per species
-// ------------------------------------------------------------------
-const FAV_FOOD_POOL = ['meat', 'sirloin', 'mushroom', 'berry', 'vitamin'] as const;
+// Favorite scene pool per species (favorite food now derives from livingCompanion dietary profiles)
 const FAV_SCENE_POOL = [
   'classic',
   'ancient-forest',
@@ -551,9 +566,10 @@ export function hashSpeciesKey(speciesId: string): number {
 }
 
 export function getSpeciesFavorites(speciesId: string): { food: string; sceneId: string } {
-  const h = hashSpeciesKey(speciesId || 'agumon');
+  const safeId = speciesId || 'agumon';
+  const h = hashSpeciesKey(safeId);
   return {
-    food: FAV_FOOD_POOL[h % FAV_FOOD_POOL.length],
+    food: getSpeciesSignatureFavoriteFood(safeId, h),
     sceneId: FAV_SCENE_POOL[(h >> 3) % FAV_SCENE_POOL.length],
   };
 }

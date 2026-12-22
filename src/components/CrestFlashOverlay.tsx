@@ -1,24 +1,29 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { CrestType } from '../types/digimon';
 import { sound } from '../utils/audio';
 
 const CREST_META: Record<string, { label: string; color: string; glow: string }> = {
-  courage: { label: 'CREST OF COURAGE', color: '#fb923c', glow: 'rgba(251,146,60,0.65)' },
-  friendship: { label: 'CREST OF FRIENDSHIP', color: '#38bdf8', glow: 'rgba(56,189,248,0.65)' },
-  love: { label: 'CREST OF LOVE', color: '#f43f5e', glow: 'rgba(244,63,94,0.65)' },
-  knowledge: { label: 'CREST OF KNOWLEDGE', color: '#c084fc', glow: 'rgba(192,132,252,0.65)' },
-  sincerity: { label: 'CREST OF SINCERITY', color: '#4ade80', glow: 'rgba(74,222,128,0.65)' },
-  reliability: { label: 'CREST OF RELIABILITY', color: '#94a3b8', glow: 'rgba(148,163,184,0.65)' },
-  hope: { label: 'CREST OF HOPE', color: '#facc15', glow: 'rgba(250,204,21,0.65)' },
-  light: { label: 'CREST OF LIGHT', color: '#f472b6', glow: 'rgba(244,114,182,0.65)' },
-  kindness: { label: 'CREST OF KINDNESS', color: '#34d399', glow: 'rgba(52,211,153,0.65)' },
-  miracles: { label: 'CREST OF MIRACLES', color: '#fbbf24', glow: 'rgba(251,191,36,0.7)' },
+  courage: { label: 'CREST OF COURAGE', color: '#fb923c', glow: 'rgba(251,146,60,0.45)' },
+  friendship: { label: 'CREST OF FRIENDSHIP', color: '#38bdf8', glow: 'rgba(56,189,248,0.45)' },
+  love: { label: 'CREST OF LOVE', color: '#f43f5e', glow: 'rgba(244,63,94,0.45)' },
+  knowledge: { label: 'CREST OF KNOWLEDGE', color: '#c084fc', glow: 'rgba(192,132,252,0.45)' },
+  sincerity: { label: 'CREST OF SINCERITY', color: '#4ade80', glow: 'rgba(74,222,128,0.45)' },
+  reliability: { label: 'CREST OF RELIABILITY', color: '#94a3b8', glow: 'rgba(148,163,184,0.45)' },
+  hope: { label: 'CREST OF HOPE', color: '#facc15', glow: 'rgba(250,204,21,0.45)' },
+  light: { label: 'CREST OF LIGHT', color: '#f472b6', glow: 'rgba(244,114,182,0.45)' },
+  kindness: { label: 'CREST OF KINDNESS', color: '#34d399', glow: 'rgba(52,211,153,0.45)' },
+  miracles: { label: 'CREST OF MIRACLES', color: '#fbbf24', glow: 'rgba(251,191,36,0.5)' },
 };
 
 const PixelCrestEmblem: React.FC<{ crest: string; color: string }> = ({ crest, color }) => {
   return (
-    <svg viewBox="0 0 32 32" className="w-24 h-24 sm:w-28 sm:h-28 drop-shadow-[0_0_18px_rgba(255,255,255,0.65)]" shapeRendering="crispEdges">
+    <svg
+      viewBox="0 0 32 32"
+      className="w-24 h-24 sm:w-28 sm:h-28 drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]"
+      shapeRendering="crispEdges"
+    >
       {crest === 'courage' ? (
         <g fill={color}>
           <circle cx="16" cy="16" r="5" />
@@ -56,7 +61,7 @@ const PixelCrestEmblem: React.FC<{ crest: string; color: string }> = ({ crest, c
       ) : (
         <g fill={color}>
           <polygon points="16,3 27,16 16,29 5,16" />
-          <polygon points="16,9 21,16 16,23 11,16" fill="#ffffff" opacity="0.8" />
+          <polygon points="16,9 21,16 16,23 11,16" fill="#ffffff" opacity="0.9" />
         </g>
       )}
     </svg>
@@ -81,49 +86,59 @@ export const CrestFlashOverlay: React.FC<CrestFlashOverlayProps> = ({
   onComplete,
 }) => {
   const meta = CREST_META[crest] || CREST_META.courage;
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     if (!visible) return;
     sound.playEvolution();
     const timer = window.setTimeout(() => {
-      onComplete();
-    }, isMega ? 1850 : 1450);
+      onCompleteRef.current();
+    }, isMega ? 1650 : 1300);
     return () => window.clearTimeout(timer);
-  }, [visible, isMega, onComplete]);
+  }, [visible, isMega]);
 
-  return (
+  const durationSec = isMega ? 1.6 : 1.25;
+
+  const overlay = (
     <AnimatePresence>
       {visible && (
         <motion.div
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          animate={{ opacity: [0, 1, 1, 0] }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-[220] flex flex-col items-center justify-center pointer-events-none bg-slate-950/90 backdrop-blur-sm"
+          transition={{ duration: durationSec, times: [0, 0.14, 0.78, 1], ease: 'easeOut' }}
+          onClick={() => onCompleteRef.current()}
+          className="fixed inset-0 z-[220] flex flex-col items-center justify-center cursor-pointer bg-[radial-gradient(circle_at_center,rgba(2,6,23,0.45)_0%,rgba(2,6,23,0.72)_100%)]"
         >
           <motion.div
-            initial={{ scale: 0.3, rotate: -20, opacity: 0 }}
-            animate={{ scale: [0.3, 1.25, 1.05, 1.4], rotate: [0, 8, -4, 0], opacity: [0, 1, 1, 0] }}
-            transition={{ duration: isMega ? 1.8 : 1.4, times: [0, 0.35, 0.72, 1] }}
-            className="flex flex-col items-center gap-3"
+            initial={{ scale: 0.45, rotate: -14, opacity: 0 }}
+            animate={{
+              scale: [0.45, 1.15, 1.0, 1.18],
+              rotate: [0, 5, -2, 0],
+              opacity: [0, 1, 1, 0],
+            }}
+            transition={{ duration: durationSec, times: [0, 0.28, 0.74, 1], ease: 'easeOut' }}
+            className="flex flex-col items-center gap-3 px-6 py-5 rounded-3xl bg-slate-950/70 border-2 shadow-2xl"
+            style={{
+              borderColor: meta.color,
+              boxShadow: `0 0 28px 2px ${meta.glow}, 0 12px 36px rgba(0,0,0,0.75)`,
+            }}
           >
-            <div
-              className="p-6 rounded-full"
-              style={{ boxShadow: `0 0 80px 24px ${meta.glow}` }}
-            >
+            <div className="p-3 rounded-full bg-slate-950/60 border border-white/15">
               <PixelCrestEmblem crest={crest} color={meta.color} />
             </div>
-            <div className="font-pixel text-[10px] tracking-[0.25em] uppercase text-white/90">
+            <div className="font-pixel text-[10px] tracking-[0.22em] uppercase text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
               {meta.label}
             </div>
             <div
-              className="font-pixel text-lg sm:text-2xl font-bold tracking-wider uppercase text-center px-4"
+              className="font-pixel text-lg sm:text-2xl font-bold tracking-wider uppercase text-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
               style={{ color: isMega ? '#fde047' : meta.color }}
             >
               {headline}
             </div>
             {subline && (
-              <div className="font-chakra text-sm sm:text-base font-bold text-white/95 tracking-wide">
+              <div className="font-chakra text-sm sm:text-base font-bold text-white tracking-wide text-center drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
                 {subline}
               </div>
             )}
@@ -132,4 +147,7 @@ export const CrestFlashOverlay: React.FC<CrestFlashOverlayProps> = ({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return overlay;
+  return createPortal(overlay, document.body);
 };

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useAnimationControls } from 'motion/react';
 import { PetState, DigimonSpecies, FurnitureItem, JukeboxTrackId, RoomWeatherTheme, ScrapbookCardEntry, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
 import { getActivePartnerAura } from '../utils/companionAddons';
@@ -609,6 +609,22 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const [digimonAction, setDigimonAction] = useState<'walk' | 'idle' | 'happy' | 'sit' | 'sleep'>('idle');
   const [roomMicroMood, setRoomMicroMood] = useState<SpriteMicroMood | null>(null);
   const [roomThought, setRoomThought] = useState<string | null>(null);
+  const [roomTapParticles, setRoomTapParticles] = useState<
+    Array<{
+      id: number;
+      kind: 'heart' | 'sparkle' | 'star' | 'note' | 'zzz' | 'puff';
+      startX: number;
+      startY: number;
+      dx: number;
+      dy: number;
+      rotate: number;
+      color: string;
+      scale: number;
+      delay: number;
+      duration: number;
+    }>
+  >([]);
+  const tapBounceControls = useAnimationControls();
   const [activeFurnitureInstanceId, setActiveFurnitureInstanceId] = useState<string | null>(null);
   const [ambientMuted, setAmbientMuted] = useState<boolean>(() => sound.getAmbientMuted());
   const [roomBall, setRoomBall] = useState<{
@@ -678,6 +694,13 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   const roomPokeTimesRef = useRef<number[]>([]);
   const roomLastRubRef = useRef<number>(0);
   const roomSuppressClickRef = useRef<boolean>(false);
+  const roomTapParticleSeqRef = useRef<number>(0);
+  const roomTapTimersRef = useRef<number[]>([]);
+  const roomTapActionTimerRef = useRef<number | null>(null);
+  const roomLastTapThoughtAtRef = useRef<number>(0);
+  const roomLastTapBondAtRef = useRef<number>(0);
+  const roomTapThoughtIdxRef = useRef<number>(0);
+  const roomTapSoundFlipRef = useRef<boolean>(false);
   const roomGestureRef = useRef<{
     active: boolean;
     startX: number;
@@ -730,6 +753,9 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       if (roomMicroTimerRef.current) window.clearTimeout(roomMicroTimerRef.current);
       if (roomThoughtTimerRef.current) window.clearTimeout(roomThoughtTimerRef.current);
       if (floorWalkTimerRef.current) window.clearTimeout(floorWalkTimerRef.current);
+      if (roomTapActionTimerRef.current) window.clearTimeout(roomTapActionTimerRef.current);
+      roomTapTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+      roomTapTimersRef.current = [];
       sound.stopRoomAmbient();
     };
   }, []);
@@ -1579,18 +1605,154 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
     onPlaceFurniture(item.id, slot.x, slot.y);
   };
 
+  const spawnRoomTapParticles = (
+    count: number,
+    mode: 'happy' | 'rub' | 'sleepy' | 'annoyed' = 'happy'
+  ) => {
+    const happyKinds: Array<'heart' | 'sparkle' | 'star' | 'note'> = [
+      'heart',
+      'sparkle',
+      'star',
+      'note',
+    ];
+    const rubKinds: Array<'heart' | 'sparkle' | 'star'> = ['heart', 'heart', 'sparkle', 'star'];
+    const sleepyKinds: Array<'zzz' | 'heart'> = ['zzz', 'zzz', 'heart'];
+    const happyColors = ['#ff5d8f', '#ff8fab', '#ffd166', '#ffe066', '#72efdd', '#c77dff'];
+    const rubColors = ['#ff4d88', '#ff99c8', '#ffd166', '#fff3b0'];
+    const sleepyColors = ['#c4b5fd', '#bae6fd', '#fbcfe8'];
+    const annoyedColors = ['#fb923c', '#facc15', '#f87171'];
+
+    const batch: typeof roomTapParticles = [];
+    let maxLifetimeMs = 1000;
+
+    for (let i = 0; i < count; i++) {
+      roomTapParticleSeqRef.current += 1;
+      const spread = count > 1 ? (i / (count - 1) - 0.5) * 2 : 0;
+      const jitterX = (Math.random() - 0.5) * 20;
+      const startX = spread * 22 + jitterX * 0.55;
+      const startY =
+        mode === 'sleepy'
+          ? -12 - Math.random() * 14
+          : -8 + (Math.random() - 0.5) * 28;
+      const dx =
+        mode === 'sleepy'
+          ? 12 + Math.random() * 20
+          : spread * (28 + Math.random() * 22) + (Math.random() - 0.5) * 18;
+      const dy =
+        mode === 'sleepy'
+          ? -(38 + Math.random() * 26)
+          : mode === 'annoyed'
+          ? -(26 + Math.random() * 24)
+          : -(44 + Math.random() * 40);
+      const rotate =
+        mode === 'annoyed'
+          ? (Math.random() - 0.5) * 50
+          : (Math.random() - 0.5) * 32;
+      const delay = i * 0.045 + Math.random() * 0.04;
+      const duration = mode === 'sleepy' ? 1.25 + Math.random() * 0.35 : 0.85 + Math.random() * 0.35;
+      const scale = mode === 'sleepy' ? 0.78 + Math.random() * 0.25 : 0.82 + Math.random() * 0.42;
+
+      const kind =
+        mode === 'sleepy'
+          ? sleepyKinds[i % sleepyKinds.length]
+          : mode === 'annoyed'
+          ? 'puff'
+          : mode === 'rub'
+          ? rubKinds[Math.floor(Math.random() * rubKinds.length)]
+          : happyKinds[i % happyKinds.length];
+
+      const palette =
+        mode === 'sleepy'
+          ? sleepyColors
+          : mode === 'annoyed'
+          ? annoyedColors
+          : mode === 'rub'
+          ? rubColors
+          : happyColors;
+      const color = palette[Math.floor(Math.random() * palette.length)];
+
+      const lifetimeMs = Math.ceil((delay + duration) * 1000) + 80;
+      if (lifetimeMs > maxLifetimeMs) maxLifetimeMs = lifetimeMs;
+
+      batch.push({
+        id: roomTapParticleSeqRef.current,
+        kind,
+        startX,
+        startY,
+        dx,
+        dy,
+        rotate,
+        color,
+        scale,
+        delay,
+        duration,
+      });
+    }
+
+    const batchIds = new Set(batch.map((p) => p.id));
+    setRoomTapParticles((prev) => [...prev.slice(-18), ...batch]);
+
+    const timerId = window.setTimeout(() => {
+      setRoomTapParticles((prev) => prev.filter((p) => !batchIds.has(p.id)));
+      roomTapTimersRef.current = roomTapTimersRef.current.filter((id) => id !== timerId);
+    }, maxLifetimeMs);
+    roomTapTimersRef.current.push(timerId);
+  };
+
+  const triggerTapBounce = (mode: 'happy' | 'sleepy' | 'annoyed') => {
+    if (mode === 'sleepy') {
+      void tapBounceControls.start({
+        scaleX: [1, 1.07, 0.98, 1],
+        scaleY: [1, 0.94, 1.02, 1],
+        y: [0, 2, -2, 0],
+        transition: { duration: 0.45, ease: 'easeOut' },
+      });
+      return;
+    }
+    if (mode === 'annoyed') {
+      void tapBounceControls.start({
+        x: [0, -7, 7, -4, 4, 0],
+        scaleX: [1, 1.12, 0.94, 1],
+        scaleY: [1, 0.9, 1.06, 1],
+        transition: { duration: 0.36, ease: 'easeInOut' },
+      });
+      return;
+    }
+    void tapBounceControls.start({
+      scaleX: [1, 1.2, 0.88, 1.06, 1],
+      scaleY: [1, 0.8, 1.18, 0.94, 1],
+      y: [0, 4, -14, -3, 0],
+      transition: { duration: 0.46, times: [0, 0.18, 0.48, 0.78, 1], ease: 'easeOut' },
+    });
+  };
+
   const handleDigimonPet = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
     if (roomSuppressClickRef.current) {
       roomSuppressClickRef.current = false;
       return;
     }
+    if (pet.isDead || pet.stage === 'egg') return;
+
     const now = Date.now();
+    if (pet.isSleeping) {
+      triggerTapBounce('sleepy');
+      spawnRoomTapParticles(3, 'sleepy');
+      triggerHaptic('light');
+      if (now - roomLastTapThoughtAtRef.current > 1800) {
+        roomLastTapThoughtAtRef.current = now;
+        showRoomThought('Zzz... mmm, warm... 💤', 2100);
+      }
+      return;
+    }
+
     roomPokeTimesRef.current = [...roomPokeTimesRef.current.filter((t) => now - t < 2000), now];
     if (roomPokeTimesRef.current.length >= 4) {
       roomPokeTimesRef.current = [];
       sound.playNudgeAnnoyed();
       triggerHaptic('medium');
+      triggerTapBounce('annoyed');
+      spawnRoomTapParticles(4, 'annoyed');
       triggerRoomMicroMood('annoyed', 1900);
       showRoomThought('Hey! Stop poking me! 💢', 2400);
       const dodgeLeft = digimonPos > 50;
@@ -1599,6 +1761,44 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
       setDigimonDepthY((prev) => clampRoomFloorY(prev > 76 ? prev - 7 : prev + 7));
       onTouchBond?.('poke', 1);
       return;
+    }
+
+    // Happy interactive touch reaction
+    const happyLines = [
+      'Hehe, that tickles! ♥',
+      'Yay! More pats please! ✨',
+      'So happy right now! ♪',
+      'Best tamer ever! ★',
+      'Ooh, right there! 💕',
+      'Wanna play together? 🌟',
+    ];
+    roomTapSoundFlipRef.current = !roomTapSoundFlipRef.current;
+    if (roomTapSoundFlipRef.current) {
+      sound.playHappy();
+    } else {
+      sound.playChirp();
+    }
+    triggerHaptic('light');
+    triggerTapBounce('happy');
+    spawnRoomTapParticles(7, 'happy');
+    triggerRoomMicroMood('purr', 1500);
+    setDigimonAction('happy');
+    if (roomTapActionTimerRef.current) window.clearTimeout(roomTapActionTimerRef.current);
+    roomTapActionTimerRef.current = window.setTimeout(() => {
+      setDigimonAction((prev) => (prev === 'happy' ? 'idle' : prev));
+      roomTapActionTimerRef.current = null;
+    }, 1150);
+
+    if (now - roomLastTapThoughtAtRef.current > 1100) {
+      roomLastTapThoughtAtRef.current = now;
+      const line = happyLines[roomTapThoughtIdxRef.current % happyLines.length];
+      roomTapThoughtIdxRef.current += 1;
+      showRoomThought(line, 2000);
+    }
+
+    if (now - roomLastTapBondAtRef.current > 1500) {
+      roomLastTapBondAtRef.current = now;
+      onTouchBond?.('poke', 1);
     }
   };
 
@@ -1648,6 +1848,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         roomSuppressClickRef.current = true;
         setDigimonLiftY(0);
         triggerRoomMicroMood('purr', 2100);
+        triggerTapBounce('happy');
+        spawnRoomTapParticles(6, 'rub');
         const now = Date.now();
         if (now - roomLastRubRef.current > 1800) {
           roomLastRubRef.current = now;
@@ -2434,23 +2636,98 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                   )}
                 </AnimatePresence>
                 <div className="relative z-20">
-                  <DigimonSprite
-                    species={species}
-                    action={pet.isSleeping ? 'sleep' : digimonAction}
-                    facing={digimonFacing}
-                    scale={1.0}
-                    hunger={pet.hunger}
-                    happiness={pet.happiness}
-                    energy={pet.energy}
-                    poopCount={pet.poopCount}
-                    isSick={pet.isSick}
-                    isSleepy={isRoomSleepy}
-                    isInjured={isRoomInjured}
-                    canEvolve={roomCanEvolve}
-                    microMood={roomMicroMood}
-                    auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
-                    showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
-                  />
+                  <motion.div
+                    animate={tapBounceControls}
+                    style={{ transformOrigin: 'center bottom' }}
+                  >
+                    <DigimonSprite
+                      species={species}
+                      action={pet.isSleeping ? 'sleep' : digimonAction}
+                      facing={digimonFacing}
+                      scale={1.0}
+                      hunger={pet.hunger}
+                      happiness={pet.happiness}
+                      energy={pet.energy}
+                      poopCount={pet.poopCount}
+                      isSick={pet.isSick}
+                      isSleepy={isRoomSleepy}
+                      isInjured={isRoomInjured}
+                      canEvolve={roomCanEvolve}
+                      microMood={roomMicroMood}
+                      auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
+                      showMoodIndicator={!pet.isDead && !pet.isFrozen && pet.stage !== 'egg' && !pet.isSleeping && !pet.lightsOff && !roomMicroMood}
+                    />
+                  </motion.div>
+
+                  {/* Floating happy touch reaction particles */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1/2 top-1/2 z-30 h-0 w-0 overflow-visible"
+                  >
+                    <AnimatePresence>
+                      {roomTapParticles.map((p) => (
+                        <motion.span
+                          key={p.id}
+                          initial={{
+                            opacity: 0,
+                            x: p.startX,
+                            y: p.startY,
+                            scale: 0.25,
+                            rotate: 0,
+                          }}
+                          animate={{
+                            opacity: [0, 1, 1, 0],
+                            x: p.startX + p.dx,
+                            y: p.startY + p.dy,
+                            scale: [0.3, p.scale * 1.18, p.scale, p.scale * 0.72],
+                            rotate: [0, p.rotate * 0.6, p.rotate],
+                          }}
+                          exit={{ opacity: 0 }}
+                          transition={{
+                            duration: p.duration,
+                            delay: p.delay,
+                            times: [0, 0.18, 0.68, 1],
+                            ease: 'easeOut',
+                          }}
+                          className="absolute -translate-x-1/2 -translate-y-1/2 select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]"
+                          style={{ color: p.color }}
+                        >
+                          {p.kind === 'heart' && (
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 14.2 6.8 13.1C2.9 9.6 0.5 7.4 0.5 4.7 0.5 2.5 2.2 0.8 4.4 0.8c1.2 0 2.4.6 3.6 1.7 1.2-1.1 2.4-1.7 3.6-1.7 2.2 0 3.9 1.7 3.9 3.9 0 2.7-2.4 4.9-6.3 8.4L8 14.2Z" />
+                              <rect x="3.2" y="3" width="2" height="1.6" rx="0.8" fill="white" fillOpacity="0.6" />
+                            </svg>
+                          )}
+                          {p.kind === 'sparkle' && (
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 0.5 9.9 6.1 15.5 8 9.9 9.9 8 15.5 6.1 9.9 0.5 8 6.1 6.1 8 0.5Z" />
+                              <circle cx="8" cy="8" r="1.4" fill="white" fillOpacity="0.75" />
+                            </svg>
+                          )}
+                          {p.kind === 'star' && (
+                            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 0.8 10.1 5.4 15.2 6 11.4 9.5 12.4 14.6 8 12.1 3.6 14.6 4.6 9.5 0.8 6 5.9 5.4 8 0.8Z" />
+                            </svg>
+                          )}
+                          {p.kind === 'note' && (
+                            <svg width="15" height="16" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M13 1.5v9.2a2.6 2.6 0 1 1-1.6-2.4V4.8L6.6 6v6a2.6 2.6 0 1 1-1.6-2.4V4.2L13 1.5Z" />
+                            </svg>
+                          )}
+                          {p.kind === 'zzz' && (
+                            <span className="font-chakra font-black text-[12px] tracking-tight leading-none">
+                              Z
+                            </span>
+                          )}
+                          {p.kind === 'puff' && (
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 1 9.6 5.8 14.5 4.2 11.2 8 14.5 11.8 9.6 10.2 8 15 6.4 10.2 1.5 11.8 4.8 8 1.5 4.2 6.4 5.8 8 1Z" />
+                            </svg>
+                          )}
+                        </motion.span>
+                      ))}
+                    </AnimatePresence>
+                  </div>
                 </div>
                 </motion.div>
               </div>

@@ -24,6 +24,8 @@ export interface LcdDepthSceneSpec {
   minScale: number;
   /** Sprite scale multiplier at maxY (closest foreground point). */
   maxScale: number;
+  /** When true, scene stays strictly classic 2D (horizontal walking only, fixed scale & floor Y). */
+  is2D?: boolean;
   /** Signature visual landmark the Digimon can stroll up to and admire. */
   landmark: LcdLandmarkKind;
   /** Optional curve returning the exact farthest walkable Y% at a given screen X% (0..100). */
@@ -369,55 +371,60 @@ export const LCD_DEPTH_SPECS: Record<string, LcdDepthSceneSpec> = {
     ],
   },
 
-  // Classic Monochrome Pixel LCDs (ground line sits at 94/120 = 78.3%)
+  // Classic Old-Style Monochrome Dot-Matrix LCDs: strictly 2D horizontal walking at fixed scale
   'dm-1997': {
     minX: 14,
     maxX: 86,
-    minY: 73,
-    maxY: 79,
-    defaultY: 76,
-    minScale: 0.82,
-    maxScale: 0.94,
+    minY: 75,
+    maxY: 75,
+    defaultY: 75,
+    minScale: 0.92,
+    maxScale: 0.92,
+    is2D: true,
     landmark: 'meadow',
   },
   'dm-pendulum': {
     minX: 14,
     maxX: 86,
-    minY: 73,
-    maxY: 79,
-    defaultY: 76,
-    minScale: 0.82,
-    maxScale: 0.94,
+    minY: 75,
+    maxY: 75,
+    defaultY: 75,
+    minScale: 0.92,
+    maxScale: 0.92,
+    is2D: true,
     landmark: 'cliff',
   },
   'dm-d2-sky': {
     minX: 14,
     maxX: 86,
-    minY: 72,
-    maxY: 79,
-    defaultY: 75.5,
-    minScale: 0.8,
-    maxScale: 0.94,
+    minY: 75,
+    maxY: 75,
+    defaultY: 75,
+    minScale: 0.92,
+    maxScale: 0.92,
+    is2D: true,
     landmark: 'shore',
   },
   'dm-d3-matrix': {
     minX: 14,
     maxX: 86,
-    minY: 73,
-    maxY: 79,
-    defaultY: 76,
-    minScale: 0.82,
-    maxScale: 0.94,
+    minY: 75,
+    maxY: 75,
+    defaultY: 75,
+    minScale: 0.92,
+    maxScale: 0.92,
+    is2D: true,
     landmark: 'courtyard',
   },
   'dm-d-ark': {
     minX: 14,
     maxX: 86,
-    minY: 73,
-    maxY: 79,
-    defaultY: 76,
-    minScale: 0.82,
-    maxScale: 0.94,
+    minY: 75,
+    maxY: 75,
+    defaultY: 75,
+    minScale: 0.92,
+    maxScale: 0.92,
+    is2D: true,
     landmark: 'courtyard',
   },
 };
@@ -436,6 +443,12 @@ export function clampLcdDepthPos(
 ): { x: number; y: number } {
   const spec = getLcdDepthSpec(lcdId);
   const x = clamp(rawX, spec.minX, spec.maxX);
+  if (spec.is2D) {
+    return {
+      x: Number(x.toFixed(1)),
+      y: spec.defaultY,
+    };
+  }
   const topY = spec.getHorizonY ? spec.getHorizonY(x) : spec.minY;
   const botY = spec.getForegroundY ? spec.getForegroundY(x) : spec.maxY;
   const y = clamp(rawY, Math.min(topY, botY), Math.max(topY, botY));
@@ -448,12 +461,14 @@ export function clampLcdDepthPos(
 /**
  * Matches DigiRoom's getRoomDepthScale(y): linearly interpolates sprite scale
  * from `minScale` at the distant horizon/hill/river edge to `maxScale` in the foreground.
+ * Returns a fixed constant scale on classic 2D dot-matrix LCD themes.
  */
 export function getLcdDepthScale(
   lcdId: LcdThemeId | string | undefined,
   depthY: number
 ): number {
   const spec = getLcdDepthSpec(lcdId);
+  if (spec.is2D) return spec.maxScale;
   const span = Math.max(1, spec.maxY - spec.minY);
   const t = clamp((depthY - spec.minY) / span, 0, 1);
   return Number((spec.minScale + t * (spec.maxScale - spec.minScale)).toFixed(3));
@@ -470,6 +485,7 @@ export function getLcdDepthZIndex(depthY: number): number {
 /**
  * Picks a natural autonomous roaming target inside the current biome's walkable plane,
  * giving a 45% chance to stroll right up to a scenic edge (riverbank, shoreline, hill crest, pier end).
+ * On classic 2D dot-matrix LCDs, walks strictly left/right along the fixed floor line.
  */
 export function pickLcdRoamTarget(
   lcdId: LcdThemeId | string | undefined,
@@ -477,6 +493,13 @@ export function pickLcdRoamTarget(
   curY: number
 ): { x: number; y: number; isScenic: boolean } {
   const spec = getLcdDepthSpec(lcdId);
+
+  if (spec.is2D) {
+    const goLeft = curX > spec.maxX - 14 ? true : curX < spec.minX + 14 ? false : Math.random() < 0.5;
+    const stepX = 18 + Math.random() * 28;
+    const x = clamp(curX + (goLeft ? -stepX : stepX), spec.minX, spec.maxX);
+    return { x: Number(x.toFixed(1)), y: spec.defaultY, isScenic: false };
+  }
 
   if (spec.scenicSpots && spec.scenicSpots.length > 0 && Math.random() < 0.45) {
     const candidates = spec.scenicSpots.filter(

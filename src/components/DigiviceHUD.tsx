@@ -2007,7 +2007,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             title="File Island Map, Pedometer Steps, Daily Stamps, Snapshot Camera & Mood Diary"
             className="ml-1 px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-amber-500/40 text-[10px] font-chakra font-bold text-amber-300 flex items-center gap-1 cursor-pointer"
           >
-            <Sparkles className="w-2.5 h-2.5" />
+            <Sparkles className="w-2.5 h-2.5 hud-badge-pulse" />
             <span>Extras</span>
           </button>
         )}
@@ -2036,7 +2036,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
               className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 font-pixel text-[8px] font-bold flex items-center gap-1 shadow-[0_0_10px_rgba(251,191,36,0.35)]"
               title="3+ consecutive days of training! +10% bonus training Bits"
             >
-              <span>🔥</span>
+              <span className="inline-block hud-badge-pulse">🔥</span>
               <span>HOT STREAK</span>
             </div>
           )}
@@ -2048,7 +2048,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           className="flex items-center gap-1.5 font-pixel text-[9px] text-amber-300 bg-slate-900/90 border border-amber-500/40 hover:border-amber-400 px-3 py-1 rounded-full cursor-pointer transition-all shadow-md active:scale-95 ml-auto"
           title="Click to open File City Item Shop!"
         >
-          <span>🪙 {pet.digiBits} BITS</span>
+          <span className="inline-flex items-center gap-1">
+            <span className="inline-block hud-badge-pulse-delayed">🪙</span>
+            <span>{pet.digiBits} BITS</span>
+          </span>
           <span className="text-[7px] text-slate-950 bg-amber-400 font-bold px-1.5 py-0.2 rounded-full ml-1">SHOP 🛒</span>
         </div>
       </div>
@@ -2885,7 +2888,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   {/* Fridge Cold Mode Badge inside LCD */}
                   {pet.isFrozen && (
                     <div className="absolute top-4 left-1/2 -translate-x-1/2 text-[8px] font-pixel px-2 py-0.5 rounded font-bold bg-sky-950/90 text-cyan-200 border border-cyan-400/70 shadow z-30 whitespace-nowrap flex items-center gap-1">
-                      <span>❄️</span>
+                      <span className="inline-block hud-badge-pulse">❄️</span>
                       <span>FRIDGE • PAUSED</span>
                     </div>
                   )}
@@ -3507,7 +3510,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className={`shrink-0 ${!isUnlocked ? 'grayscale opacity-50' : ''}`}>
+                        <div className={`shrink-0 ${!isUnlocked ? 'grayscale opacity-50' : isEquipped ? 'hud-crest-pulse' : ''}`}>
                           <PixelKeychainCharmSvg charmId={charm.id} crestColor={egg?.crestColor} />
                         </div>
                         <div className="min-w-0">
@@ -3519,7 +3522,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                           </div>
                         </div>
                       </div>
-                      {isEquipped && <span className="font-pixel text-[8px] text-amber-300">★</span>}
+                      {isEquipped && <span className="font-pixel text-[8px] text-amber-300 inline-block hud-badge-pulse">★</span>}
                     </button>
                   );
                 })}
@@ -3556,7 +3559,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             </div>
 
             {/* Dangling Collectible Pixel Charm */}
-            <div className="-mt-0.5 group-hover:scale-110 transition-transform">
+            <div className="-mt-0.5 group-hover:scale-110 transition-transform hud-crest-pulse">
               <PixelKeychainCharmSvg charmId={activeCharm} crestColor={egg?.crestColor} />
             </div>
           </motion.div>

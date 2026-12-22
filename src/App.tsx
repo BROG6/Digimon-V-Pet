@@ -103,6 +103,7 @@ import { DigimonGallery } from './components/DigimonGallery';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import { GridAlignmentModal } from './components/GridAlignmentModal';
 import { SettingsModal } from './components/SettingsModal';
+import { OledBlackoutOverlay } from './components/OledBlackoutOverlay';
 import { FreePlayDigidexModal } from './components/FreePlayDigidexModal';
 import { DailyBountiesModal } from './components/DailyBountiesModal';
 import { ReflexSparringGame, ReflexSparringResult } from './components/ReflexSparringGame';
@@ -273,6 +274,7 @@ import {
   BellOff,
   Moon,
   Sun,
+  EyeOff,
   Backpack,
   Award,
   Camera,
@@ -715,6 +717,14 @@ export default function App() {
   const [isGridCustom, setIsGridCustom] = useState<boolean>(() => hasCustomRowRatios(getSavedGridPreset()));
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [oledModeEnabled, setOledModeEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('digipet_oled_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isOledBlackoutOpen, setIsOledBlackoutOpen] = useState<boolean>(false);
   const [isCloudModalOpen, setIsCloudModalOpen] = useState<boolean>(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
@@ -6553,35 +6563,74 @@ export default function App() {
   ).length;
   const unreadDigestToday = isDigestUnreadToday(pet, evoNowMs);
 
+  const toggleOledMode = () => {
+    setOledModeEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('digipet_oled_mode', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      showNotification(
+        next
+          ? '🖤 OLED Black Theme enabled — pure black UI & paused glow pulses.'
+          : 'OLED Black Theme disabled.'
+      );
+      return next;
+    });
+  };
+
+  const oledCareNeedLabel = careNeeds.isStarving
+    ? 'STARVING'
+    : pet.isSick
+    ? 'SICK'
+    : careNeeds.toiletFull
+    ? 'POOP FULL'
+    : careNeeds.isHungry && careNeeds.needsToilet
+    ? 'HUNGRY + WC'
+    : careNeeds.isHungry
+    ? 'HUNGRY'
+    : careNeeds.needsToilet
+    ? 'NEEDS WC'
+    : careNeeds.isSleepy
+    ? 'BEDTIME'
+    : careNeeds.isTired
+    ? 'TIRED'
+    : undefined;
+
   return (
     <div
       className={`relative min-h-screen w-full text-slate-100 flex flex-col justify-between font-display overflow-x-hidden selection:bg-amber-400 selection:text-slate-950 transition-colors duration-700 ${
-        isNightMode ? 'bg-[#02040a]' : 'bg-slate-950'
+        oledModeEnabled ? 'bg-black oled-mode' : isNightMode ? 'bg-[#02040a]' : 'bg-slate-950'
       }`}
     >
       
-      {/* Dynamic Background Mesh / Digital Grid (shifts to quiet evening starfield at night) */}
-      <div className={`fixed inset-0 pointer-events-none transition-opacity duration-700 ${isNightMode ? 'opacity-30' : 'opacity-20'}`}>
-        <div
-          className={`absolute inset-0 ${
-            isNightMode
-              ? 'bg-[radial-gradient(#818cf8_1px,transparent_1px)] [background-size:28px_28px]'
-              : 'bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]'
-          }`}
-        />
-      </div>
+      {/* Dynamic Background Mesh / Digital Grid (hidden in OLED mode to turn pixels off) */}
+      {!oledModeEnabled && (
+        <div className={`fixed inset-0 pointer-events-none transition-opacity duration-700 ${isNightMode ? 'opacity-30' : 'opacity-20'}`}>
+          <div
+            className={`absolute inset-0 ${
+              isNightMode
+                ? 'bg-[radial-gradient(#818cf8_1px,transparent_1px)] [background-size:28px_28px]'
+                : 'bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]'
+            }`}
+          />
+        </div>
+      )}
 
       {/* Subtle Nighttime Ambient Dimming Veil */}
-      {isNightMode && (
+      {isNightMode && !oledModeEnabled && (
         <div className="fixed inset-0 pointer-events-none z-[35] bg-[#020512]/28 transition-opacity duration-700" />
       )}
 
       {/* TOP APP HEADER BAR (MOBILE-NATIVE & NOTCH SAFE) */}
       <header
         className={`sticky top-0 z-40 border-b ${
-          isColosseumOpen || isAdventureOpen ? '' : 'backdrop-blur-md'
+          isColosseumOpen || isAdventureOpen || oledModeEnabled ? '' : 'backdrop-blur-md'
         } px-3.5 py-2 flex items-center justify-between gap-2 android-safe-top-bar transition-all duration-700 ${
-          isNightMode
+          oledModeEnabled
+            ? 'border-zinc-900 bg-black'
+            : isNightMode
             ? 'border-indigo-950/90 bg-slate-950/95 brightness-[0.88]'
             : 'border-slate-800/80 bg-slate-900/95'
         }`}
@@ -6590,7 +6639,7 @@ export default function App() {
         {/* Left: Crest Badge + Name + Stage + Quick Vitals */}
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shadow-md border border-white/20 shrink-0"
+            className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shadow-md border border-white/25 shrink-0 hud-crest-pulse"
             style={{ backgroundColor: currentEgg.crestColor }}
             title={currentEgg.crestName}
           >
@@ -6765,6 +6814,24 @@ export default function App() {
             {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-cyan-400" />}
           </button>
 
+          {/* Low-Power OLED Black Screen Button */}
+          <button
+            onClick={() => {
+              sound.playButton();
+              triggerHaptic('light');
+              setIsOledBlackoutOpen(true);
+            }}
+            className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+              oledModeEnabled
+                ? 'bg-black border-zinc-700 text-zinc-200 hover:bg-zinc-900'
+                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-zinc-100'
+            }`}
+            title="Low-Power OLED Black Screen Mode"
+            aria-label="Enter low-power OLED black screen mode"
+          >
+            <EyeOff className="w-3.5 h-3.5" />
+          </button>
+
           {/* Settings Menu Button */}
           <button
             onClick={() => {
@@ -6780,16 +6847,16 @@ export default function App() {
         </div>
       </header>
 
-      {/* Floating Status Notification Toast */}
+      {/* Floating Status Notification Toast (docked low so it never blocks the header or Digivice) */}
       <AnimatePresence>
         {statusNotification && (
           <motion.div
-            initial={{ y: -30, opacity: 0 }}
+            initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -30, opacity: 0 }}
-            className="fixed top-24 sm:top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border-2 border-cyan-400 text-cyan-200 font-pixel text-xs px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2 pointer-events-none max-w-[90vw] text-center"
+            exit={{ y: 20, opacity: 0 }}
+            className="fixed bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-cyan-400/80 text-cyan-200 font-pixel text-[10px] px-3 py-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 pointer-events-none max-w-[90vw] text-center"
           >
-            <Sparkles className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />
+            <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <span className="truncate">{statusNotification}</span>
           </motion.div>
         )}
@@ -6802,213 +6869,7 @@ export default function App() {
         }`}
       >
         
-        {/* Prominent Auto-Update Available Callout Banner (Native Android APK only — Web is always up-to-date) */}
-        {Capacitor.isNativePlatform() && hasUpdateAvailable && updateManifest && (
-          <div className="w-full px-2.5 sm:px-4">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              className="w-full mb-2 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-slate-950 py-2 px-3 rounded-2xl font-pixel text-xs font-bold shadow-lg shadow-amber-500/25 flex items-center justify-between gap-2 border-2 border-amber-300"
-            >
-              <button
-                onClick={() => {
-                  sound.playButton();
-                  markUpdateNotified(updateManifest.versionName);
-                  setIsUpdateModalOpen(true);
-                }}
-                className="flex-1 min-w-0 flex items-center justify-between gap-2 cursor-pointer text-left"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Download className="w-4 h-4 text-slate-950 animate-bounce shrink-0" />
-                  <span className="truncate">NEW UPDATE: v{updateManifest.versionName} AVAILABLE!</span>
-                </div>
-                <span className="bg-slate-950 text-amber-300 px-2.5 py-0.5 rounded-full text-[9px] shrink-0 font-bold border border-amber-400/50">
-                  UPDATE NOW
-                </span>
-              </button>
-              {!updateManifest.isMandatory && (
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    dismissUpdateVersion(updateManifest.versionName);
-                    setHasUpdateAvailable(false);
-                  }}
-                  className="p-1 rounded-full hover:bg-slate-950/15 text-slate-950 shrink-0 cursor-pointer"
-                  aria-label="Dismiss update notification"
-                  title="Dismiss notification for this version"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </motion.div>
-          </div>
-        )}
-        
-        {/* Lifecycle & Pendulum Ver. 20th Status Callout Banner */}
-        {pet.isDead ? (
-          <div className="w-full px-2.5 sm:px-4">
-            <div className="w-full mb-2.5 bg-gradient-to-r from-rose-950 via-slate-900 to-rose-950 text-rose-100 py-2.5 px-3.5 rounded-2xl font-chakra text-xs shadow-lg border-2 border-rose-500/60 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-pixel text-[10px] text-rose-300">
-                  🪦 {pet.nickname?.trim() || currentSpecies?.name || 'Digimon'} PASSED AWAY
-                </div>
-                <div className="text-[11px] text-rose-200/85 truncate mt-0.5">
-                  {pet.deathReason || 'Neglected for too long.'}
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  sound.playButton();
-                  setIsEggModalOpen(true);
-                }}
-                className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-pixel text-[9px] font-bold px-3 py-2 rounded-xl shrink-0 cursor-pointer"
-              >
-                NEW DIGI-EGG
-              </button>
-            </div>
-          </div>
-        ) : pet.isFrozen ? (
-          <div className="w-full px-2.5 sm:px-4">
-            <div className="w-full mb-2.5 py-2 px-3.5 rounded-2xl border border-cyan-400/60 bg-sky-950/85 text-cyan-100 flex items-center justify-between gap-2 shadow-md">
-              <div className="min-w-0">
-                <div className="font-pixel text-[10px] text-cyan-300 flex items-center gap-1.5">
-                  <span>❄️</span>
-                  <span>COLD MODE (FRIDGE ACTIVE)</span>
-                </div>
-                <div className="text-[11px] font-chakra text-cyan-100/80 truncate mt-0.5">
-                  Game state paused — no hunger drain, poop, or care mistakes.
-                </div>
-              </div>
-              <button
-                onClick={handleToggleFridge}
-                className="px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-pixel text-[9px] font-bold shrink-0 cursor-pointer active:scale-95"
-              >
-                UNFREEZE
-              </button>
-            </div>
-          </div>
-        ) : pet.stage === 'egg' ? (
-          <div className="w-full px-2.5 sm:px-4">
-            <div className="w-full mb-2.5 bg-slate-900/95 border border-cyan-500/40 text-cyan-200 py-2 px-3.5 rounded-2xl font-pixel text-[10px] flex items-center justify-between gap-2 shadow-md">
-              <span>🥚 {currentEgg.crestName.toUpperCase()} INCUBATING</span>
-              <span className="text-amber-300 tabular-nums">
-                {isHatchingEgg ? 'HATCHING NOW!' : `HATCH IN ${formatDurationMs(evoTiming.remainingMs)}`}
-              </span>
-            </div>
-          </div>
-        ) : isFreePlayActive ? (
-          <div className="w-full px-2.5 sm:px-4">
-            <div className="w-full mb-2.5 bg-slate-900/95 border border-cyan-500/50 text-cyan-200 py-2 px-3 rounded-2xl flex items-center justify-between gap-2 shadow-md">
-              <div className="min-w-0">
-                <div className="font-pixel text-[9px] text-cyan-300 truncate">
-                  🎮 FREE PLAY · STAGE LOCKED
-                </div>
-                <div className="text-[10px] font-chakra text-slate-300 truncate">
-                  Normal save is untouched
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    setIsFreePlayDigidexOpen(true);
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-200 font-pixel text-[8px] cursor-pointer"
-                >
-                  SWITCH
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    handleExitFreePlay();
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-pixel text-[8px] font-bold cursor-pointer"
-                >
-                  EXIT
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : !pet.evolutionLocked && evolutionCheck.can && (
-          <div className="w-full px-2.5 sm:px-4">
-            <motion.button
-              animate={{ scale: [1, 1.03, 1] }}
-              transition={{ repeat: Infinity, duration: 0.8 }}
-              onClick={() => {
-                triggerHaptic('success');
-                triggerEvolution();
-              }}
-              className="w-full mb-2.5 bg-gradient-to-r from-amber-400 via-orange-400 to-amber-300 text-slate-950 py-2.5 px-4 rounded-2xl font-pixel text-xs font-bold shadow-xl shadow-amber-500/30 border-2 border-amber-300 cursor-pointer flex items-center justify-center gap-2 active:scale-95 transition-transform"
-            >
-              <Sparkles className="w-4 h-4 text-slate-950 animate-spin" />
-              <span>⚡ DIGIVOLUTION READY! (TAP TO EVOLVE) ⚡</span>
-            </motion.button>
-          </div>
-        )}
-
-        {/* Active Bedtime & Tired Notification Alerts */}
-        {!pet.isDead &&
-          !pet.isFrozen &&
-          pet.stage !== 'egg' &&
-          (careNeeds.isSleepy || careNeeds.isTired) && (
-            <div className="w-full px-2.5 sm:px-4 flex flex-col gap-1.5 mb-2.5">
-              {careNeeds.isSleepy && (
-                <div className="w-full py-2 px-3 rounded-2xl border bg-indigo-950/85 border-indigo-400/70 text-indigo-100 flex items-center justify-between gap-2 shadow-md">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-lg shrink-0">🌙</span>
-                    <div className="min-w-0">
-                      <div className="font-pixel text-[9px] truncate">
-                        BEDTIME CALL! LIGHTS NEEDED
-                      </div>
-                      <div className="text-[10px] font-chakra opacity-90 truncate tabular-nums">
-                        {careNeeds.graceRemainingMs > 0
-                          ? `Turn lights off within ${formatDurationMs(careNeeds.graceRemainingMs)} to avoid Care Mistake!`
-                          : `${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'} is sleepy — turn lights off!`}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      handleToggleLights();
-                      triggerHaptic('medium');
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-400 hover:bg-indigo-300 text-slate-950 font-pixel text-[9px] font-bold shrink-0 cursor-pointer active:scale-95"
-                  >
-                    LIGHTS OFF
-                  </button>
-                </div>
-              )}
-
-              {careNeeds.isTired && (
-                <div className="w-full py-2 px-3 rounded-2xl border bg-indigo-950/75 border-sky-400/60 text-sky-100 flex items-center justify-between gap-2 shadow-md">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-lg shrink-0">😴</span>
-                    <div className="min-w-0">
-                      <div className="font-pixel text-[9px] truncate">
-                        TIRED · ENERGY LOW ({Math.round(pet.energy)}%)
-                      </div>
-                      <div className="text-[10px] font-chakra opacity-90 truncate">
-                        {`${pet.nickname?.trim() || currentSpecies?.name || 'Digimon'} wants a quick nap until 40% Energy.`}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      handleToggleLights();
-                      triggerHaptic('medium');
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-pixel text-[9px] font-bold shrink-0 cursor-pointer active:scale-95"
-                  >
-                    NAP (40%)
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-        {/* Mobile Vitals Dashboard Bar */}
+        {/* Mobile Vitals Dashboard Bar (anchored at top so banners never shift the Digivice) */}
         {(() => {
           const effectiveMaxHp = getEffectiveBattleStats(pet, currentSpecies).maxHp;
           const currentBattleHp = getEffectivePetCurrentHp(pet, effectiveMaxHp);
@@ -7100,7 +6961,7 @@ export default function App() {
             className={`flex-1 min-w-0 px-3 py-2 rounded-xl border ${tamerRank.currentTier.borderClass} bg-slate-900/90 hover:bg-slate-800/90 flex items-center justify-between gap-2 cursor-pointer transition-colors text-left`}
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base shrink-0">{tamerRank.badge}</span>
+              <span className="text-base shrink-0 inline-block hud-badge-pulse-delayed">{tamerRank.badge}</span>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className={`font-pixel text-[9px] font-bold truncate ${tamerRank.currentTier.accentClass}`}>
@@ -7241,6 +7102,48 @@ export default function App() {
             <span>TALK</span>
           </button>
         </div>
+
+        {/* Update Banner (only banner kept; placed below Digivice so it never shifts it down) */}
+        {Capacitor.isNativePlatform() && hasUpdateAvailable && updateManifest && (
+          <div className="w-full px-2.5 sm:px-4 mt-2">
+            <motion.div
+              initial={{ scale: 0.97, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-slate-950 py-1.5 px-3 rounded-xl font-pixel text-[10px] font-bold shadow-md shadow-amber-500/20 flex items-center justify-between gap-2 border border-amber-300"
+            >
+              <button
+                onClick={() => {
+                  sound.playButton();
+                  markUpdateNotified(updateManifest.versionName);
+                  setIsUpdateModalOpen(true);
+                }}
+                className="flex-1 min-w-0 flex items-center justify-between gap-2 cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Download className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                  <span className="truncate">UPDATE v{updateManifest.versionName}</span>
+                </div>
+                <span className="bg-slate-950 text-amber-300 px-2 py-0.5 rounded-full text-[8px] shrink-0 font-bold border border-amber-400/50">
+                  UPDATE
+                </span>
+              </button>
+              {!updateManifest.isMandatory && (
+                <button
+                  onClick={() => {
+                    sound.playButton();
+                    dismissUpdateVersion(updateManifest.versionName);
+                    setHasUpdateAvailable(false);
+                  }}
+                  className="p-0.5 rounded-full hover:bg-slate-950/15 text-slate-950 shrink-0 cursor-pointer"
+                  aria-label="Dismiss update notification"
+                  title="Dismiss notification for this version"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </motion.div>
+          </div>
+        )}
 
         {/* Food refusal urgent alert */}
         {refusedFood && (
@@ -7927,6 +7830,18 @@ export default function App() {
                             ? 'CYCLE: NIGHT MODE'
                             : 'CYCLE: DAY MODE'}
                         </span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
+                          setIsOledBlackoutOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-black hover:bg-zinc-950 border border-zinc-700 rounded-2xl flex items-center gap-2.5 text-zinc-200 cursor-pointer transition-colors"
+                      >
+                        <EyeOff className="w-5 h-5 text-zinc-400 shrink-0" />
+                        <span className="truncate text-xs">OLED BLACK SCREEN</span>
                       </button>
 
                       <button
@@ -8637,6 +8552,9 @@ export default function App() {
         dayNightPref={dayNightPref}
         isNightMode={isNightMode}
         onCycleDayNight={handleCycleDayNight}
+        oledModeEnabled={oledModeEnabled}
+        onToggleOledMode={toggleOledMode}
+        onEnterOledBlackout={() => setIsOledBlackoutOpen(true)}
         extraTopPad={extraTopPad}
         onToggleExtraTopPad={toggleExtraTopPad}
         onOpenUpdates={() => setIsUpdateModalOpen(true)}
@@ -8667,6 +8585,26 @@ export default function App() {
         onChangeScreenPrefs={handleChangeScreenPrefs}
         sceneJukeboxPins={sceneJukeboxPins}
         onPinSceneJukebox={handlePinSceneJukebox}
+      />
+
+      <OledBlackoutOverlay
+        isOpen={isOledBlackoutOpen}
+        onExit={() => setIsOledBlackoutOpen(false)}
+        petName={
+          pet.stage === 'egg'
+            ? pet.nickname?.trim() || 'DIGITAMA'
+            : pet.nickname?.trim() || currentSpecies?.name || 'DIGIMON'
+        }
+        stageLabel={pet.isDead ? 'R.I.P.' : (currentSpecies?.stage || pet.stage).toUpperCase()}
+        hunger={pet.hunger}
+        energy={pet.energy}
+        isSleeping={pet.isSleeping}
+        isFrozen={pet.isFrozen}
+        isDead={pet.isDead}
+        hasCareNeed={careNeeds.hasAnyNeed || pet.isSick}
+        careNeedLabel={oledCareNeedLabel}
+        canEvolve={evolutionCheck.can && pet.stage !== 'egg'}
+        crestColor={currentEgg.crestColor}
       />
 
       <DigiviceExtrasModal

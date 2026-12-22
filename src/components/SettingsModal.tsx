@@ -7,6 +7,7 @@ import {
   Cloud,
   Download,
   ExternalLink,
+  EyeOff,
   Lock,
   Monitor,
   Moon,
@@ -66,6 +67,9 @@ interface SettingsModalProps {
   dayNightPref: DayNightPreference;
   isNightMode: boolean;
   onCycleDayNight: () => void;
+  oledModeEnabled?: boolean;
+  onToggleOledMode?: () => void;
+  onEnterOledBlackout?: () => void;
   extraTopPad: number;
   onToggleExtraTopPad: () => void;
   onOpenUpdates: () => void;
@@ -123,6 +127,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   dayNightPref,
   isNightMode,
   onCycleDayNight,
+  oledModeEnabled = false,
+  onToggleOledMode,
+  onEnterOledBlackout,
   extraTopPad,
   onToggleExtraTopPad,
   onOpenUpdates,
@@ -1243,6 +1250,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   : dayNightPref.toUpperCase()}
               </span>
             </button>
+
+            {/* Low-Power OLED Black Mode */}
+            {onToggleOledMode && (
+              <div className="w-full flex items-center justify-between gap-3 rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <EyeOff className="w-4 h-4 text-zinc-300 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-chakra font-bold text-sm text-slate-100">
+                      OLED Black Theme
+                    </div>
+                    <div className="text-[11px] font-chakra text-slate-400">
+                      Pure black UI &amp; pauses decorative glow pulses
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={oledModeEnabled}
+                  aria-label="Toggle OLED Black Theme"
+                  onClick={() => {
+                    sound.playButton();
+                    onToggleOledMode();
+                  }}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                    oledModeEnabled
+                      ? 'bg-emerald-600 border-emerald-400'
+                      : 'bg-slate-800 border-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                      oledModeEnabled ? 'translate-x-5.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+
+            {/* Instant OLED Blackout Pocket Screen */}
+            {onEnterOledBlackout && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  onClose();
+                  onEnterOledBlackout();
+                }}
+                className="w-full flex items-center justify-between gap-3 rounded-xl bg-black hover:bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-left transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Moon className="w-4 h-4 text-zinc-400 shrink-0" />
+                  <div>
+                    <div className="font-chakra font-bold text-sm text-zinc-100">
+                      Low-Power Black Screen
+                    </div>
+                    <div className="text-[11px] font-chakra text-zinc-500">
+                      Dims to pure black clock to save OLED battery
+                    </div>
+                  </div>
+                </div>
+                <span className="font-pixel text-[9px] px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-300">
+                  ENTER
+                </span>
+              </button>
+            )}
 
             {/* Android Status Bar Clearance */}
             <button

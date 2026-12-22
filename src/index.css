@@ -625,6 +625,71 @@
   transform-origin: bottom center;
 }
 
+/* ==========================================================================
+   DIGIVICE HUD BADGE & CREST SUBTLE PULSE ANIMATIONS
+   ========================================================================== */
+@keyframes hudBadgePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 1;
+  }
+}
+
+@keyframes hudCrestGlowPulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1) drop-shadow(0 0 2px rgba(251, 191, 36, 0.25));
+  }
+  50% {
+    transform: scale(1.06);
+    filter: brightness(1.18) drop-shadow(0 0 7px rgba(251, 191, 36, 0.65));
+  }
+}
+
+.hud-badge-pulse {
+  animation: hudBadgePulse 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.hud-badge-pulse-delayed {
+  animation: hudBadgePulse 2.8s ease-in-out 0.9s infinite;
+  will-change: transform, opacity;
+}
+
+.hud-crest-pulse {
+  animation: hudCrestGlowPulse 3.2s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+/* ==========================================================================
+   LOW-POWER OLED BLACK MODE OVERRIDES
+   ========================================================================== */
+.oled-mode {
+  background-color: #000000 !important;
+}
+
+.oled-mode .hud-badge-pulse,
+.oled-mode .hud-badge-pulse-delayed,
+.oled-mode .hud-crest-pulse,
+.oled-mode .room-gentle-sway,
+.oled-mode .room-wave-slide,
+.oled-mode .room-slow-drift,
+.oled-mode .room-float-bob {
+  animation: none !important;
+}
+
+.oled-mode .hud-crest-pulse {
+  filter: none !important;
+}
+
+.oled-mode .scanlines::after {
+  opacity: 0.35;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .room-theme-wipe-enter {
     animation: roomThemeFadeOut 0.2s reverse ease-out forwards;
@@ -661,7 +726,10 @@
   .sprite-mood-sneeze,
   .sprite-mood-shiver,
   .sprite-mood-bask,
-  .sprite-mood-curious {
+  .sprite-mood-curious,
+  .hud-badge-pulse,
+  .hud-badge-pulse-delayed,
+  .hud-crest-pulse {
     animation: none;
   }
 }

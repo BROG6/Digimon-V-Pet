@@ -1,8 +1,9 @@
+import { Capacitor } from '@capacitor/core';
 import { DigiMemoryEntry, DigimonSpecies, PetState } from '../types/digimon';
 import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from './customSpriteManager';
-
 import { resolveSpeakEndpointCandidates } from './appUpdater';
+import { saveNativePngToGallery, shareNativePngImage } from './nativeOverlay';
 
 export interface RenderedPngExport {
   dataUrl: string;
@@ -229,6 +230,15 @@ export function triggerPngDownload(
   fallbackDataUrl?: string
 ): boolean {
   if (typeof document === 'undefined') return false;
+  if (Capacitor.isNativePlatform()) {
+    const nativeDataUrl =
+      fallbackDataUrl || (typeof source === 'string' && source.startsWith('data:') ? source : '');
+    if (nativeDataUrl) {
+      void saveNativePngToGallery(nativeDataUrl, filename);
+      return true;
+    }
+    return false;
+  }
   try {
     let href = '';
     let temporaryObjectUrl: string | null = null;
@@ -279,7 +289,17 @@ export function triggerPngDownload(
   }
 }
 
-export async function savePngExportFile(exported: RenderedPngExport): Promise<'picker' | 'download' | 'failed'> {
+export async function savePngExportFile(
+  exported: RenderedPngExport
+): Promise<'picker' | 'gallery' | 'download' | 'failed'> {
+  if (Capacitor.isNativePlatform()) {
+    const nativeRes = await saveNativePngToGallery(exported.dataUrl, exported.filename);
+    if (nativeRes?.success) {
+      return 'gallery';
+    }
+    return 'failed';
+  }
+
   if (typeof window !== 'undefined') {
     const picker = (window as unknown as {
       showSaveFilePicker?: (opts?: {
@@ -327,6 +347,11 @@ export async function shareOrCopyPngExport(
   exported: RenderedPngExport,
   mode: 'share' | 'copy'
 ): Promise<'shared' | 'copied' | 'unsupported' | 'failed'> {
+  if (mode === 'share' && Capacitor.isNativePlatform()) {
+    const ok = await shareNativePngImage(exported.dataUrl, exported.filename);
+    return ok ? 'shared' : 'failed';
+  }
+
   if (mode === 'share' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
       const file = new File([exported.blob], exported.filename, { type: 'image/png' });

@@ -510,6 +510,22 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     return [...base, ...extra];
   }, [pet, unlockedSpeciesIds]);
   const assistSpecies = useMemo(() => getActiveBattleAssistSpecies(pet), [pet]);
+  const expeditionBackupSpecies = useMemo(() => {
+    const seen = new Set<string>();
+    const list: DigimonSpecies[] = [];
+    for (const slot of pet.companionSystems?.farmExpeditions || []) {
+      if (seen.has(slot.speciesId)) continue;
+      const sp = DIGIMON_DATABASE[slot.speciesId];
+      if (sp && sp.stage !== 'egg') {
+        seen.add(slot.speciesId);
+        list.push(sp);
+      }
+    }
+    return list;
+  }, [pet.companionSystems?.farmExpeditions]);
+  const expeditionTurnCountRef = useRef<number>(0);
+  const expeditionRallyIndexRef = useRef<number>(0);
+  const expeditionLastTurnTokenRef = useRef<string>('');
 
   const raidTemplate = useMemo(() => getWeeklyRaidBossTemplate(), [isOpen]);
   const raidProgress = useMemo(() => ensureWeeklyRaidProgress(pet), [pet]);
@@ -1348,6 +1364,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setTimingComboStreak(0);
     setAssistUsedThisBattle(false);
     setActiveAssistFlash(null);
+    expeditionTurnCountRef.current = 0;
+    expeditionRallyIndexRef.current = 0;
+    expeditionLastTurnTokenRef.current = '';
 
     const player = buildLocalBattleFighter();
     if (!player) return;
@@ -1407,7 +1426,17 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setPlayerFighter(player);
     setOpponentFighter(opponent);
     preloadBattleVfxSheets([player.speciesId, opponent.speciesId]);
+    const backupNames = expeditionBackupSpecies.map((s) => s.name);
     setBattleLogs([
+      ...(backupNames.length > 0
+        ? [
+            {
+              id: 'outbreak-backup',
+              text: `🧭 Expedition Backup! ${backupNames.join(' & ')} ${backupNames.length === 1 ? 'is' : 'are'} rushing in from the Digi-Farm to help fight the boss!`,
+              type: 'special' as const,
+            },
+          ]
+        : []),
       {
         id: 'outbreak-spd',
         text: opening.logText,
@@ -1437,6 +1466,92 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       handleStartOutbreakBoss();
     }
   }, [isOpen, initialOutbreakMode]);
+
+  // Automatic Expedition Backup Rally during random Boss Invasion fights
+  useEffect(() => {
+    if (
+      !isOpen ||
+      !isOutbreakBattle ||
+      matchState !== 'battling' ||
+      !isPlayerTurn ||
+      koPhase ||
+      expeditionBackupSpecies.length === 0 ||
+      !playerFighter ||
+      !opponentFighter ||
+      playerFighter.currentHp <= 0 ||
+      opponentFighter.currentHp <= 0
+    ) {
+      return;
+    }
+
+    const token = `${opponentFighter.id}-${turnTick}-${expeditionTurnCountRef.current}`;
+    if (expeditionLastTurnTokenRef.current === token) return;
+    expeditionLastTurnTokenRef.current = token;
+
+    const currentTurnNum = expeditionTurnCountRef.current;
+    expeditionTurnCountRef.current += 1;
+
+    // Rush in on the opening turn and every 2nd player turn thereafter
+    if (currentTurnNum % 2 !== 0) return;
+
+    const helperSp =
+      expeditionBackupSpecies[expeditionRallyIndexRef.current % expeditionBackupSpecies.length];
+    expeditionRallyIndexRef.current += 1;
+
+    const stageBonus = Math.min(4, Math.max(0, getStageOrderIndex(helperSp.stage) - 1));
+    const rallyDmg = Math.max(
+      18,
+      Math.min(
+        Math.max(24, Math.round(opponentFighter.currentHp * 0.45)),
+        Math.round(opponentFighter.maxHp * (0.065 + stageBonus * 0.015))
+      )
+    );
+    const rallyHeal = Math.max(6, Math.round(playerFighter.maxHp * 0.05));
+
+    const timer = window.setTimeout(() => {
+      const latest = latestBattleRef.current;
+      if (!latest.opponentFighter || !latest.playerFighter || latest.opponentFighter.currentHp <= 0) {
+        return;
+      }
+      setActiveAssistFlash({
+        species: helperSp,
+        moveName: `EXPEDITION · ${helperSp.signatureMove.name}`,
+        bonusLabel: `+${rallyHeal} HP`,
+      });
+      setOpponentEffect('hit');
+      triggerArenaShake();
+      const helperSpec = classifyAttackVisual(helperSp.signatureMove, helperSp);
+      battleSoundLibrary.playAttackSound({
+        spec: helperSpec,
+        isCrit: true,
+        isSuperEffective: true,
+        isResisted: false,
+      });
+      showDamagePopup('opponent', `FARM BACKUP! -${rallyDmg}`, 'text-emerald-300 font-black');
+      showDamagePopup('player', `RALLY +${rallyHeal} HP`, 'text-amber-300 font-bold');
+
+      setOpponentFighter((prev) =>
+        prev ? { ...prev, currentHp: Math.max(0, prev.currentHp - rallyDmg) } : null
+      );
+      setPlayerFighter((prev) =>
+        prev ? { ...prev, currentHp: Math.min(prev.maxHp, prev.currentHp + rallyHeal) } : null
+      );
+      setBattleLogs((logs) => [
+        {
+          id: `exp-rally-${Date.now()}`,
+          text: `🧭 ${helperSp.name} rushed in from its Digi-Farm expedition with ${helperSp.signatureMove.name} for ${rallyDmg} dmg! (+${rallyHeal} HP rally)`,
+          type: 'special',
+        },
+        ...logs,
+      ]);
+
+      window.setTimeout(() => {
+        setActiveAssistFlash((cur) => (cur?.species.id === helperSp.id ? null : cur));
+      }, 1500);
+    }, 320);
+
+    return () => window.clearTimeout(timer);
+  }, [isOpen, isOutbreakBattle, matchState, isPlayerTurn, koPhase, turnTick, expeditionBackupSpecies]);
 
   const handleStartRivalDuel = (rivalSpeciesId: string) => {
     if (!species || persistentCurrentHp <= 0 || !hasEnoughEnergy) {
@@ -5811,6 +5926,34 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {/* Expedition Backup Squad indicator during Boss Invasions */}
+              {isOutbreakBattle && expeditionBackupSpecies.length > 0 && (
+                <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-emerald-400/50 backdrop-blur-sm pointer-events-none">
+                  <div className="flex items-center -space-x-2">
+                    {expeditionBackupSpecies.slice(0, 3).map((sp) => (
+                      <div
+                        key={`exp-bkp-${sp.id}`}
+                        className="w-7 h-7 rounded-full bg-slate-900 border border-emerald-400/60 flex items-center justify-center overflow-hidden"
+                      >
+                        <DigimonSprite
+                          species={sp}
+                          action="idle"
+                          facing="right"
+                          scale={0.34}
+                          showMoodIndicator={false}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="font-chakra leading-tight">
+                    <div className="text-[10px] font-bold text-emerald-300">Expedition Backup</div>
+                    <div className="text-[9px] text-slate-300">
+                      {expeditionBackupSpecies.map((s) => s.name).join(' · ')}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Subtle KO transition vignette before Victory/Defeat summary */}
               <AnimatePresence>

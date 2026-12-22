@@ -27,7 +27,6 @@ import {
   getHealAmountForTier,
   getRecoveryStockCount,
 } from '../utils/carePacing';
-import { DigimonSprite } from './DigimonSprite';
 import { DigiKitchenScene, PixelBentoDishIcon } from './DigiKitchenScene';
 import {
   PixelBananaIcon,
@@ -39,6 +38,7 @@ import {
   PixelMelonIcon,
   PixelMushroomIcon,
   PixelRecoveryDiskIcon,
+  PixelRelicIcon,
   PixelSirloinIcon,
   PixelVitaminIcon,
 } from './PixelItemIcons';
@@ -743,12 +743,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   const isOwned = ownedRelics.includes(relic.id);
                   const isEquipped = pet.equippedSpecialItem === relic.id;
                   const eggInfo = DIGI_EGGS.find((e) => e.id === relic.eggId);
-                  const armorSpecies = DIGIMON_DATABASE[relic.armorSpeciesId];
                   const matchesCurrentEgg = relic.eggId === pet.eggId;
                   const dropZone = ADVENTURE_ZONES.find((z) => z.firstClearRelicId === relic.id);
-                  const isArmorUnlocked = Boolean(
-                    isOwned || (pet.unlockedSpeciesIds || []).includes(relic.armorSpeciesId)
-                  );
                   const temperLvl = getRelicTemperLevel(pet, relic.id);
                   const nextCost =
                     temperLvl < MAX_RELIC_TEMPER_LEVEL ? getRelicTemperCost(temperLvl) : null;
@@ -772,27 +768,19 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        {/* Crest Emblem + Armor Evolution Preview */}
+                        {/* Crest Emblem */}
                         <div className="relative w-14 h-14 rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center justify-center shrink-0 overflow-hidden">
-                          {armorSpecies ? (
-                            <div
-                              className={
-                                isArmorUnlocked
-                                  ? 'opacity-95'
-                                  : 'brightness-0 contrast-200 opacity-50'
-                              }
+                          <div className={isOwned ? 'opacity-100' : 'opacity-55'}>
+                            <PixelRelicIcon relicId={relic.id} className="w-10 h-10" />
+                          </div>
+                          {!isOwned && (
+                            <span
+                              className="absolute -top-1 -right-1 w-6 h-6 rounded-lg bg-slate-950 border border-slate-700 flex items-center justify-center shadow"
+                              title="Locked Relic"
                             >
-                              <DigimonSprite species={armorSpecies} scale={0.55} />
-                            </div>
-                          ) : (
-                            <span className="text-2xl">{relic.icon}</span>
+                              <Lock className="w-3 h-3 text-slate-400" />
+                            </span>
                           )}
-                          <span
-                            className="absolute -top-1 -right-1 w-6 h-6 rounded-lg bg-slate-950 border border-slate-700 flex items-center justify-center text-xs shadow"
-                            title={relic.shortName}
-                          >
-                            {isOwned ? relic.icon : <Lock className="w-3 h-3 text-slate-400" />}
-                          </span>
                         </div>
 
                         <div className="min-w-0 space-y-0.5">
@@ -823,9 +811,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                                 Egg #{String(eggInfo.eggNumber).padStart(2, '0')} · {eggInfo.crestName}
                               </span>
                             )}
-                            <span className="text-slate-500">→</span>
+                            <span className="text-slate-500">·</span>
                             <span className="text-amber-300 font-semibold">
-                              Armor: {isArmorUnlocked ? armorSpecies?.name || relic.armorSpeciesId : '??? (Defeat Boss to Reveal)'}
+                              Armor Evolution Crest
                             </span>
                           </div>
 

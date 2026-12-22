@@ -352,7 +352,7 @@ const BATTLE_MASTERY_TIERS: Array<{
     critBonus: 0.03,
     startMpBonus: 8,
     maxEquippedAttacks: 4,
-    unlockNote: 'Reach 750 Battle EXP to unlock a 5th Equipped Attack Slot!',
+    unlockNote: 'Reach 750 Battle EXP for +8% combat stats & +15 Start MP.',
   },
   {
     tier: 3,
@@ -362,8 +362,8 @@ const BATTLE_MASTERY_TIERS: Array<{
     statBoostPct: 0.08,
     critBonus: 0.06,
     startMpBonus: 15,
-    maxEquippedAttacks: 5,
-    unlockNote: '5th Attack Slot unlocked! Reach 1,800 EXP for Tier IV.',
+    maxEquippedAttacks: 4,
+    unlockNote: 'Reach 1,800 Battle EXP for +12% combat stats & +22 Start MP.',
   },
   {
     tier: 4,
@@ -373,7 +373,7 @@ const BATTLE_MASTERY_TIERS: Array<{
     statBoostPct: 0.12,
     critBonus: 0.09,
     startMpBonus: 22,
-    maxEquippedAttacks: 5,
+    maxEquippedAttacks: 4,
     unlockNote: 'Reach 3,500 Battle EXP for Apex Tactician (+18% Stats).',
   },
   {
@@ -384,7 +384,7 @@ const BATTLE_MASTERY_TIERS: Array<{
     statBoostPct: 0.18,
     critBonus: 0.12,
     startMpBonus: 30,
-    maxEquippedAttacks: 5,
+    maxEquippedAttacks: 4,
     unlockNote: 'Maximum Combat Mastery achieved!',
   },
 ];

@@ -991,6 +991,14 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
       res.end('export default function registerDevSW() {}\n');
     });
 
+    // Serve static media under /assets with browser caching so switching modals/tabs
+    // does not re-fetch hundreds of sprites through the preview proxy and trigger 429s.
+    app.use('/assets', (_req, res, next) => {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      next();
+    });
+    app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));
+
     const { createServer: createViteServer } = await import('vite');
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({

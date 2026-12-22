@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { motion, AnimatePresence, useAnimationControls } from 'motion/react';
 import { PetState, DigimonSpecies, FurnitureItem, JukeboxTrackId, RoomWeatherTheme, ScrapbookCardEntry, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
 import { FURNITURE_SHOP, ROOM_THEMES } from '../data/digidex';
@@ -2077,19 +2078,34 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         revokePngExport(roomSnapshotExport);
       }
       setRoomSnapshotExport(exported);
-      await savePngExportFile(exported);
-      sound.playSuccess();
-      triggerHaptic('success');
-      setInteractMsg('📸 Polaroid snapshot ready! Use Save PNG or Direct Download below.');
+      const mode = await savePngExportFile(exported);
+      if (mode === 'gallery') {
+        sound.playSuccess();
+        triggerHaptic('success');
+        setInteractMsg('📸 Saved Polaroid to Gallery (Pictures/DigiPet)!');
+      } else if (mode === 'picker') {
+        sound.playSuccess();
+        triggerHaptic('success');
+        setInteractMsg('💾 Polaroid PNG saved!');
+      } else if (mode === 'failed') {
+        sound.playAlert();
+        setInteractMsg('Could not save Polaroid PNG on this device.');
+      } else {
+        sound.playSuccess();
+        triggerHaptic('success');
+        setInteractMsg('📸 Polaroid snapshot ready! Use Save PNG or Direct Download below.');
+      }
       window.setTimeout(() => setInteractMsg(null), 3200);
 
-      void uploadPngExportForDirectDownload(exported).then((serverUrl) => {
-        if (serverUrl) {
-          setRoomSnapshotExport((prev) =>
-            prev && prev.filename === exported.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
-          );
-        }
-      });
+      if (!Capacitor.isNativePlatform()) {
+        void uploadPngExportForDirectDownload(exported).then((serverUrl) => {
+          if (serverUrl) {
+            setRoomSnapshotExport((prev) =>
+              prev && prev.filename === exported.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
+            );
+          }
+        });
+      }
     } catch {
       sound.playAlert();
       setInteractMsg('Snapshot export failed.');
@@ -3048,12 +3064,18 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                       onClick={async () => {
                         sound.playButton();
                         const mode = await savePngExportFile(roomSnapshotExport);
-                        if (mode === 'picker') {
+                        if (mode === 'gallery') {
+                          sound.playSuccess();
+                          setInteractMsg('📸 Saved Polaroid to Gallery (Pictures/DigiPet)!');
+                        } else if (mode === 'picker') {
                           sound.playSuccess();
                           setInteractMsg('💾 Polaroid PNG saved!');
                         } else if (mode === 'download') {
                           sound.playSuccess();
                           setInteractMsg('📥 Download started (use Direct Download if preview blocks downloads).');
+                        } else {
+                          sound.playAlert();
+                          setInteractMsg('Could not save Polaroid PNG on this device.');
                         }
                       }}
                       className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra font-bold text-xs flex items-center gap-1 cursor-pointer"
@@ -3095,7 +3117,8 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                           <span>Copy</span>
                         </button>
                       )}
-                    {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                    {(Capacitor.isNativePlatform() ||
+                      (typeof navigator !== 'undefined' && typeof navigator.share === 'function')) && (
                       <button
                         type="button"
                         onClick={async () => {

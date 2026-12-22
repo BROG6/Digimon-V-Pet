@@ -8,6 +8,7 @@ import {
   loadUnlockedSpeciesIds,
 } from '../utils/evolutionEngine';
 import { DigimonSprite } from './DigimonSprite';
+import { PixelRelicIcon } from './PixelItemIcons';
 import { DIGIDEX_MILESTONE_TIERS } from '../utils/tamerWave2Engine';
 import { BookOpen, X, Search, Shield, Lock, Info } from 'lucide-react';
 
@@ -344,10 +345,13 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
               {tag}
             </span>
           )}
-          <div className="h-14 w-14 rounded-lg bg-slate-900/70 border border-slate-800/80 border-dashed flex items-center justify-center overflow-hidden">
-            <div className="brightness-0 contrast-200 opacity-45 pointer-events-none">
+          <div className="relative h-14 w-14 rounded-lg bg-slate-900/70 border border-slate-800/80 border-dashed flex items-center justify-center overflow-hidden">
+            <div className="brightness-0 blur-[8px] opacity-45 scale-90 pointer-events-none select-none">
               <DigimonSprite species={sp} scale={0.52} />
             </div>
+            <span className="absolute inset-0 flex items-center justify-center font-pixel text-sm text-slate-500/80 pointer-events-none select-none">
+              ?
+            </span>
           </div>
           <div className="font-chakra font-bold text-xs text-slate-500 mt-1">
             ???
@@ -632,27 +636,47 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                   ))}
                 </div>
 
-                {/* Optional Armor Evolution Side Branch */}
-                {matrix.champion.armor && (
-                  <div className="w-full mt-5 pt-4 border-t border-slate-800/80 flex flex-col items-center">
-                    <div className="text-[10px] font-pixel text-amber-300 mb-2 flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5" />
-                      <span>ARMOR EVOLUTION BRANCH ({selectedEgg.armorOption?.itemLabel || 'RELIC'})</span>
+                {/* Optional Armor Evolution Side Branch — shows Crest/Relic instead of Armor Digimon */}
+                {matrix.champion.armor && (() => {
+                  const armorRelicId = matrix.champion.armor.itemId;
+                  const armorRelic = SPECIAL_ITEMS[armorRelicId];
+                  const armorLabel = armorRelic?.name || selectedEgg.armorOption?.itemLabel || 'Armor Crest';
+                  const armorShort = armorRelic?.shortName || selectedEgg.armorOption?.itemLabel || 'Armor Crest';
+                  const hasRelic = Boolean((pet?.ownedSpecialItems || []).includes(armorRelicId));
+                  return (
+                    <div className="w-full mt-5 pt-4 border-t border-slate-800/80 flex flex-col items-center">
+                      <div className="text-[10px] font-pixel text-amber-300 mb-2 flex items-center gap-1.5">
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>ARMOR EVOLUTION CREST ({armorShort.toUpperCase()})</span>
+                      </div>
+                      <div
+                        className={`w-48 p-3 rounded-xl border flex flex-col items-center text-center ${
+                          hasRelic
+                            ? 'bg-amber-950/35 border-amber-400/60 ring-1 ring-amber-400/35'
+                            : 'bg-slate-950/90 border-dashed border-amber-500/35'
+                        }`}
+                      >
+                        <span className="px-1.5 py-0.5 rounded text-[8px] font-pixel border border-amber-500/50 bg-amber-950/60 text-amber-300 mb-1.5">
+                          ARMOR CREST
+                        </span>
+                        <div className="relative h-14 w-14 rounded-lg bg-slate-900/80 border border-amber-500/30 flex items-center justify-center overflow-hidden">
+                          <div className={hasRelic ? '' : 'opacity-65'}>
+                            <PixelRelicIcon relicId={armorRelicId} className="w-11 h-11" />
+                          </div>
+                        </div>
+                        <div className="font-chakra font-bold text-xs text-amber-200 mt-1.5 truncate max-w-full">
+                          {armorLabel}
+                        </div>
+                        <div className="font-pixel text-[8px] text-slate-400 mt-0.5 uppercase">
+                          {hasRelic ? 'CREST OWNED' : 'BOSS REWARD'}
+                        </div>
+                        <div className="mt-1 w-full px-1 py-0.5 rounded bg-slate-900/90 border border-slate-800 font-pixel text-[7px] leading-tight text-amber-200/90 truncate">
+                          {buildBranchRule('champion', 'armor', { armorItemName: armorShort }).shortRule}
+                        </div>
+                      </div>
                     </div>
-                    <div className="w-48">
-                      {renderTreeNode(
-                        matrix.champion.armor.speciesId,
-                        `ARMOR (${selectedEgg.armorOption?.itemLabel || 'RELIC'})`,
-                        'text-amber-300 border-amber-500/50 bg-amber-950/60',
-                        buildBranchRule('champion', 'armor', {
-                          armorItemName:
-                            SPECIAL_ITEMS[matrix.champion.armor.itemId]?.shortName ||
-                            selectedEgg.armorOption?.itemLabel,
-                        }).shortRule
-                      )}
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -719,10 +743,13 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                       className="p-3 rounded-2xl border border-dashed border-slate-800 bg-slate-950/95 flex items-center justify-between gap-3 select-none"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-16 h-16 flex items-center justify-center bg-slate-900/70 rounded-xl border border-dashed border-slate-800 shrink-0 overflow-hidden">
-                          <div className="brightness-0 contrast-200 opacity-45 pointer-events-none">
+                        <div className="relative w-16 h-16 flex items-center justify-center bg-slate-900/70 rounded-xl border border-dashed border-slate-800 shrink-0 overflow-hidden">
+                          <div className="brightness-0 blur-[8px] opacity-45 scale-90 pointer-events-none select-none">
                             <DigimonSprite species={mon} scale={0.62} />
                           </div>
+                          <span className="absolute inset-0 flex items-center justify-center font-pixel text-base text-slate-500/80 pointer-events-none select-none">
+                            ?
+                          </span>
                         </div>
                         <div className="min-w-0">
                           <div className="font-chakra font-bold text-slate-500 text-sm">

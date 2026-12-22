@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Flame, Share2, Sparkles, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { BattleHighlightEntry, DigiMemoryEntry, DigimonSpecies, PetState, ScrapbookCardEntry } from '../types/digimon';
@@ -128,17 +129,26 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
         return result;
       });
       const mode = await savePngExportFile(result);
-      sound.playSuccess();
-      setScrapExportStatus(
-        mode === 'picker'
-          ? 'Saved Snapshot PNG!'
-          : 'PNG rendered — use Save PNG, Copy, or Direct Download below.'
-      );
-      const serverUrl = await uploadPngExportForDirectDownload(result);
-      if (serverUrl) {
-        setScrapExportedPng((prev) =>
-          prev && prev.filename === result.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
-        );
+      if (mode === 'gallery') {
+        sound.playSuccess();
+        setScrapExportStatus('Saved to Gallery (Pictures/DigiPet)!');
+      } else if (mode === 'picker') {
+        sound.playSuccess();
+        setScrapExportStatus('Saved Snapshot PNG!');
+      } else if (mode === 'failed') {
+        sound.playAlert();
+        setScrapExportStatus('Could not save PNG on this device.');
+      } else {
+        sound.playSuccess();
+        setScrapExportStatus('PNG rendered — use Save PNG, Copy, or Direct Download below.');
+      }
+      if (!Capacitor.isNativePlatform()) {
+        const serverUrl = await uploadPngExportForDirectDownload(result);
+        if (serverUrl) {
+          setScrapExportedPng((prev) =>
+            prev && prev.filename === result.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
+          );
+        }
       }
     } finally {
       setScrapDownloading(false);
@@ -180,12 +190,14 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
       }
       preRenderedRef.current = { key: cacheKey, exp: rendered };
 
-      const serverUrl = await uploadPngExportForDirectDownload(rendered);
-      if (!cancelled && serverUrl && preRenderedRef.current?.key === cacheKey) {
-        preRenderedRef.current.exp = { ...rendered, serverDownloadUrl: serverUrl };
-        setExportedPng((prev) =>
-          prev && prev.filename === rendered.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
-        );
+      if (!Capacitor.isNativePlatform()) {
+        const serverUrl = await uploadPngExportForDirectDownload(rendered);
+        if (!cancelled && serverUrl && preRenderedRef.current?.key === cacheKey) {
+          preRenderedRef.current.exp = { ...rendered, serverDownloadUrl: serverUrl };
+          setExportedPng((prev) =>
+            prev && prev.filename === rendered.filename ? { ...prev, serverDownloadUrl: serverUrl } : prev
+          );
+        }
       }
     })();
 
@@ -206,13 +218,22 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
     if (cached) {
       setExportedPng(cached);
       const mode = await savePngExportFile(cached);
-      sound.playSuccess();
-      setExportStatus(
-        mode === 'picker'
-          ? 'Saved PNG card!'
-          : 'Download started — if blocked by browser preview, use Direct Download or Copy below.'
-      );
-      if (!cached.serverDownloadUrl) {
+      if (mode === 'gallery') {
+        sound.playSuccess();
+        setExportStatus('Saved to Gallery (Pictures/DigiPet)!');
+      } else if (mode === 'picker') {
+        sound.playSuccess();
+        setExportStatus('Saved PNG card!');
+      } else if (mode === 'failed') {
+        sound.playAlert();
+        setExportError('Could not save PNG card to device storage.');
+      } else {
+        sound.playSuccess();
+        setExportStatus(
+          'Download started — if blocked by browser preview, use Direct Download or Copy below.'
+        );
+      }
+      if (!Capacitor.isNativePlatform() && !cached.serverDownloadUrl) {
         const serverUrl = await uploadPngExportForDirectDownload(cached);
         if (serverUrl) {
           const updated = { ...cached, serverDownloadUrl: serverUrl };
@@ -238,16 +259,29 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
       }
       preRenderedRef.current = { key: cacheKey, exp: result };
       setExportedPng(result);
-      await savePngExportFile(result);
-      sound.playSuccess();
-      setExportStatus(
-        'PNG ready! Use Save PNG or Direct Download below if your browser preview blocked auto-download.'
-      );
-      const serverUrl = await uploadPngExportForDirectDownload(result);
-      if (serverUrl) {
-        const updated = { ...result, serverDownloadUrl: serverUrl };
-        if (preRenderedRef.current?.key === cacheKey) preRenderedRef.current.exp = updated;
-        setExportedPng(updated);
+      const mode = await savePngExportFile(result);
+      if (mode === 'gallery') {
+        sound.playSuccess();
+        setExportStatus('Saved to Gallery (Pictures/DigiPet)!');
+      } else if (mode === 'picker') {
+        sound.playSuccess();
+        setExportStatus('Saved PNG card!');
+      } else if (mode === 'failed') {
+        sound.playAlert();
+        setExportError('Could not save PNG card to device storage.');
+      } else {
+        sound.playSuccess();
+        setExportStatus(
+          'PNG ready! Use Save PNG or Direct Download below if your browser preview blocked auto-download.'
+        );
+      }
+      if (!Capacitor.isNativePlatform()) {
+        const serverUrl = await uploadPngExportForDirectDownload(result);
+        if (serverUrl) {
+          const updated = { ...result, serverDownloadUrl: serverUrl };
+          if (preRenderedRef.current?.key === cacheKey) preRenderedRef.current.exp = updated;
+          setExportedPng(updated);
+        }
       }
     } catch {
       sound.playAlert();
@@ -258,7 +292,8 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   };
 
   const canShareFiles =
-    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    Capacitor.isNativePlatform() ||
+    (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   const canCopyClipboard =
     typeof navigator !== 'undefined' &&
     Boolean(navigator.clipboard?.write) &&
@@ -566,8 +601,19 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
                             type="button"
                             onClick={async () => {
                               sound.playButton();
-                              await savePngExportFile(scrapExportedPng);
-                              sound.playSuccess();
+                              const mode = await savePngExportFile(scrapExportedPng);
+                              if (mode === 'gallery') {
+                                sound.playSuccess();
+                                setScrapExportStatus('Saved to Gallery (Pictures/DigiPet)!');
+                              } else if (mode === 'picker') {
+                                sound.playSuccess();
+                                setScrapExportStatus('Saved Snapshot PNG!');
+                              } else if (mode === 'failed') {
+                                sound.playAlert();
+                                setScrapExportStatus('Could not save PNG on this device.');
+                              } else {
+                                sound.playSuccess();
+                              }
                             }}
                             className="min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                           >
@@ -601,6 +647,25 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
                             >
                               <Copy className="w-3.5 h-3.5" />
                               <span>Copy PNG</span>
+                            </button>
+                          )}
+                          {canShareFiles && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await shareOrCopyPngExport(scrapExportedPng, 'share');
+                                if (res === 'shared') {
+                                  sound.playSuccess();
+                                  setScrapExportStatus('Shared Snapshot PNG!');
+                                } else if (res === 'failed') {
+                                  sound.playAlert();
+                                  setScrapExportStatus('Could not open share sheet.');
+                                }
+                              }}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                              <span>Share</span>
                             </button>
                           )}
                         </div>
@@ -858,12 +923,18 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
                           onClick={async () => {
                             sound.playButton();
                             const mode = await savePngExportFile(exportedPng);
-                            if (mode === 'picker') {
+                            if (mode === 'gallery') {
+                              sound.playSuccess();
+                              setExportStatus('Saved to Gallery (Pictures/DigiPet)!');
+                            } else if (mode === 'picker') {
                               sound.playSuccess();
                               setExportStatus('Saved PNG file!');
                             } else if (mode === 'download') {
                               sound.playSuccess();
                               setExportStatus('Download triggered — try Direct Download if preview blocks downloads.');
+                            } else {
+                              sound.playAlert();
+                              setExportError('Could not save PNG file on this device.');
                             }
                           }}
                           className="min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"

@@ -215,9 +215,7 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
                 {selectedEgg.armorOption && (
                   <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-pixel">
                     <Shield className="w-3 h-3" />
-                    <span>
-                      ARMOR OPTION: {DIGIMON_DATABASE[selectedEgg.armorOption.speciesId]?.name || selectedEgg.armorOption.speciesId} ({selectedEgg.armorOption.itemLabel})
-                    </span>
+                    <span>ARMOR CREST: {selectedEgg.armorOption.itemLabel}</span>
                   </div>
                 )}
               </div>

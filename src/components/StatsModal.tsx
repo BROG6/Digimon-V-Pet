@@ -28,6 +28,7 @@ import {
   getSpeciesElementType,
 } from '../data/battleTechniques';
 import { DigimonSprite } from './DigimonSprite';
+import { PixelRelicIcon } from './PixelItemIcons';
 import {
   X,
   Activity,
@@ -161,7 +162,12 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const nextEvolutionCandidates = (() => {
     const matrix = EGG_LINE_MATRIX[pet.eggId];
     if (!matrix || pet.isDead || pet.evolutionLocked || pet.stage === 'mega') return [];
-    const list: Array<{ label: string; speciesId: string; badgeCls: string }> = [];
+    const list: Array<{
+      label: string;
+      speciesId: string;
+      badgeCls: string;
+      armorItemId?: SpecialItemId;
+    }> = [];
     if (pet.stage === 'egg') {
       list.push({
         label: 'Baby I',
@@ -209,6 +215,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         list.push({
           label: 'Armor',
           speciesId: stageMatrix.armor.speciesId,
+          armorItemId: stageMatrix.armor.itemId,
           badgeCls: 'text-amber-300 border-amber-500/45 bg-amber-950/40',
         });
       }
@@ -1354,6 +1361,31 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                         </div>
                         <div className="flex items-center gap-2 overflow-x-auto pb-1">
                           {nextEvolutionCandidates.map((cand) => {
+                            if (cand.armorItemId) {
+                              const relic = SPECIAL_ITEMS[cand.armorItemId];
+                              const hasRelic = (pet.ownedSpecialItems || []).includes(cand.armorItemId);
+                              return (
+                                <div
+                                  key={`${cand.label}-${cand.armorItemId}`}
+                                  className="min-w-[82px] px-2 py-2 rounded-xl bg-slate-950/90 border border-amber-500/35 flex flex-col items-center text-center shrink-0"
+                                >
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded border font-pixel text-[7px] mb-1 ${cand.badgeCls}`}
+                                  >
+                                    {cand.label}
+                                  </span>
+                                  <div className="h-11 w-11 flex items-center justify-center overflow-hidden">
+                                    <div className={hasRelic ? '' : 'opacity-60'}>
+                                      <PixelRelicIcon relicId={cand.armorItemId} className="w-9 h-9" />
+                                    </div>
+                                  </div>
+                                  <span className="font-chakra font-bold text-[10px] text-amber-200 truncate max-w-[74px] mt-0.5">
+                                    {relic?.shortName || 'Crest'}
+                                  </span>
+                                </div>
+                              );
+                            }
+
                             const candSpecies = DIGIMON_DATABASE[cand.speciesId];
                             if (!candSpecies) return null;
                             const isKnown = unlockedSet.has(cand.speciesId);
@@ -1367,16 +1399,21 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                                 >
                                   {cand.label}
                                 </span>
-                                <div className="h-11 w-11 flex items-center justify-center overflow-hidden">
+                                <div className="relative h-11 w-11 flex items-center justify-center overflow-hidden">
                                   <div
                                     className={
                                       isKnown
                                         ? ''
-                                        : 'brightness-0 contrast-200 opacity-45 pointer-events-none'
+                                        : 'brightness-0 blur-[7px] opacity-45 scale-90 pointer-events-none select-none'
                                     }
                                   >
                                     <DigimonSprite species={candSpecies} scale={0.42} />
                                   </div>
+                                  {!isKnown && (
+                                    <span className="absolute inset-0 flex items-center justify-center font-pixel text-xs text-slate-500/80 pointer-events-none select-none">
+                                      ?
+                                    </span>
+                                  )}
                                 </div>
                                 <span className="font-chakra font-bold text-[10px] text-slate-300 truncate max-w-[74px] mt-0.5">
                                   {isKnown ? candSpecies.name : '???'}

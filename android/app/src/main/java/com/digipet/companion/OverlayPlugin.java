@@ -6,19 +6,26 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Rational;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -27,6 +34,9 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -1368,5 +1378,219 @@ public class OverlayPlugin extends Plugin {
         ret.put("enabled", enabled);
         ret.put("sensorType", sensorType);
         call.resolve(ret);
+    }
+
+    private String sanitizePngFilename(String rawName) {
+        String base = rawName == null ? "" : rawName.trim();
+        base = base.replaceAll("[^a-zA-Z0-9._-]", "-");
+        base = base.replaceAll("-{2,}", "-");
+        while (base.startsWith(".") || base.startsWith("-")) {
+            base = base.substring(1);
+        }
+        if (base.isEmpty()) {
+            base = "digipet-" + System.currentTimeMillis() + ".png";
+        }
+        if (!base.toLowerCase().endsWith(".png")) {
+            base = base + ".png";
+        }
+        if (base.length() > 96) {
+            base = base.substring(0, 92) + ".png";
+        }
+        return base;
+    }
+
+    private byte[] decodePngBase64(String dataUrl) {
+        if (dataUrl == null || dataUrl.isEmpty()) return null;
+        String base64 = dataUrl;
+        int commaIdx = dataUrl.indexOf(',');
+        if (commaIdx >= 0 && commaIdx < 64) {
+            base64 = dataUrl.substring(commaIdx + 1);
+        }
+        base64 = base64.replaceAll("\\s+", "");
+        if (base64.isEmpty()) return null;
+        try {
+            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+            return (bytes != null && bytes.length > 0) ? bytes : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    @PluginMethod
+    public void savePngToGallery(final PluginCall call) {
+        final String dataUrl = call.getString("dataUrl", "");
+        final String rawFilename = call.getString("filename", "digipet-snapshot.png");
+        final Context ctx = getActivity() != null ? getActivity().getApplicationContext() : getContext().getApplicationContext();
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    byte[] pngBytes = decodePngBase64(dataUrl);
+                    if (pngBytes == null) {
+                        call.reject("Invalid PNG image data");
+                        return;
+                    }
+                    String filename = sanitizePngFilename(rawFilename);
+                    String savedUri = null;
+                    String savedLocation = "Pictures/DigiPet/" + filename;
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ContentResolver resolver = ctx.getContentResolver();
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Images.Media.DISPLAY_NAME, filename);
+                        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DigiPet");
+                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+
+                        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                        if (uri == null) {
+                            call.reject("Could not create Gallery entry");
+                            return;
+                        }
+                        OutputStream out = null;
+                        try {
+                            out = resolver.openOutputStream(uri);
+                            if (out == null) {
+                                resolver.delete(uri, null, null);
+                                call.reject("Could not open output stream");
+                                return;
+                            }
+                            out.write(pngBytes);
+                            out.flush();
+                        } catch (Exception writeErr) {
+                            try {
+                                resolver.delete(uri, null, null);
+                            } catch (Exception ignored) {}
+                            throw writeErr;
+                        } finally {
+                            if (out != null) {
+                                try {
+                                    out.close();
+                                } catch (Exception ignored) {}
+                            }
+                        }
+
+                        ContentValues ready = new ContentValues();
+                        ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        resolver.update(uri, ready, null, null);
+                        savedUri = uri.toString();
+                    } else {
+                        File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+                        if (baseDir == null) {
+                            baseDir = new File(ctx.getFilesDir(), "Pictures");
+                        }
+                        File dir = new File(baseDir, "DigiPet");
+                        if (!dir.exists() && !dir.mkdirs()) {
+                            call.reject("Could not create DigiPet folder");
+                            return;
+                        }
+                        File outFile = new File(dir, filename);
+                        FileOutputStream fos = null;
+                        try {
+                            fos = new FileOutputStream(outFile);
+                            fos.write(pngBytes);
+                            fos.flush();
+                        } finally {
+                            if (fos != null) {
+                                try {
+                                    fos.close();
+                                } catch (Exception ignored) {}
+                            }
+                        }
+                        try {
+                            MediaScannerConnection.scanFile(
+                                ctx,
+                                new String[] { outFile.getAbsolutePath() },
+                                new String[] { "image/png" },
+                                null
+                            );
+                        } catch (Exception ignored) {}
+                        savedUri = Uri.fromFile(outFile).toString();
+                        savedLocation = outFile.getAbsolutePath();
+                    }
+
+                    JSObject ret = new JSObject();
+                    ret.put("success", true);
+                    ret.put("uri", savedUri);
+                    ret.put("filename", filename);
+                    ret.put("savedPath", savedLocation);
+                    call.resolve(ret);
+                } catch (Exception e) {
+                    call.reject("Failed to save PNG: " + e.getMessage());
+                }
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void sharePngImage(final PluginCall call) {
+        final String dataUrl = call.getString("dataUrl", "");
+        final String rawFilename = call.getString("filename", "digipet-snapshot.png");
+        final Context ctx = getActivity() != null ? getActivity() : getContext();
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    byte[] pngBytes = decodePngBase64(dataUrl);
+                    if (pngBytes == null) {
+                        call.reject("Invalid PNG image data");
+                        return;
+                    }
+                    String filename = sanitizePngFilename(rawFilename);
+                    File shareDir = new File(ctx.getCacheDir(), "shared_png");
+                    if (!shareDir.exists() && !shareDir.mkdirs()) {
+                        call.reject("Could not create share directory");
+                        return;
+                    }
+                    File outFile = new File(shareDir, filename);
+                    FileOutputStream fos = null;
+                    try {
+                        fos = new FileOutputStream(outFile);
+                        fos.write(pngBytes);
+                        fos.flush();
+                    } finally {
+                        if (fos != null) {
+                            try {
+                                fos.close();
+                            } catch (Exception ignored) {}
+                        }
+                    }
+
+                    final Uri contentUri = FileProvider.getUriForFile(
+                        ctx,
+                        ctx.getPackageName() + ".fileprovider",
+                        outFile
+                    );
+
+                    new Handler(Looper.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                                shareIntent.setType("image/png");
+                                shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                Intent chooser = Intent.createChooser(shareIntent, "Share DigiPet PNG");
+                                if (getActivity() != null) {
+                                    getActivity().startActivity(chooser);
+                                } else {
+                                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    ctx.startActivity(chooser);
+                                }
+                                JSObject ret = new JSObject();
+                                ret.put("success", true);
+                                call.resolve(ret);
+                            } catch (Exception launchErr) {
+                                call.reject("Failed to open share sheet: " + launchErr.getMessage());
+                            }
+                        }
+                    });
+                } catch (Exception e) {
+                    call.reject("Failed to prepare PNG share: " + e.getMessage());
+                }
+            }
+        }).start();
     }
 }

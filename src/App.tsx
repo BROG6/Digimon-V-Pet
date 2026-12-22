@@ -296,6 +296,7 @@ import {
   Radar,
 } from 'lucide-react';
 import {
+  claimAllFarmExpeditions,
   claimFarmExpedition,
   dispatchFarmExpedition,
   isSpeciesOnDigiFarm,
@@ -423,6 +424,7 @@ import {
 } from './utils/companionAddons';
 import {
   bumpRaisingHabit,
+  buildVirusOutbreak,
   consumeMealBuffBattleCharge,
   cookBentoOnPet,
   deleteScrapbookCardOnPet,
@@ -430,7 +432,6 @@ import {
   getQuirkCombatAndCareBonuses,
   resolveVirusOutbreakVictoryOnPet,
   saveScrapbookCardOnPet,
-  scanVirusOutbreakOnPet,
 } from './utils/tamerFeaturesEngine';
 import {
   consumeXOverclockBattleCharge,
@@ -709,6 +710,14 @@ export default function App() {
   const [isInventoryOpen, setIsInventoryOpen] = useState<boolean>(false);
   const [inventoryInitialTab, setInventoryInitialTab] = useState<'items' | 'kitchen' | 'relics'>('items');
   const [isDigiFarmOpen, setIsDigiFarmOpen] = useState<boolean>(false);
+  const [bossInvasionAlert, setBossInvasionAlert] = useState<{
+    bossName: string;
+    bossSpeciesId: string;
+    tierLabel: string;
+    rewardBits: number;
+    rewardShards: number;
+    rewardCores: number;
+  } | null>(null);
   const [isMemoriesOpen, setIsMemoriesOpen] = useState<boolean>(false);
   const [activeMemoryPreview, setActiveMemoryPreview] = useState<DigiMemoryEntry | null>(null);
   const [isDataDashOpen, setIsDataDashOpen] = useState<boolean>(false);
@@ -5174,26 +5183,112 @@ export default function App() {
     showNotification('Removed snapshot card from Scrapbook.');
   };
 
-  const handleScanOutbreak = () => {
-    const now = Date.now();
-    const preview = scanVirusOutbreakOnPet(petRef.current, now);
-    if (!preview) {
-      sound.playAlert();
-      showNotification('Need 1 Data Shard or 75 Bits to scan for a Rogue Rift.');
-      return;
-    }
-    setPet((prev) => scanVirusOutbreakOnPet(prev, now)?.nextPet || prev);
-    sound.playButton();
-    triggerHaptic('medium');
-    showNotification(`🚨 ${preview.outbreak.tierLabel}: ${preview.outbreak.title} detected!`);
-  };
-
   const handleChallengeOutbreak = () => {
     if (!requireAliveAndHatched()) return;
     setIsDigiFarmOpen(false);
+    setBossInvasionAlert(null);
     setPendingOutbreakBattle(true);
     handleOpenBattleMenu('colosseum');
   };
+
+  // Ambient random Boss Invasion encounters (no manual menu / scan)
+  useEffect(() => {
+    const STORAGE_KEY = 'digipet_next_boss_invasion_at';
+    const rollNextInvasionAt = (fromMs: number) =>
+      fromMs + (4 + Math.random() * 8) * 60 * 1000; // random 4–12 min cooldown
+
+    try {
+      const stored = Number(localStorage.getItem(STORAGE_KEY) || '0');
+      if (!stored || !Number.isFinite(stored) || stored < Date.now()) {
+        localStorage.setItem(STORAGE_KEY, String(rollNextInvasionAt(Date.now())));
+      }
+    } catch {}
+
+    const id = window.setInterval(() => {
+      if (bossInvasionAlert) return;
+      const p = petRef.current;
+      if (
+        !p ||
+        p.isDead ||
+        p.isFrozen ||
+        p.isSleeping ||
+        p.lightsOff ||
+        p.stage === 'egg' ||
+        p.stage === 'fresh' ||
+        isColosseumOpen ||
+        isAdventureOpen ||
+        isTrainingOpen ||
+        isRoomOpen ||
+        isDigiFarmOpen ||
+        isShopOpen ||
+        isInventoryOpen ||
+        isSpireOpen ||
+        isGrandPrixOpen ||
+        isTrialsOpen ||
+        isFoodGameOpen ||
+        isDataDashOpen ||
+        isRhythmBlitzOpen ||
+        isFirewallBreakerOpen ||
+        isFishingOpen ||
+        isExcavationOpen
+      ) {
+        return;
+      }
+
+      const now = Date.now();
+      let nextAt = 0;
+      try {
+        nextAt = Number(localStorage.getItem(STORAGE_KEY) || '0');
+      } catch {}
+      if (now < nextAt) return;
+
+      // Extra surprise roll so invasions genuinely feel random
+      if (Math.random() > 0.35) return;
+
+      const outbreak = buildVirusOutbreak(p, now);
+      const bossSp = DIGIMON_DATABASE[outbreak.bossSpeciesId];
+      setPet((prev) => ({
+        ...prev,
+        companionSystems: {
+          ...(prev.companionSystems || {}),
+          virusOutbreak: outbreak,
+        },
+      }));
+      setBossInvasionAlert({
+        bossName: bossSp?.name || 'Rogue Boss',
+        bossSpeciesId: outbreak.bossSpeciesId,
+        tierLabel: outbreak.tierLabel,
+        rewardBits: outbreak.rewardBits,
+        rewardShards: outbreak.rewardShards,
+        rewardCores: outbreak.rewardCores,
+      });
+      try {
+        localStorage.setItem(STORAGE_KEY, String(rollNextInvasionAt(now)));
+      } catch {}
+      sound.playAlert();
+      triggerHaptic('heavy');
+    }, 30000);
+
+    return () => window.clearInterval(id);
+  }, [
+    bossInvasionAlert,
+    isColosseumOpen,
+    isAdventureOpen,
+    isTrainingOpen,
+    isRoomOpen,
+    isDigiFarmOpen,
+    isShopOpen,
+    isInventoryOpen,
+    isSpireOpen,
+    isGrandPrixOpen,
+    isTrialsOpen,
+    isFoodGameOpen,
+    isDataDashOpen,
+    isRhythmBlitzOpen,
+    isFirewallBreakerOpen,
+    isFishingOpen,
+    isExcavationOpen,
+  ]);
 
   const handleVirusOutbreakVictory = () => {
     const now = Date.now();
@@ -5232,6 +5327,20 @@ export default function App() {
     sound.playVictory();
     triggerHaptic('success');
     showNotification(`📦 ${res.partnerName} returned: ${res.summaryText}`);
+  };
+
+  const handleClaimAllFarm = () => {
+    const res = claimAllFarmExpeditions(petRef.current, Date.now());
+    if (!res) {
+      sound.playAlert();
+      return;
+    }
+    setPet(res.nextPet);
+    sound.playVictory();
+    triggerHaptic('success');
+    showNotification(
+      `📦 Claimed ${res.claimedCount} expedition${res.claimedCount > 1 ? 's' : ''}: ${res.summaryText}`
+    );
   };
 
   const handleRecallFarm = (slotIndex: number) => {
@@ -7435,6 +7544,59 @@ export default function App() {
           </button>
         </div>
 
+        {/* Random Boss Invasion Alert Banner (only appears when invaded) */}
+        <AnimatePresence>
+          {bossInvasionAlert && (
+            <motion.div
+              key="boss-invasion-banner"
+              initial={{ opacity: 0, y: -10, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.96 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="mx-3 mb-2 p-3 rounded-2xl bg-gradient-to-r from-rose-950/95 via-slate-950/95 to-rose-950/90 border border-rose-500/75 shadow-xl shadow-rose-950/50 flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="font-pixel text-[8px] text-rose-300 tracking-wide">
+                  {bossInvasionAlert.tierLabel} · BOSS INVASION
+                </div>
+                <div className="font-chakra font-bold text-white text-sm truncate mt-0.5">
+                  {bossInvasionAlert.bossName} breached the Digital Gate!
+                </div>
+                <div className="font-chakra text-[11px] text-slate-300 tabular-nums">
+                  +{bossInvasionAlert.rewardBits} Bits · +{bossInvasionAlert.rewardShards} Shards · +{bossInvasionAlert.rewardCores} Core
+                  {(pet.companionSystems?.farmExpeditions || []).length > 0 && (
+                    <span className="text-emerald-300 font-semibold">
+                      {' '}
+                      · {(pet.companionSystems?.farmExpeditions || []).length} expedition partner
+                      {(pet.companionSystems?.farmExpeditions || []).length > 1 ? 's' : ''} will help!
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setBossInvasionAlert(null);
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-chakra font-semibold text-xs cursor-pointer"
+                >
+                  Dismiss
+                </button>
+                <button
+                  type="button"
+                  onClick={handleChallengeOutbreak}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  <span>Defend</span>
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* 1997 Digivice Hardware Shell (Edge-to-Edge) */}
         <DigiviceHUD
           pet={pet}
@@ -8722,11 +8884,8 @@ export default function App() {
         unlockedSpeciesIds={pet.unlockedSpeciesIds || []}
         onDispatchExpedition={handleDispatchFarm}
         onClaimExpedition={handleClaimFarm}
+        onClaimAllExpeditions={handleClaimAllFarm}
         onRecallExpedition={handleRecallFarm}
-        onSelectAssistPartner={handleSelectAssistPartner}
-        onSelectAssistStance={handleSelectAssistStance}
-        onChallengeOutbreak={handleChallengeOutbreak}
-        onScanOutbreak={handleScanOutbreak}
       />
 
       <DigiMemoryModal

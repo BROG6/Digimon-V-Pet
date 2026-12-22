@@ -140,6 +140,11 @@ export interface OverlayPluginInterface {
   }): Promise<{ success: boolean }>;
   cancelCareNotifications(): Promise<{ success: boolean }>;
   setSoundMuted(options: { muted: boolean }): Promise<{ success: boolean }>;
+  savePngToGallery(options: {
+    dataUrl: string;
+    filename: string;
+  }): Promise<{ success: boolean; uri?: string; filename?: string; savedPath?: string }>;
+  sharePngImage(options: { dataUrl: string; filename: string }): Promise<{ success: boolean }>;
 }
 
 export const OverlayPlugin = registerPlugin<OverlayPluginInterface>('OverlayPlugin');
@@ -491,4 +496,39 @@ export function subscribeNativePedometerState(
     cancelled = true;
     handle?.remove().catch(() => {});
   };
+}
+
+export async function saveNativePngToGallery(
+  dataUrl: string,
+  filename: string
+): Promise<{ success: boolean; savedPath?: string; uri?: string } | null> {
+  if (!Capacitor.isNativePlatform() || !dataUrl) return null;
+  try {
+    const res = await OverlayPlugin.savePngToGallery({ dataUrl, filename });
+    if (res?.success) {
+      return {
+        success: true,
+        savedPath: res.savedPath,
+        uri: res.uri,
+      };
+    }
+    return { success: false };
+  } catch (err) {
+    console.warn('saveNativePngToGallery error:', err);
+    return { success: false };
+  }
+}
+
+export async function shareNativePngImage(
+  dataUrl: string,
+  filename: string
+): Promise<boolean> {
+  if (!Capacitor.isNativePlatform() || !dataUrl) return false;
+  try {
+    const res = await OverlayPlugin.sharePngImage({ dataUrl, filename });
+    return Boolean(res?.success);
+  } catch (err) {
+    console.warn('shareNativePngImage error:', err);
+    return false;
+  }
 }

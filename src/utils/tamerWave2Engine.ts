@@ -473,28 +473,28 @@ export interface DigidexMilestoneSpec {
 
 export const DIGIDEX_MILESTONE_TIERS: DigidexMilestoneSpec[] = [
   {
-    threshold: 10,
+    threshold: 30,
     title: 'Field Researcher',
     perkLabel: '+5% Battle EXP & +5% Training Gains',
     battleExpPct: 5,
     trainingPct: 5,
   },
   {
-    threshold: 20,
+    threshold: 65,
     title: 'Archivist Explorer',
     perkLabel: '+10% Rare Fish & Ruins Luck · +1 Bento Charge',
     rareFindLuckPct: 10,
     extraBentoCharges: 1,
   },
   {
-    threshold: 35,
+    threshold: 105,
     title: 'Digi-World Scholar',
     perkLabel: '+10% Digi-Farm Shard Chance · +8% Colosseum Bits',
     farmShardChancePct: 10,
     colosseumBitsPct: 8,
   },
   {
-    threshold: 55,
+    threshold: 150,
     title: 'Grand Archivist',
     perkLabel: '+8% All Combat Stats',
     combatStatPct: 8,

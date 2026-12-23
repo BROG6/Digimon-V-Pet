@@ -439,6 +439,7 @@ import {
   getAssistStanceSpec,
   getBattleDirectiveModifiers,
   getCrestMasteryBonuses,
+  OVERCLOCK_COST,
   recordAssistBondOnPet,
   replyToPostcardOnPet,
   toggleBattleDirectiveOnPet,
@@ -5391,7 +5392,7 @@ export default function App() {
     const outcome = triggerXOverclockOnPet(petRef.current);
     if (!outcome) {
       sound.playAlert();
-      showNotification('Requires 1 Boss Core + 3 Data Shards (and an active partner) to trigger X-Overclock.');
+      showNotification(`Requires ${OVERCLOCK_COST.cores} Boss Cores + ${OVERCLOCK_COST.shards} Data Shards (and an active partner) to trigger X-Overclock.`);
       return;
     }
     setPet(outcome.nextPet);
@@ -5405,7 +5406,7 @@ export default function App() {
     const outcome = unlockCrestNodeOnPet(petRef.current, nodeId);
     if (!outcome) {
       sound.playAlert();
-      showNotification('Not enough Boss Cores or Data Shards to unlock this Crest node.');
+      showNotification('Not enough Boss Cores, Data Shards, or DigiBits to unlock this Crest node.');
       return;
     }
     setPet(outcome.nextPet);

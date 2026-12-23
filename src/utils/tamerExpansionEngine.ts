@@ -27,8 +27,8 @@ import { getRoomWeatherSpec } from './roomWeather';
 // ---------------------------------------------------------------------------
 
 export const OVERCLOCK_COST = {
-  cores: 1,
-  shards: 3,
+  cores: 2,
+  shards: 8,
 } as const;
 
 export const OVERCLOCK_GRANT_BATTLES = 4;
@@ -137,6 +137,7 @@ export interface CrestMasteryNodeSpec {
   description: string;
   coreCost: number;
   shardCost: number;
+  bitCost: number;
   accentClass: string;
   borderClass: string;
 }
@@ -148,8 +149,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     crestLabel: 'Courage',
     shortEffect: '+15% Overdrive DMG · +18% Charge Rate',
     description: 'Supercharges Crest Overdrive strikes and accelerates gauge buildup in combat.',
-    coreCost: 1,
-    shardCost: 4,
+    coreCost: 3,
+    shardCost: 18,
+    bitCost: 3500,
     accentClass: 'text-orange-300',
     borderClass: 'border-orange-500/45 bg-orange-950/20',
   },
@@ -159,8 +161,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     crestLabel: 'Knowledge',
     shortEffect: '-15% Technique & Signature MP Cost',
     description: 'Refines data conduits so every special move and signature attack costs 15% less MP.',
-    coreCost: 1,
-    shardCost: 3,
+    coreCost: 3,
+    shardCost: 16,
+    bitCost: 3200,
     accentClass: 'text-violet-300',
     borderClass: 'border-violet-500/45 bg-violet-950/20',
   },
@@ -170,8 +173,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     crestLabel: 'Reliability',
     shortEffect: '+10% Base DEF · +30% Shield Guard',
     description: 'Reinforces Chrome armor and empowers Guard & Defend shields against heavy blows.',
-    coreCost: 1,
-    shardCost: 4,
+    coreCost: 3,
+    shardCost: 18,
+    bitCost: 3600,
     accentClass: 'text-sky-300',
     borderClass: 'border-sky-500/45 bg-sky-950/20',
   },
@@ -181,8 +185,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     crestLabel: 'Friendship',
     shortEffect: '+8% Base SPD · +20% Tag Assist Power',
     description: 'Deepens backup synchronization for faster initiative and harder Tag Assist strikes.',
-    coreCost: 1,
-    shardCost: 3,
+    coreCost: 3,
+    shardCost: 16,
+    bitCost: 3400,
     accentClass: 'text-cyan-300',
     borderClass: 'border-cyan-500/45 bg-cyan-950/20',
   },
@@ -192,8 +197,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     crestLabel: 'Light',
     shortEffect: '+25% Status Resist · +6% Post-Battle HP',
     description: 'Purifies digital toxins, resisting Burn/Poison and restoring 6% HP after battles.',
-    coreCost: 1,
-    shardCost: 5,
+    coreCost: 4,
+    shardCost: 22,
+    bitCost: 4500,
     accentClass: 'text-pink-300',
     borderClass: 'border-pink-500/45 bg-pink-950/20',
   },
@@ -203,8 +209,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     crestLabel: 'Hope',
     shortEffect: 'Survive lethal hit once/battle at 20% HP',
     description: 'Once per battle, endures a fatal blow at 20% Max HP and surges with +1 ATK stage.',
-    coreCost: 2,
-    shardCost: 6,
+    coreCost: 6,
+    shardCost: 32,
+    bitCost: 7500,
     accentClass: 'text-amber-300',
     borderClass: 'border-amber-400/55 bg-amber-950/25',
   },
@@ -221,7 +228,8 @@ export function canUnlockCrestNode(pet: PetState, nodeId: CrestMasteryNodeId): b
   if (!spec) return false;
   const cores = pet.companionSystems?.bossCores ?? 0;
   const shards = pet.companionSystems?.dataShards ?? 0;
-  return cores >= spec.coreCost && shards >= spec.shardCost;
+  const bits = pet.digiBits ?? 0;
+  return cores >= spec.coreCost && shards >= spec.shardCost && bits >= spec.bitCost;
 }
 
 export function unlockCrestNodeOnPet(
@@ -235,6 +243,7 @@ export function unlockCrestNodeOnPet(
   return {
     nextPet: {
       ...pet,
+      digiBits: Math.max(0, (pet.digiBits ?? 0) - node.bitCost),
       companionSystems: {
         ...(pet.companionSystems || {}),
         bossCores: Math.max(0, (pet.companionSystems?.bossCores ?? 0) - node.coreCost),

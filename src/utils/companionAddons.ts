@@ -404,7 +404,7 @@ export const PARTNER_AURA_SPECS: PartnerAuraSpec[] = [
     previewHex: '#f97316',
     secondaryHex: '#facc15',
     unlockHint: 'Champion+ with 5 Wins · or Forge',
-    craftCost: { shards: 8, cores: 0, bits: 220 },
+    craftCost: { shards: 20, cores: 1, bits: 1400 },
   },
   {
     id: 'cyber_grid',
@@ -413,7 +413,7 @@ export const PARTNER_AURA_SPECS: PartnerAuraSpec[] = [
     previewHex: '#06b6d4',
     secondaryHex: '#38bdf8',
     unlockHint: 'Clear Spire Floor 3+ · or Forge',
-    craftCost: { shards: 10, cores: 0, bits: 260 },
+    craftCost: { shards: 24, cores: 1, bits: 1800 },
   },
   {
     id: 'dark_miasma',
@@ -422,7 +422,7 @@ export const PARTNER_AURA_SPECS: PartnerAuraSpec[] = [
     previewHex: '#8b5cf6',
     secondaryHex: '#ec4899',
     unlockHint: 'Clear 1 Elemental Trial · or Forge',
-    craftCost: { shards: 10, cores: 1, bits: 320 },
+    craftCost: { shards: 28, cores: 2, bits: 2400 },
   },
   {
     id: 'sakura_breeze',
@@ -431,7 +431,7 @@ export const PARTNER_AURA_SPECS: PartnerAuraSpec[] = [
     previewHex: '#f472b6',
     secondaryHex: '#fde047',
     unlockHint: 'Reach Bond Score 120+ · or Forge',
-    craftCost: { shards: 12, cores: 0, bits: 300 },
+    craftCost: { shards: 26, cores: 1, bits: 2000 },
   },
   {
     id: 'lightning_surge',
@@ -440,7 +440,7 @@ export const PARTNER_AURA_SPECS: PartnerAuraSpec[] = [
     previewHex: '#eab308',
     secondaryHex: '#22d3ee',
     unlockHint: '20+ Lifetime Wins · or Forge',
-    craftCost: { shards: 14, cores: 1, bits: 380 },
+    craftCost: { shards: 34, cores: 3, bits: 3200 },
   },
 ];
 

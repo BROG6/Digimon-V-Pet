@@ -753,7 +753,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         }}
                         className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-chakra font-bold text-xs shrink-0 whitespace-nowrap tabular-nums cursor-pointer"
                       >
-                        {rankLocked ? `Rank ${chip.minTamerRank}` : `${chip.price} Bits`}
+                        {rankLocked ? `Rank ${chip.minTamerRank}` : `${chip.price.toLocaleString()} Bits`}
                       </button>
                     )}
                   </div>

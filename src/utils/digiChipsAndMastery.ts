@@ -41,7 +41,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Vampiric Fang Chip',
     shortEffect: 'Lifesteal +12% DMG',
     description: 'Drains 12% of damage dealt by Strikes, Techniques, and Signatures back as HP.',
-    price: 900,
+    price: 3200,
     minTamerRank: 1,
     category: 'Utility',
     accentClass: 'text-rose-300',
@@ -52,7 +52,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Aegis Capacitor Chip',
     shortEffect: 'Shield +25% · +8 MP on Guard',
     description: 'Shielding blocks 25% more incoming damage and restores +8 MP immediately.',
-    price: 1000,
+    price: 3500,
     minTamerRank: 1,
     category: 'Defense',
     accentClass: 'text-sky-300',
@@ -63,7 +63,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Crit Surge Chip',
     shortEffect: '+12% Crit · +15% Crit DMG',
     description: 'Amplifies critical strike chance by +12% and boosts critical damage by +15%.',
-    price: 1200,
+    price: 4200,
     minTamerRank: 2,
     category: 'Offense',
     accentClass: 'text-amber-300',
@@ -74,7 +74,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Elemental Prism Chip',
     shortEffect: 'Advantage Hits +18% DMG',
     description: 'Super-effective elemental attacks shatter enemy defenses for +18% extra damage.',
-    price: 1300,
+    price: 4600,
     minTamerRank: 2,
     category: 'Offense',
     accentClass: 'text-violet-300',
@@ -85,7 +85,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Tempo Dynamo Chip',
     shortEffect: '+10% SPD · +8 SP/Strike',
     description: 'Overclocks combat agility by +10% and builds +8 extra SP whenever you attack.',
-    price: 1400,
+    price: 5000,
     minTamerRank: 2,
     category: 'Utility',
     accentClass: 'text-cyan-300',
@@ -96,7 +96,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Status Spark Core',
     shortEffect: '22% Burn/Poison on Strike',
     description: 'Every attack has a 22% chance to sear or poison opponents for sustained DoT.',
-    price: 1500,
+    price: 5500,
     minTamerRank: 3,
     category: 'Offense',
     accentClass: 'text-emerald-300',
@@ -107,7 +107,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Focus Timing Lens',
     shortEffect: 'Perfect Hits +12% DMG',
     description: 'Perfect timing strikes deal an extra +12% power and reinforce timing accuracy.',
-    price: 1600,
+    price: 6000,
     minTamerRank: 3,
     category: 'Offense',
     accentClass: 'text-yellow-300',
@@ -118,7 +118,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Titan Plating Chip',
     shortEffect: '+15% Max HP · +12% DEF',
     description: 'Reinforces Chrome Digizoid chassis for +15% Max HP and +12% Defense in arena fights.',
-    price: 1700,
+    price: 6500,
     minTamerRank: 3,
     category: 'Defense',
     accentClass: 'text-slate-200',
@@ -129,7 +129,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Overload Circuit Chip',
     shortEffect: '+16% ATK (-10% DEF)',
     description: 'Sacrifices 10% armor stability to supercharge Attack power by +16%.',
-    price: 1900,
+    price: 7500,
     minTamerRank: 4,
     category: 'Offense',
     accentClass: 'text-orange-300',
@@ -140,7 +140,7 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     name: 'Miracle Reboot Chip',
     shortEffect: 'Survive KO Once (20% HP)',
     description: 'Emergency backup kernel: survive one fatal blow per match with 20% HP.',
-    price: 2250,
+    price: 9000,
     minTamerRank: 4,
     category: 'Defense',
     accentClass: 'text-pink-300',
@@ -160,9 +160,9 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     craftOnly: true,
     craftCost: {
       baseChipId: 'vampiric_fang',
-      shards: 6,
-      cores: 1,
-      bits: 650,
+      shards: 22,
+      cores: 3,
+      bits: 4800,
     },
   },
   {
@@ -178,9 +178,9 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     craftOnly: true,
     craftCost: {
       baseChipId: 'aegis_capacitor',
-      shards: 6,
-      cores: 1,
-      bits: 700,
+      shards: 22,
+      cores: 3,
+      bits: 5000,
     },
   },
   {
@@ -196,9 +196,9 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     craftOnly: true,
     craftCost: {
       baseChipId: 'crit_surge_chip',
-      shards: 8,
-      cores: 1,
-      bits: 850,
+      shards: 28,
+      cores: 4,
+      bits: 6000,
     },
   },
   {
@@ -214,9 +214,9 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     craftOnly: true,
     craftCost: {
       baseChipId: 'elemental_prism',
-      shards: 8,
-      cores: 1,
-      bits: 900,
+      shards: 28,
+      cores: 4,
+      bits: 6200,
     },
   },
   {
@@ -232,9 +232,9 @@ export const DIGI_CHIPS: DigiChipSpec[] = [
     craftOnly: true,
     craftCost: {
       baseChipId: 'titan_plating',
-      shards: 10,
-      cores: 2,
-      bits: 1200,
+      shards: 36,
+      cores: 5,
+      bits: 7800,
     },
   },
 ];
@@ -650,7 +650,7 @@ export const TAMER_TITLES: TamerTitleSpec[] = [
   {
     id: 'supreme_digidestined',
     label: 'Supreme Digidestined',
-    description: 'Reach Tamer Rank 4 or unlock 12 Digidex species.',
+    description: 'Reach Tamer Rank 4 or unlock 65 Digidex species.',
     accentClass: 'text-amber-200',
   },
 ];
@@ -786,7 +786,7 @@ export function getUnlockedTitleIds(pet: PetState): TamerTitleId[] {
       set.add(ch.unlockTitleId);
     }
   }
-  if (rank >= 4 || (pet.unlockedSpeciesIds?.length || 0) >= 12) {
+  if (rank >= 4 || (pet.unlockedSpeciesIds?.length || 0) >= 65) {
     set.add('supreme_digidestined');
   }
   return Array.from(set);

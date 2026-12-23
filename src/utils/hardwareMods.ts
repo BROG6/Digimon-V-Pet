@@ -30,9 +30,9 @@ export const HARDWARE_MOD_SPECS: HardwareModSpec[] = [
     borderClass: 'border-cyan-500/45',
     badgeClass: 'bg-cyan-950/80 border-cyan-500/50 text-cyan-200',
     levels: [
-      { level: 1, shards: 6, cores: 0, bits: 320, summary: 'Enemy Stats & Weakness · +3% Crit' },
-      { level: 2, shards: 12, cores: 1, bits: 640, summary: '+ AI Intent Warning · +6% Crit' },
-      { level: 3, shards: 22, cores: 2, bits: 1100, summary: 'Full Tactical Readout · +10% Crit' },
+      { level: 1, shards: 16, cores: 1, bits: 1400, summary: 'Enemy Stats & Weakness · +3% Crit' },
+      { level: 2, shards: 32, cores: 2, bits: 3200, summary: '+ AI Intent Warning · +6% Crit' },
+      { level: 3, shards: 55, cores: 4, bits: 6500, summary: 'Full Tactical Readout · +10% Crit' },
     ],
   },
   {
@@ -45,9 +45,9 @@ export const HARDWARE_MOD_SPECS: HardwareModSpec[] = [
     borderClass: 'border-emerald-500/45',
     badgeClass: 'bg-emerald-950/80 border-emerald-500/50 text-emerald-200',
     levels: [
-      { level: 1, shards: 6, cores: 0, bits: 300, summary: '+20% Passive HP & Energy Regen' },
-      { level: 2, shards: 12, cores: 1, bits: 600, summary: '+40% Passive HP & Energy Regen' },
-      { level: 3, shards: 20, cores: 2, bits: 1050, summary: '+60% Passive HP & Energy Regen' },
+      { level: 1, shards: 15, cores: 0, bits: 1200, summary: '+20% Passive HP & Energy Regen' },
+      { level: 2, shards: 30, cores: 2, bits: 2800, summary: '+40% Passive HP & Energy Regen' },
+      { level: 3, shards: 50, cores: 4, bits: 5800, summary: '+60% Passive HP & Energy Regen' },
     ],
   },
   {
@@ -60,9 +60,9 @@ export const HARDWARE_MOD_SPECS: HardwareModSpec[] = [
     borderClass: 'border-amber-500/45',
     badgeClass: 'bg-amber-950/80 border-amber-500/50 text-amber-200',
     levels: [
-      { level: 1, shards: 7, cores: 0, bits: 350, summary: '+6% Battle Bits · 15% Shard Drop' },
-      { level: 2, shards: 14, cores: 1, bits: 700, summary: '+12% Battle Bits · 30% Shard Drop' },
-      { level: 3, shards: 24, cores: 2, bits: 1200, summary: '+18% Battle Bits · 45% Shard Drop' },
+      { level: 1, shards: 18, cores: 1, bits: 1600, summary: '+6% Battle Bits · 15% Shard Drop' },
+      { level: 2, shards: 36, cores: 2, bits: 3600, summary: '+12% Battle Bits · 30% Shard Drop' },
+      { level: 3, shards: 60, cores: 4, bits: 7200, summary: '+18% Battle Bits · 45% Shard Drop' },
     ],
   },
   {
@@ -75,9 +75,9 @@ export const HARDWARE_MOD_SPECS: HardwareModSpec[] = [
     borderClass: 'border-violet-500/45',
     badgeClass: 'bg-violet-950/80 border-violet-500/50 text-violet-200',
     levels: [
-      { level: 1, shards: 7, cores: 0, bits: 340, summary: '+6% Training Stats · +8% Battle EXP' },
-      { level: 2, shards: 14, cores: 1, bits: 680, summary: '+12% Training Stats · +16% Battle EXP' },
-      { level: 3, shards: 24, cores: 2, bits: 1180, summary: '+18% Training Stats · +24% Battle EXP' },
+      { level: 1, shards: 18, cores: 1, bits: 1500, summary: '+6% Training Stats · +8% Battle EXP' },
+      { level: 2, shards: 35, cores: 2, bits: 3400, summary: '+12% Training Stats · +16% Battle EXP' },
+      { level: 3, shards: 58, cores: 4, bits: 6800, summary: '+18% Training Stats · +24% Battle EXP' },
     ],
   },
 ];

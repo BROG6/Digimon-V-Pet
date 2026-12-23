@@ -445,7 +445,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                             {craftMats.bossCores}/{cost.cores} Boss Core{cost.cores > 1 ? 's' : ''}
                           </div>
                           <div className={hasBits ? 'text-amber-200' : 'text-rose-300'}>
-                            {cost.bits} Bits
+                            {cost.bits.toLocaleString()} Bits
                           </div>
                         </div>
                       </div>
@@ -542,7 +542,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                       >
                         {alreadyKnown
                           ? 'Already Learned'
-                          : `Craft (${scroll.craftShards} Shards · ${scroll.craftBits} Bits)`}
+                          : `Craft (${scroll.craftShards} Shards · ${scroll.craftBits.toLocaleString()} Bits)`}
                       </button>
                     </div>
                   );
@@ -684,7 +684,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                         <Sliders className="w-3.5 h-3.5" />
                         <span>
                           Upgrade Lv.{nextCost.level} ({nextCost.shards}S
-                          {nextCost.cores > 0 ? ` · ${nextCost.cores}C` : ''} · {nextCost.bits}B)
+                          {nextCost.cores > 0 ? ` · ${nextCost.cores}C` : ''} · {nextCost.bits.toLocaleString()}B)
                         </span>
                       </button>
                     ) : null}
@@ -887,12 +887,15 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               <div className="text-slate-200 font-bold">
                 Crest Core Forge &amp; X-Overclock Awakening
               </div>
-              <div className="flex items-center gap-3 tabular-nums">
+              <div className="flex items-center gap-3 tabular-nums flex-wrap">
                 <span className="text-cyan-300 font-bold">
                   {craftMats.dataShards} Data Shards
                 </span>
                 <span className="text-rose-300 font-bold">
                   {craftMats.bossCores} Boss Cores
+                </span>
+                <span className="text-amber-300 font-bold">
+                  {pet.digiBits.toLocaleString()} Bits
                 </span>
               </div>
             </div>
@@ -936,7 +939,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                   }}
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-35 disabled:cursor-not-allowed text-white font-chakra font-bold text-xs shrink-0 cursor-pointer tabular-nums"
                 >
-                  Ignite ({OVERCLOCK_COST.cores} Core · {OVERCLOCK_COST.shards} Shards)
+                  Ignite ({OVERCLOCK_COST.cores} Cores · {OVERCLOCK_COST.shards} Shards)
                 </button>
               </div>
             </div>
@@ -994,7 +997,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                           }}
                           className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 font-chakra font-bold text-xs cursor-pointer tabular-nums"
                         >
-                          Unlock ({node.coreCost} Core · {node.shardCost} Shards)
+                          Unlock ({node.coreCost} Cores · {node.shardCost} Shards · {node.bitCost.toLocaleString()} Bits)
                         </button>
                       )}
                     </div>

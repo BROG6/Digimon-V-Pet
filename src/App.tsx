@@ -7378,7 +7378,7 @@ export default function App() {
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
-            className="fixed bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-cyan-400/80 text-cyan-200 font-pixel text-[10px] px-3 py-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 pointer-events-none max-w-[90vw] text-center"
+            className="fixed bottom-36 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-cyan-400/80 text-cyan-200 font-pixel text-[10px] px-3 py-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 pointer-events-none max-w-[90vw] text-center"
           >
             <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <span className="truncate">{statusNotification}</span>
@@ -7388,7 +7388,7 @@ export default function App() {
 
       {/* MAIN VIEWPORT: EDGE-TO-EDGE MOBILE & TABLET LAYOUT */}
       <main
-        className={`flex-1 flex flex-col items-center justify-start px-0 py-2 relative z-10 max-w-2xl mx-auto w-full pb-24 transition-[filter] duration-700 ${
+        className={`flex-1 flex flex-col items-center justify-start px-0 py-2 relative z-10 max-w-2xl mx-auto w-full pb-36 sm:pb-24 transition-[filter] duration-700 ${
           isNightMode ? 'brightness-[0.84] saturate-[0.9]' : ''
         }`}
       >
@@ -7773,7 +7773,7 @@ export default function App() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 250 }}
-              className="fixed bottom-14 left-0 right-0 z-50 max-w-md mx-auto bg-slate-900 border-t-2 border-amber-500 rounded-t-3xl p-4 shadow-2xl"
+              className="fixed android-above-bottom-bar left-0 right-0 z-50 max-w-md mx-auto bg-slate-900 border-t-2 border-amber-500 rounded-t-3xl p-4 shadow-2xl"
             >
               <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-3" />
               <div className="flex items-center justify-between mb-3">
@@ -7963,7 +7963,7 @@ export default function App() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 250 }}
-              className="fixed bottom-14 left-0 right-0 z-50 max-w-lg mx-auto bg-slate-900 border-t-2 border-cyan-500 rounded-t-3xl px-4 pt-3 pb-4 shadow-2xl max-h-[82vh] flex flex-col"
+              className="fixed android-above-bottom-bar left-0 right-0 z-50 max-w-lg mx-auto bg-slate-900 border-t-2 border-cyan-500 rounded-t-3xl px-4 pt-3 pb-4 shadow-2xl max-h-[82vh] flex flex-col"
             >
               <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-3 shrink-0" />
               <div className="flex items-center justify-between mb-3 shrink-0">
@@ -8489,7 +8489,7 @@ export default function App() {
       <nav
         className={`fixed bottom-0 left-0 right-0 z-40 ${
           isColosseumOpen || isAdventureOpen ? '' : 'backdrop-blur-md'
-        } border-t pb-[max(calc(env(safe-area-inset-bottom,0px)+0.4rem),0.6rem)] pt-1.5 px-2 transition-all duration-700 ${
+        } border-t android-safe-bottom-bar pt-1.5 px-2 transition-all duration-700 ${
           isNightMode
             ? 'bg-slate-950/95 border-indigo-950/90 brightness-[0.88]'
             : 'bg-slate-900/95 border-slate-800'
@@ -9236,7 +9236,7 @@ export default function App() {
       />
 
       {newlyUnlockedLcd && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[120] max-w-sm w-[calc(100%-24px)] bg-slate-950/95 border border-cyan-400/70 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.75)] p-2.5 flex items-center gap-2.5 backdrop-blur-md">
+        <div className="fixed bottom-36 sm:bottom-4 left-1/2 -translate-x-1/2 z-[120] max-w-sm w-[calc(100%-24px)] bg-slate-950/95 border border-cyan-400/70 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.75)] p-2.5 flex items-center gap-2.5 backdrop-blur-md">
           <div className={`w-14 h-10 rounded-lg overflow-hidden border border-cyan-300/60 shrink-0 ${newlyUnlockedLcd.dayBgClass}`}>
             {newlyUnlockedLcd.bgImage && (
               <img

@@ -147,8 +147,7 @@ const FLAPPING_WINGS_SPRITE_IDS = new Set<string>([
   'parrotmon',
   'phoenixmon', // also renders Crossmon
   'valkyrimon', // also renders Ravmon
-  // Flapping angels, bats, demons & fairies (excludes ground-walking Petermon, LadyDevimon/Lilithmon, Minervamon/Ophanimon, SistermonCiel/Darcmon, Monzaemon/Cherubimon)
-  'patamon', // also renders Tsukaimon
+  // Flapping angels, bats, demons & fairies (excludes ground-walking Patamon/Tsukaimon, Petermon, LadyDevimon/Lilithmon, Minervamon/Ophanimon, SistermonCiel/Darcmon, Monzaemon/Cherubimon)
   'demidevilmon',
   'vilemon',
   'angemon',

@@ -81,13 +81,33 @@
 
 .android-safe-modal {
   padding-top: max(calc(env(safe-area-inset-top, 0px) + 0.5rem), 2.5rem);
-  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 0.5rem), 0.75rem);
+  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 0.75rem), 3.5rem);
 }
 
 @media (min-width: 640px) {
   .android-safe-modal {
     padding-top: max(env(safe-area-inset-top, 0px), 0.75rem);
     padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.75rem);
+  }
+}
+
+.android-safe-bottom-bar {
+  /* Keep bottom dock comfortably above Android 3-button Home/Back/Recents bar and gesture pill */
+  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 0.65rem), 3.75rem);
+}
+
+.android-above-bottom-bar {
+  /* Anchor slide-up Care/More sheets cleanly above the raised mobile bottom dock */
+  bottom: calc(3.35rem + max(calc(env(safe-area-inset-bottom, 0px) + 0.65rem), 3.75rem));
+}
+
+@media (min-width: 640px) {
+  .android-safe-bottom-bar {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
+  }
+
+  .android-above-bottom-bar {
+    bottom: 3.5rem;
   }
 }
 

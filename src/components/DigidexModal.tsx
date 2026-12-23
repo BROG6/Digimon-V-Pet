@@ -647,31 +647,58 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                     <div className="w-full mt-5 pt-4 border-t border-slate-800/80 flex flex-col items-center">
                       <div className="text-[10px] font-pixel text-amber-300 mb-2 flex items-center gap-1.5">
                         <Shield className="w-3.5 h-3.5" />
-                        <span>ARMOR EVOLUTION CREST ({armorShort.toUpperCase()})</span>
+                        <span>
+                          {hasRelic
+                            ? `ARMOR EVOLUTION CREST (${armorShort.toUpperCase()})`
+                            : 'LOCKED ARMOR CREST'}
+                        </span>
                       </div>
                       <div
                         className={`w-48 p-3 rounded-xl border flex flex-col items-center text-center ${
                           hasRelic
                             ? 'bg-amber-950/35 border-amber-400/60 ring-1 ring-amber-400/35'
-                            : 'bg-slate-950/90 border-dashed border-amber-500/35'
+                            : 'bg-slate-950/90 border-dashed border-slate-700'
                         }`}
                       >
-                        <span className="px-1.5 py-0.5 rounded text-[8px] font-pixel border border-amber-500/50 bg-amber-950/60 text-amber-300 mb-1.5">
-                          ARMOR CREST
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[8px] font-pixel border mb-1.5 ${
+                            hasRelic
+                              ? 'border-amber-500/50 bg-amber-950/60 text-amber-300'
+                              : 'border-slate-700 bg-slate-900 text-slate-500'
+                          }`}
+                        >
+                          {hasRelic ? 'ARMOR CREST' : 'LOCKED CREST'}
                         </span>
-                        <div className="relative h-14 w-14 rounded-lg bg-slate-900/80 border border-amber-500/30 flex items-center justify-center overflow-hidden">
-                          <div className={hasRelic ? '' : 'opacity-65'}>
+                        <div className="relative h-14 w-14 rounded-lg bg-slate-900/80 border border-slate-700/80 flex items-center justify-center overflow-hidden">
+                          <div
+                            className={
+                              hasRelic
+                                ? ''
+                                : 'brightness-0 blur-[6px] opacity-40 scale-90 pointer-events-none select-none'
+                            }
+                          >
                             <PixelRelicIcon relicId={armorRelicId} className="w-11 h-11" />
                           </div>
+                          {!hasRelic && (
+                            <span className="absolute inset-0 flex items-center justify-center font-pixel text-sm text-slate-500/85 pointer-events-none select-none">
+                              ?
+                            </span>
+                          )}
                         </div>
-                        <div className="font-chakra font-bold text-xs text-amber-200 mt-1.5 truncate max-w-full">
-                          {armorLabel}
+                        <div
+                          className={`font-chakra font-bold text-xs mt-1.5 truncate max-w-full ${
+                            hasRelic ? 'text-amber-200' : 'text-slate-500'
+                          }`}
+                        >
+                          {hasRelic ? armorLabel : '???'}
                         </div>
                         <div className="font-pixel text-[8px] text-slate-400 mt-0.5 uppercase">
                           {hasRelic ? 'CREST OWNED' : 'BOSS REWARD'}
                         </div>
-                        <div className="mt-1 w-full px-1 py-0.5 rounded bg-slate-900/90 border border-slate-800 font-pixel text-[7px] leading-tight text-amber-200/90 truncate">
-                          {buildBranchRule('champion', 'armor', { armorItemName: armorShort }).shortRule}
+                        <div className="mt-1 w-full px-1 py-0.5 rounded bg-slate-900/90 border border-slate-800 font-pixel text-[7px] leading-tight text-slate-400 truncate">
+                          {hasRelic
+                            ? buildBranchRule('champion', 'armor', { armorItemName: armorShort }).shortRule
+                            : 'Defeat Adventure Boss to unlock'}
                         </div>
                       </div>
                     </div>

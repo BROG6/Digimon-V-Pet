@@ -277,12 +277,17 @@ export function getRelicTemperLevel(
   return Math.max(0, Math.min(MAX_RELIC_TEMPER_LEVEL, Math.round(raw)));
 }
 
+const RELIC_TEMPER_COSTS: ReadonlyArray<{ bits: number; shards: number }> = [
+  { bits: 1000, shards: 5 },  // +0 -> +1
+  { bits: 2000, shards: 10 }, // +1 -> +2
+  { bits: 3500, shards: 16 }, // +2 -> +3
+  { bits: 5500, shards: 24 }, // +3 -> +4
+  { bits: 8500, shards: 35 }, // +4 -> +5
+];
+
 export function getRelicTemperCost(currentLevel: number): { bits: number; shards: number } {
-  const lvl = Math.max(0, Math.min(MAX_RELIC_TEMPER_LEVEL - 1, Math.round(currentLevel)));
-  return {
-    bits: 160 + lvl * 130,
-    shards: 2 + lvl * 2,
-  };
+  const lvl = Math.max(0, Math.min(RELIC_TEMPER_COSTS.length - 1, Math.round(currentLevel)));
+  return RELIC_TEMPER_COSTS[lvl];
 }
 
 export function temperRelicOnPet(

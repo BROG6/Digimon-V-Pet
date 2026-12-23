@@ -2936,13 +2936,39 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                           }
                         >
                           {relic ? (
-                            <div className={hasRelic ? '' : 'brightness-0 contrast-200 opacity-45'}>
-                              <PixelRelicIcon relicId={relic.id} className="w-10 h-10" />
-                            </div>
+                            <>
+                              <div
+                                className={
+                                  hasRelic
+                                    ? ''
+                                    : 'brightness-0 blur-[6px] opacity-40 scale-90 pointer-events-none select-none'
+                                }
+                              >
+                                <PixelRelicIcon relicId={relic.id} className="w-10 h-10" />
+                              </div>
+                              {!hasRelic && (
+                                <span className="absolute inset-0 flex items-center justify-center font-pixel text-sm text-slate-400/85 pointer-events-none select-none">
+                                  ?
+                                </span>
+                              )}
+                            </>
                           ) : (
-                            <div className={isBossDefeated ? '' : 'brightness-0 contrast-200 opacity-45'}>
-                              <PixelSupplyCacheIcon className="w-10 h-10" />
-                            </div>
+                            <>
+                              <div
+                                className={
+                                  isBossDefeated
+                                    ? ''
+                                    : 'brightness-0 blur-[6px] opacity-40 scale-90 pointer-events-none select-none'
+                                }
+                              >
+                                <PixelSupplyCacheIcon className="w-10 h-10" />
+                              </div>
+                              {!isBossDefeated && (
+                                <span className="absolute inset-0 flex items-center justify-center font-pixel text-sm text-slate-400/85 pointer-events-none select-none">
+                                  ?
+                                </span>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>

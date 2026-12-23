@@ -770,23 +770,29 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                       <div className="flex items-center gap-3 min-w-0">
                         {/* Crest Emblem */}
                         <div className="relative w-14 h-14 rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center justify-center shrink-0 overflow-hidden">
-                          <div className={isOwned ? 'opacity-100' : 'opacity-55'}>
+                          <div
+                            className={
+                              isOwned
+                                ? 'opacity-100'
+                                : 'brightness-0 blur-[6px] opacity-35 scale-90 pointer-events-none select-none'
+                            }
+                          >
                             <PixelRelicIcon relicId={relic.id} className="w-10 h-10" />
                           </div>
                           {!isOwned && (
                             <span
-                              className="absolute -top-1 -right-1 w-6 h-6 rounded-lg bg-slate-950 border border-slate-700 flex items-center justify-center shadow"
-                              title="Locked Relic"
+                              className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                              title="Locked Crest"
                             >
-                              <Lock className="w-3 h-3 text-slate-400" />
+                              <Lock className="w-5 h-5 text-slate-400 drop-shadow" />
                             </span>
                           )}
                         </div>
 
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="font-chakra font-bold text-white text-sm sm:text-base">
-                              {relic.name}{' '}
+                            <h4 className={`font-chakra font-bold text-sm sm:text-base ${isOwned ? 'text-white' : 'text-slate-400'}`}>
+                              {isOwned ? relic.name : 'Locked Crest'}{' '}
                               {isOwned && (
                                 <span className="text-cyan-300 tabular-nums">
                                   +{temperLvl}/{MAX_RELIC_TEMPER_LEVEL}

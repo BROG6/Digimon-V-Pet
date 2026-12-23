@@ -1374,13 +1374,28 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                                   >
                                     {cand.label}
                                   </span>
-                                  <div className="h-11 w-11 flex items-center justify-center overflow-hidden">
-                                    <div className={hasRelic ? '' : 'opacity-60'}>
+                                  <div className="relative h-11 w-11 flex items-center justify-center overflow-hidden">
+                                    <div
+                                      className={
+                                        hasRelic
+                                          ? ''
+                                          : 'brightness-0 blur-[6px] opacity-40 scale-90 pointer-events-none select-none'
+                                      }
+                                    >
                                       <PixelRelicIcon relicId={cand.armorItemId} className="w-9 h-9" />
                                     </div>
+                                    {!hasRelic && (
+                                      <span className="absolute inset-0 flex items-center justify-center font-pixel text-xs text-slate-500/85 pointer-events-none select-none">
+                                        ?
+                                      </span>
+                                    )}
                                   </div>
-                                  <span className="font-chakra font-bold text-[10px] text-amber-200 truncate max-w-[74px] mt-0.5">
-                                    {relic?.shortName || 'Crest'}
+                                  <span
+                                    className={`font-chakra font-bold text-[10px] truncate max-w-[74px] mt-0.5 ${
+                                      hasRelic ? 'text-amber-200' : 'text-slate-500'
+                                    }`}
+                                  >
+                                    {hasRelic ? relic?.shortName || 'Crest' : '???'}
                                   </span>
                                 </div>
                               );

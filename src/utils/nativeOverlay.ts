@@ -501,7 +501,7 @@ export function subscribeNativePedometerState(
 export async function saveNativePngToGallery(
   dataUrl: string,
   filename: string
-): Promise<{ success: boolean; savedPath?: string; uri?: string } | null> {
+): Promise<{ success: boolean; savedPath?: string; uri?: string; error?: string } | null> {
   if (!Capacitor.isNativePlatform() || !dataUrl) return null;
   try {
     const res = await OverlayPlugin.savePngToGallery({ dataUrl, filename });
@@ -512,10 +512,11 @@ export async function saveNativePngToGallery(
         uri: res.uri,
       };
     }
-    return { success: false };
-  } catch (err) {
+    return { success: false, error: 'Gallery save returned unsuccessful.' };
+  } catch (err: any) {
+    const msg = err?.message || String(err || 'Unknown native save error');
     console.warn('saveNativePngToGallery error:', err);
-    return { success: false };
+    return { success: false, error: msg };
   }
 }
 

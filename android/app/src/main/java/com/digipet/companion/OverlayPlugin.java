@@ -1406,13 +1406,124 @@ public class OverlayPlugin extends Plugin {
         if (commaIdx >= 0 && commaIdx < 64) {
             base64 = dataUrl.substring(commaIdx + 1);
         }
-        base64 = base64.replaceAll("\\s+", "");
+        base64 = base64.trim();
         if (base64.isEmpty()) return null;
         try {
             byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
             return (bytes != null && bytes.length > 0) ? bytes : null;
         } catch (IllegalArgumentException e) {
             return null;
+        }
+    }
+
+    static String writePngBytesToDevice(Context ctx, byte[] pngBytes, String filename) throws Exception {
+        String savedLocation = "Pictures/DigiPet/" + filename;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentResolver resolver = ctx.getContentResolver();
+            // Primary: Pictures/DigiPet via MediaStore.Images
+            Exception primaryErr = null;
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, filename);
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DigiPet");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+
+                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri != null) {
+                    OutputStream out = null;
+                    try {
+                        out = resolver.openOutputStream(uri);
+                        if (out == null) {
+                            resolver.delete(uri, null, null);
+                            throw new Exception("Could not open Gallery output stream");
+                        }
+                        out.write(pngBytes);
+                        out.flush();
+                    } catch (Exception writeErr) {
+                        try {
+                            resolver.delete(uri, null, null);
+                        } catch (Exception ignored) {}
+                        throw writeErr;
+                    } finally {
+                        if (out != null) {
+                            try { out.close(); } catch (Exception ignored) {}
+                        }
+                    }
+
+                    ContentValues ready = new ContentValues();
+                    ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    resolver.update(uri, ready, null, null);
+                    return uri.toString() + "|" + savedLocation;
+                }
+            } catch (Exception e) {
+                primaryErr = e;
+            }
+
+            // Fallback: Download/DigiPet via MediaStore.Downloads
+            try {
+                ContentValues dlValues = new ContentValues();
+                dlValues.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
+                dlValues.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
+                dlValues.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DigiPet");
+                dlValues.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                Uri dlUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, dlValues);
+                if (dlUri != null) {
+                    OutputStream out = null;
+                    try {
+                        out = resolver.openOutputStream(dlUri);
+                        if (out == null) {
+                            resolver.delete(dlUri, null, null);
+                            throw new Exception("Could not open Downloads output stream");
+                        }
+                        out.write(pngBytes);
+                        out.flush();
+                    } finally {
+                        if (out != null) {
+                            try { out.close(); } catch (Exception ignored) {}
+                        }
+                    }
+                    ContentValues ready = new ContentValues();
+                    ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    resolver.update(dlUri, ready, null, null);
+                    return dlUri.toString() + "|Download/DigiPet/" + filename;
+                }
+            } catch (Exception fallbackErr) {
+                if (primaryErr != null) throw primaryErr;
+                throw fallbackErr;
+            }
+            if (primaryErr != null) throw primaryErr;
+            throw new Exception("Could not create MediaStore entry");
+        } else {
+            File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+            if (baseDir == null) {
+                baseDir = new File(ctx.getFilesDir(), "Pictures");
+            }
+            File dir = new File(baseDir, "DigiPet");
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new Exception("Could not create DigiPet folder");
+            }
+            File outFile = new File(dir, filename);
+            FileOutputStream fos = null;
+            try {
+                fos = new FileOutputStream(outFile);
+                fos.write(pngBytes);
+                fos.flush();
+            } finally {
+                if (fos != null) {
+                    try { fos.close(); } catch (Exception ignored) {}
+                }
+            }
+            try {
+                MediaScannerConnection.scanFile(
+                    ctx,
+                    new String[] { outFile.getAbsolutePath() },
+                    new String[] { "image/png" },
+                    null
+                );
+            } catch (Exception ignored) {}
+            return Uri.fromFile(outFile).toString() + "|" + outFile.getAbsolutePath();
         }
     }
 
@@ -1431,84 +1542,24 @@ public class OverlayPlugin extends Plugin {
                         call.reject("Invalid PNG image data");
                         return;
                     }
-                    String filename = sanitizePngFilename(rawFilename);
-                    String savedUri = null;
-                    String savedLocation = "Pictures/DigiPet/" + filename;
+                    final String filename = sanitizePngFilename(rawFilename);
+                    String result = writePngBytesToDevice(ctx, pngBytes, filename);
+                    int sep = result.indexOf('|');
+                    String savedUri = sep >= 0 ? result.substring(0, sep) : result;
+                    final String savedLocation = sep >= 0 ? result.substring(sep + 1) : ("Pictures/DigiPet/" + filename);
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ContentResolver resolver = ctx.getContentResolver();
-                        ContentValues values = new ContentValues();
-                        values.put(MediaStore.Images.Media.DISPLAY_NAME, filename);
-                        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
-                        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DigiPet");
-                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
-
-                        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-                        if (uri == null) {
-                            call.reject("Could not create Gallery entry");
-                            return;
-                        }
-                        OutputStream out = null;
-                        try {
-                            out = resolver.openOutputStream(uri);
-                            if (out == null) {
-                                resolver.delete(uri, null, null);
-                                call.reject("Could not open output stream");
-                                return;
-                            }
-                            out.write(pngBytes);
-                            out.flush();
-                        } catch (Exception writeErr) {
+                    new Handler(Looper.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
                             try {
-                                resolver.delete(uri, null, null);
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    "Saved PNG: " + savedLocation,
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show();
                             } catch (Exception ignored) {}
-                            throw writeErr;
-                        } finally {
-                            if (out != null) {
-                                try {
-                                    out.close();
-                                } catch (Exception ignored) {}
-                            }
                         }
-
-                        ContentValues ready = new ContentValues();
-                        ready.put(MediaStore.Images.Media.IS_PENDING, 0);
-                        resolver.update(uri, ready, null, null);
-                        savedUri = uri.toString();
-                    } else {
-                        File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-                        if (baseDir == null) {
-                            baseDir = new File(ctx.getFilesDir(), "Pictures");
-                        }
-                        File dir = new File(baseDir, "DigiPet");
-                        if (!dir.exists() && !dir.mkdirs()) {
-                            call.reject("Could not create DigiPet folder");
-                            return;
-                        }
-                        File outFile = new File(dir, filename);
-                        FileOutputStream fos = null;
-                        try {
-                            fos = new FileOutputStream(outFile);
-                            fos.write(pngBytes);
-                            fos.flush();
-                        } finally {
-                            if (fos != null) {
-                                try {
-                                    fos.close();
-                                } catch (Exception ignored) {}
-                            }
-                        }
-                        try {
-                            MediaScannerConnection.scanFile(
-                                ctx,
-                                new String[] { outFile.getAbsolutePath() },
-                                new String[] { "image/png" },
-                                null
-                            );
-                        } catch (Exception ignored) {}
-                        savedUri = Uri.fromFile(outFile).toString();
-                        savedLocation = outFile.getAbsolutePath();
-                    }
+                    });
 
                     JSObject ret = new JSObject();
                     ret.put("success", true);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
@@ -28,6 +29,7 @@ import {
   isLcdThemeUnlocked,
 } from '../utils/legacyAndThemes';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
+import { saveNativePngToGallery } from '../utils/nativeOverlay';
 import {
   BattleStreakState,
   FavoritesDiscoveryState,
@@ -359,11 +361,33 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
     }
   };
 
-  const downloadDataUrl = (url: string, name: string) => {
+  const [snapStatus, setSnapStatus] = useState<string | null>(null);
+
+  const downloadDataUrl = async (url: string, name: string) => {
+    const filename = `${(name || 'digipet-snapshot').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'digipet-snapshot'}.png`;
+    if (Capacitor.isNativePlatform()) {
+      setSnapStatus('Saving PNG to Gallery...');
+      const res = await saveNativePngToGallery(url, filename);
+      if (res?.success) {
+        sound.playSuccess();
+        setSnapStatus(`Saved to Gallery (${res.savedPath || `Pictures/DigiPet/${filename}`})!`);
+      } else {
+        sound.playAlert();
+        setSnapStatus(res?.error || 'Could not save PNG to Gallery on this device.');
+      }
+      return;
+    }
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+    a.download = filename;
+    document.body.appendChild(a);
     a.click();
+    window.setTimeout(() => {
+      try {
+        a.remove();
+      } catch {}
+    }, 1000);
+    setSnapStatus('PNG download started!');
   };
 
   const tabs: { id: ExtrasTabId; label: string; icon: React.ReactNode }[] = [
@@ -835,7 +859,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                     {snapPreviewUrl && (
                       <button
                         type="button"
-                        onClick={() => downloadDataUrl(snapPreviewUrl, `${partnerName}-${activeLcd.id}`)}
+                        onClick={() => void downloadDataUrl(snapPreviewUrl, `${partnerName}-${activeLcd.id}`)}
                         className="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                       >
                         <Download className="w-4 h-4" />
@@ -843,6 +867,11 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                       </button>
                     )}
                   </div>
+                  {snapStatus && (
+                    <div className="px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/40 text-xs font-chakra text-cyan-200">
+                      {snapStatus}
+                    </div>
+                  )}
                   {snapPreviewUrl && (
                     <img
                       src={snapPreviewUrl}
@@ -860,7 +889,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                           <button
                             key={s.id}
                             type="button"
-                            onClick={() => downloadDataUrl(s.dataUrl, s.caption)}
+                            onClick={() => void downloadDataUrl(s.dataUrl, s.caption)}
                             className="rounded-lg overflow-hidden border border-slate-800 hover:border-cyan-400 text-left cursor-pointer bg-slate-950"
                             title="Click to download PNG"
                           >

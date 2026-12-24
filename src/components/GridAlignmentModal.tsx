@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { SlidersHorizontal, RotateCcw, Check, Minus, Plus, X, Smartphone, Crosshair } from 'lucide-react';
+import { useModalBack } from './ModalBackContext';
+import { ArrowLeft, SlidersHorizontal, RotateCcw, Check, Minus, Plus, X, Smartphone, Crosshair } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { PetState, DigimonSpecies } from '../types/digimon';
 import { sound } from '../utils/audio';
@@ -43,6 +44,7 @@ export const GridAlignmentModal: React.FC<GridAlignmentModalProps> = ({
   species,
   onNotify,
 }) => {
+  const goBack = useModalBack();
   const [presetId, setPresetId] = useState<GridLayoutPresetId>(() => getSavedGridPreset());
   const [ratios, setRatios] = useState<number[]>(() => getGridRowRatios(getSavedGridPreset()));
   const [selectedRow, setSelectedRow] = useState<number>(0);
@@ -152,12 +154,17 @@ export const GridAlignmentModal: React.FC<GridAlignmentModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal">
       <div className="relative w-full max-w-lg bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
-              <SlidersHorizontal className="w-4.5 h-4.5" />
-            </div>
-            <div>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(onClose)}
+              aria-label="Back"
+              className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-sm sm:text-base flex items-center gap-2">
                 <span>GRID LINE ADJUSTMENT</span>
                 {isCustom && (

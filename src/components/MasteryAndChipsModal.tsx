@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import {
+  ArrowLeft,
   Award,
   Check,
   Flame,
@@ -24,6 +26,7 @@ import {
   canUnlockCrestNode,
   getUnlockedCrestNodes,
   getXOverclockBonuses,
+  hasRequiredCrestForNode,
 } from '../utils/tamerExpansionEngine';
 import {
   CRAFTABLE_DIGI_CHIPS,
@@ -52,6 +55,7 @@ import {
   getHardwareModLevel,
 } from '../utils/hardwareMods';
 import { TAMER_TITLE_PERKS } from '../utils/tamerWave2Engine';
+import { PixelRelicIcon } from './PixelItemIcons';
 
 interface MasteryAndChipsModalProps {
   isOpen: boolean;
@@ -86,7 +90,10 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
   onTriggerOverclock,
   onUnlockCrestNode,
 }) => {
+  const goBack = useModalBack();
   const [tab, setTab] = useState<'chips' | 'lab' | 'mods' | 'crest' | 'mastery'>(initialTab);
+  const [labSubTab, setLabSubTab] = useState<'fuse' | 'scrolls' | 'recycle'>('fuse');
+  const [crestSubTab, setCrestSubTab] = useState<'tree' | 'overclock'>('tree');
   const overclockInfo = useMemo(() => getXOverclockBonuses(pet), [pet]);
   const unlockedCrestNodes = useMemo(() => getUnlockedCrestNodes(pet), [pet]);
   const hwBonuses = useMemo(() => getHardwareModBonuses(pet), [pet]);
@@ -118,8 +125,19 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
       <div className="w-full max-w-3xl bg-slate-900 border border-indigo-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto space-y-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => goBack(() => {
+              sound.playButton();
+              onClose();
+            })}
+            aria-label="Back"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-indigo-300 text-xs font-chakra font-bold">
               <Layers className="w-4 h-4 shrink-0" />
               <span>Digivice Loadout, Chip Lab &amp; Mastery</span>
@@ -145,20 +163,21 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
         </div>
 
         {/* Segmented Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+        <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
           <button
             type="button"
             onClick={() => {
               sound.playButton();
               setTab('chips');
             }}
-            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[38px] px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               tab === 'chips'
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Digi-Chips ({equippedChips.length}/{maxSlots})
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span>Chips</span>
           </button>
           <button
             type="button"
@@ -166,14 +185,14 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               sound.playButton();
               setTab('lab');
             }}
-            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+            className={`min-h-[38px] px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               tab === 'lab'
                 ? 'bg-cyan-500 text-slate-950'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             <Zap className="w-3.5 h-3.5 shrink-0" />
-            <span>Chip Lab</span>
+            <span>Lab</span>
           </button>
           <button
             type="button"
@@ -181,14 +200,14 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               sound.playButton();
               setTab('mods');
             }}
-            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+            className={`min-h-[38px] px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               tab === 'mods'
                 ? 'bg-emerald-500 text-slate-950'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             <Sliders className="w-3.5 h-3.5 shrink-0" />
-            <span>Mods ({hwBonuses.totalModLevels}/12)</span>
+            <span>Mods</span>
           </button>
           <button
             type="button"
@@ -196,14 +215,14 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               sound.playButton();
               setTab('crest');
             }}
-            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+            className={`min-h-[38px] px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               tab === 'crest'
                 ? 'bg-rose-500 text-white'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
             <Flame className="w-3.5 h-3.5 shrink-0" />
-            <span>Overclock &amp; Tree</span>
+            <span>Crest</span>
           </button>
           <button
             type="button"
@@ -211,13 +230,14 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               sound.playButton();
               setTab('mastery');
             }}
-            className={`min-h-[40px] px-2 py-2 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap col-span-2 sm:col-span-1 ${
+            className={`min-h-[38px] px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
               tab === 'mastery'
                 ? 'bg-amber-500 text-slate-950'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Mastery ({battleMastery.roman})
+            <Trophy className="w-3.5 h-3.5 shrink-0" />
+            <span>Rank {battleMastery.roman}</span>
           </button>
         </div>
 
@@ -391,7 +411,57 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               </div>
             </div>
 
+            {/* Lab Sub-Tabs */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setLabSubTab('fuse');
+                }}
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                  labSubTab === 'fuse'
+                    ? 'bg-cyan-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Zap className="w-3 h-3 shrink-0" />
+                <span>Fuse Mk.II</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setLabSubTab('scrolls');
+                }}
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                  labSubTab === 'scrolls'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <ScrollText className="w-3 h-3 shrink-0" />
+                <span>Skill Scrolls</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setLabSubTab('recycle');
+                }}
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                  labSubTab === 'recycle'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <RefreshCw className="w-3 h-3 shrink-0" />
+                <span>Recycle</span>
+              </button>
+            </div>
+
             {/* Overclocked Mk.II Recipes */}
+            {labSubTab === 'fuse' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs font-chakra px-1">
                 <span className="font-bold text-cyan-300 flex items-center gap-1.5">
@@ -493,8 +563,10 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                 })}
               </div>
             </div>
+            )}
 
             {/* Skill Scroll Synthesis */}
+            {labSubTab === 'scrolls' && (
             <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-amber-500/35 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
                 <span className="font-bold text-amber-300 flex items-center gap-1.5">
@@ -549,8 +621,10 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                 })}
               </div>
             </div>
+            )}
 
             {/* Dismantle Excess Supplies */}
+            {labSubTab === 'recycle' && (
             <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs font-chakra">
                 <span className="font-bold text-emerald-300 flex items-center gap-1.5">
@@ -590,6 +664,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                 })}
               </div>
             </div>
+            )}
           </div>
         )}
 
@@ -885,14 +960,14 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
             {/* Material Header */}
             <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-rose-500/35 flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
               <div className="text-slate-200 font-bold">
-                Crest Core Forge &amp; X-Overclock Awakening
+                Crest Forge &amp; Overclock
               </div>
               <div className="flex items-center gap-3 tabular-nums flex-wrap">
                 <span className="text-cyan-300 font-bold">
-                  {craftMats.dataShards} Data Shards
+                  {craftMats.dataShards} Shards
                 </span>
                 <span className="text-rose-300 font-bold">
-                  {craftMats.bossCores} Boss Cores
+                  {craftMats.bossCores} Cores
                 </span>
                 <span className="text-amber-300 font-bold">
                   {pet.digiBits.toLocaleString()} Bits
@@ -900,111 +975,197 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               </div>
             </div>
 
-            {/* X-Overclock Awakening Card */}
-            <div
-              className={`p-4 rounded-2xl border space-y-3 ${
-                overclockInfo.active
-                  ? 'bg-gradient-to-r from-rose-950/55 via-amber-950/35 to-slate-950 border-rose-400/70'
-                  : 'bg-slate-950/85 border-rose-500/40'
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Flame className="w-4 h-4 text-rose-400 shrink-0" />
-                    <h4 className="font-chakra font-bold text-white text-base">
-                      X-Overclock Awakening
-                    </h4>
-                    {overclockInfo.active && (
-                      <span className="px-2 py-0.5 rounded-md bg-rose-500 text-white font-pixel text-[9px] tabular-nums">
-                        ACTIVE · {overclockInfo.battlesRemaining} BATTLES
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs font-chakra text-slate-300">
-                    Spend Boss Cores + Data Shards to ignite a crimson-gold X-Energy state for{' '}
-                    <strong className="text-amber-300">{OVERCLOCK_GRANT_BATTLES} battles</strong>:{' '}
-                    <strong className="text-rose-300">+18% ATK, +15% DEF, +16% SPD</strong>,{' '}
-                    <strong className="text-cyan-300">+35% Overdrive Charge</strong>, and{' '}
-                    <strong className="text-emerald-300">32% Twin-Strike</strong> follow-up hits!
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={!canTriggerXOverclock(pet) || !onTriggerOverclock}
-                  onClick={() => {
-                    sound.playSuccess();
-                    onTriggerOverclock?.();
-                  }}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-35 disabled:cursor-not-allowed text-white font-chakra font-bold text-xs shrink-0 cursor-pointer tabular-nums"
-                >
-                  Ignite ({OVERCLOCK_COST.cores} Cores · {OVERCLOCK_COST.shards} Shards)
-                </button>
-              </div>
+            {/* Crest Sub-Tabs */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setCrestSubTab('tree');
+                }}
+                className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                  crestSubTab === 'tree'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Crest Tree ({unlockedCrestNodes.length}/{CREST_MASTERY_NODES.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setCrestSubTab('overclock');
+                }}
+                className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                  crestSubTab === 'overclock'
+                    ? 'bg-rose-500 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  X-Overclock{overclockInfo.active ? ` (${overclockInfo.battlesRemaining})` : ''}
+                </span>
+              </button>
             </div>
 
-            {/* Permanent Crest Mastery Tree */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-chakra">
-                <span className="font-bold text-amber-300 uppercase tracking-wider">
-                  Crest Mastery Tree (Permanent Account Perks · {unlockedCrestNodes.length}/{CREST_MASTERY_NODES.length})
-                </span>
-                <span className="text-slate-400">Kept across egg hatches</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {CREST_MASTERY_NODES.map((node) => {
-                  const unlocked = unlockedCrestNodes.includes(node.id);
-                  const canUnlock = canUnlockCrestNode(pet, node.id);
-
-                  return (
-                    <div
-                      key={node.id}
-                      className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 ${
-                        unlocked ? 'bg-emerald-950/25 border-emerald-500/45' : node.borderClass
-                      }`}
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`font-chakra font-bold text-sm ${node.accentClass}`}>
-                            {node.name}
-                          </span>
-                          <span className="text-[10px] font-chakra font-bold text-slate-300 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700">
-                            Crest of {node.crestLabel}
-                          </span>
-                        </div>
-                        <div className="text-xs font-chakra font-bold text-emerald-300">
-                          {node.shortEffect}
-                        </div>
-                        <p className="text-[11px] font-chakra text-slate-300 leading-snug">
-                          {node.description}
-                        </p>
-                      </div>
-
-                      {unlocked ? (
-                        <div className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5">
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Permanent Node Active</span>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!canUnlock || !onUnlockCrestNode}
-                          onClick={() => {
-                            sound.playSuccess();
-                            onUnlockCrestNode?.(node.id);
-                          }}
-                          className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 font-chakra font-bold text-xs cursor-pointer tabular-nums"
-                        >
-                          Unlock ({node.coreCost} Cores · {node.shardCost} Shards · {node.bitCost.toLocaleString()} Bits)
-                        </button>
+            {/* X-Overclock Awakening Card */}
+            {crestSubTab === 'overclock' && (
+              <div
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  overclockInfo.active
+                    ? 'bg-gradient-to-r from-rose-950/55 via-amber-950/35 to-slate-950 border-rose-400/70'
+                    : 'bg-slate-950/85 border-rose-500/40'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Flame className="w-4 h-4 text-rose-400 shrink-0" />
+                      <h4 className="font-chakra font-bold text-white text-base">
+                        X-Overclock Awakening
+                      </h4>
+                      {overclockInfo.active && (
+                        <span className="px-2 py-0.5 rounded-md bg-rose-500 text-white font-pixel text-[9px] tabular-nums">
+                          ACTIVE · {overclockInfo.battlesRemaining} BATTLES
+                        </span>
                       )}
                     </div>
-                  );
-                })}
+                    <p className="text-xs font-chakra text-slate-300">
+                      Spend Boss Cores + Data Shards to ignite a crimson-gold X-Energy state for{' '}
+                      <strong className="text-amber-300">{OVERCLOCK_GRANT_BATTLES} battles</strong>:{' '}
+                      <strong className="text-rose-300">+18% ATK, +15% DEF, +16% SPD</strong>,{' '}
+                      <strong className="text-cyan-300">+35% Overdrive Charge</strong>, and{' '}
+                      <strong className="text-emerald-300">32% Twin-Strike</strong> follow-up hits!
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!canTriggerXOverclock(pet) || !onTriggerOverclock}
+                    onClick={() => {
+                      sound.playSuccess();
+                      onTriggerOverclock?.();
+                    }}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-35 disabled:cursor-not-allowed text-white font-chakra font-bold text-xs shrink-0 cursor-pointer tabular-nums"
+                  >
+                    Ignite ({OVERCLOCK_COST.cores} Cores · {OVERCLOCK_COST.shards} Shards)
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* Permanent Crest Mastery Tree */}
+            {crestSubTab === 'tree' && (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-chakra">
+                  <span className="font-bold text-amber-300 uppercase tracking-wider">
+                    Permanent Account Perks
+                  </span>
+                  <span className="text-slate-400">
+                    Find each Armor Crest first · Kept across hatches
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {CREST_MASTERY_NODES.map((node) => {
+                    const unlocked = unlockedCrestNodes.includes(node.id);
+                    const hasCrest = hasRequiredCrestForNode(pet, node);
+                    const canUnlock = canUnlockCrestNode(pet, node.id);
+
+                    return (
+                      <div
+                        key={node.id}
+                        className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 ${
+                          unlocked
+                            ? 'bg-emerald-950/25 border-emerald-500/45'
+                            : hasCrest
+                              ? node.borderClass
+                              : 'bg-slate-950/75 border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div className="relative w-11 h-11 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
+                            <div
+                              className={
+                                hasCrest || unlocked
+                                  ? ''
+                                  : 'brightness-0 blur-[5px] opacity-40 select-none pointer-events-none'
+                              }
+                            >
+                              <PixelRelicIcon relicId={node.requiredRelicId} className="w-8 h-8" />
+                            </div>
+                            {!hasCrest && !unlocked && (
+                              <div className="absolute inset-0 flex items-center justify-center">
+                                <Lock className="w-4 h-4 text-slate-400" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                              <span
+                                className={`font-chakra font-bold text-sm ${
+                                  hasCrest || unlocked ? node.accentClass : 'text-slate-400'
+                                }`}
+                              >
+                                {hasCrest || unlocked ? node.name : 'Locked Crest Mastery'}
+                              </span>
+                              <span
+                                className={`text-[10px] font-chakra font-bold px-2 py-0.5 rounded border ${
+                                  hasCrest || unlocked
+                                    ? 'text-slate-300 bg-slate-900/90 border-slate-700'
+                                    : 'text-slate-500 bg-slate-950 border-slate-800'
+                                }`}
+                              >
+                                {hasCrest || unlocked ? `Crest of ${node.crestLabel}` : 'Locked Crest'}
+                              </span>
+                            </div>
+                            <div
+                              className={`text-xs font-chakra font-bold ${
+                                hasCrest || unlocked ? 'text-emerald-300' : 'text-slate-500'
+                              }`}
+                            >
+                              {hasCrest || unlocked ? node.shortEffect : 'Discover the matching Crest relic to reveal'}
+                            </div>
+                            {(hasCrest || unlocked) && (
+                              <p className="text-[11px] font-chakra text-slate-300 leading-snug">
+                                {node.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {unlocked ? (
+                          <div className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-chakra font-bold text-xs flex items-center justify-center gap-1.5">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Permanent Node Active</span>
+                          </div>
+                        ) : !hasCrest ? (
+                          <div className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 font-chakra font-bold text-xs flex items-center justify-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                            <span>Find Relic Crest First</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canUnlock || !onUnlockCrestNode}
+                            onClick={() => {
+                              sound.playSuccess();
+                              onUnlockCrestNode?.(node.id);
+                            }}
+                            className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 font-chakra font-bold text-xs cursor-pointer tabular-nums"
+                          >
+                            Unlock ({node.coreCost} Cores · {node.shardCost} Shards · {node.bitCost.toLocaleString()} Bits)
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

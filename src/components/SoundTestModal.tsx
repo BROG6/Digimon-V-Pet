@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Volume2, Sparkles, Zap } from 'lucide-react';
+import { ArrowLeft, X, Volume2, Sparkles, Zap } from 'lucide-react';
 import { sound } from '../utils/audio';
 
 interface SoundTestModalProps {
@@ -25,6 +26,7 @@ export const SoundTestModal: React.FC<SoundTestModalProps> = ({
   onClose,
   onTriggerFlashTest,
 }) => {
+  const goBack = useModalBack();
   const [lastPlayed, setLastPlayed] = useState<string>('Ready');
 
   return (
@@ -45,9 +47,17 @@ export const SoundTestModal: React.FC<SoundTestModalProps> = ({
             className="w-full max-w-md rounded-2xl bg-slate-950 border-2 border-amber-400/70 shadow-2xl overflow-hidden"
           >
             <div className="flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <span className="font-pixel text-[11px] text-amber-300 tracking-wider">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => goBack(onClose)}
+                  aria-label="Back"
+                  className="p-1 text-slate-400 hover:text-white cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                <span className="font-pixel text-[11px] text-amber-300 tracking-wider truncate">
                   SOUND TEST / DIAGNOSTICS
                 </span>
               </div>

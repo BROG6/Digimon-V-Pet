@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
 import { DigimonSpecies } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
@@ -11,7 +12,7 @@ import {
 import { PixelStageBackdrop } from './PixelStageBackdrop';
 import sparringDojoBg from '../assets/images/sparring_dojo_bg_1797706063510.jpg';
 import { sound, triggerHaptic } from '../utils/audio';
-import { Clock, Play, Trophy, X, Zap } from 'lucide-react';
+import { ArrowLeft, Clock, Play, Trophy, X, Zap } from 'lucide-react';
 
 export interface ReflexSparringResult {
   score: number;
@@ -72,6 +73,7 @@ export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({
   onClose,
   onGameComplete,
 }) => {
+  const goBack = useModalBack();
   const [playerX, setPlayerX] = useState<number>(50);
   const [rivalX, setRivalX] = useState<number>(50);
   const [facing, setFacing] = useState<'left' | 'right'>('right');
@@ -340,11 +342,19 @@ export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
       <div className="relative w-full max-w-lg bg-[#0d1626] border-2 border-cyan-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(8,145,178,0.28)] flex flex-col max-h-[92vh] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border-2 border-cyan-500/40 flex items-center justify-center shrink-0">
-              <Zap className="w-5 h-5 text-cyan-300" />
-            </div>
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <div className="font-pixel text-[9px] text-cyan-300 uppercase tracking-wider">
                 Cyber Colosseum Dojo

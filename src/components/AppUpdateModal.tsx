@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Download, 
@@ -17,7 +18,8 @@ import {
   GitBranch,
   HelpCircle,
   Copy,
-  Upload
+  Upload,
+  ArrowLeft,
 } from 'lucide-react';
 import { sound } from '../utils/audio';
 import { 
@@ -68,6 +70,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   onCheckComplete,
   onSaveRestored,
 }) => {
+  const goBack = useModalBack();
   const [appInfo, setAppInfo] = useState<AppInfo>(DEFAULT_APP_INFO);
   const [manifest, setManifest] = useState<UpdateManifest | null>(initialManifest || null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
@@ -343,12 +346,17 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
       <div className="relative w-full max-w-lg bg-slate-900 border-2 border-cyan-500/60 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto">
         
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-xl text-cyan-400">
-              <Download className="w-5 h-5 animate-pulse" />
-            </div>
-            <div>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(onClose)}
+              aria-label="Back"
+              className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h3 className="font-chakra font-bold text-white text-base sm:text-lg">
                   DIGI-AUTO UPDATER

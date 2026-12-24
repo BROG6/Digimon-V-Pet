@@ -10,6 +10,7 @@ import {
   PartnerPostcardOption,
   PartnerPostcardState,
   PetState,
+  SpecialItemId,
 } from '../types/digimon';
 import {
   CombatStatusState,
@@ -133,6 +134,7 @@ export interface CrestMasteryNodeSpec {
   id: CrestMasteryNodeId;
   name: string;
   crestLabel: string;
+  requiredRelicId: SpecialItemId;
   shortEffect: string;
   description: string;
   coreCost: number;
@@ -147,6 +149,7 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     id: 'courage_overdrive',
     name: 'Flame of Courage',
     crestLabel: 'Courage',
+    requiredRelicId: 'courage_crest',
     shortEffect: '+15% Overdrive DMG · +18% Charge Rate',
     description: 'Supercharges Crest Overdrive strikes and accelerates gauge buildup in combat.',
     coreCost: 3,
@@ -159,6 +162,7 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     id: 'knowledge_mp_flow',
     name: 'Circuit of Knowledge',
     crestLabel: 'Knowledge',
+    requiredRelicId: 'knowledge_crest',
     shortEffect: '-15% Technique & Signature MP Cost',
     description: 'Refines data conduits so every special move and signature attack costs 15% less MP.',
     coreCost: 3,
@@ -169,8 +173,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
   },
   {
     id: 'reliability_bastion',
-    name: 'Bastion of Reliability',
-    crestLabel: 'Reliability',
+    name: 'Bastion of Destiny',
+    crestLabel: 'Destiny',
+    requiredRelicId: 'destiny_egg',
     shortEffect: '+10% Base DEF · +30% Shield Guard',
     description: 'Reinforces Chrome armor and empowers Guard & Defend shields against heavy blows.',
     coreCost: 3,
@@ -181,8 +186,9 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
   },
   {
     id: 'friendship_tag_link',
-    name: 'Bond of Friendship',
-    crestLabel: 'Friendship',
+    name: 'Bond of Love',
+    crestLabel: 'Love',
+    requiredRelicId: 'love_crest',
     shortEffect: '+8% Base SPD · +20% Tag Assist Power',
     description: 'Deepens backup synchronization for faster initiative and harder Tag Assist strikes.',
     coreCost: 3,
@@ -195,6 +201,7 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     id: 'light_renewal',
     name: 'Prism of Light',
     crestLabel: 'Light',
+    requiredRelicId: 'light_crest',
     shortEffect: '+25% Status Resist · +6% Post-Battle HP',
     description: 'Purifies digital toxins, resisting Burn/Poison and restoring 6% HP after battles.',
     coreCost: 4,
@@ -207,6 +214,7 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     id: 'hope_second_wind',
     name: 'Miracle of Hope',
     crestLabel: 'Hope',
+    requiredRelicId: 'hope_crest',
     shortEffect: 'Survive lethal hit once/battle at 20% HP',
     description: 'Once per battle, endures a fatal blow at 20% Max HP and surges with +1 ATK stage.',
     coreCost: 6,
@@ -217,6 +225,11 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
   },
 ];
 
+export function hasRequiredCrestForNode(pet: PetState, node: CrestMasteryNodeSpec): boolean {
+  const owned = pet.ownedSpecialItems || [];
+  return owned.includes(node.requiredRelicId);
+}
+
 export function getUnlockedCrestNodes(pet: PetState): CrestMasteryNodeId[] {
   return pet.companionSystems?.crestMasteryNodes || [];
 }
@@ -226,6 +239,7 @@ export function canUnlockCrestNode(pet: PetState, nodeId: CrestMasteryNodeId): b
   if (unlocked.includes(nodeId)) return false;
   const spec = CREST_MASTERY_NODES.find((n) => n.id === nodeId);
   if (!spec) return false;
+  if (!hasRequiredCrestForNode(pet, spec)) return false;
   const cores = pet.companionSystems?.bossCores ?? 0;
   const shards = pet.companionSystems?.dataShards ?? 0;
   const bits = pet.digiBits ?? 0;

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCircle2, Clock, Compass, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Compass, RotateCcw, Send, X } from 'lucide-react';
 import { DigiFarmMissionId, DigimonSpecies, PetState } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
@@ -261,6 +262,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
   onClaimAllExpeditions,
   onRecallExpedition,
 }) => {
+  const goBack = useModalBack();
   const prefersReducedMotion = useReducedMotion();
   const [now, setNow] = useState<number>(() => Date.now());
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number>(0);
@@ -486,8 +488,20 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
             className="w-full max-w-3xl bg-slate-900 border-2 border-emerald-700/70 rounded-3xl p-3.5 sm:p-5 shadow-2xl relative my-auto max-h-[94vh] overflow-y-auto space-y-4"
           >
             {/* Header with Claim All button */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => goBack(() => {
+                    sound.playButton();
+                    onClose();
+                  })}
+                  aria-label="Back"
+                  className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <div className="min-w-0">
                 <div className="flex items-center gap-2 text-emerald-300 font-chakra text-xs font-semibold">
                   <Compass className="w-4 h-4 shrink-0" />
                   <span>File Island Pasture</span>
@@ -504,6 +518,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                     {pet.companionSystems?.totalFarmClaims ?? 0} Returned
                     {tamerRank < 3 ? ' · 3rd spot at Rank 3' : ''}
                   </span>
+                </div>
                 </div>
               </div>
 

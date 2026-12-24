@@ -1,6 +1,7 @@
 import React from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
-import { Award, Check, Compass, Home, Lock, ShoppingBag, Swords, X } from 'lucide-react';
+import { ArrowLeft, Award, Check, Compass, Home, Lock, ShoppingBag, Swords, X } from 'lucide-react';
 import { PetState } from '../types/digimon';
 import {
   POINTS_PER_BATTLE_WIN,
@@ -27,6 +28,7 @@ export const TamerRankModal: React.FC<TamerRankModalProps> = ({
   onOpenRoom,
   onOpenAdventure,
 }) => {
+  const goBack = useModalBack();
   if (!isOpen) return null;
 
   const progress = computeTamerRankProgress(pet);
@@ -45,12 +47,18 @@ export const TamerRankModal: React.FC<TamerRankModalProps> = ({
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0 gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`w-10 h-10 rounded-xl ${currentTier.bgClass} border ${currentTier.borderClass} flex items-center justify-center text-xl shrink-0`}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
             >
-              {currentTier.badge}
-            </div>
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 TAMER RANK PROGRESSION

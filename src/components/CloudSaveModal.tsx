@@ -1,4 +1,5 @@
 import React from 'react';
+import { useModalBack } from './ModalBackContext';
 import { User } from 'firebase/auth';
 import {
   Cloud,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   Smartphone,
   X,
+  ArrowLeft,
 } from 'lucide-react';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { PetState } from '../types/digimon';
@@ -115,6 +117,7 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
   onResolveUseCloud,
   onResolveKeepLocal,
 }) => {
+  const goBack = useModalBack();
   if (!isOpen) return null;
 
   const localSummary = describePetSummary(localPet);
@@ -124,12 +127,20 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
       <div className="w-full max-w-md bg-slate-900 border-2 border-cyan-500/80 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="bg-slate-800/95 px-5 py-3.5 border-b border-slate-700 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-cyan-950/80 border border-cyan-500/40 text-cyan-300">
-              {user ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4 text-slate-400" />}
-            </div>
-            <div>
+        <div className="bg-slate-800/95 px-4 py-3.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="p-1.5 rounded-xl bg-slate-700/70 hover:bg-slate-600 text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
               <h2 className="font-pixel text-xs text-cyan-300 tracking-wide">
                 {hasConflict ? 'CLOUD SAVE SYNC' : 'GOOGLE CLOUD SAVE'}
               </h2>

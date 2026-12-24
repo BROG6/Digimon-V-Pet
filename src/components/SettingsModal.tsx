@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import {
+  ArrowLeft,
   Bell,
   BellOff,
   BookOpen,
@@ -161,8 +163,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   sceneJukeboxPins,
   onPinSceneJukebox,
 }) => {
+  const goBack = useModalBack();
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
   const [confirmPermanent, setConfirmPermanent] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'audio' | 'style' | 'device' | 'account'>('audio');
+  const [styleSubTab, setStyleSubTab] = useState<'shells' | 'lcd' | 'auras'>('shells');
 
   useEffect(() => {
     setConfirmPermanent(false);
@@ -176,14 +181,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
       <div className="w-full max-w-md bg-slate-900 border-2 border-cyan-500/80 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="bg-slate-800/95 px-5 py-3.5 border-b border-slate-700 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-cyan-950/80 border border-cyan-500/40 text-cyan-300">
-              <Settings className="w-4 h-4" />
-            </div>
-            <div>
+        <div className="bg-slate-800/95 px-4 py-3.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="p-1.5 rounded-xl bg-slate-700/70 hover:bg-slate-600 text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
               <h2 className="font-pixel text-xs text-cyan-300 tracking-wide">DIGIVICE SETTINGS</h2>
-              <p className="text-[11px] font-chakra text-slate-400">
+              <p className="text-[11px] font-chakra text-slate-400 truncate">
                 Audio library, battle SFX &amp; device preferences
               </p>
             </div>
@@ -200,10 +213,68 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
+        {/* Primary Category Tabs */}
+        <div className="px-4 pt-2.5 pb-2 bg-slate-900/95 border-b border-slate-800 shrink-0">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                setActiveTab('audio');
+              }}
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                activeTab === 'audio' ? 'bg-cyan-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Audio</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                setActiveTab('style');
+              }}
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                activeTab === 'style' ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>Style</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                setActiveTab('device');
+              }}
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                activeTab === 'device' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+              <span>Device</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                setActiveTab('account');
+              }}
+              className={`min-h-[36px] px-1.5 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                activeTab === 'account' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Cloud className="w-3.5 h-3.5 shrink-0" />
+              <span>Account</span>
+            </button>
+          </div>
+        </div>
+
         {/* Body */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
           {/* Google Account & Cloud Save Section */}
-          {onOpenCloudSave && (
+          {activeTab === 'account' && onOpenCloudSave && (
             <section className="rounded-2xl bg-slate-950/75 border border-cyan-500/35 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-pixel text-[10px] text-cyan-300 flex items-center gap-1.5">
@@ -270,6 +341,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {/* Audio & Battle Sound Library Section */}
+          {activeTab === 'audio' && (
           <section className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-3">
             <div className="flex items-center justify-between">
               <span className="font-pixel text-[10px] text-cyan-300 flex items-center gap-1.5">
@@ -489,9 +561,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* Free-Play Digidex Sandbox Section */}
-          {onOpenFreePlayDigidex && (
+          {activeTab === 'account' && onOpenFreePlayDigidex && (
             <section className="rounded-2xl bg-slate-950/75 border border-amber-500/35 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-pixel text-[10px] text-amber-300 flex items-center gap-1.5">
@@ -625,17 +698,70 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </section>
           )}
 
+          {/* Account Fallback when no cloud/sandbox handlers */}
+          {activeTab === 'account' && !onOpenCloudSave && !onOpenFreePlayDigidex && (
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 text-xs font-chakra text-slate-400 text-center">
+              Cloud Save and Free-Play options are unavailable in this session.
+            </div>
+          )}
+
           {/* Digivice Shells & LCD Palettes */}
-          {pet && (onSelectShellTheme || onSelectLcdTheme) && (
+          {activeTab === 'style' && pet && (onSelectShellTheme || onSelectLcdTheme || onSelectAura) && (
             <section className="rounded-2xl bg-slate-950/75 border border-cyan-500/35 p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-pixel text-[10px] text-cyan-300 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                  DIGIVICE SHELLS &amp; LCD PALETTES
+                  SHELLS, LCD &amp; AURAS
                 </span>
               </div>
 
-              {onSelectShellTheme && (
+              {/* Style Sub-Tabs */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setStyleSubTab('shells');
+                  }}
+                  className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer ${
+                    styleSubTab === 'shells'
+                      ? 'bg-cyan-500 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Shells
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setStyleSubTab('lcd');
+                  }}
+                  className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer ${
+                    styleSubTab === 'lcd'
+                      ? 'bg-indigo-500 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  LCD Themes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setStyleSubTab('auras');
+                  }}
+                  className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer ${
+                    styleSubTab === 'auras'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Auras
+                </button>
+              </div>
+
+              {styleSubTab === 'shells' && onSelectShellTheme && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-chakra font-bold text-slate-300">
                     Hardware Shells ({DIGIVICE_SHELL_SPECS.filter((s) => isShellThemeUnlocked(s.id, pet)).length}/
@@ -876,7 +1002,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })()}
 
-              {onSelectLcdTheme && (() => {
+              {styleSubTab === 'lcd' && onSelectLcdTheme && (() => {
                 const classicThemes = LCD_THEME_SPECS.filter((l) => l.category === 'classic');
                 const adventureThemes = LCD_THEME_SPECS.filter((l) => l.category === 'adventure');
                 const hdThemes = LCD_THEME_SPECS.filter((l) => l.category === 'hd');
@@ -1038,7 +1164,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })()}
 
-              {onSelectAura && (
+              {styleSubTab === 'auras' && onSelectAura && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
                   <div className="flex items-center justify-between text-[11px] font-chakra font-bold text-slate-300">
                     <span>
@@ -1119,6 +1245,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {/* Care & Display Preferences */}
+          {activeTab === 'device' && (
           <section className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-2.5">
             <span className="font-pixel text-[10px] text-slate-400 block">
               CARE &amp; DISPLAY
@@ -1367,6 +1494,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </button>
           </section>
+          )}
         </div>
       </div>
     </div>

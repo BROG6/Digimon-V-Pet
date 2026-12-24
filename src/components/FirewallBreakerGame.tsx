@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
-import { Brain, Cpu, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react';
+import { ArrowLeft, Brain, Cpu, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react';
 import { DigimonSpecies, FirewallBreakerResult, PartnerAuraId } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelFirewallShield, PixelVirusBug } from './PixelArcadeSprites';
@@ -74,6 +75,7 @@ export const FirewallBreakerGame: React.FC<FirewallBreakerGameProps> = ({
   bestScore = 0,
   onGameComplete,
 }) => {
+  const goBack = useModalBack();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'summary'>('ready');
   const [board, setBoard] = useState<boolean[]>(() => generateSolvableBoard(0));
   const [boardsCleared, setBoardsCleared] = useState<number>(0);
@@ -244,9 +246,17 @@ export const FirewallBreakerGame: React.FC<FirewallBreakerGameProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/45 flex items-center justify-center text-indigo-300 shrink-0">
-              <Cpu className="w-5 h-5" />
-            </div>
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-base sm:text-lg truncate">
                 FIREWALL BREAKER

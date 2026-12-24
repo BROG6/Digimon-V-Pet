@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ModalBackContext } from './components/ModalBackContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   PetState, 
@@ -294,6 +295,7 @@ import {
   ShieldAlert,
   Anchor,
   Radar,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   claimAllFarmExpeditions,
@@ -760,6 +762,145 @@ export default function App() {
   });
   const [isOledBlackoutOpen, setIsOledBlackoutOpen] = useState<boolean>(false);
   const [isCloudModalOpen, setIsCloudModalOpen] = useState<boolean>(false);
+
+  // Automatic modal/screen back-navigation history stack
+  const openScreenIds = [
+    isExtrasOpen && 'extras',
+    isSoundTestOpen && 'soundTest',
+    isFreePlayDigidexOpen && 'freePlayDigidex',
+    isEggModalOpen && 'egg',
+    isTrainingOpen && 'training',
+    isSparringOpen && 'sparring',
+    isFoodGameOpen && 'foodGame',
+    isColosseumOpen && 'colosseum',
+    isAdventureOpen && 'adventure',
+    isRoomOpen && 'room',
+    isDigidexOpen && 'digidex',
+    isStatsOpen && 'stats',
+    isShopOpen && 'shop',
+    isBountiesOpen && 'bounties',
+    isTamerRankOpen && 'tamerRank',
+    isInventoryOpen && 'inventory',
+    isDigiFarmOpen && 'digiFarm',
+    isMemoriesOpen && 'memories',
+    isDataDashOpen && 'dataDash',
+    isRhythmBlitzOpen && 'rhythmBlitz',
+    isFirewallBreakerOpen && 'firewallBreaker',
+    isFishingOpen && 'fishing',
+    isExcavationOpen && 'excavation',
+    isMasteryModalOpen && 'mastery',
+    isDigestOpen && 'digest',
+    isSpireOpen && 'spire',
+    isGrandPrixOpen && 'grandPrix',
+    isTrialsOpen && 'trials',
+    isPlazaOpen && 'plaza',
+    isPwaModalOpen && 'pwa',
+    isChatOpen && 'chat',
+    isTalkModalOpen && 'talk',
+    isGalleryOpen && 'gallery',
+    isCareSheetOpen && 'care',
+    isMoreSheetOpen && 'more',
+    isGridModalOpen && 'grid',
+    isUpdateModalOpen && 'update',
+    isSettingsOpen && 'settings',
+    isCloudModalOpen && 'cloud',
+  ].filter(Boolean) as string[];
+
+  const openScreenIdsKey = openScreenIds.join('|');
+  const openScreenIdsRef = useRef<string[]>(openScreenIds);
+  openScreenIdsRef.current = openScreenIds;
+
+  const prevOpenIdsRef = useRef<string[]>(openScreenIds);
+  const backStackRef = useRef<string[]>([]);
+  const isRestoringBackRef = useRef<boolean>(false);
+
+  const screenSettersRef = useRef<Record<string, React.Dispatch<React.SetStateAction<boolean>>>>({
+    extras: setIsExtrasOpen,
+    soundTest: setIsSoundTestOpen,
+    freePlayDigidex: setIsFreePlayDigidexOpen,
+    egg: setIsEggModalOpen,
+    training: setIsTrainingOpen,
+    sparring: setIsSparringOpen,
+    foodGame: setIsFoodGameOpen,
+    colosseum: setIsColosseumOpen,
+    adventure: setIsAdventureOpen,
+    room: setIsRoomOpen,
+    digidex: setIsDigidexOpen,
+    stats: setIsStatsOpen,
+    shop: setIsShopOpen,
+    bounties: setIsBountiesOpen,
+    tamerRank: setIsTamerRankOpen,
+    inventory: setIsInventoryOpen,
+    digiFarm: setIsDigiFarmOpen,
+    memories: setIsMemoriesOpen,
+    dataDash: setIsDataDashOpen,
+    rhythmBlitz: setIsRhythmBlitzOpen,
+    firewallBreaker: setIsFirewallBreakerOpen,
+    fishing: setIsFishingOpen,
+    excavation: setIsExcavationOpen,
+    mastery: setIsMasteryModalOpen,
+    digest: setIsDigestOpen,
+    spire: setIsSpireOpen,
+    grandPrix: setIsGrandPrixOpen,
+    trials: setIsTrialsOpen,
+    plaza: setIsPlazaOpen,
+    pwa: setIsPwaModalOpen,
+    chat: setIsChatOpen,
+    talk: setIsTalkModalOpen,
+    gallery: setIsGalleryOpen,
+    care: setIsCareSheetOpen,
+    more: setIsMoreSheetOpen,
+    grid: setIsGridModalOpen,
+    update: setIsUpdateModalOpen,
+    settings: setIsSettingsOpen,
+    cloud: setIsCloudModalOpen,
+  });
+
+  useEffect(() => {
+    const prev = prevOpenIdsRef.current;
+    const curr = openScreenIdsRef.current;
+    prevOpenIdsRef.current = curr;
+
+    if (isRestoringBackRef.current) {
+      isRestoringBackRef.current = false;
+      return;
+    }
+
+    if (curr.length === 0) {
+      backStackRef.current = [];
+      return;
+    }
+
+    const added = curr.filter((id) => !prev.includes(id));
+    const removed = prev.filter((id) => !curr.includes(id));
+
+    if (added.length > 0 && removed.length > 0) {
+      for (const rem of removed) {
+        if (backStackRef.current[backStackRef.current.length - 1] !== rem) {
+          backStackRef.current.push(rem);
+        }
+      }
+      if (backStackRef.current.length > 12) {
+        backStackRef.current = backStackRef.current.slice(-12);
+      }
+    }
+  }, [openScreenIdsKey]);
+
+  const handleModalBack = useCallback((closeCurrent?: () => void) => {
+    // If another modal is already open underneath, just close the topmost one.
+    if (openScreenIdsRef.current.length > 1) {
+      closeCurrent?.();
+      return;
+    }
+    const prevId = backStackRef.current.pop();
+    if (prevId && screenSettersRef.current[prevId]) {
+      isRestoringBackRef.current = true;
+      closeCurrent?.();
+      screenSettersRef.current[prevId](true);
+    } else {
+      closeCurrent?.();
+    }
+  }, []);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
@@ -5406,7 +5547,7 @@ export default function App() {
     const outcome = unlockCrestNodeOnPet(petRef.current, nodeId);
     if (!outcome) {
       sound.playAlert();
-      showNotification('Not enough Boss Cores, Data Shards, or DigiBits to unlock this Crest node.');
+      showNotification('Unlock the matching Crest relic first, and bring enough Boss Cores, Data Shards, and DigiBits.');
       return;
     }
     setPet(outcome.nextPet);
@@ -7124,6 +7265,7 @@ export default function App() {
     : undefined;
 
   return (
+    <ModalBackContext.Provider value={handleModalBack}>
     <div
       className={`relative min-h-screen w-full text-slate-100 flex flex-col justify-between font-display overflow-x-hidden selection:bg-amber-400 selection:text-slate-950 transition-colors duration-700 ${
         oledModeEnabled ? 'bg-black oled-mode' : isNightMode ? 'bg-[#02040a]' : 'bg-slate-950'
@@ -7967,11 +8109,21 @@ export default function App() {
               className="fixed android-above-bottom-bar left-0 right-0 z-50 max-w-lg mx-auto bg-slate-900 border-t-2 border-cyan-500 rounded-t-3xl px-4 pt-3 pb-4 shadow-2xl max-h-[82vh] flex flex-col"
             >
               <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-3 shrink-0" />
-              <div className="flex items-center justify-between mb-3 shrink-0">
-                <h3 className="font-pixel text-xs text-cyan-300 flex items-center gap-1.5">
-                  <span>📱</span>
-                  <span>FEATURES &amp; TOOLS</span>
-                </h3>
+              <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => handleModalBack(() => setIsMoreSheetOpen(false))}
+                    aria-label="Back"
+                    className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <h3 className="font-pixel text-xs text-cyan-300 flex items-center gap-1.5 truncate">
+                    <span>📱</span>
+                    <span>FEATURES &amp; TOOLS</span>
+                  </h3>
+                </div>
                 <button
                   onClick={() => setIsMoreSheetOpen(false)}
                   aria-label="Close features menu"
@@ -8593,31 +8745,6 @@ export default function App() {
         onPendulumTrainingComplete={handlePendulumTrainingComplete}
         onToggleEquipAttack={handleToggleEquipAttack}
         onUseSkillScroll={handleUseSkillScroll}
-        onOpenFoodGame={() => setIsFoodGameOpen(true)}
-        onOpenSparringGame={() => {
-          setIsTrainingOpen(false);
-          setIsSparringOpen(true);
-        }}
-        onOpenDataDash={() => {
-          setIsTrainingOpen(false);
-          setIsDataDashOpen(true);
-        }}
-        onOpenRhythmBlitz={() => {
-          setIsTrainingOpen(false);
-          setIsRhythmBlitzOpen(true);
-        }}
-        onOpenFirewallBreaker={() => {
-          setIsTrainingOpen(false);
-          setIsFirewallBreakerOpen(true);
-        }}
-        onOpenFishing={() => {
-          setIsTrainingOpen(false);
-          handleOpenFishingGame();
-        }}
-        onOpenExcavation={() => {
-          setIsTrainingOpen(false);
-          handleOpenExcavation();
-        }}
       />
 
       <ReflexSparringGame
@@ -9317,5 +9444,6 @@ export default function App() {
       )}
 
     </div>
+    </ModalBackContext.Provider>
   );
 }

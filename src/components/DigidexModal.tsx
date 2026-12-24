@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { CrestType, DigimonSpecies, DigimonStage, PetState } from '../types/digimon';
 import { DIGI_EGGS, DIGIMON_DATABASE, EGG_LINE_MATRIX, SPECIAL_ITEMS } from '../data/digidex';
 import {
@@ -10,7 +11,7 @@ import {
 import { DigimonSprite } from './DigimonSprite';
 import { PixelRelicIcon } from './PixelItemIcons';
 import { DIGIDEX_MILESTONE_TIERS } from '../utils/tamerWave2Engine';
-import { BookOpen, X, Search, Shield, Lock, Info } from 'lucide-react';
+import { ArrowLeft, BookOpen, X, Search, Shield, Lock, Info } from 'lucide-react';
 
 interface EvolutionRouteHint {
   eggId: string;
@@ -222,6 +223,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const goBack = useModalBack();
   const defaultEgg = useMemo(() => {
     return (
       DIGI_EGGS.find((e) => e.id === currentEggId) ||
@@ -420,13 +422,21 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
       <div className="relative w-full max-w-5xl bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(onClose)}
+              aria-label="Back"
+              className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <BookOpen className="w-5 h-5 text-cyan-400 shrink-0" />
-            <div>
-              <h3 className="font-chakra font-bold text-white text-base sm:text-lg">
+            <div className="min-w-0">
+              <h3 className="font-chakra font-bold text-white text-base sm:text-lg truncate">
                 DIGIDEX EVOLUTION TREE
               </h3>
-              <p className="text-slate-400 text-xs tabular-nums">
+              <p className="text-slate-400 text-xs tabular-nums truncate">
                 15-Egg Matrix · {totalUnlockedCount} / {allSpecies.length} Digimon Unlocked by Evolution
               </p>
             </div>

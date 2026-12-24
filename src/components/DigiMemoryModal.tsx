@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { Capacitor } from '@capacitor/core';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Flame, Share2, Sparkles, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
+import { ArrowLeft, Award, Bookmark, Camera, Check, Copy, Download, ExternalLink, Flame, Share2, Sparkles, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { BattleHighlightEntry, DigiMemoryEntry, DigimonSpecies, PetState, ScrapbookCardEntry } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
@@ -49,6 +50,7 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
   onSetAssistSpecies,
   onDeleteScrapbookCard,
 }) => {
+  const goBack = useModalBack();
   const prefersReducedMotion = useReducedMotion();
   const [viewMode, setViewMode] = useState<'memories' | 'highlights' | 'hof' | 'scrapbook'>('memories');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -317,8 +319,19 @@ export const DigiMemoryModal: React.FC<DigiMemoryModalProps> = ({
             className="w-full max-w-3xl bg-slate-900 border border-cyan-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto space-y-5"
           >
             {/* Header */}
-            <div className="flex items-start justify-between gap-3">
-              <div>
+            <div className="flex items-start justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={() => goBack(() => {
+                  sound.playButton();
+                  onClose();
+                })}
+                aria-label="Back"
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-cyan-300 font-chakra text-xs font-bold uppercase tracking-wider">
                   <Camera className="w-4 h-4" />
                   <span>Digi-Memories Archive</span>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AttackElement,
@@ -172,6 +173,7 @@ import {
   Layers,
   Award,
   Radio,
+  ArrowLeft,
 } from 'lucide-react';
 
 export interface WeeklyRaidCompleteSummary {
@@ -380,6 +382,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onPendulumConsumed,
   onBattleStreakUpdated,
 }) => {
+  const goBack = useModalBack();
   const MAX_RAID_TURNS = 7;
   const prefersReducedMotion = useReducedMotion();
   const [matchState, setMatchState] = useState<
@@ -1379,7 +1382,24 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       playerEffective: stats,
       playerSpecies: species,
     });
-    const bossHp = Math.round(oppStats.maxHp * 1.12);
+    const isOmega = outbreak.tierLabel === 'OMEGA ALERT';
+    const bossHp = Math.max(
+      Math.round(oppStats.maxHp * (isOmega ? 3.2 : 2.6)),
+      Math.round(player.maxHp * (isOmega ? 3.4 : 2.8))
+    );
+    const bossAtk = Math.max(
+      Math.round(oppStats.offense * (isOmega ? 1.48 : 1.32)),
+      Math.round(player.atk * (isOmega ? 1.08 : 0.96))
+    );
+    const bossDef = Math.max(
+      Math.round(oppStats.defense * (isOmega ? 1.55 : 1.38)),
+      Math.round(player.def * (isOmega ? 1.15 : 1.02))
+    );
+    const bossSpd = Math.max(
+      Math.round(oppStats.speed * (isOmega ? 1.18 : 1.1)),
+      Math.round(player.spd * (isOmega ? 1.0 : 0.9))
+    );
+    const bossBrains = Math.max(oppStats.brains, Math.round(player.brains * 1.1));
     const opponent: BattleFighter = {
       id: 'virus-outbreak-boss',
       name: `${oppSpecies.name} [${outbreak.tierLabel}]`,
@@ -1391,14 +1411,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: bossHp,
       mp: oppStats.maxMp,
       maxMp: oppStats.maxMp,
-      sp: 25,
-      atk: Math.round(oppStats.offense * 1.06 * directiveMods.enemyAtkMult),
-      def: Math.round(oppStats.defense * 1.06),
-      spd: Math.round(oppStats.speed * directiveMods.enemySpdMult),
-      brains: oppStats.brains,
+      sp: 35,
+      atk: Math.round(bossAtk * directiveMods.enemyAtkMult),
+      def: bossDef,
+      spd: Math.round(bossSpd * directiveMods.enemySpdMult),
+      brains: bossBrains,
       signatureMove: {
         ...oppSpecies.signatureMove,
-        power: oppStats.sigPower,
+        power: Math.round(oppStats.sigPower * (isOmega ? 1.2 : 1.12)),
       },
       equippedMoves: oppStats.equippedMoves,
       isPlayer: false,
@@ -4730,8 +4750,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             className="relative w-full max-w-2xl bg-slate-900 border border-indigo-500/45 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[95vh] overflow-y-auto"
           >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(handleCloseModal)}
+              className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <Swords className="w-5 h-5 text-indigo-400 shrink-0" />
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">

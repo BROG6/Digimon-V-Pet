@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import {
   BatteryCharging,
   Compass,
@@ -10,6 +11,7 @@ import {
   Trophy,
   X,
   Zap,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   AncientExcavationResult,
@@ -148,6 +150,7 @@ export const AncientRuinsExcavationGame: React.FC<AncientRuinsExcavationGameProp
   species,
   onComplete,
 }) => {
+  const goBack = useModalBack();
   const [phase, setPhase] = useState<ExcavationPhase>('title');
   const [board, setBoard] = useState<RuinsTile[]>(() => buildRuinsBoard());
   const [battery, setBattery] = useState<number>(INITIAL_BATTERY);
@@ -398,13 +401,21 @@ export const AncientRuinsExcavationGame: React.FC<AncientRuinsExcavationGameProp
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto android-safe-modal">
       <div className="w-full max-w-xl bg-[#16110c] border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(245,158,11,0.2)] relative my-auto max-h-[94vh] overflow-y-auto space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => goBack(handleClose)}
+            aria-label="Back"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-amber-300 text-xs font-chakra font-bold">
               <Radar className="w-4 h-4 shrink-0" />
               <span>File Island Subterranean Sonar</span>
             </div>
-            <h3 className="font-chakra font-bold text-white text-xl sm:text-2xl">
+            <h3 className="font-chakra font-bold text-white text-xl sm:text-2xl truncate">
               Ancient Ruins Excavation
             </h3>
           </div>

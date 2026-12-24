@@ -1470,12 +1470,24 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             playerEffective,
             playerSpecies: species,
           });
-          // Wild ambushers & Boss Rifts hit authentically hard if partner is under-trained
-          const difficultyMult = isBossRift ? 1.18 : match.stageGap >= 0 ? 1.06 : 0.96;
-          const enemyMaxHp = Math.max(45, Math.round(enemyStats.maxHp * difficultyMult));
-          const enemyOffense = Math.max(12, Math.round(enemyStats.offense * difficultyMult));
-          const enemyDefense = Math.max(10, Math.round(enemyStats.defense * difficultyMult));
-          const enemySpeed = Math.max(10, Math.round(enemyStats.speed * (isBossRift ? 1.06 : 1.0)));
+          const pAtk = Math.round(playerEffective.offense * combatBonuses.atkMult);
+          const pDef = Math.round(playerEffective.defense * combatBonuses.defMult);
+          const pSpd = Math.round(playerEffective.speed * combatBonuses.spdMult);
+
+          // Wild ambushers & Boss Rifts scale against the player's buffed combat stats
+          const difficultyMult = isBossRift ? 1.35 : match.stageGap >= 0 ? 1.06 : 0.96;
+          const enemyMaxHp = isBossRift
+            ? Math.max(Math.round(enemyStats.maxHp * 2.4), Math.round(playerMaxHp * 2.6))
+            : Math.max(45, Math.round(enemyStats.maxHp * difficultyMult));
+          const enemyOffense = isBossRift
+            ? Math.max(Math.round(enemyStats.offense * 1.35), Math.round(pAtk * 0.98))
+            : Math.max(12, Math.round(enemyStats.offense * difficultyMult));
+          const enemyDefense = isBossRift
+            ? Math.max(Math.round(enemyStats.defense * 1.4), Math.round(pDef * 1.05))
+            : Math.max(10, Math.round(enemyStats.defense * difficultyMult));
+          const enemySpeed = isBossRift
+            ? Math.max(Math.round(enemyStats.speed * 1.12), Math.round(pSpd * 0.95))
+            : Math.max(10, Math.round(enemyStats.speed));
 
           const p = physicsRef.current;
           const battleRowY = isFlying
@@ -1507,10 +1519,6 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           const eMovePower = Math.max(38, enemySp.signatureMove?.power || enemyStats.sigPower || 48);
           const eElement = getSpeciesElementType(enemySp);
           const eMoveElement = eTechs[0]?.element || eElement;
-
-          const pAtk = Math.round(playerEffective.offense * combatBonuses.atkMult);
-          const pDef = Math.round(playerEffective.defense * combatBonuses.defMult);
-          const pSpd = Math.round(playerEffective.speed * combatBonuses.spdMult);
 
           lastInvasionAtRef.current = now;
           sound.playAlert();

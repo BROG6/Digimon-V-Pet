@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
 import { DigimonSpecies, PetState, TrainingStatKey } from '../types/digimon';
 import {
@@ -19,7 +20,6 @@ import {
 import { TRAINING_ENERGY_COST } from '../utils/carePacing';
 import { getMaxEquippedAttacksForPet } from '../utils/digiChipsAndMastery';
 import { DigimonSprite } from './DigimonSprite';
-import { PixelMeatIcon } from './PixelItemIcons';
 import {
   PixelBlackboardProp,
   PixelBookPencilOverhead,
@@ -47,7 +47,7 @@ import {
   getOwnedSkillScrollCounts,
 } from '../utils/techniqueMastery';
 import { ensurePartnerWish } from '../utils/companionAddons';
-import { Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Radio, Heart, Cpu, Waves, Radar } from 'lucide-react';
+import { ArrowLeft, Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Heart } from 'lucide-react';
 
 interface GymStationVisualProps {
   statKey: TrainingStatKey;
@@ -110,8 +110,8 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         <div className="absolute inset-0 bg-cyan-100/15 shadow-[inset_0_0_24px_rgba(186,230,253,0.28)] pointer-events-none z-[1]" />
       )}
 
-      {/* Wooden Gym Station Signpost */}
-      <div className="absolute top-10 left-3 z-20 opacity-95">
+      {/* Wooden Gym Station Signpost planted firmly on the ground */}
+      <div className="absolute bottom-[24px] left-2.5 sm:left-3 z-[6] opacity-95">
         <PixelGymSignpost label={STATION_SIGN_LABELS[statKey]} />
       </div>
 
@@ -434,13 +434,6 @@ interface TrainingArenaProps {
   onPendulumTrainingComplete?: (outcome: PendulumTrainingOutcome) => void;
   onToggleEquipAttack?: (moveId: string) => void;
   onUseSkillScroll?: (scrollId: string) => void;
-  onOpenFoodGame: () => void;
-  onOpenSparringGame?: () => void;
-  onOpenDataDash?: () => void;
-  onOpenRhythmBlitz?: () => void;
-  onOpenFirewallBreaker?: () => void;
-  onOpenFishing?: () => void;
-  onOpenExcavation?: () => void;
 }
 
 export const TrainingArena: React.FC<TrainingArenaProps> = ({
@@ -452,14 +445,8 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   onPendulumTrainingComplete,
   onToggleEquipAttack,
   onUseSkillScroll,
-  onOpenFoodGame,
-  onOpenSparringGame,
-  onOpenDataDash,
-  onOpenRhythmBlitz,
-  onOpenFirewallBreaker,
-  onOpenFishing,
-  onOpenExcavation,
 }) => {
+  const goBack = useModalBack();
   const [activeTab, setActiveTab] = useState<'menu' | 'punch' | 'pendulum' | 'moves'>('menu');
   const [selectedStat, setSelectedStat] = useState<TrainingStatKey>('offense');
   const [meterVal, setMeterVal] = useState<number>(0);
@@ -791,11 +778,19 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/88 backdrop-blur-md android-safe-modal">
       <div className="relative w-full max-w-xl bg-slate-900 border border-cyan-500/45 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center shrink-0">
-              <Dumbbell className="w-5 h-5 text-cyan-300" />
-            </div>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                clearTrainingTimers();
+                onClose();
+              })}
+              className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 Digi-Training Gym
@@ -993,203 +988,6 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                   </button>
                 );
               })}
-            </div>
-
-            {/* Minigame Drills: Meat Catch + Reflex Dodge Sparring + Data Dash + Rhythm Blitz */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                onClick={() => {
-                  sound.playButton();
-                  onClose();
-                  onOpenFoodGame();
-                }}
-                className="w-full p-3.5 bg-slate-800/80 hover:bg-amber-950/40 border border-slate-700 hover:border-amber-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
-                    <PixelMeatIcon className="w-6 h-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-chakra font-bold text-white text-sm truncate">
-                      Meat Catch
-                    </h4>
-                    <p className="text-slate-400 text-xs truncate">
-                      Big Meat, Vitamins &amp; +2 EF
-                    </p>
-                  </div>
-                </div>
-                <span className="bg-amber-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                  Play
-                </span>
-              </button>
-
-              {onOpenSparringGame && (
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenSparringGame();
-                  }}
-                  className="w-full p-3.5 bg-slate-800/80 hover:bg-cyan-950/40 border border-slate-700 hover:border-cyan-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center shrink-0">
-                      <Sparkles className="w-5 h-5 text-cyan-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-chakra font-bold text-white text-sm truncate">
-                        Reflex Sparring
-                      </h4>
-                      <p className="text-slate-400 text-xs truncate">
-                        Dodge Meteors · SPD + OFF + Bits
-                      </p>
-                    </div>
-                  </div>
-                  <span className="bg-cyan-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                    Play
-                  </span>
-                </button>
-              )}
-
-              {onOpenDataDash && (
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenDataDash();
-                  }}
-                  className="w-full p-3.5 bg-slate-800/80 hover:bg-fuchsia-950/40 border border-slate-700 hover:border-fuchsia-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/35 flex items-center justify-center shrink-0">
-                      <Activity className="w-5 h-5 text-fuchsia-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-chakra font-bold text-white text-sm truncate">
-                        Data Dash
-                      </h4>
-                      <p className="text-slate-400 text-xs truncate">
-                        3-Lane Runner · Bits + SPD + EXP
-                      </p>
-                    </div>
-                  </div>
-                  <span className="bg-fuchsia-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                    Play
-                  </span>
-                </button>
-              )}
-
-              {onOpenRhythmBlitz && (
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenRhythmBlitz();
-                  }}
-                  className="w-full p-3.5 bg-slate-800/80 hover:bg-amber-950/40 border border-slate-700 hover:border-amber-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
-                      <Radio className="w-5 h-5 text-amber-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-chakra font-bold text-white text-sm truncate">
-                        A/B/C Rhythm Blitz
-                      </h4>
-                      <p className="text-slate-400 text-xs truncate">
-                        Timing Signals · Brains + SPD + Shards
-                      </p>
-                    </div>
-                  </div>
-                  <span className="bg-amber-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                    Play
-                  </span>
-                </button>
-              )}
-
-              {onOpenFirewallBreaker && (
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenFirewallBreaker();
-                  }}
-                  className="w-full p-3.5 bg-slate-800/80 hover:bg-indigo-950/45 border border-slate-700 hover:border-indigo-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center shrink-0">
-                      <Cpu className="w-5 h-5 text-indigo-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-chakra font-bold text-white text-sm truncate">
-                        Firewall Breaker
-                      </h4>
-                      <p className="text-slate-400 text-xs truncate">
-                        4×4 Logic Purge · Brains + DEF + Bits + Shards
-                      </p>
-                    </div>
-                  </div>
-                  <span className="bg-indigo-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                    Play
-                  </span>
-                </button>
-              )}
-
-              {onOpenFishing && (
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenFishing();
-                  }}
-                  className="w-full p-3.5 bg-slate-800/80 hover:bg-cyan-950/45 border border-slate-700 hover:border-cyan-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center shrink-0">
-                      <Waves className="w-5 h-5 text-cyan-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-chakra font-bold text-white text-sm truncate">
-                        Digital Lake Fishing
-                      </h4>
-                      <p className="text-slate-400 text-xs truncate">
-                        Reel Fish · Bento Ingredients + Shards + Secret Recipe
-                      </p>
-                    </div>
-                  </div>
-                  <span className="bg-cyan-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                    Play
-                  </span>
-                </button>
-              )}
-
-              {onOpenExcavation && (
-                <button
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenExcavation();
-                  }}
-                  className="w-full p-3.5 bg-slate-800/80 hover:bg-amber-950/45 border border-slate-700 hover:border-amber-500/60 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
-                      <Radar className="w-5 h-5 text-amber-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-chakra font-bold text-white text-sm truncate">
-                        Ancient Ruins Excavation
-                      </h4>
-                      <p className="text-slate-400 text-xs truncate">
-                        4×4 Sonar Dig · Vitamins + Recovery Disks + Shards + Boss Cores
-                      </p>
-                    </div>
-                  </div>
-                  <span className="bg-amber-400 text-slate-950 font-chakra text-xs px-3 py-1.5 rounded-xl font-bold shrink-0 whitespace-nowrap">
-                    Dig
-                  </span>
-                </button>
-              )}
             </div>
           </div>
         )}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { DigimonSpecies } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
@@ -6,7 +7,7 @@ import { PixelMeatIcon, PixelVitaminIcon, PixelBadMeatIcon } from './PixelItemIc
 import { PixelStageBackdrop } from './PixelStageBackdrop';
 import foodCatchMeadowBg from '../assets/images/food_catch_meadow_bg_1797706064788.jpg';
 import { sound } from '../utils/audio';
-import { Trophy, Clock, X } from 'lucide-react';
+import { ArrowLeft, Trophy, Clock, X } from 'lucide-react';
 
 interface FoodCatchGameProps {
   species?: DigimonSpecies;
@@ -29,6 +30,7 @@ export const FoodCatchGame: React.FC<FoodCatchGameProps> = ({
   onClose,
   onGameComplete,
 }) => {
+  const goBack = useModalBack();
   const [basketX, setBasketX] = useState<number>(50); // percentage
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [isMoving, setIsMoving] = useState<boolean>(false);
@@ -278,11 +280,16 @@ export const FoodCatchGame: React.FC<FoodCatchGameProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
       <div className="relative w-full max-w-lg bg-[#0d1626] border-2 border-amber-400/75 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(245,158,11,0.18)] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b-2 border-slate-800/90">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-slate-800/90">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-emerald-950/90 border-2 border-amber-400/60 flex items-center justify-center shrink-0">
-              <PixelMeatIcon className="w-6 h-6" />
-            </div>
+            <button
+              type="button"
+              onClick={() => goBack(onClose)}
+              aria-label="Back"
+              className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-slate-200 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <div className="font-pixel text-[9px] text-emerald-300 uppercase tracking-wider">
                 File Island Meadow

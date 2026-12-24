@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Check, Clock, HeartPulse, Layers, Lock, Sparkles, X } from 'lucide-react';
+import { useModalBack } from './ModalBackContext';
+import { ArrowLeft, Award, Check, Clock, HeartPulse, Layers, Lock, Sparkles, X } from 'lucide-react';
 import { CapsuleRewardResult, DigiChipId, PetState, ShopItemId } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { SHOP_DIGI_CHIPS } from '../utils/digiChipsAndMastery';
@@ -67,6 +68,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onOpenMasteryChips,
   onBuyBlackMarket,
 }) => {
+  const goBack = useModalBack();
   const [capsuleState, setCapsuleState] = useState<'idle' | 'shaking' | 'revealed'>('idle');
   const [lastCapsuleReward, setLastCapsuleReward] = useState<CapsuleRewardResult | null>(null);
   const capsuleTimerRef = useRef<number | null>(null);
@@ -426,10 +428,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl shrink-0">
-              🏪
-            </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 FILE CITY ITEM BAZAAR

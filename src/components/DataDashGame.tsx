@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { ArrowLeft, ArrowRight, Flame, Heart, Play, Trophy, X, Zap } from 'lucide-react';
 import { DigimonSpecies } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
@@ -56,6 +57,7 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
   bestScore = 0,
   onGameComplete,
 }) => {
+  const goBack = useModalBack();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'summary'>('ready');
   const [lane, setLane] = useState<LaneIndex>(1);
   const [facing, setFacing] = useState<'left' | 'right'>('right');
@@ -308,8 +310,19 @@ export const DataDashGame: React.FC<DataDashGameProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto android-safe-modal">
       <div className="w-full max-w-lg bg-[#0d1626] border-2 border-cyan-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(8,145,178,0.28)] relative my-auto space-y-3.5">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => goBack(() => {
+              sound.playButton();
+              onClose();
+            })}
+            aria-label="Back"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-cyan-300 font-pixel text-[9px] uppercase tracking-wider">
               <Zap className="w-3.5 h-3.5 shrink-0" />
               <span>Net Ocean Highway Drill</span>

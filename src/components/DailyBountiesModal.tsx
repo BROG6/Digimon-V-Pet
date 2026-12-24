@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Crosshair, Flame, Gift, ScrollText, Sparkles, X } from 'lucide-react';
+import { useModalBack } from './ModalBackContext';
+import { ArrowLeft, Check, Crosshair, Flame, Gift, ScrollText, Sparkles, X } from 'lucide-react';
 import { PetState } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { ensureTodayDailyBounties } from '../utils/dailyBounties';
@@ -22,6 +23,7 @@ export const DailyBountiesModal: React.FC<DailyBountiesModalProps> = ({
   onClaimBounty,
   onClaimContract,
 }) => {
+  const goBack = useModalBack();
   const [tab, setTab] = useState<'bounties' | 'wanted'>('bounties');
 
   if (!isOpen) return null;
@@ -48,13 +50,17 @@ export const DailyBountiesModal: React.FC<DailyBountiesModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300 shrink-0">
-              {tab === 'bounties' ? (
-                <ScrollText className="w-5 h-5" />
-              ) : (
-                <Crosshair className="w-5 h-5 text-rose-300" />
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              aria-label="Back"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 {tab === 'bounties' ? 'DAILY TAMER BOUNTIES' : 'WANTED BOSS CONTRACTS'}

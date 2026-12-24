@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Play, Radio, Sparkles, Trophy, X, Zap } from 'lucide-react';
+import { useModalBack } from './ModalBackContext';
+import { ArrowLeft, Flame, Play, Radio, Sparkles, Trophy, X, Zap } from 'lucide-react';
 import { DigimonSpecies, PartnerAuraId, RhythmBlitzResult } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelStageBackdrop } from './PixelStageBackdrop';
@@ -64,6 +65,7 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
   bestScore = 0,
   onGameComplete,
 }) => {
+  const goBack = useModalBack();
   const [phase, setPhase] = useState<'ready' | 'playing' | 'summary'>('ready');
   const [score, setScore] = useState<number>(0);
   const [combo, setCombo] = useState<number>(0);
@@ -342,11 +344,19 @@ export const RhythmBlitzGame: React.FC<RhythmBlitzGameProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
       <div className="relative w-full max-w-lg bg-[#0d1626] border-2 border-amber-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(245,158,11,0.2)] flex flex-col max-h-[94vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
-              <Radio className="w-5 h-5 text-amber-300" />
-            </div>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-h-[40px] min-w-[40px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-base sm:text-lg truncate">
                 A/B/C Rhythm Blitz

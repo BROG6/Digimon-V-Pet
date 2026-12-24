@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Anchor, Sparkles, Trophy, Waves, X } from 'lucide-react';
+import { useModalBack } from './ModalBackContext';
+import { ArrowLeft, Anchor, Sparkles, Trophy, Waves, X } from 'lucide-react';
 import { DigimonSpecies, DigitalFishingResult, PetState } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelFishingBobber } from './PixelArcadeSprites';
@@ -121,6 +122,7 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
   species,
   onComplete,
 }) => {
+  const goBack = useModalBack();
   const [screen, setScreen] = useState<'ready' | 'playing' | 'summary'>('ready');
   const [timeLeft, setTimeLeft] = useState<number>(FISHING_DURATION_SEC);
   const [castPhase, setCastPhase] = useState<CastPhase>('idle');
@@ -387,8 +389,19 @@ export const DigitalLakeFishingGame: React.FC<DigitalLakeFishingGameProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto android-safe-modal">
       <div className="w-full max-w-xl bg-[#0d1626] border-2 border-cyan-400/70 rounded-2xl p-4 sm:p-5 shadow-[0_6px_0_rgba(2,6,23,0.9),0_0_32px_rgba(34,211,238,0.2)] relative my-auto space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => goBack(() => {
+              sound.playButton();
+              onClose();
+            })}
+            aria-label="Back"
+            className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-cyan-300 text-xs font-chakra font-bold">
               <Waves className="w-4 h-4 shrink-0" />
               <span>File Island Shoreline</span>

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, TamerBondProfile } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
@@ -52,6 +53,7 @@ import {
   SlidersHorizontal,
   RotateCcw,
   Play,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface DigimonTalkModalProps {
@@ -90,6 +92,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   onUpdatePlayerName,
   onUpdateTamerProfile,
 }) => {
+  const goBack = useModalBack();
   const [messages, setMessages] = useState<TalkMessage[]>([]);
   const [inputText, setInputText] = useState<string>('');
   const [isThinking, setIsThinking] = useState<boolean>(false);
@@ -735,10 +738,15 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-2.5 border-b border-slate-800 gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0">
-              <MessageSquare className="w-5 h-5" />
-            </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(handleClose)}
+              aria-label="Back"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-sm sm:text-base flex items-center gap-1.5 truncate">
                 <span className="truncate">TALK TO {speciesName.toUpperCase()}</span>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import type { User } from 'firebase/auth';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSpecies, PetState } from '../types/digimon';
@@ -12,7 +13,7 @@ import {
   TamerLoungeMessage,
 } from '../utils/tamerLounge';
 import { DigimonSprite } from './DigimonSprite';
-import { LogIn, MessageSquare, Send, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, LogIn, MessageSquare, Send, Trash2, Users, X } from 'lucide-react';
 
 interface DigiChatProps {
   pet: PetState;
@@ -62,6 +63,7 @@ export const DigiChat: React.FC<DigiChatProps> = ({
   authUser = null,
   onSignInGoogle,
 }) => {
+  const goBack = useModalBack();
   const [messages, setMessages] = useState<TamerLoungeMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loungeError, setLoungeError] = useState<string | null>(null);
@@ -167,11 +169,19 @@ export const DigiChat: React.FC<DigiChatProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal">
       <div className="relative w-full max-w-2xl bg-slate-900 border-2 border-pink-500/45 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-pink-500/15 border border-pink-500/40 flex items-center justify-center shrink-0">
-              <MessageSquare className="w-5 h-5 text-pink-400" />
-            </div>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 TAMERS LOUNGE

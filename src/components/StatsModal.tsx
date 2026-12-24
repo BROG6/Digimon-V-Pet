@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
 import { PetState, DigimonSpecies, DigiEggInfo, SpecialItemId } from '../types/digimon';
 import { DIGIMON_DATABASE, EGG_LINE_MATRIX, SPECIAL_ITEMS } from '../data/digidex';
@@ -46,6 +47,7 @@ import {
   Swords,
   History,
   BookOpen,
+  ArrowLeft,
 } from 'lucide-react';
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
@@ -105,7 +107,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   onUpdatePlayerName,
   onUpdateNickname,
 }) => {
+  const goBack = useModalBack();
   const [activeTab, setActiveTab] = useState<'combat' | 'care' | 'evolution' | 'bond'>('combat');
+  const [combatSubTab, setCombatSubTab] = useState<'stats' | 'loadout' | 'records'>('stats');
   const [isEditingTamer, setIsEditingTamer] = useState<boolean>(false);
   const [draftTamer, setDraftTamer] = useState<string>(pet.playerName || '');
   const [isEditingNickname, setIsEditingNickname] = useState<boolean>(false);
@@ -251,13 +255,21 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         className="relative w-full max-w-2xl bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
-              <Activity className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              aria-label="Back"
+              className="p-2 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-chakra font-bold text-white text-lg tracking-wide">
                   DIGIMON STATUS & STATS
                 </h3>
@@ -265,15 +277,17 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   {pet.stage}
                 </span>
               </div>
-              <p className="text-slate-400 text-xs">Full Diagnostic, Matrix Archetype & Battle Profile</p>
+              <p className="text-slate-400 text-xs truncate">Full Diagnostic, Matrix Archetype & Battle Profile</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => {
               sound.playButton();
               onClose();
             }}
-            className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+            aria-label="Close Stats"
+            className="p-2 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -568,6 +582,54 @@ export const StatsModal: React.FC<StatsModalProps> = ({
         {/* TAB 1: COMBAT STATS */}
         {activeTab === 'combat' && (
           <div className="py-4 space-y-4 shrink-0">
+            {/* Combat Sub-Tabs */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setCombatSubTab('stats');
+                }}
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer ${
+                  combatSubTab === 'stats'
+                    ? 'bg-cyan-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Stats
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setCombatSubTab('loadout');
+                }}
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer ${
+                  combatSubTab === 'loadout'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Loadout
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  setCombatSubTab('records');
+                }}
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-chakra font-bold transition-colors cursor-pointer ${
+                  combatSubTab === 'records'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Records
+              </button>
+            </div>
+
+            {combatSubTab === 'stats' && (
+            <>
             {/* Elemental Affinity & Battle EXP Mastery Summary */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-chakra space-y-1">
@@ -731,7 +793,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </p>
               </div>
             )}
+            </>
+            )}
 
+            {combatSubTab === 'loadout' && (
+            <>
             {/* Tactical Digi-Chip Loadout Summary */}
             <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -852,7 +918,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 Train Brains at the Blackboard to unlock hidden stage moves. Earlier learned techniques remain available across evolutions.
               </p>
             </div>
+            </>
+            )}
 
+            {combatSubTab === 'records' && (
+            <>
             {/* Battle Log (Last 10 Results) */}
             <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -992,6 +1062,8 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </div>
               )}
             </div>
+            </>
+            )}
           </div>
         )}
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
 import { DIGI_EGGS, DIGIMON_DATABASE } from '../data/digidex';
 import { BATTLE_TECHNIQUE_CATALOG } from '../data/battleTechniques';
@@ -6,7 +7,7 @@ import { DigiEggInfo, PetState } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { sound } from '../utils/audio';
 import { buildNextLegacySparks } from '../utils/legacyAndThemes';
-import { Sparkles, Check, Shield, X } from 'lucide-react';
+import { ArrowLeft, Sparkles, Check, Shield, X } from 'lucide-react';
 
 interface EggSelectionModalProps {
   isOpen: boolean;
@@ -23,6 +24,7 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
   onClose,
   onSelectEgg,
 }) => {
+  const goBack = useModalBack();
   const [selectedEgg, setSelectedEgg] = useState<DigiEggInfo>(DIGI_EGGS[0]);
   const [nickname, setNickname] = useState<string>('');
   const [playerName, setPlayerName] = useState<string>(currentPlayerName);
@@ -71,17 +73,30 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
         className="relative w-full max-w-5xl bg-slate-900 border-2 border-cyan-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl shadow-cyan-950/80 flex flex-col max-h-[92vh] overflow-y-auto"
       >
         {onClose && (
-          <button
-            type="button"
-            onClick={() => {
-              sound.playButton();
-              onClose();
-            }}
-            aria-label="Close egg selection menu"
-            className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              aria-label="Back"
+              className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButton();
+                onClose();
+              }}
+              aria-label="Close egg selection menu"
+              className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </>
         )}
 
         {/* Header */}

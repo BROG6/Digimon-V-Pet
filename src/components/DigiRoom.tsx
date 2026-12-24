@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { Capacitor } from '@capacitor/core';
 import { motion, AnimatePresence, useAnimationControls } from 'motion/react';
 import { PetState, DigimonSpecies, FurnitureItem, JukeboxTrackId, RoomWeatherTheme, ScrapbookCardEntry, SpriteMicroMood, VisitorGiftReward } from '../types/digimon';
@@ -69,6 +70,7 @@ import {
   Share2,
   BookmarkPlus,
   Radio,
+  ArrowLeft,
 } from 'lucide-react';
 import type { DayNightPreference } from '../utils/dayNightCycle';
 import {
@@ -593,6 +595,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   onSaveScrapbookCard,
   onSelectJukeboxTrack,
 }) => {
+  const goBack = useModalBack();
   const [activeTab, setActiveTab] = useState<'room' | 'shop' | 'themes'>('room');
   const [jukeboxDrawerOpen, setJukeboxDrawerOpen] = useState<boolean>(false);
   const [interactMsg, setInteractMsg] = useState<string | null>(null);
@@ -2135,7 +2138,19 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Home className="w-5 h-5 text-emerald-400 shrink-0" />
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                setIsEditRoomMode(false);
+                setSelectedFurnitureId(null);
+                onClose();
+              })}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <Home className="w-5 h-5 text-emerald-400 shrink-0 hidden sm:block" />
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 "MY ROOM" HABITAT &amp; DECOR

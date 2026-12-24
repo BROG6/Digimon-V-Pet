@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { Capacitor } from '@capacitor/core';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -20,6 +21,7 @@ import {
   Snowflake,
   Flame,
   Heart,
+  ArrowLeft,
 } from 'lucide-react';
 import { DigimonSpecies, PetState } from '../types/digimon';
 import {
@@ -104,6 +106,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
   pedometerStatus = null,
   onTogglePedometer,
 }) => {
+  const goBack = useModalBack();
   const [tab, setTab] = useState<ExtrasTabId>(initialTab);
   const [caption, setCaption] = useState('');
   const [postcardFrame, setPostcardFrame] = useState<PostcardFrameId>('classic');
@@ -424,9 +427,17 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/70">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-400" />
-                <h2 className="font-chakra font-bold text-sm sm:text-base text-white tracking-wide">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => goBack(onClose)}
+                  aria-label="Back"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                <h2 className="font-chakra font-bold text-sm sm:text-base text-white tracking-wide truncate">
                   Digivice Field Extras
                 </h2>
               </div>

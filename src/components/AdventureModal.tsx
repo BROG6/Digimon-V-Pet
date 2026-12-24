@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AttackElement,
@@ -140,6 +141,7 @@ import {
   VolumeX,
   X,
   Zap,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface AdventureModalProps {
@@ -327,6 +329,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   onSelectAssistPartner,
   onOpenMemoryCard,
 }) => {
+  const goBack = useModalBack();
   const prefersReducedMotion = useReducedMotion();
   const [view, setView] = useState<ScreenView>('zones');
   const [encounterTransitioning, setEncounterTransitioning] = useState<boolean>(false);
@@ -2629,11 +2632,32 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[94vh] overflow-hidden"
           >
         {/* Top Modal Header */}
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center shrink-0">
-              <Compass className="w-5 h-5 text-emerald-300" />
-            </div>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (view !== 'zones' && !pendingResultRef.current) {
+                  clearPendingCriticalCry();
+                  clearKoTimers();
+                  clearEncounterTimer();
+                  digimonVoice.stopSpeaking();
+                  sound.playButton();
+                  if (view === 'battling' && playerFighter) {
+                    onSyncHp?.(Math.max(0, playerFighter.currentHp));
+                  }
+                  koPhaseRef.current = null;
+                  setKoPhase(null);
+                  setView('zones');
+                  return;
+                }
+                goBack(handleCloseModal);
+              }}
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h2 className="font-chakra font-bold text-white text-lg sm:text-xl truncate">
                 {view === 'zones'

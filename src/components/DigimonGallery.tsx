@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { DigimonSpecies, DigimonStage } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
@@ -99,6 +100,7 @@ export const DigimonGallery: React.FC<DigimonGalleryProps> = ({
   onClose,
   currentSpecies,
 }) => {
+  const goBack = useModalBack();
   // Selected species state - defaults to currentSpecies or Agumon
   const [selectedSpeciesId, setSelectedSpeciesId] = useState<string>(() => {
     return currentSpecies?.id || 'agumon';
@@ -1239,6 +1241,17 @@ export const DigimonGallery: React.FC<DigimonGalleryProps> = ({
         {/* ================================================================= */}
         <div className="flex items-center justify-between pb-2 border-b border-slate-800 shrink-0 gap-2 flex-wrap">
           <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              aria-label="Back"
+              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             {/* Species Dropdown Trigger */}
             <button
               onClick={() => {

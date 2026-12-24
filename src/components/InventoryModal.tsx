@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
-import { Backpack, Check, ChefHat, HeartPulse, Lock, Shield, Sparkles, Utensils, X } from 'lucide-react';
+import { ArrowLeft, Backpack, Check, ChefHat, HeartPulse, Lock, Shield, Sparkles, Utensils, X } from 'lucide-react';
 import { BentoRecipeId, PetState, SpecialItemId } from '../types/digimon';
 import { DIGI_EGGS, DIGIMON_DATABASE, SPECIAL_ITEMS } from '../data/digidex';
 import { ADVENTURE_ZONES } from '../data/adventureZones';
@@ -86,6 +87,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   onCookBento,
   initialTab = 'items',
 }) => {
+  const goBack = useModalBack();
   const [activeTab, setActiveTab] = useState<'items' | 'kitchen' | 'relics'>(initialTab);
   const [cookingTrigger, setCookingTrigger] = useState<{
     nonce: number;
@@ -268,11 +270,19 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
         className="relative w-full max-w-3xl bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300 shrink-0">
-              <Backpack className="w-5 h-5" />
-            </div>
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 TAMER INVENTORY &amp; ARMOR RELICS

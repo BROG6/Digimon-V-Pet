@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import {
   ATTACK_ELEMENT_META,
@@ -19,6 +20,7 @@ import {
   Sparkles,
   Swords,
   X,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface FreePlayDigidexModalProps {
@@ -58,6 +60,7 @@ export const FreePlayDigidexModal: React.FC<FreePlayDigidexModalProps> = ({
   onSelectSpecies,
   onExitFreePlay,
 }) => {
+  const goBack = useModalBack();
   const [spoilerConfirmed, setSpoilerConfirmed] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stageFilter, setStageFilter] = useState<'all' | DigimonStage>('all');
@@ -186,11 +189,19 @@ export const FreePlayDigidexModal: React.FC<FreePlayDigidexModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
       <div className="w-full max-w-4xl bg-slate-900 border-2 border-cyan-500/70 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="bg-slate-800/95 px-4 sm:px-5 py-3.5 border-b border-slate-700 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-300 shrink-0">
-              <BookOpen className="w-5 h-5" />
-            </div>
+        <div className="bg-slate-800/95 px-4 sm:px-5 py-3.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(() => {
+                sound.playButton();
+                onClose();
+              })}
+              className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
             <div className="min-w-0">
               <h2 className="font-pixel text-xs text-cyan-300 tracking-wide truncate">
                 FREE-PLAY DIGIDEX

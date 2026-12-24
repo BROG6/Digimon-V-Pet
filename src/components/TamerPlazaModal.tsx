@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useModalBack } from './ModalBackContext';
 import { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -100,6 +101,7 @@ export const TamerPlazaModal: React.FC<TamerPlazaModalProps> = ({
   onClaimIncomingGift,
   onGhostWin,
 }) => {
+  const goBack = useModalBack();
   const [view, setView] = useState<'directory' | 'inbox' | 'room' | 'spar'>('directory');
   const [directory, setDirectory] = useState<TamerPublicSnapshot[]>([]);
   const [loadingDir, setLoadingDir] = useState(false);
@@ -835,9 +837,20 @@ export const TamerPlazaModal: React.FC<TamerPlazaModalProps> = ({
         {/* Header */}
         <div className="px-4 py-3 border-b border-slate-800 bg-slate-900/95 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0">
-              <Globe className="w-4 h-4 text-sky-300" />
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (view !== 'directory') {
+                  setView('directory');
+                  return;
+                }
+                goBack(onClose);
+              }}
+              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white shrink-0 cursor-pointer"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-black tracking-wide uppercase truncate">
                 Tamer Plaza

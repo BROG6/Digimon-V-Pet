@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Download, Check, X, ShieldCheck, Zap, Globe, Sparkles, ExternalLink, Code2, Copy } from 'lucide-react';
+import { useModalBack } from './ModalBackContext';
+import { ArrowLeft, Smartphone, Download, Check, X, ShieldCheck, Zap, Globe, Sparkles, ExternalLink, Code2, Copy } from 'lucide-react';
 import { sound } from '../utils/audio';
 
 interface PwaInstallModalProps {
@@ -13,6 +14,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
   onClose,
   onLaunchPip 
 }) => {
+  const goBack = useModalBack();
   const [activeTab, setActiveTab] = useState<'install' | 'pip' | 'github_actions' | 'native_code'>('install');
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(false);
@@ -216,12 +218,17 @@ class FloatingDigimonService : Service() {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal">
       <div className="relative w-full max-w-2xl bg-slate-900 border-2 border-emerald-500/50 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[94vh]">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xl text-emerald-400">
-              <Smartphone className="w-5 h-5" />
-            </div>
-            <div>
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => goBack(onClose)}
+              aria-label="Back"
+              className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-lg">
                 NATIVE ANDROID APK & SCREEN OVERLAY
               </h3>

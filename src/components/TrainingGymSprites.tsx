@@ -94,31 +94,61 @@ export const SpriteWaterfallBackdrop: React.FC<{ isExecuting: boolean }> = ({ is
   const row = Math.floor(sprayFrame / 3);
 
   return (
-    <div className="absolute inset-x-0 top-0 bottom-3 flex flex-col items-center pointer-events-none select-none overflow-hidden">
-      {/* Upper Rock Ridge */}
-      <img
-        src="/assets/training/waterfall-cliff.png"
-        alt=""
-        className="w-60 h-auto -mt-1 z-10 drop-shadow-[0_3px_5px_rgba(0,0,0,0.45)]"
-        style={PIXEL_STYLE}
+    <div className="absolute inset-0 pointer-events-none select-none overflow-hidden z-[4]">
+      {/* Grounded rock base fill so the mountain never floats above the bottom edge */}
+      <div
+        className="absolute inset-x-0 bottom-0 h-14 pointer-events-none"
+        style={{
+          background: 'linear-gradient(180deg, rgba(61,46,66,0) 0%, rgba(56,42,60,0.88) 65%, rgba(36,27,40,1) 100%)',
+        }}
       />
 
-      {/* Scrolling Waterfall Stream Column */}
-      <div className="relative w-24 flex-1 -mt-5 overflow-hidden z-[5]">
-        <motion.div
-          animate={{ y: ['-50%', '0%'] }}
-          transition={{ repeat: Infinity, duration: isExecuting ? 0.32 : 0.68, ease: 'linear' }}
-          className="flex flex-col w-full"
-        >
-          <img src="/assets/training/waterfall-stream.png" alt="" className="w-24 h-24 object-cover" style={PIXEL_STYLE} />
-          <img src="/assets/training/waterfall-stream.png" alt="" className="w-24 h-24 object-cover" style={PIXEL_STYLE} />
-          <img src="/assets/training/waterfall-stream.png" alt="" className="w-24 h-24 object-cover" style={PIXEL_STYLE} />
-          <img src="/assets/training/waterfall-stream.png" alt="" className="w-24 h-24 object-cover" style={PIXEL_STYLE} />
-        </motion.div>
+      {/* Full-scale Mountain Rock + Pixel-Locked Waterfall anchored directly to bottom-0 */}
+      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[540px] sm:w-[680px] h-[196px] sm:h-[206px]">
+        {/* Scaled-up Mountain Rock rising from the bottom edge */}
+        <img
+          src="/assets/training/waterfall-cliff.png"
+          alt=""
+          className="absolute inset-0 w-full h-full object-fill drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
+          style={PIXEL_STYLE}
+        />
+
+        {/* Subtle wet-rock recessed shadow behind the falling cascade */}
+        <div
+          className="absolute left-1/2 -translate-x-1/2 top-[34%] bottom-2 w-28 sm:w-32 bg-gradient-to-b from-slate-950/40 via-slate-950/20 to-cyan-950/50 pointer-events-none z-[2]"
+          style={{ clipPath: 'polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%)' }}
+        />
+
+        {/* Scrolling Waterfall Stream emerging from the mountain ridge down into the pool */}
+        <div className="absolute left-1/2 -translate-x-1/2 top-[34%] bottom-[10px] w-24 sm:w-28 overflow-hidden z-[5] shadow-[inset_4px_0_8px_rgba(14,116,144,0.45),inset_-4px_0_8px_rgba(14,116,144,0.45)]">
+          <motion.div
+            animate={{ y: ['-50%', '0%'] }}
+            transition={{ repeat: Infinity, duration: isExecuting ? 0.32 : 0.68, ease: 'linear' }}
+            className="flex flex-col w-full"
+          >
+            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-24 object-cover" style={PIXEL_STYLE} />
+            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-24 object-cover" style={PIXEL_STYLE} />
+            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-24 object-cover" style={PIXEL_STYLE} />
+            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-24 object-cover" style={PIXEL_STYLE} />
+          </motion.div>
+        </div>
+
+        {/* Pixel-art Foaming Crest Lip where water pours off the mountain ledge */}
+        <motion.img
+          src="/assets/training/waterfall-pool.png"
+          alt=""
+          animate={{
+            scaleX: isExecuting ? [1, 1.07, 1] : [1, 1.03, 1],
+            opacity: isExecuting ? [0.9, 1, 0.9] : [0.85, 0.95, 0.85],
+          }}
+          transition={{ repeat: Infinity, duration: isExecuting ? 0.35 : 0.9, ease: 'easeInOut' }}
+          className="absolute left-1/2 -translate-x-1/2 top-[32%] w-24 sm:w-28 h-4 object-cover object-top z-[6]"
+          style={PIXEL_STYLE}
+        />
 
         {/* Animated 6-frame Waterfall Spray Overlay (285x190 => 3 cols x 2 rows of 95x95) */}
         <div
-          className="absolute inset-x-0 bottom-0 mx-auto w-24 h-24 opacity-85"
+          className="absolute left-1/2 -translate-x-1/2 bottom-[8px] w-28 sm:w-32 h-24 opacity-90 z-[7]"
           style={{
             backgroundImage: 'url(/assets/training/waterfall-spray.png)',
             backgroundSize: '300% 200%',
@@ -129,13 +159,13 @@ export const SpriteWaterfallBackdrop: React.FC<{ isExecuting: boolean }> = ({ is
         />
       </div>
 
-      {/* Foaming Splash Pool */}
+      {/* Foaming Splash Pool anchored across the bottom center */}
       <motion.img
         src="/assets/training/waterfall-pool.png"
         alt=""
         animate={{ scaleX: isExecuting ? [1, 1.06, 1] : [1, 1.02, 1] }}
         transition={{ repeat: Infinity, duration: isExecuting ? 0.42 : 1.15 }}
-        className="w-56 h-auto -mt-3 z-10"
+        className="absolute bottom-0 left-1/2 -translate-x-1/2 w-64 sm:w-72 h-auto z-10"
         style={PIXEL_STYLE}
       />
     </div>

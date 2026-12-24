@@ -147,20 +147,25 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
       )}
 
       {/* Earthy Green Gym Dirt Training Pit Floor */}
-      <div
-        className="absolute inset-x-0 bottom-0 h-11 border-t-2 border-[#6e553b]/85 pointer-events-none"
-        style={{
-          background: 'linear-gradient(180deg, #5b4733 0%, #443425 65%, #32251a 100%)',
-        }}
-      >
+      {statKey !== 'mp' && (
         <div
-          className="absolute inset-0 opacity-20"
+          className="absolute inset-x-0 bottom-0 h-11 border-t-2 border-[#6e553b]/85 pointer-events-none"
           style={{
-            backgroundImage: 'radial-gradient(#d6b892 1px, transparent 1px)',
-            backgroundSize: '10px 10px',
+            background: 'linear-gradient(180deg, #5b4733 0%, #443425 65%, #32251a 100%)',
           }}
-        />
-      </div>
+        >
+          <div
+            className="absolute inset-0 opacity-20"
+            style={{
+              backgroundImage: 'radial-gradient(#d6b892 1px, transparent 1px)',
+              backgroundSize: '10px 10px',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Full-bleed MP Waterfall Mountain Backdrop rising directly from bottom edge */}
+      {statKey === 'mp' && <SpriteWaterfallBackdrop isExecuting={isExecuting} />}
 
       {/* Screen-flash pulse on Critical Impact */}
       {isExecuting && hitState === 'critical' && (
@@ -221,7 +226,6 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
       {/* 2. MP: WATERFALL MEDITATION (Traning_Out_Falls + Fx_Traning_Falls_Water) */}
       {statKey === 'mp' && (
         <div className="relative w-full h-full flex items-end justify-center z-10">
-          <SpriteWaterfallBackdrop isExecuting={isExecuting} />
 
           <motion.div
             animate={

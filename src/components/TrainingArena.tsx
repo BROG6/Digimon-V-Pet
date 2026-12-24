@@ -61,6 +61,7 @@ interface GymStationVisualProps {
   roomWeather?: PetState['roomWeather'];
   hyperZone?: boolean;
   critStreak?: number;
+  boulderPush?: number;
 }
 
 const STATION_SIGN_LABELS: Record<TrainingStatKey, string> = {
@@ -84,6 +85,7 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
   roomWeather,
   hyperZone = false,
   critStreak = 0,
+  boulderPush = 0,
 }) => {
   const weatherTheme = normalizeRoomWeather(roomWeather);
   return (
@@ -179,49 +181,81 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
       )}
 
       {/* 1. HP: HEAVY BOULDER PUSH (Traning_Out_Rock) */}
-      {statKey === 'hp' && (
-        <div className="relative w-full h-full flex items-end justify-center gap-1 z-10">
-          <motion.div
-            key={`boulder-mon-${hitNonce}`}
-            animate={
-              isExecuting
-                ? { x: [0, 26, 20, 0] }
-                : { x: 0 }
-            }
-            transition={{ duration: 0.72, ease: 'easeInOut' }}
-            className="relative flex flex-col items-center"
-          >
-            {isExecuting && <PixelDustPuff nonce={hitNonce} direction="left" className="absolute -left-5 bottom-1" />}
-            <DigimonSprite
-              species={species}
-              action={isExecuting ? 'attack' : actionSprite}
-              facing="right"
-              scale={1.06}
-            />
-            <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-black/45 blur-[1px]" />
-          </motion.div>
+      {statKey === 'hp' && (() => {
+        const clampedPush = Math.max(0, Math.min(100, boulderPush));
+        const isLaunchedOffScreen = clampedPush >= 100;
+        const rowLeftPct = isLaunchedOffScreen
+          ? 60
+          : 42 + (Math.min(82, clampedPush) / 82) * 34;
+        const trailWidthPct = isLaunchedOffScreen
+          ? 64
+          : Math.max(0, (Math.min(82, clampedPush) / 82) * 38);
 
-          <motion.div
-            key={`boulder-${hitNonce}`}
-            animate={
-              isExecuting
-                ? {
-                    x: hitState === 'critical' ? [0, 32, 22, 0] : [0, 12, 6, 0],
-                  }
-                : { x: 0 }
-            }
-            transition={{ duration: 0.72, ease: 'easeOut' }}
-            className="relative flex flex-col items-center"
-          >
-            <SpriteBoulderProp
-              cracked={isExecuting && hitState === 'critical'}
-              isExecuting={isExecuting}
-              hitNonce={hitNonce}
-            />
-            <div className="w-24 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
-          </motion.div>
-        </div>
-      )}
+        return (
+          <div className="relative w-full h-full flex items-end z-10">
+            {/* Scraped dirt trail showing cumulative boulder push distance */}
+            {clampedPush > 0 && (
+              <motion.div
+                initial={{ opacity: 0, width: '0%' }}
+                animate={{ opacity: 1, width: `${trailWidthPct}%` }}
+                transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute bottom-1 left-[44%] h-2 rounded-full bg-stone-950/45 border-b border-amber-200/15 pointer-events-none z-0"
+              />
+            )}
+
+            <motion.div
+              initial={{ left: '42%', x: '-50%' }}
+              animate={{ left: `${rowLeftPct}%`, x: '-50%' }}
+              transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute bottom-0 inline-flex items-end gap-1 z-10"
+            >
+              <motion.div
+                key={`boulder-mon-${hitNonce}`}
+                animate={
+                  isExecuting
+                    ? isLaunchedOffScreen
+                      ? { x: [0, 18, 8] }
+                      : hitState === 'critical'
+                      ? { x: [0, 14, 0] }
+                      : { x: [0, 7, 0] }
+                    : { x: 0 }
+                }
+                transition={{ duration: 0.56, ease: 'easeOut' }}
+                className="relative flex flex-col items-center shrink-0"
+              >
+                {isExecuting && <PixelDustPuff nonce={hitNonce} direction="left" className="absolute -left-5 bottom-1" />}
+                <DigimonSprite
+                  species={species}
+                  action={isExecuting ? 'attack' : actionSprite}
+                  facing="right"
+                  scale={1.06}
+                />
+                <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-black/45 blur-[1px]" />
+              </motion.div>
+
+              <motion.div
+                initial={{ x: 0, rotate: 0 }}
+                animate={{
+                  x: isLaunchedOffScreen ? 380 : 0,
+                  rotate: isLaunchedOffScreen ? 8 : 0,
+                }}
+                transition={{
+                  duration: isLaunchedOffScreen ? 0.72 : 0.45,
+                  ease: isLaunchedOffScreen ? [0.22, 1, 0.36, 1] : 'easeOut',
+                }}
+                className="relative flex flex-col items-center shrink-0"
+              >
+                <SpriteBoulderProp
+                  cracked={isExecuting && hitState === 'critical'}
+                  isExecuting={isExecuting}
+                  hitNonce={hitNonce}
+                />
+                <div className="w-24 h-2.5 -mt-1 rounded-full bg-black/50 blur-[1px]" />
+              </motion.div>
+            </motion.div>
+          </div>
+        );
+      })()}
 
       {/* 2. MP: WATERFALL MEDITATION (Traning_Out_Falls + Fx_Traning_Falls_Water) */}
       {statKey === 'mp' && (
@@ -437,6 +471,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   const [roundResult, setRoundResult] = useState<{ text: string; isCrit: boolean } | null>(null);
   const [bagHitState, setBagHitState] = useState<'idle' | 'critical' | 'weak'>('idle');
   const [bagHitNonce, setBagHitNonce] = useState<number>(0);
+  const [boulderPush, setBoulderPush] = useState<number>(0);
   const meterDirectionRef = useRef<number>(1);
   const meterLoopRef = useRef<number | null>(null);
   const timersRef = useRef<number[]>([]);
@@ -537,6 +572,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
     setIsPunching(false);
     setActionSprite('idle');
     setBagHitState('idle');
+    setBoulderPush(0);
     setActiveTab('punch');
   };
 
@@ -557,6 +593,17 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
     const reachedHyperZone = nextCritStreak >= 3;
     setCritStreak(nextCritStreak);
 
+    if (selectedStat === 'hp') {
+      if (nextHits >= 3) {
+        setBoulderPush(100);
+      } else {
+        const gain = isSuccess
+          ? 29 + Math.round(((meterVal - 75) / 25) * 5)
+          : Math.max(4, Math.round((meterVal / 75) * 14));
+        setBoulderPush((prev) => Math.min(82, prev + gain));
+      }
+    }
+
     if (isSuccess) {
       if (reachedHyperZone) {
         sound.playArcadeSuccess();
@@ -565,8 +612,13 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
         sound.playBlast();
       }
       setHits(nextHits);
+      const launchedOffScreen = selectedStat === 'hp' && nextHits >= 3;
       setRoundResult({
-        text: reachedHyperZone ? `HYPER ZONE!! x${nextCritStreak}` : 'GREAT TIMING! +1',
+        text: launchedOffScreen
+          ? 'KNOCKED OFF SCREEN!'
+          : reachedHyperZone
+          ? `HYPER ZONE!! x${nextCritStreak}`
+          : 'GREAT TIMING! +1',
         isCrit: true,
       });
       setBagHitState('critical');
@@ -1586,6 +1638,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               roomWeather={pet.roomWeather}
               hyperZone={critStreak >= 3}
               critStreak={critStreak}
+              boulderPush={boulderPush}
             />
 
             <div className="w-full mt-3.5">

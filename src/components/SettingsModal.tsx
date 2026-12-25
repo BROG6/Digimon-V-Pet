@@ -56,6 +56,11 @@ import {
   BEZEL_VARIANT_SPECS,
   type DigiviceBezelVariant,
 } from '../utils/lcdAmbience';
+import {
+  formatBirthdayLabel,
+  getDaysUntilBirthday,
+  isTamerBirthdayToday,
+} from '../utils/realWorldAwareness';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -102,6 +107,7 @@ interface SettingsModalProps {
   onChangeScreenPrefs?: (next: HandheldScreenPrefs) => void;
   sceneJukeboxPins?: Record<string, JukeboxTrackId | null>;
   onPinSceneJukebox?: (sceneId: string, trackId: JukeboxTrackId | null) => void;
+  onUpdateTamerBirthday?: (birthday: string) => void;
 }
 
 const PREVIEW_ELEMENTS: AttackElement[] = [
@@ -162,6 +168,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeScreenPrefs,
   sceneJukeboxPins,
   onPinSceneJukebox,
+  onUpdateTamerBirthday,
 }) => {
   const goBack = useModalBack();
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
@@ -339,6 +346,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </section>
           )}
+
+          {/* Tamer Birthday Card */}
+          {activeTab === 'account' && onUpdateTamerBirthday && (() => {
+            const bday = pet?.tamerProfile?.tamerBirthday || '';
+            const isToday = isTamerBirthdayToday(bday);
+            const daysLeft = getDaysUntilBirthday(bday);
+            return (
+              <section className="rounded-2xl bg-slate-950/75 border border-amber-500/35 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-pixel text-[10px] text-amber-300">
+                    🎂 TAMER BIRTHDAY
+                  </span>
+                  {bday && (
+                    <span
+                      className={`text-[10px] font-chakra font-bold ${
+                        isToday ? 'text-amber-300' : 'text-slate-400'
+                      }`}
+                    >
+                      {isToday
+                        ? 'Today! +35% Training XP'
+                        : `${formatBirthdayLabel(bday)} · in ${daysLeft}d`}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] font-chakra text-slate-400">
+                  Your Digimon will wish you a Happy Birthday and give +35% bonus Training XP all day.
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={bday}
+                    onChange={(e) => {
+                      sound.playButton();
+                      onUpdateTamerBirthday(e.target.value);
+                    }}
+                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm font-chakra text-slate-100 [color-scheme:dark]"
+                    aria-label="Your birthday"
+                  />
+                  {bday && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        onUpdateTamerBirthday('');
+                      }}
+                      className="min-h-[44px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-chakra font-bold text-slate-300 cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Audio & Battle Sound Library Section */}
           {activeTab === 'audio' && (

@@ -45,6 +45,7 @@ import {
   FurnitureTapReward,
   getSpeciesFoodAffinity,
 } from './utils/livingCompanion';
+import { getTrainingBonusSummary, isTamerBirthdayToday } from './utils/realWorldAwareness';
 import { formatStatYieldTags } from './utils/battleMechanics';
 import {
   DIGI_EGGS,
@@ -3596,9 +3597,16 @@ export default function App() {
   ) => {
     const speciesObj = DIGIMON_DATABASE[pet.currentSpeciesId];
     const baseOutcome = calculateTrainingOutcome(statKey, pet, speciesObj, hits);
-    const scaleDelta = (val: number) => (val > 0 ? Math.max(val + 1, Math.round(val * 1.35)) : 0);
+    const trainBonus = getTrainingBonusSummary(pet);
+    const totalTrainMult = (hyperZoneBoost ? 1.35 : 1.0) * trainBonus.combinedMult;
+    const scaleDelta = (val: number) => {
+      if (val <= 0) return 0;
+      const scaled = Math.round(val * totalTrainMult);
+      return totalTrainMult >= 1.0 ? Math.max(val, scaled) : Math.max(1, scaled);
+    };
     const prevBaseStats = getEffectiveBattleStats(pet, speciesObj);
-    const finalDeltas = hyperZoneBoost
+    const hasScaling = Math.abs(totalTrainMult - 1.0) >= 0.01;
+    const finalDeltas = hasScaling
       ? {
           maxHp: scaleDelta(baseOutcome.deltas.maxHp),
           maxMp: scaleDelta(baseOutcome.deltas.maxMp),
@@ -3608,7 +3616,7 @@ export default function App() {
           brains: scaleDelta(baseOutcome.deltas.brains),
         }
       : baseOutcome.deltas;
-    const finalNextStats = hyperZoneBoost
+    const finalNextStats = hasScaling
       ? {
           maxHp: prevBaseStats.maxHp + finalDeltas.maxHp,
           maxMp: prevBaseStats.maxMp + finalDeltas.maxMp,
@@ -3673,8 +3681,8 @@ export default function App() {
         trainingCount: prev.trainingCount + 1,
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
         effort: Math.min(10, (prev.effort ?? 0) + (success ? 2 : 1)),
-        strength: prev.strength + (success ? 10 : 4) + (hyperZoneBoost ? 4 : 0),
-        dpPoints: prev.dpPoints + (success ? 15 : 5) + (hyperZoneBoost ? 5 : 0),
+        strength: prev.strength + Math.max(1, Math.round(((success ? 10 : 4) + (hyperZoneBoost ? 4 : 0)) * trainBonus.combinedMult)),
+        dpPoints: prev.dpPoints + Math.max(1, Math.round(((success ? 15 : 5) + (hyperZoneBoost ? 5 : 0)) * trainBonus.combinedMult)),
         energy: nextEnergy,
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         weight: Math.max(10, prev.weight - (success ? 2 : 1)),
@@ -3718,11 +3726,12 @@ export default function App() {
 
     const hyperPrefix = hyperZoneBoost ? '🔥 HYPER ZONE! ' : '';
     const weatherSuffix = outcome.weatherLabel ? ` · ${outcome.weatherLabel}` : '';
+    const bonusSuffix = trainBonus.summaryTag ? ` · ${trainBonus.summaryTag}` : '';
     if (outcome.newlyLearnedMoves.length > 0) {
       const learnedNames = outcome.newlyLearnedMoves.map((m) => m.name).join(', ');
-      showNotification(`${hyperPrefix}💡 Learned ${learnedNames}! (${statGainSummary}${weatherSuffix})`);
+      showNotification(`${hyperPrefix}💡 Learned ${learnedNames}! (${statGainSummary}${weatherSuffix}${bonusSuffix})`);
     } else {
-      showNotification(`${hyperPrefix}Gym Session Complete: ${statGainSummary} (+${success ? 2 : 1} Effort${hyperSuffixNote(hyperZoneBoost)}${weatherSuffix})`);
+      showNotification(`${hyperPrefix}Gym Session Complete: ${statGainSummary} (+${success ? 2 : 1} Effort${hyperSuffixNote(hyperZoneBoost)}${weatherSuffix}${bonusSuffix})`);
     }
   };
 
@@ -3731,31 +3740,50 @@ export default function App() {
   }
 
   const handlePendulumTrainingComplete = (outcome: PendulumTrainingOutcome) => {
+    const trainBonus = getTrainingBonusSummary(pet);
+    const scalePend = (val: number) =>
+      val <= 0 ? 0 : Math.max(1, Math.round(val * trainBonus.combinedMult));
+    const scaledDeltas = {
+      maxHp: scalePend(outcome.deltas.maxHp),
+      maxMp: scalePend(outcome.deltas.maxMp),
+      offense: scalePend(outcome.deltas.offense),
+      defense: scalePend(outcome.deltas.defense),
+      speed: scalePend(outcome.deltas.speed),
+      brains: scalePend(outcome.deltas.brains),
+    };
     setPet((prev) => {
       const now = Date.now();
       const nextEnergy = Math.max(0, prev.energy - TRAINING_ENERGY_COST);
       const weatherSpec = getRoomWeatherSpec(prev.roomWeather);
       const prevSpecies = DIGIMON_DATABASE[prev.currentSpeciesId];
       const prevBattle = getEffectiveBattleStats(prev, prevSpecies);
-      const maxHpGain = Math.max(0, outcome.nextStats.maxHp - prevBattle.maxHp);
+      const nextStats = {
+        maxHp: prevBattle.maxHp + scaledDeltas.maxHp,
+        maxMp: prevBattle.maxMp + scaledDeltas.maxMp,
+        offense: prevBattle.offense + scaledDeltas.offense,
+        defense: prevBattle.defense + scaledDeltas.defense,
+        speed: prevBattle.speed + scaledDeltas.speed,
+        brains: prevBattle.brains + scaledDeltas.brains,
+      };
+      const maxHpGain = Math.max(0, nextStats.maxHp - prevBattle.maxHp);
       const nextCurrentHp =
         typeof prev.currentHp === 'number'
-          ? Math.min(outcome.nextStats.maxHp, prev.currentHp + maxHpGain)
+          ? Math.min(nextStats.maxHp, prev.currentHp + maxHpGain)
           : prev.currentHp;
       const pendPet: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
         effort: Math.min(10, (prev.effort ?? 0) + 1),
-        strength: prev.strength + 4,
-        dpPoints: prev.dpPoints + 8,
+        strength: prev.strength + Math.max(1, Math.round(4 * trainBonus.combinedMult)),
+        dpPoints: prev.dpPoints + Math.max(1, Math.round(8 * trainBonus.combinedMult)),
         energy: nextEnergy,
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         weight: Math.max(10, prev.weight - 1),
         happiness: Math.max(0, Math.min(100, prev.happiness + 8 + weatherSpec.trainingHappinessBonus)),
         discipline: Math.min(100, (prev.discipline ?? 50) + 3),
         digiBits: prev.digiBits + 12,
-        battleStats: outcome.nextStats,
+        battleStats: nextStats,
         currentHp: nextCurrentHp,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
@@ -3768,17 +3796,18 @@ export default function App() {
     });
 
     const gainAmount =
-      outcome.deltas.maxHp ||
-      outcome.deltas.maxMp ||
-      outcome.deltas.offense ||
-      outcome.deltas.defense ||
-      outcome.deltas.speed ||
-      outcome.deltas.brains;
+      scaledDeltas.maxHp ||
+      scaledDeltas.maxMp ||
+      scaledDeltas.offense ||
+      scaledDeltas.defense ||
+      scaledDeltas.speed ||
+      scaledDeltas.brains;
     const weatherPct = Math.round((outcome.weatherMultiplier - 1) * 100);
     const weatherTag =
       weatherPct !== 0 ? ` (${outcome.weatherIcon} ${weatherPct > 0 ? `+${weatherPct}%` : `${weatherPct}%`})` : '';
+    const bonusSuffix = trainBonus.summaryTag ? ` · ${trainBonus.summaryTag}` : '';
     showNotification(
-      `Pendulum Complete (${outcome.clampedShakes}/${outcome.maxShakes} shakes): +${gainAmount} ${outcome.statLabel}!${weatherTag}`
+      `Pendulum Complete (${outcome.clampedShakes}/${outcome.maxShakes} shakes): +${gainAmount} ${outcome.statLabel}!${weatherTag}${bonusSuffix}`
     );
   };
 
@@ -6916,6 +6945,24 @@ export default function App() {
     }));
   };
 
+  const handleUpdateTamerBirthday = (birthday: string) => {
+    const clean = birthday.trim();
+    setPet((prev) => ({
+      ...prev,
+      tamerProfile: {
+        ...(prev.tamerProfile || {}),
+        tamerBirthday: clean || undefined,
+      },
+    }));
+    if (!clean) {
+      showNotification('Cleared your birthday.');
+    } else if (isTamerBirthdayToday(clean)) {
+      showNotification('🎂 Happy Birthday! Your Digimon gets +35% Training XP all day!');
+    } else {
+      showNotification(`🎂 Birthday saved! Your Digimon will celebrate with +35% Training XP!`);
+    }
+  };
+
   // NEW EGG / RESET (Places Egg onto Digivice to incubate for 1m before hatching)
   const handleSelectNewEgg = (egg: DigiEggInfo, nickname: string, playerName?: string) => {
     const starterSpecies = egg.baby1Id || 'botamon';
@@ -9303,6 +9350,7 @@ export default function App() {
         onChangeScreenPrefs={handleChangeScreenPrefs}
         sceneJukeboxPins={sceneJukeboxPins}
         onPinSceneJukebox={handlePinSceneJukebox}
+        onUpdateTamerBirthday={handleUpdateTamerBirthday}
       />
 
       <OledBlackoutOverlay

@@ -276,6 +276,8 @@ export interface TamerBondProfile {
   milestoneMemories?: BondMemoryEvent[];
   recentVitaminAt?: number[];
   recentSleepDisturbedAt?: number[];
+  tamerBirthday?: string; // YYYY-MM-DD or MM-DD
+  personalityArchetype?: 'loyal' | 'feisty' | 'shy' | 'goofy' | 'stoic' | 'cheerful';
 }
 
 export type HatchTraitId =

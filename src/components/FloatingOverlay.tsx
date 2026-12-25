@@ -2173,6 +2173,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           poopCount: pet.poopCount,
           happiness: pet.happiness,
           roomWeather: pet.roomWeather,
+          careMistakes: pet.careMistakes,
         });
         updateBubblePlacement();
         setSpeechBubble(fallback);
@@ -2193,6 +2194,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       isSleeping: pet.isSleeping,
       batteryLevel: battery.level,
       currentTimeStr,
+      careMistakes: pet.careMistakes,
       roomWeather: pet.roomWeather,
     });
 

@@ -283,6 +283,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
     hunger: pet.hunger,
     happiness: pet.happiness,
     isSick: pet.isSick,
+    careMistakes: pet.careMistakes,
   });
   latestPetContextRef.current = {
     playerName: pet.playerName,
@@ -291,6 +292,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
     hunger: pet.hunger,
     happiness: pet.happiness,
     isSick: pet.isSick,
+    careMistakes: pet.careMistakes,
   };
 
   const onUpdateTamerProfileRef = useRef(onUpdateTamerProfile);
@@ -328,6 +330,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         hunger: snap.hunger,
         happiness: snap.happiness,
         isSick: snap.isSick,
+        careMistakes: snap.careMistakes,
       });
       setMessages([{ role: 'model', text: opener.text }]);
       if (autoSpeakRef.current && !sound.getMuted()) {
@@ -343,6 +346,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
         hunger: snap.hunger,
         happiness: snap.happiness,
         isSick: snap.isSick,
+        careMistakes: snap.careMistakes,
       });
       hasMessagesRef.current = true;
       setMessages([{ role: 'model', text: opener.text }]);

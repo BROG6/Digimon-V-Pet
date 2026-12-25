@@ -27,6 +27,7 @@ import {
   PixelGymFloor,
   PixelGymSignpost,
   PixelImpactSparks,
+  PixelIndoorGymFloor,
 } from './PixelGymProps';
 import {
   SpriteBoulderProp,
@@ -48,6 +49,7 @@ import {
   getOwnedSkillScrollCounts,
 } from '../utils/techniqueMastery';
 import { ensurePartnerWish } from '../utils/companionAddons';
+import { getTrainingBonusSummary } from '../utils/realWorldAwareness';
 import { ArrowLeft, Dumbbell, X, Flame, Check, Lock, Swords, Activity, Smartphone, Sparkles, ScrollText, Heart } from 'lucide-react';
 
 interface GymStationVisualProps {
@@ -149,8 +151,9 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         </motion.div>
       )}
 
-      {/* Crisp HD Pixel Earthy Gym Training Pit Floor */}
-      {statKey !== 'mp' && <PixelGymFloor showGrassTrim={statKey === 'hp'} />}
+      {/* Outdoor HP uses pixel dirt floor with grass; indoor dojo stations use matching stone/mat tiles */}
+      {statKey === 'hp' && <PixelGymFloor showGrassTrim />}
+      {statKey !== 'hp' && statKey !== 'mp' && <PixelIndoorGymFloor />}
 
       {/* Full-bleed MP Waterfall Mountain Backdrop rising directly from bottom edge */}
       {statKey === 'mp' && <SpriteWaterfallBackdrop isExecuting={isExecuting} />}
@@ -906,6 +909,38 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                 +1 / 2m awake
               </span>
             </div>
+
+            {/* Active Birthday & Partner Trust Training Multipliers */}
+            {(() => {
+              const trainBonus = getTrainingBonusSummary(pet);
+              if (!trainBonus.isBirthday && trainBonus.trust.tier === 'friendly') return null;
+              return (
+                <div className="space-y-1.5">
+                  {trainBonus.isBirthday && (
+                    <div className="px-3 py-2 rounded-xl border bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-cyan-500/20 border-amber-400/55 flex items-center justify-between gap-2 text-xs font-chakra text-amber-100">
+                      <span className="font-bold">🎂 Happy Birthday, {pet.playerName?.trim() || 'Tamer'}!</span>
+                      <span className="text-[11px] font-bold text-amber-300 shrink-0">+35% Training XP Today</span>
+                    </div>
+                  )}
+                  {trainBonus.trust.tier !== 'friendly' && (
+                    <div
+                      className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs font-chakra ${trainBonus.trust.accentClass}`}
+                    >
+                      <span className="font-bold">
+                        {trainBonus.trust.emoji} Mood: {trainBonus.trust.label}
+                      </span>
+                      <span className="text-[11px] font-bold shrink-0">
+                        {trainBonus.trust.tier === 'best_friend'
+                          ? '+20% Gains · 100% Obey'
+                          : trainBonus.trust.tier === 'wary'
+                          ? '-15% Effort · 84% Obey'
+                          : '-30% Effort · 70% Obey'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Active DigiRoom Weather Modifier Banner */}
             <div

@@ -8,6 +8,12 @@ import {
   VisitorGiftReward,
 } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
+import {
+  getActiveHolidayInfo,
+  isTamerBirthdayToday,
+  pickBirthdayLine,
+  pickDayOfWeekLine,
+} from './realWorldAwareness';
 
 export type TimeOfDaySegment = 'morning' | 'afternoon' | 'evening' | 'night';
 
@@ -476,6 +482,15 @@ export function pickSpontaneousCheckInQuote(params: {
   const bond = getBondTierInfo(params.tamerProfile, params.happiness);
   const mem = params.tamerProfile?.milestoneMemories?.[0];
 
+  if (isTamerBirthdayToday(params.tamerProfile?.tamerBirthday) && Math.random() < 0.75) {
+    return pickBirthdayLine(params.playerName, params.tamerProfile?.personalityArchetype);
+  }
+
+  const holiday = getActiveHolidayInfo();
+  if (holiday && Math.random() < 0.55) {
+    return holiday.lines[Math.floor(Math.random() * holiday.lines.length)].replace(/\bTamer\b/g, tamer);
+  }
+
   if (params.reason === 'welcome_back') {
     if (bond.tier === 'soulbound' || bond.tier === 'trusted') {
       return mem
@@ -506,6 +521,10 @@ export function pickSpontaneousCheckInQuote(params: {
       return `Brrr, snowflakes are falling! Stay warm, ${tamer}! ❄️`;
     }
     return `Bright sunny skies today, ${tamer}! Let's make the most of it! ☀️`;
+  }
+
+  if (Math.random() < 0.28) {
+    return pickDayOfWeekLine().replace(/\bTamer\b/g, tamer);
   }
 
   // Time-of-day routine check-ins

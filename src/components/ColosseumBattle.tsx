@@ -32,6 +32,7 @@ import {
   mapMoveTypeToElement,
 } from '../data/battleTechniques';
 import { getActivePartnerAura, getHardwareModBonuses } from '../utils/companionAddons';
+import { rollBattleObedience } from '../utils/realWorldAwareness';
 import {
   CombatStatusState,
   chooseSmartAiAction,
@@ -3361,10 +3362,50 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     }
   };
 
+  const checkPartnerObedience = () => {
+    if (!playerFighter) return { obeyed: true, bonusDmgMult: 1.0 };
+    const result = rollBattleObedience(pet, playerFighter.name);
+    if (!result.obeyed) {
+      playerActionReadyAtRef.current = Date.now() + 920;
+      setIsPlayerTurn(false);
+      sound.playAlert();
+      triggerHaptic('light');
+      showDamagePopup('player', result.popupText || 'IGNORED!', 'text-rose-300 font-black text-sm');
+      setBattleLogs((logs) => [
+        {
+          id: `disobey-${Date.now()}`,
+          text: result.logText || `${playerFighter.name} ignored the order!`,
+          type: 'special',
+        },
+        ...logs,
+      ]);
+      return null;
+    }
+    if (result.bestFriendTriggered && result.popupText) {
+      showDamagePopup('player', result.popupText, 'text-emerald-300 font-black text-xs');
+      if (result.logText) {
+        setBattleLogs((logs) => [
+          {
+            id: `bf-${Date.now()}`,
+            text: result.logText!,
+            type: 'special',
+          },
+          ...logs,
+        ]);
+      }
+    }
+    return result;
+  };
+
   const handlePlayerAttack = () => {
     if (!isPlayerTurn || !playerFighter || !opponentFighter) return;
     if (battleMode === 'online_pvp') {
       void dispatchOnlineCombatMove({ kind: 'strike' });
+      return;
+    }
+    const obedience = checkPartnerObedience();
+    if (!obedience) {
+      recordRaidPlayerTurn();
       return;
     }
     recordRaidPlayerTurn();
@@ -3383,7 +3424,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       defenderStatus: opponentStatus,
       movePower: 0,
       moveElement: playerEl,
-      damageScaleMult: mutMods.damageScaleMult * directiveMods.playerDmgMult,
+      damageScaleMult: mutMods.damageScaleMult * directiveMods.playerDmgMult * obedience.bonusDmgMult,
       bonusCritChance: mutMods.bonusCritChance + chipBonuses.critChanceBonus,
     });
 
@@ -3582,6 +3623,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       void dispatchOnlineCombatMove({ kind: 'signature' });
       return;
     }
+    const obedience = checkPartnerObedience();
+    if (!obedience) {
+      recordRaidPlayerTurn();
+      return;
+    }
     recordRaidPlayerTurn();
     const hitDelayMs = 760;
     const animDurationMs = 1820;
@@ -3600,7 +3646,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveElement: moveEl,
       isSignature: true,
       tacticalEffect: inferSignatureTacticalEffect(playerFighter.signatureMove.type),
-      damageScaleMult: mutMods.damageScaleMult * directiveMods.playerDmgMult,
+      damageScaleMult: mutMods.damageScaleMult * directiveMods.playerDmgMult * obedience.bonusDmgMult,
       bonusCritChance: mutMods.bonusCritChance + chipBonuses.critChanceBonus,
     });
 
@@ -3788,6 +3834,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       void dispatchOnlineCombatMove({ kind: 'technique', move });
       return;
     }
+    const obedience = checkPartnerObedience();
+    if (!obedience) {
+      recordRaidPlayerTurn();
+      return;
+    }
 
     recordRaidPlayerTurn();
     const hitDelayMs = 640;
@@ -3806,7 +3857,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       moveElement: move.element,
       isTechnique: true,
       tacticalEffect: move.tacticalEffect,
-      damageScaleMult: mutMods.damageScaleMult * directiveMods.playerDmgMult,
+      damageScaleMult: mutMods.damageScaleMult * directiveMods.playerDmgMult * obedience.bonusDmgMult,
       bonusCritChance: mutMods.bonusCritChance + chipBonuses.critChanceBonus,
     });
 

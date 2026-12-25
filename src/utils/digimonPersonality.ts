@@ -11,6 +11,15 @@ import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonStage, RoomWeatherTheme, TamerBondProfile } from '../types/digimon';
 import { DigimonVoicePersona, resolveDigimonVoiceProfile } from './digimonVoice';
 import { getBondTierInfo, getTimeOfDaySegment } from './livingCompanion';
+import {
+  getActiveHolidayInfo,
+  getPartnerTrustProfile,
+  isTamerBirthdayToday,
+  pickBirthdayLine,
+  pickDayOfWeekLine,
+  pickDiscontentQuote,
+  resolvePartnerPersonality,
+} from './realWorldAwareness';
 
 export interface DigimonPersonalityProfile {
   name: string;
@@ -614,10 +623,21 @@ export function getContextualQuote(
     batteryLevel?: number;
     currentTimeStr?: string;
     roomWeather?: RoomWeatherTheme;
+    careMistakes?: number;
   }
 ): string {
   const profile = getPersonalityProfile(speciesId);
   const finalize = (q: string) => personalizeQuoteForPlayer(q, state?.playerName);
+  const personality = resolvePartnerPersonality({
+    speciesId,
+    tamerProfile: state?.tamerProfile,
+  });
+  const trust = getPartnerTrustProfile({
+    happiness: state?.happiness,
+    hunger: state?.hunger,
+    careMistakes: state?.careMistakes,
+    tamerProfile: state?.tamerProfile,
+  });
 
   if (state?.isSleeping) {
     return finalize('Zzz... counting sheep-mon in the Digital Dream... 💤');
@@ -647,8 +667,35 @@ export function getContextualQuote(
   const timeSeg = getTimeOfDaySegment();
   const bond = getBondTierInfo(state?.tamerProfile, state?.happiness ?? 70);
 
-  // Occasional warm question about the Tamer (~20% only when cooldown is ready)
-  if (canAskQuestion && roll < 0.2) {
+  // Tamer Birthday celebration always takes warm priority when awake & healthy
+  if (isTamerBirthdayToday(state?.tamerProfile?.tamerBirthday) && roll < 0.55) {
+    return finalize(pickBirthdayLine(state?.playerName, personality.id));
+  }
+
+  // Real-world holiday greeting (Christmas, New Year's, Halloween, etc.)
+  const holiday = getActiveHolidayInfo();
+  if (holiday && roll < 0.48) {
+    return finalize(holiday.lines[Math.floor(Math.random() * holiday.lines.length)]);
+  }
+
+  // When neglected or unhappy, partner actually expresses hurt/stubbornness!
+  if ((trust.tier === 'distant' || trust.tier === 'wary') && roll < 0.58) {
+    return finalize(
+      pickDiscontentQuote({
+        playerName: state?.playerName,
+        personality: personality.id,
+        tier: trust.tier,
+      })
+    );
+  }
+
+  // Occasional real-world day-of-the-week remark (~16%)
+  if (roll < 0.16) {
+    return finalize(pickDayOfWeekLine());
+  }
+
+  // Occasional warm question about the Tamer (~14% only when cooldown is ready)
+  if (canAskQuestion && roll < 0.3) {
     const qList = profile.curiousQuestions.length
       ? profile.curiousQuestions
       : DEFAULT_PERSONALITY.curiousQuestions;
@@ -737,10 +784,21 @@ export function pickDigimonTalkGreeting(
     hunger?: number;
     happiness?: number;
     isSick?: boolean;
+    careMistakes?: number;
   }
 ): { text: string; askedQuestion: boolean } {
   const profile = getPersonalityProfile(speciesId);
   const finalize = (q: string) => personalizeQuoteForPlayer(q, opts?.playerName);
+  const personality = resolvePartnerPersonality({
+    speciesId,
+    tamerProfile: opts?.tamerProfile,
+  });
+  const trust = getPartnerTrustProfile({
+    happiness: opts?.happiness,
+    hunger: opts?.hunger,
+    careMistakes: opts?.careMistakes,
+    tamerProfile: opts?.tamerProfile,
+  });
 
   if (opts?.isSick) {
     const list = profile.sickQuotes.length ? profile.sickQuotes : DEFAULT_PERSONALITY.sickQuotes;
@@ -749,6 +807,35 @@ export function pickDigimonTalkGreeting(
   if ((opts?.hunger ?? 100) < 30) {
     const list = profile.hungryQuotes.length ? profile.hungryQuotes : DEFAULT_PERSONALITY.hungryQuotes;
     return { text: finalize(list[0]), askedQuestion: false };
+  }
+  // Tamer's Birthday greeting!
+  if (isTamerBirthdayToday(opts?.tamerProfile?.tamerBirthday)) {
+    return { text: finalize(pickBirthdayLine(opts?.playerName, personality.id)), askedQuestion: false };
+  }
+  // Real-world holiday greeting!
+  const holiday = getActiveHolidayInfo();
+  if (holiday && Math.random() < 0.72) {
+    return {
+      text: finalize(holiday.lines[Math.floor(Math.random() * holiday.lines.length)]),
+      askedQuestion: false,
+    };
+  }
+  // Honest discontent if poorly treated
+  if ((trust.tier === 'distant' || trust.tier === 'wary') && Math.random() < 0.65) {
+    return {
+      text: finalize(
+        pickDiscontentQuote({
+          playerName: opts?.playerName,
+          personality: personality.id,
+          tier: trust.tier,
+        })
+      ),
+      askedQuestion: false,
+    };
+  }
+  // Occasional day-of-week greeting
+  if (Math.random() < 0.28) {
+    return { text: finalize(pickDayOfWeekLine()), askedQuestion: false };
   }
 
   const now = Date.now();

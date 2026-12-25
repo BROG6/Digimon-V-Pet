@@ -52,6 +52,7 @@ import {
 import { computeTamerRankProgress } from '../utils/tamerRank';
 import { sound } from '../utils/audio';
 import { getBondProgressInfo } from '../utils/livingCompanion';
+import { getPartnerTrustProfile, resolvePartnerPersonality } from '../utils/realWorldAwareness';
 import {
   DIGI_CHIP_MAP,
   getAvailableChipSlots,
@@ -1710,6 +1711,46 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </p>
               </div>
             </div>
+
+            {/* Unique Personality & Trust / Battle Obedience */}
+            {(() => {
+              const personality = resolvePartnerPersonality({
+                speciesId: pet.currentSpeciesId,
+                eggId: pet.eggId,
+                nickname: pet.nickname,
+                birthTimestamp: pet.birthTimestamp,
+                tamerProfile: pet.tamerProfile,
+              });
+              const trust = getPartnerTrustProfile(pet);
+              return (
+                <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg">{personality.emoji}</span>
+                      <div>
+                        <div className="font-chakra font-bold text-sm text-white">
+                          {personality.label} Personality · {personality.shortTrait}
+                        </div>
+                        <div className="text-[11px] font-chakra text-slate-400">
+                          {personality.description}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className={`px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs font-chakra ${trust.accentClass}`}>
+                    <span className="font-bold">
+                      {trust.emoji} Trust: {trust.label}
+                    </span>
+                    <span className="text-[11px] font-bold tabular-nums">
+                      Training {Math.round(trust.trainingMult * 100)}% · Obey {trust.obediencePct}%
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-chakra text-slate-400">
+                    {trust.hint}
+                  </p>
+                </div>
+              );
+            })()}
 
             {/* Dynamic Raising Quirk Badges */}
             {(() => {

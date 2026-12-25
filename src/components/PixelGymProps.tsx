@@ -11,17 +11,178 @@ export const PixelGymSignpost: React.FC<{ label: string; className?: string }> =
 }) => (
   <div className={`relative inline-flex flex-col items-center select-none pointer-events-none ${className}`}>
     <div className="relative w-14 sm:w-16">
-      <img
-        src="/assets/training/wooden-signpost.png"
-        alt={`${label} Station Signpost`}
-        className="w-full h-auto block drop-shadow-[0_3px_5px_rgba(0,0,0,0.55)]"
-      />
-      <div className="absolute inset-x-[15%] top-[11%] h-[31%] flex items-center justify-center">
-        <span className="font-pixel text-[8px] sm:text-[9px] font-bold text-[#3b200c] tracking-tight leading-none drop-shadow-[0_1px_0_rgba(255,235,205,0.65)]">
+      <svg
+        viewBox="0 0 32 42"
+        shapeRendering="crispEdges"
+        className="w-full h-auto block drop-shadow-[0_3px_0_rgba(0,0,0,0.45)]"
+        style={{ imageRendering: 'pixelated' }}
+        aria-label={`${label} Station Signpost`}
+      >
+        {/* Grass Base Pad */}
+        <rect x="6" y="38" width="20" height="3" fill="#1e1712" />
+        <rect x="7" y="37" width="18" height="1" fill="#1e1712" />
+        <rect x="7" y="38" width="18" height="2" fill="#47943b" />
+        <rect x="8" y="38" width="16" height="1" fill="#74cc55" />
+        <rect x="7" y="39" width="4" height="1" fill="#2c632b" />
+        <rect x="21" y="39" width="4" height="1" fill="#2c632b" />
+        {/* Tiny grass blades */}
+        <rect x="9" y="36" width="1" height="2" fill="#47943b" />
+        <rect x="22" y="36" width="1" height="2" fill="#47943b" />
+
+        {/* Vertical Wooden Post */}
+        <rect x="13" y="1" width="6" height="38" fill="#1e130c" />
+        <rect x="14" y="2" width="4" height="36" fill="#7a4424" />
+        <rect x="14" y="2" width="1" height="36" fill="#9c5a30" />
+        <rect x="17" y="2" width="1" height="36" fill="#522a15" />
+        {/* Rounded pixel cap */}
+        <rect x="14" y="0" width="4" height="1" fill="#1e130c" />
+        <rect x="14" y="1" width="3" height="1" fill="#b46e3c" />
+
+        {/* Upper Wooden Plank */}
+        <rect x="1" y="5" width="30" height="9" fill="#1e130c" />
+        <rect x="2" y="6" width="28" height="7" fill="#7a4424" />
+        <rect x="2" y="6" width="28" height="1" fill="#a86234" />
+        <rect x="2" y="12" width="28" height="1" fill="#4f2914" />
+        <rect x="2" y="9" width="3" height="1" fill="#5e321a" />
+        <rect x="27" y="10" width="3" height="1" fill="#5e321a" />
+
+        {/* Lower Wooden Plank */}
+        <rect x="1" y="15" width="30" height="9" fill="#1e130c" />
+        <rect x="2" y="16" width="28" height="7" fill="#6f3c1f" />
+        <rect x="2" y="16" width="28" height="1" fill="#9c5a30" />
+        <rect x="2" y="22" width="28" height="1" fill="#472412" />
+        <rect x="2" y="19" width="4" height="1" fill="#542c16" />
+        <rect x="28" y="18" width="2" height="1" fill="#542c16" />
+
+        {/* Plank Gap Shadow */}
+        <rect x="1" y="14" width="30" height="1" fill="#1e130c" />
+
+        {/* Nailed Parchment Board */}
+        <rect x="5" y="7" width="22" height="15" fill="#2c1a0e" />
+        <rect x="6" y="8" width="20" height="13" fill="#d8ab79" />
+        <rect x="6" y="8" width="20" height="1" fill="#f0cba0" />
+        <rect x="6" y="8" width="1" height="13" fill="#edd0aa" />
+        <rect x="6" y="20" width="20" height="1" fill="#b48356" />
+        <rect x="25" y="9" width="1" height="12" fill="#b48356" />
+        {/* Crisp diagonal paper shade band */}
+        <rect x="15" y="16" width="10" height="4" fill="#cb9a69" />
+        <rect x="19" y="12" width="6" height="4" fill="#cb9a69" />
+        {/* Wood grain / ink scribble ticks */}
+        <rect x="8" y="19" width="5" height="1" fill="#a67549" />
+        <rect x="19" y="10" width="4" height="1" fill="#a67549" />
+        {/* Corner Iron Nails */}
+        <rect x="7" y="9" width="1" height="1" fill="#4a2815" />
+        <rect x="24" y="9" width="1" height="1" fill="#4a2815" />
+        <rect x="7" y="19" width="1" height="1" fill="#4a2815" />
+        <rect x="24" y="19" width="1" height="1" fill="#4a2815" />
+      </svg>
+      <div className="absolute inset-x-[18%] top-[19%] h-[30%] flex items-center justify-center">
+        <span className="font-pixel text-[8px] sm:text-[9px] font-bold text-[#3b200c] tracking-tight leading-none drop-shadow-[0_1px_0_rgba(255,235,205,0.75)]">
           {label}
         </span>
       </div>
     </div>
+  </div>
+);
+
+// Repeating HD pixel-art dirt ground tile (square pixels at any viewport width)
+const PIXEL_DIRT_TILE_SVG = encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='22' shape-rendering='crispEdges'>` +
+    `<rect width='64' height='22' fill='#473425'/>` +
+    // Top outline & sunlit ridge rim
+    `<rect x='0' y='0' width='64' height='1' fill='#281b12'/>` +
+    `<rect x='0' y='1' width='64' height='2' fill='#70553c'/>` +
+    `<rect x='4' y='1' width='9' height='1' fill='#87684b'/>` +
+    `<rect x='22' y='1' width='12' height='1' fill='#87684b'/>` +
+    `<rect x='45' y='1' width='10' height='1' fill='#87684b'/>` +
+    // Upper soil band + Bayer pixel dithering
+    `<rect x='0' y='3' width='64' height='4' fill='#5b4430'/>` +
+    `<rect x='2' y='3' width='2' height='1' fill='#70553c'/>` +
+    `<rect x='14' y='3' width='3' height='1' fill='#70553c'/>` +
+    `<rect x='36' y='3' width='2' height='1' fill='#70553c'/>` +
+    `<rect x='52' y='3' width='4' height='1' fill='#70553c'/>` +
+    `<rect x='8' y='6' width='2' height='1' fill='#473425'/>` +
+    `<rect x='20' y='6' width='2' height='1' fill='#473425'/>` +
+    `<rect x='30' y='6' width='3' height='1' fill='#473425'/>` +
+    `<rect x='44' y='6' width='2' height='1' fill='#473425'/>` +
+    `<rect x='58' y='6' width='2' height='1' fill='#473425'/>` +
+    // Mid earth band + pixel pebbles
+    `<rect x='0' y='7' width='64' height='7' fill='#473425'/>` +
+    `<rect x='5' y='9' width='3' height='2' fill='#3a291d'/>` +
+    `<rect x='5' y='9' width='2' height='1' fill='#6d5a4a'/>` +
+    `<rect x='19' y='11' width='2' height='1' fill='#6d5a4a'/>` +
+    `<rect x='31' y='8' width='3' height='2' fill='#332419'/>` +
+    `<rect x='32' y='8' width='2' height='1' fill='#7a6554'/>` +
+    `<rect x='49' y='10' width='4' height='2' fill='#332419'/>` +
+    `<rect x='49' y='10' width='3' height='1' fill='#6d5a4a'/>` +
+    `<rect x='60' y='8' width='2' height='1' fill='#5b4430'/>` +
+    // Lower shaded band + soil cracks
+    `<rect x='0' y='14' width='64' height='5' fill='#38281c'/>` +
+    `<rect x='3' y='14' width='3' height='1' fill='#473425'/>` +
+    `<rect x='16' y='14' width='2' height='1' fill='#473425'/>` +
+    `<rect x='27' y='14' width='4' height='1' fill='#473425'/>` +
+    `<rect x='41' y='14' width='3' height='1' fill='#473425'/>` +
+    `<rect x='55' y='14' width='2' height='1' fill='#473425'/>` +
+    `<rect x='11' y='16' width='2' height='1' fill='#574232'/>` +
+    `<rect x='38' y='17' width='3' height='1' fill='#281b12'/>` +
+    `<rect x='52' y='15' width='2' height='1' fill='#281b12'/>` +
+    // Deep bottom edge
+    `<rect x='0' y='19' width='64' height='3' fill='#281b12'/>` +
+    `<rect x='6' y='19' width='2' height='1' fill='#38281c'/>` +
+    `<rect x='24' y='19' width='3' height='1' fill='#38281c'/>` +
+    `<rect x='46' y='19' width='2' height='1' fill='#38281c'/>` +
+  `</svg>`
+);
+
+const PIXEL_GRASS_TRIM_SVG = encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='8' shape-rendering='crispEdges'>` +
+    `<rect x='0' y='2' width='64' height='2' fill='#1f1914'/>` +
+    `<rect x='0' y='3' width='64' height='3' fill='#47943b'/>` +
+    `<rect x='2' y='2' width='8' height='2' fill='#74cc55'/>` +
+    `<rect x='18' y='2' width='6' height='2' fill='#74cc55'/>` +
+    `<rect x='36' y='2' width='10' height='2' fill='#74cc55'/>` +
+    `<rect x='54' y='2' width='6' height='2' fill='#74cc55'/>` +
+    // Blades sticking up
+    `<rect x='5' y='0' width='2' height='2' fill='#74cc55'/>` +
+    `<rect x='21' y='1' width='1' height='1' fill='#74cc55'/>` +
+    `<rect x='40' y='0' width='2' height='2' fill='#74cc55'/>` +
+    `<rect x='56' y='1' width='2' height='1' fill='#74cc55'/>` +
+    // Hanging moss teeth over the dirt edge
+    `<rect x='0' y='6' width='4' height='1' fill='#2c632b'/>` +
+    `<rect x='8' y='6' width='5' height='1' fill='#2c632b'/>` +
+    `<rect x='19' y='6' width='3' height='2' fill='#2c632b'/>` +
+    `<rect x='29' y='6' width='6' height='1' fill='#2c632b'/>` +
+    `<rect x='42' y='6' width='4' height='2' fill='#2c632b'/>` +
+    `<rect x='53' y='6' width='5' height='1' fill='#2c632b'/>` +
+  `</svg>`
+);
+
+export const PixelGymFloor: React.FC<{
+  showGrassTrim?: boolean;
+  className?: string;
+}> = ({ showGrassTrim = false, className = '' }) => (
+  <div
+    className={`absolute inset-x-0 bottom-0 h-[44px] pointer-events-none select-none ${className}`}
+    style={{
+      backgroundImage: `url("data:image/svg+xml,${PIXEL_DIRT_TILE_SVG}")`,
+      backgroundRepeat: 'repeat-x',
+      backgroundPosition: 'bottom left',
+      backgroundSize: '128px 44px',
+      imageRendering: 'pixelated',
+    }}
+  >
+    {showGrassTrim && (
+      <div
+        className="absolute inset-x-0 -top-[6px] h-[16px] pointer-events-none"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,${PIXEL_GRASS_TRIM_SVG}")`,
+          backgroundRepeat: 'repeat-x',
+          backgroundPosition: 'top left',
+          backgroundSize: '128px 16px',
+          imageRendering: 'pixelated',
+        }}
+      />
+    )}
   </div>
 );
 

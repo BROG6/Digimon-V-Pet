@@ -24,6 +24,7 @@ import {
   PixelBlackboardProp,
   PixelBookPencilOverhead,
   PixelDustPuff,
+  PixelGymFloor,
   PixelGymSignpost,
   PixelImpactSparks,
 } from './PixelGymProps';
@@ -148,23 +149,8 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         </motion.div>
       )}
 
-      {/* Earthy Green Gym Dirt Training Pit Floor */}
-      {statKey !== 'mp' && (
-        <div
-          className="absolute inset-x-0 bottom-0 h-11 border-t-2 border-[#6e553b]/85 pointer-events-none"
-          style={{
-            background: 'linear-gradient(180deg, #5b4733 0%, #443425 65%, #32251a 100%)',
-          }}
-        >
-          <div
-            className="absolute inset-0 opacity-20"
-            style={{
-              backgroundImage: 'radial-gradient(#d6b892 1px, transparent 1px)',
-              backgroundSize: '10px 10px',
-            }}
-          />
-        </div>
-      )}
+      {/* Crisp HD Pixel Earthy Gym Training Pit Floor */}
+      {statKey !== 'mp' && <PixelGymFloor showGrassTrim={statKey === 'hp'} />}
 
       {/* Full-bleed MP Waterfall Mountain Backdrop rising directly from bottom edge */}
       {statKey === 'mp' && <SpriteWaterfallBackdrop isExecuting={isExecuting} />}
@@ -287,7 +273,17 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
               facing="right"
               scale={1.06}
             />
-            <div className="w-14 h-2.5 -mt-1.5 rounded-full bg-cyan-950/60 blur-[1px]" />
+            <svg
+              viewBox="0 0 28 8"
+              shapeRendering="crispEdges"
+              className="w-14 h-4 -mt-2 pointer-events-none"
+              style={{ imageRendering: 'pixelated' }}
+              aria-hidden="true"
+            >
+              <rect x="6" y="1" width="16" height="1" fill="#0d3550" opacity="0.55" />
+              <rect x="3" y="2" width="22" height="3" fill="#0d3550" opacity="0.6" />
+              <rect x="6" y="5" width="16" height="1" fill="#0d3550" opacity="0.55" />
+            </svg>
           </motion.div>
         </div>
       )}

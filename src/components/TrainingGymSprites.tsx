@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { TrainingStatKey } from '../types/digimon';
+import { PixelGymFloor } from './PixelGymProps';
 
 const PIXEL_STYLE: React.CSSProperties = { imageRendering: 'pixelated' };
 
@@ -79,156 +80,200 @@ export const SpriteBoulderProp: React.FC<{
  * 2. MP STATION: Waterfall Cliff, Flowing Stream, Pool & 6-Frame Splash Spray
  *    from Traning_Out_Falls_Back / Front & Fx_Traning_Falls_Water
  */
+const PIXEL_STREAM_STREAKS = [
+  { x: 0, w: 2, yOffset: 0, len: 5, color: '#e8fbff' },
+  { x: 3, w: 1, yOffset: 4, len: 4, color: '#8ef4ff' },
+  { x: 5, w: 2, yOffset: 7, len: 6, color: '#e8fbff' },
+  { x: 8, w: 1, yOffset: 2, len: 4, color: '#1a92c9' },
+  { x: 10, w: 2, yOffset: 5, len: 5, color: '#8ef4ff' },
+];
+
+const renderPixelStreakColumn = (
+  xStart: number,
+  yTop: number,
+  yBottom: number,
+  width: number,
+  frame: number,
+  phaseOffset = 0,
+  keyPrefix = 'col'
+) => {
+  const height = yBottom - yTop;
+  const period = 12;
+  const shift = ((frame * 3 + phaseOffset) % period);
+  const rects: React.ReactNode[] = [];
+  for (let i = 0; i < PIXEL_STREAM_STREAKS.length; i++) {
+    const s = PIXEL_STREAM_STREAKS[i];
+    if (s.x >= width) continue;
+    const w = Math.min(s.w, width - s.x);
+    for (let y = yTop - period; y < yBottom; y += period) {
+      const py = y + ((s.yOffset + shift) % period);
+      const clippedTop = Math.max(yTop, py);
+      const clippedBot = Math.min(yBottom, py + s.len);
+      if (clippedBot > clippedTop) {
+        rects.push(
+          <rect
+            key={`${keyPrefix}-${i}-${y}`}
+            x={xStart + s.x}
+            y={clippedTop}
+            width={w}
+            height={clippedBot - clippedTop}
+            fill={s.color}
+          />
+        );
+      }
+    }
+  }
+  return (
+    <g>
+      <rect x={xStart} y={yTop} width={width} height={height} fill="#2dcbf0" />
+      {/* Dark pixel edge outlines grounding the stream against rock */}
+      <rect x={xStart} y={yTop} width={1} height={height} fill="#145b8f" />
+      <rect x={xStart + width - 1} y={yTop} width={1} height={height} fill="#145b8f" />
+      {rects}
+    </g>
+  );
+};
+
+// Stepped pixel oval clipping polygon (180x28 coordinate space)
+const POND_CLIP_PATH = (
+  <>
+    <rect x="24" y="2" width="132" height="2" />
+    <rect x="14" y="4" width="152" height="2" />
+    <rect x="8" y="6" width="164" height="2" />
+    <rect x="4" y="8" width="172" height="3" />
+    <rect x="2" y="11" width="176" height="6" />
+    <rect x="4" y="17" width="172" height="3" />
+    <rect x="8" y="20" width="164" height="2" />
+    <rect x="14" y="22" width="152" height="2" />
+    <rect x="24" y="24" width="132" height="2" />
+  </>
+);
+
+const PIXEL_FRONT_LIP_SVG = encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='6' shape-rendering='crispEdges'>` +
+    `<rect x='0' y='0' width='64' height='1' fill='#281b12'/>` +
+    `<rect x='0' y='1' width='64' height='1' fill='#6d523a'/>` +
+    `<rect x='4' y='1' width='8' height='1' fill='#856649'/>` +
+    `<rect x='26' y='1' width='11' height='1' fill='#856649'/>` +
+    `<rect x='48' y='1' width='7' height='1' fill='#856649'/>` +
+    `<rect x='0' y='2' width='64' height='2' fill='#463324'/>` +
+    `<rect x='14' y='3' width='3' height='1' fill='#332419'/>` +
+    `<rect x='41' y='2' width='2' height='1' fill='#5a4330'/>` +
+    `<rect x='0' y='4' width='64' height='2' fill='#281b12'/>` +
+  `</svg>`
+);
+
 export const SpriteWaterfallBackdrop: React.FC<{ isExecuting: boolean }> = ({ isExecuting }) => {
   const [sprayFrame, setSprayFrame] = useState(0);
+  const [waterFrame, setWaterFrame] = useState(0);
 
   useEffect(() => {
-    const ms = isExecuting ? 95 : 185;
+    const ms = isExecuting ? 85 : 165;
     const id = window.setInterval(() => {
       setSprayFrame((f) => (f + 1) % 6);
+      setWaterFrame((f) => (f + 1) % 4);
     }, ms);
     return () => window.clearInterval(id);
   }, [isExecuting]);
 
   const col = sprayFrame % 3;
   const row = Math.floor(sprayFrame / 3);
-  const fastDur = isExecuting ? 0.34 : 0.72;
+  const foamBob = waterFrame % 2;
 
   return (
     <div className="absolute inset-0 pointer-events-none select-none overflow-hidden z-[4]">
-      {/* Full-scale Mountain Rock + Ridge-Contoured Waterfall anchored cleanly on the shoreline */}
-      <div className="absolute bottom-[18px] left-1/2 -translate-x-1/2 w-[540px] sm:w-[680px] h-[196px] sm:h-[206px]">
-        {/* Scaled-up Mountain Rock rising from behind the pond banks */}
+      {/* Scaled-up HD Pixel Mountain Rock + Ridge-Aligned Stepped Pixel Waterfall */}
+      <div className="absolute bottom-[20px] left-1/2 -translate-x-1/2 w-[540px] sm:w-[680px] h-[196px] sm:h-[206px]">
         <img
           src="/assets/training/waterfall-cliff.png"
           alt=""
-          className="absolute inset-0 w-full h-full object-fill drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]"
+          className="absolute inset-0 w-full h-full object-fill drop-shadow-[0_4px_0_rgba(20,14,22,0.55)]"
           style={PIXEL_STYLE}
         />
 
-        {/* 1) Upper Saddle Trickle emerging from the rocky notch beside the main peak */}
-        <div
-          className="absolute left-[40%] top-[19%] w-[10%] h-[28%] overflow-hidden z-[4]"
-          style={{
-            clipPath: 'polygon(22% 0%, 62% 0%, 76% 32%, 86% 64%, 100% 100%, 4% 100%, 10% 62%, 22% 30%)',
-            filter: 'drop-shadow(0 0 2px rgba(15,23,42,0.55))',
-          }}
+        {/* Crisp HD Pixel Waterfall Overlay aligned directly to waterfall-cliff.png (310x86) */}
+        <svg
+          viewBox="0 0 310 86"
+          preserveAspectRatio="none"
+          shapeRendering="crispEdges"
+          className="absolute inset-0 w-full h-full pointer-events-none z-[4]"
+          style={PIXEL_STYLE}
+          aria-hidden="true"
         >
-          <motion.div
-            animate={{ y: ['-50%', '0%'] }}
-            transition={{ repeat: Infinity, duration: fastDur * 1.15, ease: 'linear' }}
-            className="flex flex-col w-full h-[200%]"
-          >
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-          </motion.div>
-          {/* Subtle rock highlight shading inside the crease */}
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-900/35 via-transparent to-cyan-100/25 pointer-events-none" />
-        </div>
+          {/* 1) Wet-rock recessed pixel shadow hugging the cliff ledges behind streams */}
+          <g fill="#2b2139" opacity="0.52">
+            <rect x="130" y="16" width="19" height="19" />
+            <rect x="110" y="38" width="12" height="48" />
+            <rect x="128" y="34" width="38" height="52" />
+            <rect x="172" y="35" width="15" height="51" />
+          </g>
 
-        {/* 2) Wet-rock recessed shadow under the stepped middle shelf lip */}
+          {/* 2) Upper Saddle Notch Cascade beside the main peak */}
+          <rect x="133" y="14" width="12" height="3" fill="#145b8f" />
+          <rect x="134" y="15" width="10" height="2" fill="#e8fbff" />
+          {renderPixelStreakColumn(133, 16, 26, 11, waterFrame, 1, 'sad-hi')}
+          {renderPixelStreakColumn(131, 25, 36, 16, waterFrame, 3, 'sad-lo')}
+          {/* Saddle step-down foam collar */}
+          <rect x="130" y={24 + foamBob} width="18" height="2" fill="#8ef4ff" />
+          <rect x="132" y={24 + foamBob} width="14" height="1" fill="#f0fdff" />
+
+          {/* 3) Bright Sandstone Terrace Spillway connecting saddle to front chutes */}
+          <rect x="113" y="37" width="72" height="3" fill="#176a9e" />
+          <rect x="124" y="35" width="52" height="4" fill="#2dcbf0" />
+          <rect x="128" y={34 + foamBob} width="38" height="2" fill="#e8fbff" />
+          <rect x="126" y={36 + foamBob} width="10" height="2" fill="#8ef4ff" />
+          <rect x="158" y={36 + foamBob} width="14" height="2" fill="#8ef4ff" />
+
+          {/* 4) Left Ridge Crack Spillover Ribbon */}
+          {renderPixelStreakColumn(112, 39, 86, 8, waterFrame, 2, 'left')}
+          <rect x="111" y={38 + foamBob} width="10" height="2" fill="#e8fbff" />
+          <rect x="112" y={40 + foamBob} width="8" height="1" fill="#8ef4ff" />
+
+          {/* 5) Main Jagged Central Terrace Cascade (splits around wet dark rock knob) */}
+          {renderPixelStreakColumn(131, 36, 86, 12, waterFrame, 0, 'mid-l')}
+          {renderPixelStreakColumn(143, 38, 86, 11, waterFrame, 2, 'mid-c')}
+          {renderPixelStreakColumn(154, 37, 86, 10, waterFrame, 1, 'mid-r')}
+
+          {/* Protruding wet boulder knob dividing the main fall mid-stream */}
+          <rect x="146" y="54" width="6" height="7" fill="#3b2d3d" />
+          <rect x="147" y="55" width="4" height="5" fill="#6c516a" />
+          <rect x="147" y="55" width="3" height="2" fill="#917478" />
+          <rect x="145" y={53 + foamBob} width="8" height="2" fill="#e8fbff" />
+          <rect x="146" y={55 + foamBob} width="1" height="5" fill="#8ef4ff" />
+          <rect x="151" y={55 + foamBob} width="1" height="5" fill="#8ef4ff" />
+
+          {/* Stepped main terrace lip foam blocks */}
+          <rect x="130" y={36 + foamBob} width="9" height="2" fill="#f0fdff" />
+          <rect x="140" y={37 + foamBob} width="13" height="2" fill="#f0fdff" />
+          <rect x="154" y={36 + foamBob} width="11" height="2" fill="#f0fdff" />
+          <rect x="132" y={38 + foamBob} width="31" height="1" fill="#8ef4ff" />
+
+          {/* 6) Right Ridge Shoulder Spillover Ribbon */}
+          {renderPixelStreakColumn(174, 36, 86, 10, waterFrame, 3, 'right')}
+          <rect x="173" y={35 + foamBob} width="12" height="2" fill="#e8fbff" />
+          <rect x="174" y={37 + foamBob} width="10" height="1" fill="#8ef4ff" />
+
+          {/* 7) Crisp Pixel Splash Foam & Bouncing Spray Pixels at the Waterline */}
+          <g fill="#f0fdff">
+            <rect x={110 + (waterFrame % 2)} y={82 - foamBob} width="12" height="3" />
+            <rect x={128 - (waterFrame % 2)} y={81 - foamBob} width="39" height="4" />
+            <rect x={172 + (waterFrame % 2)} y={82 - foamBob} width="14" height="3" />
+          </g>
+          <g fill="#8ef4ff">
+            <rect x="108" y="84" width="16" height="2" />
+            <rect x="126" y="84" width="43" height="2" />
+            <rect x="170" y="84" width="18" height="2" />
+          </g>
+          {/* Flying 2x2 pixel spray droplets */}
+          <rect x={126 - waterFrame * 2} y={76 - (waterFrame % 3) * 2} width="2" height="2" fill="#f0fdff" />
+          <rect x={166 + waterFrame * 2} y={75 - ((waterFrame + 1) % 3) * 2} width="2" height="2" fill="#f0fdff" />
+          <rect x={109 - waterFrame} y={77 - (waterFrame % 2) * 2} width="1.5" height="2" fill="#8ef4ff" />
+          <rect x={185 + waterFrame} y={77 - ((waterFrame + 1) % 2) * 2} width="1.5" height="2" fill="#8ef4ff" />
+        </svg>
+
+        {/* Animated 6-frame Waterfall Spray Sprite where cascades strike the pool */}
         <div
-          className="absolute left-[31%] top-[39%] bottom-[2px] w-[36%] bg-slate-950/38 pointer-events-none z-[2]"
-          style={{
-            clipPath:
-              'polygon(4% 16%, 20% 8%, 36% 12%, 52% 2%, 68% 9%, 84% 4%, 96% 18%, 100% 100%, 0% 100%)',
-          }}
-        />
-
-        {/* 3) Left Ridge Crack Spillover ribbon */}
-        <div
-          className="absolute left-[33.5%] top-[43%] bottom-[4px] w-[4.8%] overflow-hidden z-[5] opacity-90"
-          style={{
-            clipPath:
-              'polygon(24% 0%, 72% 4%, 84% 26%, 72% 52%, 94% 78%, 100% 100%, 6% 100%, 14% 70%, 0% 42%, 18% 18%)',
-          }}
-        >
-          <motion.div
-            animate={{ y: ['-50%', '0%'] }}
-            transition={{ repeat: Infinity, duration: fastDur * 1.05, ease: 'linear' }}
-            className="flex flex-col w-full h-[200%]"
-          >
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-          </motion.div>
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-950/45 via-transparent to-cyan-950/45 pointer-events-none" />
-        </div>
-
-        {/* 4) Right Ridge Shoulder Spillover ribbon */}
-        <div
-          className="absolute left-[59.5%] top-[40%] bottom-[4px] w-[4.6%] overflow-hidden z-[5] opacity-90"
-          style={{
-            clipPath:
-              'polygon(28% 2%, 78% 0%, 92% 28%, 80% 56%, 100% 82%, 96% 100%, 4% 100%, 10% 72%, 0% 46%, 18% 22%)',
-          }}
-        >
-          <motion.div
-            animate={{ y: ['-50%', '0%'] }}
-            transition={{ repeat: Infinity, duration: fastDur * 0.96, ease: 'linear' }}
-            className="flex flex-col w-full h-[200%]"
-          >
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-          </motion.div>
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-950/45 via-transparent to-cyan-950/45 pointer-events-none" />
-        </div>
-
-        {/* 5) Main Jagged Cascade pouring over the angled cliff terrace ledge */}
-        <div
-          className="absolute left-[40.5%] top-[43%] bottom-[2px] w-[17%] overflow-hidden z-[5]"
-          style={{
-            clipPath:
-              'polygon(2% 10%, 14% 4%, 27% 11%, 41% 1%, 56% 7%, 70% 0%, 84% 6%, 96% 12%, 100% 34%, 94% 56%, 100% 79%, 96% 100%, 3% 100%, 7% 78%, 0% 54%, 6% 30%)',
-          }}
-        >
-          <motion.div
-            animate={{ y: ['-50%', '0%'] }}
-            transition={{ repeat: Infinity, duration: fastDur, ease: 'linear' }}
-            className="flex flex-col w-full h-[200%]"
-          >
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-            <img src="/assets/training/waterfall-stream.png" alt="" className="w-full h-1/2 object-cover" style={PIXEL_STYLE} />
-          </motion.div>
-          {/* Side edge darkening & organic white vertical foam streaks */}
-          <div className="absolute inset-0 shadow-[inset_4px_0_8px_rgba(12,74,110,0.45),inset_-4px_0_8px_rgba(12,74,110,0.45)] pointer-events-none" />
-          <motion.div
-            animate={{ y: ['-40%', '20%'] }}
-            transition={{ repeat: Infinity, duration: fastDur * 0.85, ease: 'linear' }}
-            className="absolute inset-0 opacity-65 pointer-events-none"
-            style={{
-              backgroundImage:
-                'linear-gradient(90deg, transparent 10%, rgba(240,249,255,0.8) 16%, transparent 22%, transparent 45%, rgba(240,249,255,0.85) 52%, transparent 59%, transparent 76%, rgba(224,242,254,0.75) 83%, transparent 90%)',
-            }}
-          />
-        </div>
-
-        {/* 6) Stepped white-cyan foam tufts hugging the rock ledge lips */}
-        <motion.div
-          animate={{
-            scaleY: isExecuting ? [0.95, 1.25, 0.95] : [0.92, 1.08, 0.92],
-            opacity: isExecuting ? [0.9, 1, 0.9] : [0.78, 0.92, 0.78],
-          }}
-          transition={{ repeat: Infinity, duration: isExecuting ? 0.34 : 0.9, ease: 'easeInOut' }}
-          className="absolute left-[40%] top-[41.5%] w-[18.5%] h-3.5 z-[6] pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(ellipse at 18% 58%, rgba(240,249,255,0.95) 0%, rgba(125,211,252,0.7) 55%, transparent 78%), radial-gradient(ellipse at 50% 42%, rgba(255,255,255,0.98) 0%, rgba(125,211,252,0.8) 52%, transparent 80%), radial-gradient(ellipse at 82% 55%, rgba(240,249,255,0.95) 0%, rgba(125,211,252,0.7) 55%, transparent 78%)',
-          }}
-        />
-        <motion.div
-          animate={{ opacity: isExecuting ? [0.75, 1, 0.75] : [0.55, 0.75, 0.55] }}
-          transition={{ repeat: Infinity, duration: isExecuting ? 0.38 : 1.05, ease: 'easeInOut' }}
-          className="absolute left-[33%] top-[41.5%] w-[6%] h-2.5 z-[6] rounded-full bg-sky-100/85 blur-[0.6px] pointer-events-none"
-        />
-        <motion.div
-          animate={{ opacity: isExecuting ? [0.75, 1, 0.75] : [0.55, 0.75, 0.55] }}
-          transition={{ repeat: Infinity, duration: isExecuting ? 0.36 : 1.0, ease: 'easeInOut' }}
-          className="absolute left-[59%] top-[38.5%] w-[5.5%] h-2.5 z-[6] rounded-full bg-sky-100/85 blur-[0.6px] pointer-events-none"
-        />
-
-        {/* Animated 6-frame Waterfall Spray Overlay where cascades hit the pool */}
-        <div
-          className="absolute left-1/2 -translate-x-1/2 bottom-[-6px] w-36 sm:w-44 h-24 opacity-90 z-[7]"
+          className="absolute left-1/2 -translate-x-1/2 bottom-[-6px] w-36 sm:w-44 h-24 opacity-95 z-[7]"
           style={{
             backgroundImage: 'url(/assets/training/waterfall-spray.png)',
             backgroundSize: '300% 200%',
@@ -239,94 +284,193 @@ export const SpriteWaterfallBackdrop: React.FC<{ isExecuting: boolean }> = ({ is
         />
       </div>
 
-      {/* Cohesive Dirt Ground Base surrounding the pond across the entire arena bottom */}
-      <div
-        className="absolute inset-x-0 bottom-0 h-11 border-t-2 border-[#6e553b]/85 pointer-events-none z-[5]"
-        style={{
-          background: 'linear-gradient(180deg, #5b4733 0%, #443425 65%, #32251a 100%)',
-        }}
-      >
-        {/* Subtle earthy soil speckles matching the other training stations */}
-        <div
-          className="absolute inset-0 opacity-20"
-          style={{
-            backgroundImage: 'radial-gradient(#d6b892 1px, transparent 1px)',
-            backgroundSize: '10px 10px',
-          }}
-        />
-        {/* Soft mossy grass strip hugging the top rim of the ground */}
-        <div
-          className="absolute inset-x-0 -top-[2px] h-2 opacity-90 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(63,115,52,0.95) 0%, rgba(77,124,63,0.9) 24%, rgba(63,115,52,0) 31%, rgba(63,115,52,0) 69%, rgba(77,124,63,0.9) 76%, rgba(63,115,52,0.95) 100%)',
-          }}
-        />
-      </div>
+      {/* Cohesive Repeating HD Pixel Dirt Ground matching all other training stations */}
+      <PixelGymFloor showGrassTrim className="z-[5]" />
 
-      {/* Recessed Pond Basin (rounded shoreline sitting INSIDE the dirt ground) */}
-      <div className="absolute bottom-[6px] left-1/2 -translate-x-1/2 w-[264px] sm:w-[320px] h-[36px] z-[8] pointer-events-none">
-        {/* Dark wet earth & stone rim framing the pond edge */}
+      {/* Recessed Stepped-Pixel Pond Basin seated cleanly inside the pixel dirt ground */}
+      <div className="absolute bottom-[4px] left-1/2 -translate-x-1/2 w-[300px] sm:w-[360px] h-[48px] sm:h-[56px] z-[8] pointer-events-none">
+        {/* Stepped Pixel Earth/Stone Rim & Shoreline Foam */}
+        <svg
+          viewBox="0 0 180 28"
+          shapeRendering="crispEdges"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          style={PIXEL_STYLE}
+          aria-hidden="true"
+        >
+          <defs>
+            <clipPath id="mp-pond-pixel-clip">{POND_CLIP_PATH}</clipPath>
+          </defs>
+          {/* Dark outer pixel outline */}
+          <g fill="#211711">
+            <rect x="22" y="0" width="136" height="28" />
+            <rect x="12" y="2" width="156" height="24" />
+            <rect x="6" y="4" width="168" height="20" />
+            <rect x="2" y="6" width="176" height="16" />
+            <rect x="0" y="9" width="180" height="10" />
+          </g>
+          {/* Wet stone & damp earth stepped inner bevel */}
+          <g fill="#4d3f39">
+            <rect x="23" y="1" width="134" height="26" />
+            <rect x="13" y="3" width="154" height="22" />
+            <rect x="7" y="5" width="166" height="18" />
+            <rect x="3" y="7" width="174" height="14" />
+            <rect x="1" y="10" width="178" height="8" />
+          </g>
+          {/* Sunlit upper back rim stone highlights */}
+          <rect x="26" y="1" width="24" height="1" fill="#7c6860" />
+          <rect x="132" y="1" width="22" height="1" fill="#7c6860" />
+          <rect x="10" y="4" width="10" height="1" fill="#6b5952" />
+          <rect x="160" y="4" width="10" height="1" fill="#6b5952" />
+          {/* Deep pool water recess base */}
+          <g fill="#165987" clipPath="url(#mp-pond-pixel-clip)">
+            <rect x="0" y="0" width="180" height="28" />
+          </g>
+        </svg>
+
+        {/* Crisp waterfall-pool.png masked to the stepped pixel oval */}
         <div
-          className="absolute -inset-x-2 -top-[3px] -bottom-[3px] rounded-[50%] border border-[#2b1f15]/90"
+          className="absolute inset-0 overflow-hidden"
           style={{
-            background: 'linear-gradient(180deg, #3c3026 0%, #2a2018 100%)',
-            boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.55)',
-          }}
-        />
-        {/* Rounded clipped water surface so there are no harsh vertical cut edges */}
-        <div
-          className="relative w-full h-full overflow-hidden rounded-[50%]"
-          style={{
-            boxShadow: 'inset 0 3px 6px rgba(12,74,110,0.55)',
+            clipPath:
+              'polygon(13% 7%, 87% 7%, 87% 14%, 92% 14%, 92% 21%, 96% 21%, 96% 29%, 98% 29%, 98% 61%, 96% 61%, 96% 71%, 92% 71%, 92% 79%, 87% 79%, 87% 86%, 13% 86%, 13% 79%, 8% 79%, 8% 71%, 4% 71%, 4% 61%, 2% 61%, 2% 29%, 4% 29%, 4% 21%, 8% 21%, 8% 14%, 13% 14%)',
           }}
         >
-          <motion.img
+          <img
             src="/assets/training/waterfall-pool.png"
             alt=""
-            animate={{ scaleX: isExecuting ? [1, 1.05, 1] : [1, 1.02, 1] }}
-            transition={{ repeat: Infinity, duration: isExecuting ? 0.42 : 1.15 }}
             className="w-full h-full object-cover object-center"
-            style={PIXEL_STYLE}
+            style={{
+              ...PIXEL_STYLE,
+              transform: `scaleX(${isExecuting ? (waterFrame % 2 === 0 ? 1.03 : 0.99) : 1})`,
+            }}
           />
         </div>
+
+        {/* Animated Stepped-Pixel Ripples & Shoreline Foam */}
+        <svg
+          viewBox="0 0 180 28"
+          shapeRendering="crispEdges"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          style={PIXEL_STYLE}
+          aria-hidden="true"
+        >
+          {/* Inner shore foam ring */}
+          <g fill="#e8fbff" opacity="0.9">
+            <rect x={22 + foamBob} y="5" width="14" height="1" />
+            <rect x={144 - foamBob} y="5" width="14" height="1" />
+            <rect x={10 + foamBob} y="10" width="8" height="1" />
+            <rect x={162 - foamBob} y="10" width="8" height="1" />
+            <rect x={16 + foamBob} y="19" width="12" height="1" />
+            <rect x={152 - foamBob} y="19" width="12" height="1" />
+            <rect x={44 + (waterFrame % 2) * 2} y="23" width="22" height="1" />
+            <rect x={114 - (waterFrame % 2) * 2} y="23" width="22" height="1" />
+          </g>
+          {/* Center concentric pixel splash ripples */}
+          <g fill="#8ef4ff" opacity="0.85">
+            <rect x={68 - foamBob * 3} y="12" width="10" height="1" />
+            <rect x={102 + foamBob * 3} y="12" width="10" height="1" />
+            <rect x={60 - waterFrame * 2} y="16" width="16" height="1" />
+            <rect x={104 + waterFrame * 2} y="16" width="16" height="1" />
+            <rect x={76} y={19 + foamBob} width="28" height="1" />
+          </g>
+          {/* Deeper shadow pixels beneath front rim lip */}
+          <rect x="26" y="25" width="128" height="1" fill="#0d3d61" opacity="0.7" />
+        </svg>
       </div>
 
-      {/* Left & Right Curved Mossy Shoreline Banks + Small Stepping Pebbles */}
-      <div
-        className="absolute bottom-0 left-0 w-[calc(50%-118px)] sm:w-[calc(50%-144px)] h-[46px] z-[9] pointer-events-none rounded-tr-[32px]"
-        style={{
-          background: 'linear-gradient(180deg, #4b7441 0%, #4b7441 16%, #5b4733 22%, #443425 70%, #32251a 100%)',
-          boxShadow: 'inset -3px 2px 0 rgba(34,24,18,0.5)',
-        }}
+      {/* Left Stepped-Pixel Mossy Shoreline Bank + Outlined Cliff-Palette Pebbles & Reeds */}
+      <svg
+        viewBox="0 0 46 28"
+        shapeRendering="crispEdges"
+        className="absolute bottom-[4px] left-[calc(50%-224px)] sm:left-[calc(50%-252px)] w-[92px] h-[56px] z-[9] pointer-events-none"
+        style={PIXEL_STYLE}
+        aria-hidden="true"
       >
-        <div
-          className="absolute right-2 top-3 w-4 h-2.5 rounded-[50%] bg-[#6e6a6a] border border-[#2b2628]"
-        />
-        <div
-          className="absolute right-6 top-6 w-3 h-2 rounded-[50%] bg-[#87807e] border border-[#2b2628]"
-        />
-      </div>
-      <div
-        className="absolute bottom-0 right-0 w-[calc(50%-118px)] sm:w-[calc(50%-144px)] h-[46px] z-[9] pointer-events-none rounded-tl-[32px]"
-        style={{
-          background: 'linear-gradient(180deg, #4b7441 0%, #4b7441 16%, #5b4733 22%, #443425 70%, #32251a 100%)',
-          boxShadow: 'inset 3px 2px 0 rgba(34,24,18,0.5)',
-        }}
-      >
-        <div
-          className="absolute left-2 top-3 w-4 h-2.5 rounded-[50%] bg-[#6e6a6a] border border-[#2b2628]"
-        />
-        <div
-          className="absolute left-7 top-6 w-3.5 h-2 rounded-[50%] bg-[#87807e] border border-[#2b2628]"
-        />
-      </div>
+        {/* Dirt bank body curving down toward pool */}
+        <rect x="0" y="7" width="30" height="21" fill="#473425" />
+        <rect x="30" y="10" width="8" height="18" fill="#473425" />
+        <rect x="38" y="14" width="4" height="14" fill="#473425" />
+        {/* Dark stepped right bank edge */}
+        <rect x="30" y="8" width="2" height="2" fill="#211711" />
+        <rect x="38" y="12" width="2" height="2" fill="#211711" />
+        <rect x="41" y="14" width="2" height="12" fill="#211711" />
+        {/* Mossy Grass Cap (3-tone pixel clusters) */}
+        <rect x="0" y="4" width="30" height="4" fill="#1e1812" />
+        <rect x="0" y="5" width="30" height="4" fill="#47943b" />
+        <rect x="2" y="5" width="11" height="2" fill="#74cc55" />
+        <rect x="17" y="5" width="11" height="2" fill="#74cc55" />
+        <rect x="28" y="7" width="9" height="4" fill="#1e1812" />
+        <rect x="28" y="8" width="8" height="3" fill="#47943b" />
+        <rect x="29" y="8" width="5" height="1" fill="#74cc55" />
+        <rect x="3" y="9" width="5" height="2" fill="#2c632b" />
+        <rect x="14" y="9" width="6" height="2" fill="#2c632b" />
+        <rect x="26" y="11" width="5" height="2" fill="#2c632b" />
+        {/* Tiny Pixel Grass Reeds */}
+        <rect x="14" y="0" width="1" height="5" fill="#2c632b" />
+        <rect x="15" y="2" width="1" height="3" fill="#74cc55" />
+        <rect x="17" y="1" width="1" height="4" fill="#47943b" />
+        {/* Outlined Cliff-Palette Stepping Stone #1 */}
+        <rect x="27" y="15" width="11" height="6" fill="#3c2d3b" />
+        <rect x="28" y="16" width="9" height="4" fill="#917478" />
+        <rect x="28" y="16" width="6" height="2" fill="#b99c8c" />
+        <rect x="33" y="18" width="4" height="2" fill="#6c516a" />
+        {/* Small Pixel Pebble #2 */}
+        <rect x="16" y="19" width="7" height="4" fill="#3c2d3b" />
+        <rect x="17" y="20" width="5" height="2" fill="#917478" />
+        <rect x="17" y="20" width="3" height="1" fill="#b99c8c" />
+      </svg>
 
-      {/* Subtle foreground earth lip along the very front edge of the pond */}
+      {/* Right Stepped-Pixel Mossy Shoreline Bank + Outlined Cliff-Palette Pebbles & Reeds */}
+      <svg
+        viewBox="0 0 46 28"
+        shapeRendering="crispEdges"
+        className="absolute bottom-[4px] right-[calc(50%-224px)] sm:right-[calc(50%-252px)] w-[92px] h-[56px] z-[9] pointer-events-none"
+        style={PIXEL_STYLE}
+        aria-hidden="true"
+      >
+        {/* Dirt bank body curving down toward pool */}
+        <rect x="16" y="7" width="30" height="21" fill="#473425" />
+        <rect x="8" y="10" width="8" height="18" fill="#473425" />
+        <rect x="4" y="14" width="4" height="14" fill="#473425" />
+        {/* Dark stepped left bank edge */}
+        <rect x="14" y="8" width="2" height="2" fill="#211711" />
+        <rect x="6" y="12" width="2" height="2" fill="#211711" />
+        <rect x="3" y="14" width="2" height="12" fill="#211711" />
+        {/* Mossy Grass Cap (3-tone pixel clusters) */}
+        <rect x="16" y="4" width="30" height="4" fill="#1e1812" />
+        <rect x="16" y="5" width="30" height="4" fill="#47943b" />
+        <rect x="18" y="5" width="11" height="2" fill="#74cc55" />
+        <rect x="33" y="5" width="11" height="2" fill="#74cc55" />
+        <rect x="9" y="7" width="9" height="4" fill="#1e1812" />
+        <rect x="10" y="8" width="8" height="3" fill="#47943b" />
+        <rect x="12" y="8" width="5" height="1" fill="#74cc55" />
+        <rect x="38" y="9" width="5" height="2" fill="#2c632b" />
+        <rect x="25" y="9" width="6" height="2" fill="#2c632b" />
+        <rect x="15" y="11" width="5" height="2" fill="#2c632b" />
+        {/* Tiny Pixel Grass Reeds */}
+        <rect x="31" y="0" width="1" height="5" fill="#2c632b" />
+        <rect x="30" y="2" width="1" height="3" fill="#74cc55" />
+        <rect x="28" y="1" width="1" height="4" fill="#47943b" />
+        {/* Outlined Cliff-Palette Stepping Stone #1 */}
+        <rect x="8" y="15" width="11" height="6" fill="#3c2d3b" />
+        <rect x="9" y="16" width="9" height="4" fill="#917478" />
+        <rect x="9" y="16" width="6" height="2" fill="#b99c8c" />
+        <rect x="14" y="18" width="4" height="2" fill="#6c516a" />
+        {/* Small Pixel Pebble #2 */}
+        <rect x="23" y="20" width="7" height="4" fill="#3c2d3b" />
+        <rect x="24" y="21" width="5" height="2" fill="#917478" />
+        <rect x="24" y="21" width="3" height="1" fill="#b99c8c" />
+      </svg>
+
+      {/* Crisp Repeating HD Pixel Foreground Earth Lip framing the front edge of the pond */}
       <div
-        className="absolute inset-x-0 bottom-0 h-[7px] z-[10] pointer-events-none border-t border-[#6e553b]/55"
+        className="absolute inset-x-0 bottom-0 h-[8px] z-[10] pointer-events-none"
         style={{
-          background: 'linear-gradient(180deg, #4a392a 0%, #2f2318 100%)',
+          backgroundImage: `url("data:image/svg+xml,${PIXEL_FRONT_LIP_SVG}")`,
+          backgroundRepeat: 'repeat-x',
+          backgroundPosition: 'bottom left',
+          backgroundSize: '128px 12px',
+          imageRendering: 'pixelated',
         }}
       />
     </div>

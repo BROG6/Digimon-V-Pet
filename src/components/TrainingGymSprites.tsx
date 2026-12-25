@@ -26,8 +26,9 @@ export const TrainingRoomBackdrop: React.FC<{ statKey: TrainingStatKey }> = ({ s
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
-          background:
-            'linear-gradient(180deg, rgba(2,6,23,0.48) 0%, rgba(2,6,23,0.08) 42%, rgba(2,6,23,0.34) 100%)',
+          background: isOutdoor
+            ? 'linear-gradient(180deg, rgba(2,6,23,0.48) 0%, rgba(2,6,23,0.08) 42%, rgba(2,6,23,0.34) 100%)'
+            : 'linear-gradient(180deg, rgba(2,6,23,0.40) 0%, rgba(2,6,23,0.04) 48%, rgba(2,6,23,0.12) 100%)',
         }}
       />
     </>

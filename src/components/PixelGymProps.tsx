@@ -5,8 +5,13 @@ import { PixelGridIcon } from './PixelItemIcons';
 // ============================================================================
 // 1. WOODEN GYM SIGNPOST (All Training Stations)
 // ============================================================================
-export const PixelGymSignpost: React.FC<{ label: string; className?: string }> = ({
+export const PixelGymSignpost: React.FC<{
+  label: string;
+  indoor?: boolean;
+  className?: string;
+}> = ({
   label,
+  indoor = false,
   className = '',
 }) => (
   <div className={`relative inline-flex flex-col items-center select-none pointer-events-none ${className}`}>
@@ -18,16 +23,28 @@ export const PixelGymSignpost: React.FC<{ label: string; className?: string }> =
         style={{ imageRendering: 'pixelated' }}
         aria-label={`${label} Station Signpost`}
       >
-        {/* Grass Base Pad */}
-        <rect x="6" y="38" width="20" height="3" fill="#1e1712" />
-        <rect x="7" y="37" width="18" height="1" fill="#1e1712" />
-        <rect x="7" y="38" width="18" height="2" fill="#47943b" />
-        <rect x="8" y="38" width="16" height="1" fill="#74cc55" />
-        <rect x="7" y="39" width="4" height="1" fill="#2c632b" />
-        <rect x="21" y="39" width="4" height="1" fill="#2c632b" />
-        {/* Tiny grass blades */}
-        <rect x="9" y="36" width="1" height="2" fill="#47943b" />
-        <rect x="22" y="36" width="1" height="2" fill="#47943b" />
+        {indoor ? (
+          <>
+            {/* Sleek Weighted Stand Base for shiny indoor floor */}
+            <rect x="7" y="38" width="18" height="3" fill="#2a2230" />
+            <rect x="8" y="37" width="16" height="1" fill="#463a4f" />
+            <rect x="8" y="38" width="16" height="2" fill="#5e4e68" />
+            <rect x="9" y="38" width="14" height="1" fill="#8b7a96" />
+          </>
+        ) : (
+          <>
+            {/* Grass Base Pad */}
+            <rect x="6" y="38" width="20" height="3" fill="#1e1712" />
+            <rect x="7" y="37" width="18" height="1" fill="#1e1712" />
+            <rect x="7" y="38" width="18" height="2" fill="#47943b" />
+            <rect x="8" y="38" width="16" height="1" fill="#74cc55" />
+            <rect x="7" y="39" width="4" height="1" fill="#2c632b" />
+            <rect x="21" y="39" width="4" height="1" fill="#2c632b" />
+            {/* Tiny grass blades */}
+            <rect x="9" y="36" width="1" height="2" fill="#47943b" />
+            <rect x="22" y="36" width="1" height="2" fill="#47943b" />
+          </>
+        )}
 
         {/* Vertical Wooden Post */}
         <rect x="13" y="1" width="6" height="38" fill="#1e130c" />
@@ -184,58 +201,6 @@ export const PixelGymFloor: React.FC<{
       />
     )}
   </div>
-);
-
-// Repeating HD pixel-art indoor dojo stone/mat floor matched to gym-indoor.webp palette
-const PIXEL_INDOOR_TILE_SVG = encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='22' shape-rendering='crispEdges'>` +
-    // Cool ivory-taupe stone tile base matching gym-indoor.webp bottom tiles
-    `<rect width='64' height='22' fill='#c4bbb8'/>` +
-    // Top trim wall-baseboard edge (subtle slate-plum bevel)
-    `<rect x='0' y='0' width='64' height='1' fill='#5a4b5d'/>` +
-    `<rect x='0' y='1' width='64' height='1' fill='#8e7c8a'/>` +
-    `<rect x='0' y='2' width='64' height='1' fill='#dcd4d1'/>` +
-    // Alternating subtle tile shade blocks & crisp grout lines (upper row y=3..11)
-    `<rect x='0' y='3' width='31' height='8' fill='#cfc6c3'/>` +
-    `<rect x='32' y='3' width='31' height='8' fill='#c2b8b6'/>` +
-    `<rect x='1' y='4' width='29' height='1' fill='#dfd8d5'/>` +
-    `<rect x='33' y='4' width='29' height='1' fill='#d2cac8'/>` +
-    `<rect x='31' y='3' width='1' height='8' fill='#8c7c88'/>` +
-    `<rect x='63' y='3' width='1' height='8' fill='#8c7c88'/>` +
-    `<rect x='0' y='11' width='64' height='1' fill='#806e7c'/>` +
-    // Center plum-mauve dojo runner stripe with clean pixel specular ticks
-    `<rect x='0' y='12' width='64' height='5' fill='#988593'/>` +
-    `<rect x='0' y='12' width='64' height='1' fill='#b09fa9'/>` +
-    `<rect x='8' y='13' width='10' height='1' fill='#a694a0'/>` +
-    `<rect x='38' y='13' width='12' height='1' fill='#a694a0'/>` +
-    `<rect x='15' y='12' width='1' height='5' fill='#7b6878'/>` +
-    `<rect x='47' y='12' width='1' height='5' fill='#7b6878'/>` +
-    `<rect x='0' y='16' width='64' height='1' fill='#756373'/>` +
-    // Foreground beveled stone tiles (bottom row y=17..21)
-    `<rect x='0' y='17' width='31' height='4' fill='#bfb5b3'/>` +
-    `<rect x='32' y='17' width='31' height='4' fill='#b4a9a8'/>` +
-    `<rect x='16' y='17' width='1' height='4' fill='#7f6e7c'/>` +
-    `<rect x='48' y='17' width='1' height='4' fill='#7f6e7c'/>` +
-    `<rect x='0' y='21' width='64' height='1' fill='#6d586e'/>` +
-    // Tiny subtle stone pixel speckles
-    `<rect x='11' y='7' width='2' height='1' fill='#b9afb0'/>` +
-    `<rect x='44' y='8' width='2' height='1' fill='#b3a7a8'/>` +
-    `<rect x='25' y='18' width='2' height='1' fill='#d0c7c4'/>` +
-    `<rect x='54' y='19' width='2' height='1' fill='#a09396'/>` +
-  `</svg>`
-);
-
-export const PixelIndoorGymFloor: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div
-    className={`absolute inset-x-0 bottom-0 h-[44px] pointer-events-none select-none ${className}`}
-    style={{
-      backgroundImage: `url("data:image/svg+xml,${PIXEL_INDOOR_TILE_SVG}")`,
-      backgroundRepeat: 'repeat-x',
-      backgroundPosition: 'bottom left',
-      backgroundSize: '128px 44px',
-      imageRendering: 'pixelated',
-    }}
-  />
 );
 
 // ============================================================================

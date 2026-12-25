@@ -27,7 +27,6 @@ import {
   PixelGymFloor,
   PixelGymSignpost,
   PixelImpactSparks,
-  PixelIndoorGymFloor,
 } from './PixelGymProps';
 import {
   SpriteBoulderProp,
@@ -113,9 +112,16 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         <div className="absolute inset-0 bg-cyan-100/15 shadow-[inset_0_0_24px_rgba(186,230,253,0.28)] pointer-events-none z-[1]" />
       )}
 
-      {/* Wooden Gym Station Signpost planted firmly on the ground */}
-      <div className="absolute bottom-[24px] left-2.5 sm:left-3 z-[6] opacity-95">
-        <PixelGymSignpost label={STATION_SIGN_LABELS[statKey]} />
+      {/* Gym Station Signpost planted firmly on the ground / indoor tile floor */}
+      <div
+        className={`absolute left-2.5 sm:left-3 z-[6] opacity-95 ${
+          statKey === 'hp' || statKey === 'mp' ? 'bottom-[24px]' : 'bottom-[14px]'
+        }`}
+      >
+        <PixelGymSignpost
+          label={STATION_SIGN_LABELS[statKey]}
+          indoor={statKey !== 'hp' && statKey !== 'mp'}
+        />
       </div>
 
       {/* Top Left Round HUD */}
@@ -151,9 +157,8 @@ const GymStationVisual: React.FC<GymStationVisualProps> = ({
         </motion.div>
       )}
 
-      {/* Outdoor HP uses pixel dirt floor with grass; indoor dojo stations use matching stone/mat tiles */}
+      {/* Outdoor HP uses pixel dirt floor with grass; indoor dojo stations show the background's smooth shiny tiles directly */}
       {statKey === 'hp' && <PixelGymFloor showGrassTrim />}
-      {statKey !== 'hp' && statKey !== 'mp' && <PixelIndoorGymFloor />}
 
       {/* Full-bleed MP Waterfall Mountain Backdrop rising directly from bottom edge */}
       {statKey === 'mp' && <SpriteWaterfallBackdrop isExecuting={isExecuting} />}

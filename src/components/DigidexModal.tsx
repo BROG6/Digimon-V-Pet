@@ -11,6 +11,14 @@ import {
 import { DigimonSprite } from './DigimonSprite';
 import { PixelRelicIcon } from './PixelItemIcons';
 import { DIGIDEX_MILESTONE_TIERS } from '../utils/tamerWave2Engine';
+import {
+  SpriteArtMode,
+  hasClassic2DSprite,
+  is2DExclusiveEgg,
+  is2DExclusiveSpecies,
+  resolveClassic2DEggUrl,
+  useSpriteArtMode,
+} from '../utils/classic2dSprites';
 import { ArrowLeft, BookOpen, X, Search, Shield, Lock, Info } from 'lucide-react';
 
 interface EvolutionRouteHint {
@@ -25,8 +33,19 @@ interface EvolutionRouteHint {
 
 function buildBranchRule(
   stage: 'fresh' | 'in-training' | 'rookie' | 'champion' | 'ultimate' | 'mega',
-  branch: 'baby1' | 'baby2' | 'vaccine' | 'data' | 'virus' | 'corrupted' | 'corruptedAlt' | 'armor',
-  opts?: { hasCorruptedAlt?: boolean; armorItemName?: string }
+  branch:
+    | 'baby1'
+    | 'baby2'
+    | 'vaccine'
+    | 'vaccineAlt'
+    | 'data'
+    | 'dataAlt'
+    | 'virus'
+    | 'virusAlt'
+    | 'corrupted'
+    | 'corruptedAlt'
+    | 'armor',
+  opts?: { hasCorruptedAlt?: boolean; hasAlt?: boolean; armorItemName?: string }
 ): Omit<EvolutionRouteHint, 'eggId' | 'eggLabel' | 'stageLabel'> {
   if (stage === 'fresh' || branch === 'baby1') {
     return {
@@ -56,38 +75,54 @@ function buildBranchRule(
   }
 
   const targetStage = stage as 'rookie' | 'champion' | 'ultimate' | 'mega';
-  const coreBranch = branch === 'corruptedAlt' ? 'corrupted' : branch;
+  const isAlt =
+    branch === 'vaccineAlt' ||
+    branch === 'dataAlt' ||
+    branch === 'virusAlt' ||
+    branch === 'corruptedAlt';
+  const coreBranch =
+    branch === 'vaccineAlt'
+      ? 'vaccine'
+      : branch === 'dataAlt'
+      ? 'data'
+      : branch === 'virusAlt'
+      ? 'virus'
+      : branch === 'corruptedAlt'
+      ? 'corrupted'
+      : branch;
   const req = getRequirementForTargetStage(targetStage, coreBranch);
   const timerUpper = req.timerLabel.toUpperCase();
 
   const badgeMap = {
     vaccine: {
-      branchLabel: `VACCINE · ${timerUpper}`,
+      branchLabel: isAlt ? `VACCINE ALT · ${timerUpper}` : `VACCINE · ${timerUpper}`,
       badgeCls: 'text-sky-300 border-sky-500/40 bg-sky-950/50',
     },
     data: {
-      branchLabel: `DATA · ${timerUpper}`,
+      branchLabel: isAlt ? `DATA ALT · ${timerUpper}` : `DATA · ${timerUpper}`,
       badgeCls: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50',
     },
     virus: {
-      branchLabel: `VIRUS · ${timerUpper}`,
+      branchLabel: isAlt ? `VIRUS ALT · ${timerUpper}` : `VIRUS · ${timerUpper}`,
       badgeCls: 'text-rose-300 border-rose-500/40 bg-rose-950/50',
     },
     corrupted: {
-      branchLabel:
-        branch === 'corruptedAlt'
-          ? `CORRUPTED ALT · ${timerUpper}`
-          : `CORRUPTED · ${timerUpper}`,
+      branchLabel: isAlt ? `CORRUPTED ALT · ${timerUpper}` : `CORRUPTED · ${timerUpper}`,
       badgeCls: 'text-purple-300 border-purple-500/40 bg-purple-950/50',
     },
   };
 
   return {
     ...badgeMap[coreBranch],
-    shortRule: formatBranchShortRule(req, { isCorruptedAlt: branch === 'corruptedAlt' }),
+    shortRule: formatBranchShortRule(req, {
+      isCorruptedAlt: branch === 'corruptedAlt',
+      isAlt,
+    }),
     fullRule: formatBranchFullRule(req, {
       isCorruptedAlt: branch === 'corruptedAlt',
       hasCorruptedAlt: opts?.hasCorruptedAlt,
+      isAlt,
+      hasAlt: opts?.hasAlt,
     }),
   };
 }
@@ -120,13 +155,52 @@ function getSpeciesEvolutionHints(speciesId: string): EvolutionRouteHint[] {
     for (const entry of stageEntries) {
       const b = entry.branches;
       if (b.vaccine === speciesId) {
-        hints.push({ eggId: egg.id, eggLabel, stageLabel: entry.stageLabel, ...buildBranchRule(entry.stageKey, 'vaccine') });
+        hints.push({
+          eggId: egg.id,
+          eggLabel,
+          stageLabel: entry.stageLabel,
+          ...buildBranchRule(entry.stageKey, 'vaccine', { hasAlt: Boolean(b.vaccineAlt) }),
+        });
+      }
+      if (b.vaccineAlt === speciesId) {
+        hints.push({
+          eggId: egg.id,
+          eggLabel,
+          stageLabel: entry.stageLabel,
+          ...buildBranchRule(entry.stageKey, 'vaccineAlt'),
+        });
       }
       if (b.data === speciesId) {
-        hints.push({ eggId: egg.id, eggLabel, stageLabel: entry.stageLabel, ...buildBranchRule(entry.stageKey, 'data') });
+        hints.push({
+          eggId: egg.id,
+          eggLabel,
+          stageLabel: entry.stageLabel,
+          ...buildBranchRule(entry.stageKey, 'data', { hasAlt: Boolean(b.dataAlt) }),
+        });
+      }
+      if (b.dataAlt === speciesId) {
+        hints.push({
+          eggId: egg.id,
+          eggLabel,
+          stageLabel: entry.stageLabel,
+          ...buildBranchRule(entry.stageKey, 'dataAlt'),
+        });
       }
       if (b.virus === speciesId) {
-        hints.push({ eggId: egg.id, eggLabel, stageLabel: entry.stageLabel, ...buildBranchRule(entry.stageKey, 'virus') });
+        hints.push({
+          eggId: egg.id,
+          eggLabel,
+          stageLabel: entry.stageLabel,
+          ...buildBranchRule(entry.stageKey, 'virus', { hasAlt: Boolean(b.virusAlt) }),
+        });
+      }
+      if (b.virusAlt === speciesId) {
+        hints.push({
+          eggId: egg.id,
+          eggLabel,
+          stageLabel: entry.stageLabel,
+          ...buildBranchRule(entry.stageKey, 'virusAlt'),
+        });
       }
       if (b.corrupted === speciesId) {
         hints.push({
@@ -224,13 +298,26 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
   onClose,
 }) => {
   const goBack = useModalBack();
+  const activeSpriteMode = useSpriteArtMode();
+  const [dexMode, setDexMode] = useState<SpriteArtMode>(activeSpriteMode);
+
+  const visibleEggs = useMemo(() => {
+    if (dexMode === '2d') {
+      return DIGI_EGGS.filter(
+        (egg) => is2DExclusiveEgg(egg.id) || Boolean(resolveClassic2DEggUrl(egg.id))
+      );
+    }
+    return DIGI_EGGS.filter((egg) => !is2DExclusiveEgg(egg.id));
+  }, [dexMode]);
+
   const defaultEgg = useMemo(() => {
     return (
-      DIGI_EGGS.find((e) => e.id === currentEggId) ||
-      DIGI_EGGS.find((e) => e.crest === currentCrest) ||
+      visibleEggs.find((e) => e.id === currentEggId) ||
+      visibleEggs.find((e) => e.crest === currentCrest) ||
+      visibleEggs[0] ||
       DIGI_EGGS[0]
     );
-  }, [currentEggId, currentCrest]);
+  }, [visibleEggs, currentEggId, currentCrest]);
 
   const [selectedEggId, setSelectedEggId] = useState<string>(defaultEgg.id);
   const [activeTab, setActiveTab] = useState<'matrix' | 'roster'>('matrix');
@@ -241,10 +328,16 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setSelectedEggId(defaultEgg.id);
+      setDexMode(activeSpriteMode);
       setInspectedSpeciesId(null);
     }
-  }, [isOpen, defaultEgg.id]);
+  }, [isOpen, activeSpriteMode]);
+
+  useEffect(() => {
+    if (!visibleEggs.some((e) => e.id === selectedEggId)) {
+      setSelectedEggId(defaultEgg.id);
+    }
+  }, [visibleEggs, selectedEggId, defaultEgg.id]);
 
   const unlockedSet = useMemo(() => {
     const seed = [
@@ -255,12 +348,18 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
   }, [pet?.unlockedSpeciesIds, pet?.stage, currentSpeciesId, isOpen]);
 
   const allSpecies = useMemo(() => {
-    return Object.values(DIGIMON_DATABASE).sort((a, b) => {
-      const stageDiff = (STAGE_ORDER[a.stage] || 0) - (STAGE_ORDER[b.stage] || 0);
-      if (stageDiff !== 0) return stageDiff;
-      return a.name.localeCompare(b.name);
-    });
-  }, []);
+    return Object.values(DIGIMON_DATABASE)
+      .filter((sp) =>
+        dexMode === '2d'
+          ? hasClassic2DSprite(sp.id, sp.spriteId)
+          : !is2DExclusiveSpecies(sp.id)
+      )
+      .sort((a, b) => {
+        const stageDiff = (STAGE_ORDER[a.stage] || 0) - (STAGE_ORDER[b.stage] || 0);
+        if (stageDiff !== 0) return stageDiff;
+        return a.name.localeCompare(b.name);
+      });
+  }, [dexMode]);
 
   const totalUnlockedCount = useMemo(() => {
     return allSpecies.filter((sp) => unlockedSet.has(sp.id)).length;
@@ -289,36 +388,30 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
 
   if (!isOpen) return null;
 
-  const selectedEgg = DIGI_EGGS.find((e) => e.id === selectedEggId) || DIGI_EGGS[0];
+  const selectedEgg = visibleEggs.find((e) => e.id === selectedEggId) || visibleEggs[0] || DIGI_EGGS[0];
   const matrix = EGG_LINE_MATRIX[selectedEgg.id];
 
   const eggUniqueIds = (() => {
     if (!matrix) return [] as string[];
-    const ids = new Set<string>([
-      matrix.baby1,
-      matrix.baby2,
-      matrix.rookie.vaccine,
-      matrix.rookie.data,
-      matrix.rookie.virus,
-      matrix.rookie.corrupted,
-      matrix.champion.vaccine,
-      matrix.champion.data,
-      matrix.champion.virus,
-      matrix.champion.corrupted,
-      matrix.ultimate.vaccine,
-      matrix.ultimate.data,
-      matrix.ultimate.virus,
-      matrix.ultimate.corrupted,
-      matrix.mega.vaccine,
-      matrix.mega.data,
-      matrix.mega.virus,
-      matrix.mega.corrupted,
-    ]);
-    if (matrix.champion.corruptedAlt) ids.add(matrix.champion.corruptedAlt);
-    if (matrix.ultimate.corruptedAlt) ids.add(matrix.ultimate.corruptedAlt);
-    if (matrix.mega.corruptedAlt) ids.add(matrix.mega.corruptedAlt);
-    if (matrix.champion.armor?.speciesId) ids.add(matrix.champion.armor.speciesId);
-    return Array.from(ids).filter((id) => Boolean(DIGIMON_DATABASE[id]));
+    const ids = new Set<string>([matrix.baby1, matrix.baby2]);
+    for (const row of [matrix.rookie, matrix.champion, matrix.ultimate, matrix.mega]) {
+      ids.add(row.vaccine);
+      if (row.vaccineAlt) ids.add(row.vaccineAlt);
+      ids.add(row.data);
+      if (row.dataAlt) ids.add(row.dataAlt);
+      ids.add(row.virus);
+      if (row.virusAlt) ids.add(row.virusAlt);
+      ids.add(row.corrupted);
+      if (row.corruptedAlt) ids.add(row.corruptedAlt);
+      if (row.armor?.speciesId) ids.add(row.armor.speciesId);
+    }
+    return Array.from(ids).filter((id) => {
+      const sp = DIGIMON_DATABASE[id];
+      if (!sp) return false;
+      return dexMode === '2d'
+        ? hasClassic2DSprite(sp.id, sp.spriteId)
+        : !is2DExclusiveSpecies(sp.id);
+    });
   })();
 
   const eggUnlockedCount = eggUniqueIds.filter((id) => unlockedSet.has(id)).length;
@@ -349,7 +442,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
           )}
           <div className="relative h-14 w-14 rounded-lg bg-slate-900/70 border border-slate-800/80 border-dashed flex items-center justify-center overflow-hidden">
             <div className="brightness-0 blur-[8px] opacity-45 scale-90 pointer-events-none select-none">
-              <DigimonSprite species={sp} scale={0.52} />
+              <DigimonSprite species={sp} scale={0.52} forceSpriteMode={dexMode} />
             </div>
             <span className="absolute inset-0 flex items-center justify-center font-pixel text-sm text-slate-500/80 pointer-events-none select-none">
               ?
@@ -400,7 +493,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
           </span>
         )}
         <div className="h-14 flex items-center justify-center">
-          <DigimonSprite species={sp} scale={0.52} />
+          <DigimonSprite species={sp} scale={0.52} forceSpriteMode={dexMode} />
         </div>
         <div className="font-chakra font-bold text-xs text-white truncate max-w-full mt-1">
           {sp.name}
@@ -434,15 +527,47 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
             <BookOpen className="w-5 h-5 text-cyan-400 shrink-0" />
             <div className="min-w-0">
               <h3 className="font-chakra font-bold text-white text-base sm:text-lg truncate">
-                DIGIDEX EVOLUTION TREE
+                {dexMode === '2d' ? 'CLASSIC 2D DIGIDEX' : 'HD DIGIDEX EVOLUTION TREE'}
               </h3>
               <p className="text-slate-400 text-xs tabular-nums truncate">
-                15-Egg Matrix · {totalUnlockedCount} / {allSpecies.length} Digimon Unlocked by Evolution
+                {visibleEggs.length}-Egg {dexMode === '2d' ? '2D' : 'HD'} Matrix · {totalUnlockedCount} / {allSpecies.length} Unlocked
+                {dexMode === '2d' ? ' (Shared crossover unlocks)' : ''}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Separate HD vs 2D Digidex Toggle */}
+            <div className="flex items-center p-0.5 rounded-xl bg-slate-950 border border-slate-700/80">
+              <button
+                type="button"
+                onClick={() => {
+                  setDexMode('hd');
+                  setInspectedSpeciesId(null);
+                }}
+                className={`px-2.5 py-1 rounded-lg font-pixel text-[9px] cursor-pointer transition-colors ${
+                  dexMode === 'hd'
+                    ? 'bg-cyan-400 text-slate-950 font-bold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                HD DEX
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDexMode('2d');
+                  setInspectedSpeciesId(null);
+                }}
+                className={`px-2.5 py-1 rounded-lg font-pixel text-[9px] cursor-pointer transition-colors ${
+                  dexMode === '2d'
+                    ? 'bg-rose-400 text-slate-950 font-bold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                2D DEX
+              </button>
+            </div>
             <button
               onClick={() => setActiveTab('matrix')}
               className={`px-3 py-1.5 rounded-xl font-pixel text-[10px] cursor-pointer transition-colors ${
@@ -503,7 +628,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
           <div className="flex-1 overflow-y-auto py-3 space-y-4 pr-1">
             {/* 15 Egg Switcher */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
-              {DIGI_EGGS.map((egg) => {
+              {visibleEggs.map((egg) => {
                 const isSel = egg.id === selectedEgg.id;
                 const isMine = egg.id === pet?.eggId;
                 return (
@@ -565,7 +690,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                 <div className="flex flex-col items-center">
                   <div className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 flex items-center gap-2.5">
                     <div className="w-9 h-9 flex items-center justify-center shrink-0">
-                      <DigimonSprite egg={selectedEgg} scale={0.62} />
+                      <DigimonSprite egg={selectedEgg} scale={0.62} forceSpriteMode={dexMode} />
                     </div>
                     <div className="text-left">
                       <div className="font-pixel text-[8px] text-cyan-300">DIGITAMA · 1M</div>
@@ -618,12 +743,21 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                       {TREE_STAGE_ROWS.map((stageRow) => {
                         const stageData = matrix[stageRow.key];
                         const primaryId = stageData[col.key];
-                        const altId = col.key === 'corrupted' ? stageData.corruptedAlt : undefined;
+                        const altKey =
+                          col.key === 'vaccine'
+                            ? 'vaccineAlt'
+                            : col.key === 'data'
+                            ? 'dataAlt'
+                            : col.key === 'virus'
+                            ? 'virusAlt'
+                            : 'corruptedAlt';
+                        const altId = stageData[altKey];
                         const primaryHint = buildBranchRule(stageRow.key, col.key, {
-                          hasCorruptedAlt: Boolean(stageData.corruptedAlt),
+                          hasCorruptedAlt: col.key === 'corrupted' && Boolean(stageData.corruptedAlt),
+                          hasAlt: Boolean(altId),
                         }).shortRule;
                         const altHint = altId
-                          ? buildBranchRule(stageRow.key, 'corruptedAlt').shortRule
+                          ? buildBranchRule(stageRow.key, altKey).shortRule
                           : undefined;
 
                         return (
@@ -782,7 +916,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="relative w-16 h-16 flex items-center justify-center bg-slate-900/70 rounded-xl border border-dashed border-slate-800 shrink-0 overflow-hidden">
                           <div className="brightness-0 blur-[8px] opacity-45 scale-90 pointer-events-none select-none">
-                            <DigimonSprite species={mon} scale={0.62} />
+                            <DigimonSprite species={mon} scale={0.62} forceSpriteMode={dexMode} />
                           </div>
                           <span className="absolute inset-0 flex items-center justify-center font-pixel text-base text-slate-500/80 pointer-events-none select-none">
                             ?
@@ -829,7 +963,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="w-16 h-16 flex items-center justify-center bg-slate-900 rounded-xl border border-slate-800 shrink-0 overflow-hidden">
-                        <DigimonSprite species={mon} scale={0.65} />
+                        <DigimonSprite species={mon} scale={0.65} forceSpriteMode={dexMode} />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-chakra font-bold text-white text-sm truncate">
@@ -842,6 +976,17 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                           <span className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-pixel text-[8px]">
                             {mon.attribute}
                           </span>
+                          {dexMode === '2d' && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-pixel text-[7px] border ${
+                                is2DExclusiveSpecies(mon.id)
+                                  ? 'bg-rose-950/70 border-rose-500/45 text-rose-300'
+                                  : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                              }`}
+                            >
+                              {is2DExclusiveSpecies(mon.id) ? '2D ONLY' : 'SHARED'}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10px] text-slate-400 truncate mt-1">
                           {mon.signatureMove.name} ({mon.signatureMove.power})
@@ -881,7 +1026,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0">
-                      <DigimonSprite species={sp} scale={0.44} />
+                      <DigimonSprite species={sp} scale={0.44} forceSpriteMode={dexMode} />
                     </div>
                     <div className="min-w-0">
                       <div className="font-chakra font-bold text-white text-sm truncate">
@@ -925,7 +1070,7 @@ export const DigidexModal: React.FC<DigidexModalProps> = ({
                   </div>
                 ) : (
                   <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs font-chakra text-slate-300">
-                    Encountered in the Colosseum / Adventure Roster (outside standard 15-Egg evolution branches).
+                    Encountered in the Colosseum / Adventure Roster (outside standard {dexMode === '2d' ? '2D' : 'HD'} Egg evolution branches).
                   </div>
                 )}
               </div>

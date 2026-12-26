@@ -150,6 +150,11 @@ import {
   toBattleFighter,
 } from '../utils/onlineBattle';
 import {
+  is2DExclusiveSpecies,
+  resolveSpeciesIdForSpriteMode,
+  useSpriteArtMode,
+} from '../utils/classic2dSprites';
+import {
   Camera,
   Swords,
   Shield,
@@ -384,6 +389,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   onBattleStreakUpdated,
 }) => {
   const goBack = useModalBack();
+  const spriteArtMode = useSpriteArtMode();
   const MAX_RAID_TURNS = 7;
   const prefersReducedMotion = useReducedMotion();
   const [matchState, setMatchState] = useState<
@@ -1341,7 +1347,12 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       return;
     }
     const outbreak = ensureVirusOutbreak(pet);
-    const oppSpecies = DIGIMON_DATABASE[outbreak.bossSpeciesId];
+    const safeOutbreakBossId = resolveSpeciesIdForSpriteMode(
+      outbreak.bossSpeciesId,
+      DIGIMON_DATABASE,
+      spriteArtMode
+    );
+    const oppSpecies = DIGIMON_DATABASE[safeOutbreakBossId];
     if (!oppSpecies) return;
 
     unlockVoiceAudio();
@@ -1696,10 +1707,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       sound.playAlert();
       return;
     }
-    const bossSpecies =
-      DIGIMON_DATABASE[raidProgress.bossSpeciesId] ||
-      DIGIMON_DATABASE[raidTemplate.speciesId] ||
-      DIGIMON_DATABASE['diablomon'];
+    const rawBossId =
+      DIGIMON_DATABASE[raidProgress.bossSpeciesId]
+        ? raidProgress.bossSpeciesId
+        : DIGIMON_DATABASE[raidTemplate.speciesId]
+        ? raidTemplate.speciesId
+        : 'diablomon';
+    const safeRaidBossId = resolveSpeciesIdForSpriteMode(
+      rawBossId,
+      DIGIMON_DATABASE,
+      spriteArtMode
+    );
+    const bossSpecies = DIGIMON_DATABASE[safeRaidBossId] || DIGIMON_DATABASE['diablomon'];
     if (!bossSpecies) return;
 
     unlockVoiceAudio();
@@ -5327,10 +5346,18 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
             {/* WEEKLY RAID BOSS SECTOR */}
             {(() => {
-              const bossSpecies =
-                DIGIMON_DATABASE[raidProgress.bossSpeciesId] ||
-                DIGIMON_DATABASE[raidTemplate.speciesId] ||
-                DIGIMON_DATABASE['diablomon'];
+              const rawBossId =
+                DIGIMON_DATABASE[raidProgress.bossSpeciesId]
+                  ? raidProgress.bossSpeciesId
+                  : DIGIMON_DATABASE[raidTemplate.speciesId]
+                  ? raidTemplate.speciesId
+                  : 'diablomon';
+              const safeBossId = resolveSpeciesIdForSpriteMode(
+                rawBossId,
+                DIGIMON_DATABASE,
+                spriteArtMode
+              );
+              const bossSpecies = DIGIMON_DATABASE[safeBossId] || DIGIMON_DATABASE['diablomon'];
               const hpPct = Math.max(
                 0,
                 Math.min(100, (effectiveRaidHp / Math.max(1, effectiveRaidMaxHp)) * 100)
@@ -6158,8 +6185,22 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                     scale={battleMode === 'weekly_raid' ? 0.92 : 1.0}
                     auraId={getActivePartnerAura(pet)}
                     isOverclocked={isXOverclockActive(pet)}
+                    forceSpriteMode={spriteArtMode}
                     showMoodIndicator={false}
                   />
+                  {battleMode === 'online_pvp' && (() => {
+                    const oppOnline =
+                      onlineRole === 'host' ? onlineRoom?.guestFighter : onlineRoom?.hostFighter;
+                    const oppMode =
+                      oppOnline?.spriteMode ||
+                      (is2DExclusiveSpecies(opponentFighter?.speciesId) ? '2d' : 'hd');
+                    if (oppMode === spriteArtMode) return null;
+                    return (
+                      <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-950/90 border border-cyan-400/50 font-pixel text-[7px] text-cyan-200 pointer-events-none z-20">
+                        {spriteArtMode.toUpperCase()}
+                      </span>
+                    );
+                  })()}
 
                   {activeVfx?.isSignature && activeVfx.attacker === 'player' && (
                     <div
@@ -6373,13 +6414,38 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-32 sm:w-40 h-6 rounded-full bg-rose-600/30 blur-md pointer-events-none"
                     />
                   )}
-                  <DigimonSprite
-                    species={DIGIMON_DATABASE[opponentFighter.speciesId]}
-                    action={opponentActionAnim}
-                    facing="left"
-                    scale={battleMode === 'weekly_raid' ? 1.55 : 1.0}
-                    showMoodIndicator={false}
-                  />
+                  {(() => {
+                    const oppOnline =
+                      battleMode === 'online_pvp' && onlineRoom
+                        ? onlineRole === 'host'
+                          ? onlineRoom.guestFighter
+                          : onlineRoom.hostFighter
+                        : undefined;
+                    const oppForcedMode =
+                      battleMode === 'online_pvp'
+                        ? oppOnline?.spriteMode ||
+                          (is2DExclusiveSpecies(opponentFighter.speciesId) ? '2d' : 'hd')
+                        : spriteArtMode;
+                    const showCrossBadge =
+                      battleMode === 'online_pvp' && oppForcedMode !== spriteArtMode;
+                    return (
+                      <>
+                        <DigimonSprite
+                          species={DIGIMON_DATABASE[opponentFighter.speciesId]}
+                          action={opponentActionAnim}
+                          facing="left"
+                          scale={battleMode === 'weekly_raid' ? 1.55 : 1.0}
+                          forceSpriteMode={oppForcedMode}
+                          showMoodIndicator={false}
+                        />
+                        {showCrossBadge && (
+                          <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-950/90 border border-amber-400/55 font-pixel text-[7px] text-amber-200 pointer-events-none z-20">
+                            {oppForcedMode.toUpperCase()}
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {activeVfx?.isSignature && activeVfx.attacker === 'opponent' && (
                     <div

@@ -16,6 +16,7 @@ import {
 } from '../types/digimon';
 import { DIGIMON_DATABASE, ROOM_THEMES } from '../data/digidex';
 import { getEffectiveBattleStats, getSpeciesElementType } from '../data/battleTechniques';
+import { getSpriteArtMode, resolveSpeciesIdForSpriteMode } from './classic2dSprites';
 import { getActivePartnerAura, PARTNER_AURA_MAP } from './companionAddons';
 import { getEquippedTamerTitleLabel } from './digiChipsAndMastery';
 import { getAccountTitleAndDigidexPerks } from './tamerWave2Engine';
@@ -959,7 +960,13 @@ const STAGE_OUTBREAK_BOSS_POOL: Record<DigimonStage, string[]> = {
 function pickOutbreakBoss(stage: DigimonStage, seed: number): DigimonSpecies {
   const pool = STAGE_OUTBREAK_BOSS_POOL[stage] || STAGE_OUTBREAK_BOSS_POOL.champion;
   const candidateId = pool[Math.abs(seed) % pool.length];
-  return DIGIMON_DATABASE[candidateId] || DIGIMON_DATABASE.devimon || Object.values(DIGIMON_DATABASE)[0];
+  const resolvedId = resolveSpeciesIdForSpriteMode(candidateId, DIGIMON_DATABASE, getSpriteArtMode());
+  return (
+    DIGIMON_DATABASE[resolvedId] ||
+    DIGIMON_DATABASE[candidateId] ||
+    DIGIMON_DATABASE.devimon ||
+    Object.values(DIGIMON_DATABASE)[0]
+  );
 }
 
 export function buildVirusOutbreak(pet: PetState, now: number = Date.now()): VirusOutbreakState {

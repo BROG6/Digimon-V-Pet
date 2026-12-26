@@ -75,8 +75,11 @@ export const SPECIAL_ITEMS: Record<SpecialItemId, SpecialItemInfo> = {
 
 export interface EggStageBranches {
   vaccine: string;
+  vaccineAlt?: string;
   data: string;
+  dataAlt?: string;
   virus: string;
+  virusAlt?: string;
   corrupted: string;
   corruptedAlt?: string;
   armor?: { speciesId: string; itemId: SpecialItemId };

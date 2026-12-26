@@ -26,6 +26,7 @@ import {
   rollWalkFoodDiscoveries,
 } from '../data/adventureZones';
 import { DIGIMON_DATABASE, SPECIAL_ITEMS } from '../data/digidex';
+import { resolveSpeciesIdForSpriteMode, useSpriteArtMode } from '../utils/classic2dSprites';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import {
   ATTACK_ELEMENT_META,
@@ -330,6 +331,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   onOpenMemoryCard,
 }) => {
   const goBack = useModalBack();
+  const spriteArtMode = useSpriteArtMode();
   const prefersReducedMotion = useReducedMotion();
   const [view, setView] = useState<ScreenView>('zones');
   const [encounterTransitioning, setEncounterTransitioning] = useState<boolean>(false);
@@ -657,7 +659,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
   };
 
   const estimateOpponentStats = (wave: AdventureWave) => {
-    const oppSpecies = DIGIMON_DATABASE[wave.speciesId] || DIGIMON_DATABASE['agumon'];
+    const safeId = resolveSpeciesIdForSpriteMode(wave.speciesId, DIGIMON_DATABASE, spriteArtMode);
+    const oppSpecies = DIGIMON_DATABASE[safeId] || DIGIMON_DATABASE['agumon'];
     const base = getBaseBattleStatsForSpecies(oppSpecies);
     const mult = wave.statMultiplier;
     return {
@@ -837,7 +840,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
     const rolledWalkLoot = rollWalkFoodDiscoveries();
     walkLootRef.current = rolledWalkLoot;
-    const oppSpecies = DIGIMON_DATABASE[wave.speciesId] || DIGIMON_DATABASE['agumon'];
+    const safeWaveId = resolveSpeciesIdForSpriteMode(wave.speciesId, DIGIMON_DATABASE, spriteArtMode);
+    const safeWave: AdventureWave =
+      safeWaveId === wave.speciesId ? wave : { ...wave, speciesId: safeWaveId };
+    const oppSpecies = DIGIMON_DATABASE[safeWave.speciesId] || DIGIMON_DATABASE['agumon'];
     const equippedMoves = getEquippedBattleMoves(pet, species);
     prewarmDigimonBattleCries({
       speciesId: species.id,
@@ -853,9 +859,9 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         moveName: oppSpecies.signatureMove.name,
       },
     });
-    preloadBattleVfxSheets([species.id, wave.speciesId]);
+    preloadBattleVfxSheets([species.id, safeWave.speciesId]);
     setSelectedZoneId(zone.id);
-    setActiveWave(wave);
+    setActiveWave(safeWave);
     setWalkLoot(rolledWalkLoot);
     setWalkLootClaimedIndex(0);
     setWalkDiscoveryBanner(null);

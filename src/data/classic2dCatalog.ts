@@ -391,14 +391,32 @@ export const CLASSIC_2D_SPECIES_SPRITES: Record<string, Classic2DSpriteEntry> = 
   'zubaeagermon': { path: 'Idle Frame Only/Zubaeagermon.png', kind: 'idle' },
   'zubamon': { path: 'Idle Frame Only/Zubamon.png', kind: 'idle' },
   'zudomon': { path: 'Perfect/Zudomon.png', kind: 'sheet' },
+  'jesmonx': { path: 'Ultimate_Super Ultimate/Jesmon_X.png', kind: 'sheet' },
+  'impmonx': { path: 'Child/Impmon_X.png', kind: 'sheet' },
+  'wizarmonx': { path: 'Adult2/Wizarmon_X.png', kind: 'sheet' },
+  'arkadimonadult': { path: 'Idle Frame Only/Arkadimon_Adult.png', kind: 'idle' },
+  'arkadimonperfect': { path: 'Idle Frame Only/Arkadimon_Perfect.png', kind: 'idle' },
+  'arkadimonultimate': { path: 'Idle Frame Only/Arkadimon_Ultimate.png', kind: 'idle' },
+  'belphemonsleep': { path: 'Idle Frame Only/Belphemon_Sleep.png', kind: 'idle' },
+  'beelzebumonx': { path: 'Ultimate_Super Ultimate/Beelzebumon_X.png', kind: 'sheet' },
+  'lucemonx': { path: 'Ultimate_Super Ultimate/Lucemon_X.png', kind: 'sheet' },
+  'lopmonx': { path: 'Child/Lopmon_X.png', kind: 'sheet' },
+  'elecmonviolet': { path: 'Child/Elecmon_Violet.png', kind: 'sheet' },
+  'blacksaintgalgomon': { path: 'Ultimate_Super Ultimate/BlackSaintGalgomon.png', kind: 'sheet' },
+  'cherubimonvirtuex': { path: 'Ultimate_Super Ultimate/Cherubimon_Virtue_X.png', kind: 'sheet' },
+  'cherubimonvicex': { path: 'Ultimate_Super Ultimate/Cherubimon_Vice_X.png', kind: 'sheet' },
+  'apollomonwhispered': { path: 'Ultimate_Super Ultimate/Apollomon_Whispered.png', kind: 'sheet' },
+  'stiffilmon': { path: 'Perfect/Stiffilmon.png', kind: 'sheet' },
+  'miragegaogamon': { path: 'Idle Frame Only/MirageGaogamon.png', kind: 'idle' },
+  'miragegaogamonburst': { path: 'Idle Frame Only/MirageGaogamon_Burst.png', kind: 'idle' },
 };
 
-export const CLASSIC_2D_EXCLUSIVE_IDS = new Set<string>(["alphamon", "alphamonouryuken", "amphimon", "andiramondata", "andiramovirus", "angoramon", "arcturusmon", "arkadimonchild", "astamon", "baalmon", "bearmon", "beelzebumon", "beelzebumonblast", "belphemonrage", "betelgammamon", "bibimon", "blackgalgomon", "blackgaogamon", "blackmachgaogamon", "blucomon", "boutmon", "callismon", "cannonbeemon", "canoweissmon", "cherubimonvice", "cherubimonvirtue", "chocomon", "cocomon", "coredramonblue", "coronamon", "crescemon", "cryspaledramon", "curimon", "darklizamon", "deathxdorugamon", "diarbbitmon", "dodomon", "dokimon", "dorimon", "dorugamon", "dorugoramon", "doruguremon", "dorumon", "elecmon", "filmon", "firamon", "flaremon", "funbeemon", "gammamon", "gaogamon", "gaomon", "ginryumon", "gracenovamon", "greatgryzmon", "groundramon", "gryzmon", "gulusgammamon", "hackmon", "herissmon", "hexeblaumon", "hisyaryumon", "hiyarimon", "icedevimon", "impmon", "jazamon", "jellymon", "jesmon", "kausgammamon", "kazuchimon", "kiimon", "lamortmon", "lavogaritamon", "lavorvomon", "lekismon", "lopmon", "lucemon", "lucemonfalldown", "lucemonsatan", "lunamon", "machgaogamon", "manticoremon", "meicoochild", "meicoomon", "meicrackmon", "meicrackmonvicious", "metallicdramon", "monodramon", "moonmon", "ouryumon", "paledramon", "petitmamon", "phascomon", "pulsemon", "raguelmon", "rasenmon", "rasenmonfury", "rasielmon", "regulusmon", "ryudamon", "saviorhackmon", "shootmon", "siriusmon", "sunmon", "symbareangoramon", "teslajellymon", "thetismon", "thunderballmon", "tigervespamon", "turuiemon", "volcanicdramon", "vorvomon", "waspmon", "wezengammamon", "wizarmon", "yaamon"]);
+export const CLASSIC_2D_EXCLUSIVE_IDS = new Set<string>(["alphamon", "alphamonouryuken", "amphimon", "andiramondata", "andiramovirus", "angoramon", "apollomonwhispered", "arcturusmon", "arkadimonadult", "arkadimonchild", "arkadimonperfect", "arkadimonultimate", "astamon", "baalmon", "bearmon", "beelzebumon", "beelzebumonblast", "beelzebumonx", "belphemonrage", "belphemonsleep", "betelgammamon", "bibimon", "blackgalgomon", "blackgaogamon", "blackmachgaogamon", "blacksaintgalgomon", "blucomon", "boutmon", "callismon", "cannonbeemon", "canoweissmon", "cherubimonvice", "cherubimonvicex", "cherubimonvirtue", "cherubimonvirtuex", "chocomon", "cocomon", "coredramonblue", "coronamon", "crescemon", "cryspaledramon", "curimon", "darklizamon", "deathxdorugamon", "diarbbitmon", "dodomon", "dokimon", "dorimon", "dorugamon", "dorugoramon", "doruguremon", "dorumon", "elecmon", "elecmonviolet", "filmon", "firamon", "flaremon", "funbeemon", "gammamon", "gaogamon", "gaomon", "ginryumon", "gracenovamon", "greatgryzmon", "groundramon", "gryzmon", "gulusgammamon", "hackmon", "herissmon", "hexeblaumon", "hisyaryumon", "hiyarimon", "icedevimon", "impmon", "impmonx", "jazamon", "jellymon", "jesmon", "jesmonx", "kausgammamon", "kazuchimon", "kiimon", "lamortmon", "lavogaritamon", "lavorvomon", "lekismon", "lopmon", "lopmonx", "lucemon", "lucemonfalldown", "lucemonsatan", "lucemonx", "lunamon", "machgaogamon", "manticoremon", "meicoochild", "meicoomon", "meicrackmon", "meicrackmonvicious", "metallicdramon", "miragegaogamon", "miragegaogamonburst", "monodramon", "moonmon", "ouryumon", "paledramon", "petitmamon", "phascomon", "pulsemon", "raguelmon", "rasenmon", "rasenmonfury", "rasielmon", "regulusmon", "ryudamon", "saviorhackmon", "shootmon", "siriusmon", "stiffilmon", "sunmon", "symbareangoramon", "teslajellymon", "thetismon", "thunderballmon", "tigervespamon", "turuiemon", "volcanicdramon", "vorvomon", "waspmon", "wezengammamon", "wizarmon", "wizarmonx", "yaamon"]);
 
 export const CLASSIC_2D_STATS = {
   crossoverAnimatedCount: 222,
   crossoverIdleOnlyCount: 23,
-  exclusiveSpeciesCount: 113,
-  totalMappedCount: 358,
+  exclusiveSpeciesCount: 131,
+  totalMappedCount: 376,
   totalEggAssets: 21,
 } as const;

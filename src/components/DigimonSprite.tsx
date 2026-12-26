@@ -22,6 +22,7 @@ import {
 import { PartnerAuraLayer } from './PartnerAuraLayer';
 import { Classic2DEggView, Classic2DSpriteView } from './Classic2DSprite';
 import {
+  SpriteArtMode,
   is2DExclusiveEgg,
   resolveClassic2DEggUrl,
   resolveClassic2DSprite,
@@ -461,6 +462,7 @@ interface DigimonSpriteProps {
   microMood?: SpriteMicroMood | null;
   auraId?: PartnerAuraId | null;
   isOverclocked?: boolean;
+  forceSpriteMode?: SpriteArtMode;
   onClick?: () => void;
   className?: string;
 }
@@ -807,10 +809,12 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   microMood = null,
   auraId = null,
   isOverclocked = false,
+  forceSpriteMode,
   onClick,
   className = '',
 }) => {
-  const spriteArtMode = useSpriteArtMode();
+  const globalSpriteArtMode = useSpriteArtMode();
+  const spriteArtMode = forceSpriteMode ?? globalSpriteArtMode;
   // Determine active pose
   const activePose: DigimonPose = pose || (
     action === 'walk' ? 'walking' :

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { DigimonSpecies } from '../types/digimon';
 import {
   CLASSIC_2D_BASE_URL,
   CLASSIC_2D_EGG_ASSETS,
@@ -90,6 +91,10 @@ export function resolveClassic2DSprite(
   return null;
 }
 
+export function hasClassic2DSprite(speciesId?: string, spriteId?: string): boolean {
+  return resolveClassic2DSprite(speciesId, spriteId) !== null;
+}
+
 export function resolveClassic2DEggUrl(eggId?: string): string | null {
   if (!eggId) return null;
   const file = CLASSIC_2D_EGG_ASSETS[eggId];
@@ -105,6 +110,70 @@ export function is2DExclusiveSpecies(speciesId?: string): boolean {
 export function is2DExclusiveEgg(eggId?: string): boolean {
   if (!eggId) return false;
   return CLASSIC_2D_EXCLUSIVE_EGG_IDS.has(eggId);
+}
+
+/**
+ * Check whether a species belongs in the active art mode's roster / enemy pool.
+ * - 'hd' mode: strictly excludes 2D-exclusive Digimon.
+ * - '2d' mode: strictly includes only Digimon that have a Classic 2D sprite (crossovers + 2D exclusives).
+ */
+export function isSpeciesAllowedInSpriteMode(
+  species: Pick<DigimonSpecies, 'id' | 'spriteId'>,
+  mode: SpriteArtMode = getSpriteArtMode()
+): boolean {
+  if (mode === '2d') {
+    return hasClassic2DSprite(species.id, species.spriteId);
+  }
+  return !is2DExclusiveSpecies(species.id);
+}
+
+export function filterDatabaseBySpriteMode(
+  database: Record<string, DigimonSpecies>,
+  mode: SpriteArtMode = getSpriteArtMode()
+): Record<string, DigimonSpecies> {
+  const out: Record<string, DigimonSpecies> = {};
+  for (const [key, sp] of Object.entries(database)) {
+    if (isSpeciesAllowedInSpriteMode(sp, mode)) {
+      out[key] = sp;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : database;
+}
+
+function stableHash(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Deterministically maps a species ID into the active sprite mode's allowed roster.
+ * Returns the original ID when it is already valid for the mode.
+ */
+export function resolveSpeciesIdForSpriteMode(
+  speciesId: string,
+  database: Record<string, DigimonSpecies>,
+  mode: SpriteArtMode = getSpriteArtMode()
+): string {
+  const existing = database[speciesId];
+  if (existing && isSpeciesAllowedInSpriteMode(existing, mode)) {
+    return speciesId;
+  }
+  const targetStage = existing?.stage;
+  const allAllowed = Object.values(database).filter(
+    (sp) => sp.stage !== 'egg' && isSpeciesAllowedInSpriteMode(sp, mode)
+  );
+  if (allAllowed.length === 0) return speciesId;
+
+  const sameStage = targetStage
+    ? allAllowed.filter((sp) => sp.stage === targetStage)
+    : [];
+  const pool = sameStage.length > 0 ? sameStage : allAllowed;
+  const idx = stableHash(`${mode}:${speciesId}`) % pool.length;
+  return pool[idx].id;
 }
 
 /**

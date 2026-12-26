@@ -1,6 +1,12 @@
 import { AdventureWave, AdventureZone, DigimonSpecies, DigimonStage } from '../types/digimon';
 import { DIGIMON_DATABASE } from './digidex';
 import { getSpeciesElementType, isFilthSpecies } from './battleTechniques';
+import {
+  SpriteArtMode,
+  getSpriteArtMode,
+  isSpeciesAllowedInSpriteMode,
+  resolveSpeciesIdForSpriteMode,
+} from '../utils/classic2dSprites';
 
 export const STAGE_RANK: Record<string, number> = {
   egg: 0,
@@ -189,11 +195,16 @@ export function rollTrailForkEvent(rng: () => number = Math.random): TrailForkEv
   return TRAIL_FORK_EVENTS[Math.floor(rng() * TRAIL_FORK_EVENTS.length)] || TRAIL_FORK_EVENTS[0];
 }
 
-export function buildBossRematchWave(zone: AdventureZone): AdventureWave {
+export function buildBossRematchWave(
+  zone: AdventureZone,
+  mode: SpriteArtMode = getSpriteArtMode()
+): AdventureWave {
   const baseBoss = zone.waves[zone.waves.length - 1];
-  const bossSpecies = DIGIMON_DATABASE[baseBoss.speciesId];
+  const resolvedId = resolveSpeciesIdForSpriteMode(baseBoss.speciesId, DIGIMON_DATABASE, mode);
+  const bossSpecies = DIGIMON_DATABASE[resolvedId];
   return {
     ...baseBoss,
+    speciesId: resolvedId,
     title: `${baseBoss.title} (EX Rematch)`,
     statMultiplier: Number((baseBoss.statMultiplier * 1.15).toFixed(2)),
     strengthReward: Math.round(baseBoss.strengthReward * 1.5),
@@ -949,26 +960,35 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
   return copy;
 }
 
-function getZoneStageCandidates(zoneId: string, stage: DigimonStage): DigimonSpecies[] {
-  const all = Object.values(DIGIMON_DATABASE).filter((sp) => sp.stage === stage);
+function getZoneStageCandidates(
+  zoneId: string,
+  stage: DigimonStage,
+  mode: SpriteArtMode
+): DigimonSpecies[] {
+  const all = Object.values(DIGIMON_DATABASE).filter(
+    (sp) => sp.stage === stage && isSpeciesAllowedInSpriteMode(sp, mode)
+  );
   const strictMatches = all.filter((sp) => isZoneElementMatch(zoneId, sp, true));
   if (strictMatches.length > 0) return strictMatches;
   const relaxedMatches = all.filter((sp) => isZoneElementMatch(zoneId, sp, false));
-  return relaxedMatches;
+  if (relaxedMatches.length > 0) return relaxedMatches;
+  return all;
 }
 
 /**
  * Randomizes enemies for a zone strictly within that zone's element type
+ * and the active art mode ('hd' vs '2d'),
  * from Rookie (Waves 1-3) -> Champion (Wave 4) -> Ultimate (Wave 5) -> Mega (Wave 6).
  */
 export function generateRandomizedZoneWaves(
   zone: AdventureZone,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  mode: SpriteArtMode = getSpriteArtMode()
 ): AdventureWave[] {
-  const rookies = shuffleWithRng(getZoneStageCandidates(zone.id, 'rookie'), rng);
-  const champions = shuffleWithRng(getZoneStageCandidates(zone.id, 'champion'), rng);
-  const ultimates = shuffleWithRng(getZoneStageCandidates(zone.id, 'ultimate'), rng);
-  const megas = shuffleWithRng(getZoneStageCandidates(zone.id, 'mega'), rng);
+  const rookies = shuffleWithRng(getZoneStageCandidates(zone.id, 'rookie', mode), rng);
+  const champions = shuffleWithRng(getZoneStageCandidates(zone.id, 'champion', mode), rng);
+  const ultimates = shuffleWithRng(getZoneStageCandidates(zone.id, 'ultimate', mode), rng);
+  const megas = shuffleWithRng(getZoneStageCandidates(zone.id, 'mega', mode), rng);
 
   let rookieCursor = 0;
   return zone.waves.map((baseWave) => {
@@ -984,7 +1004,8 @@ export function generateRandomizedZoneWaves(
       picked = megas[0];
     }
 
-    const chosenId = picked?.id || baseWave.speciesId;
+    const chosenId =
+      picked?.id || resolveSpeciesIdForSpriteMode(baseWave.speciesId, DIGIMON_DATABASE, mode);
     const chosenName = DIGIMON_DATABASE[chosenId]?.name || picked?.name || 'Wild Digimon';
 
     return {

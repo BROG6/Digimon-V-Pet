@@ -142,7 +142,7 @@ service cloud.firestore {
         && f.keys().hasOnly([
           'uid', 'tamerName', 'name', 'speciesId', 'stage', 'crest', 'element',
           'currentHp', 'maxHp', 'mp', 'maxMp', 'sp', 'atk', 'def', 'spd', 'brains',
-          'signatureMove', 'equippedMoves'
+          'signatureMove', 'equippedMoves', 'spriteMode'
         ])
         && f.uid is string && f.uid.size() >= 1 && f.uid.size() <= 128
         && f.tamerName is string && f.tamerName.size() <= 40
@@ -169,7 +169,8 @@ service cloud.firestore {
         && f.signatureMove.description is string && f.signatureMove.description.size() <= 240
         && f.signatureMove.soundType in ['blast', 'punch', 'laser', 'howl']
         && f.equippedMoves is list && f.equippedMoves.size() <= 4
-        && (f.equippedMoves.size() == 0 || f.equippedMoves[0] is map);
+        && (f.equippedMoves.size() == 0 || f.equippedMoves[0] is map)
+        && (!('spriteMode' in f) || f.spriteMode in ['hd', '2d']);
     }
 
     // Validation Blueprint: CombatStatus nested map

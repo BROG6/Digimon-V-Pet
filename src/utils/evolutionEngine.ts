@@ -471,10 +471,10 @@ export function getRequirementForTargetStage(
 
 export function formatBranchShortRule(
   req: StageBranchRequirement,
-  opts?: { isCorruptedAlt?: boolean }
+  opts?: { isCorruptedAlt?: boolean; isAlt?: boolean }
 ): string {
   if (req.archetype === 'corrupted') {
-    if (opts?.isCorruptedAlt) {
+    if (opts?.isCorruptedAlt || opts?.isAlt) {
       return `CM ≥ 3 · ${req.weightRangeLabel.heavy} or EF ≥ 5`;
     }
     return 'CM ≥ 3 (or CM 2 + WR < 40%)';
@@ -485,10 +485,12 @@ export function formatBranchShortRule(
   } else if (typeof req.maxMistakes === 'number') {
     parts.push(`CM ≤ ${req.maxMistakes}`);
   }
-  if (typeof req.minEffort === 'number') {
+  if (opts?.isAlt) {
+    parts.push(`EF ≥ 7 or ${req.weightRangeLabel.heavy}`);
+  } else if (typeof req.minEffort === 'number') {
     parts.push(`EF ≥ ${req.minEffort}`);
   }
-  if (req.weightClass) {
+  if (!opts?.isAlt && req.weightClass) {
     parts.push(`WT ${req.weightClass}`);
   }
   if (typeof req.minBattles === 'number') {
@@ -506,7 +508,7 @@ export function formatBranchShortRule(
 
 export function formatBranchFullRule(
   req: StageBranchRequirement,
-  opts?: { isCorruptedAlt?: boolean; hasCorruptedAlt?: boolean }
+  opts?: { isCorruptedAlt?: boolean; hasCorruptedAlt?: boolean; isAlt?: boolean; hasAlt?: boolean }
 ): string {
   const fromLabelMap: Record<StageEvoSourceKey, string> = {
     'in-training': 'Baby II',
@@ -517,10 +519,10 @@ export function formatBranchFullRule(
   const fromLabel = fromLabelMap[req.stage];
 
   if (req.archetype === 'corrupted') {
-    if (opts?.isCorruptedAlt) {
+    if (opts?.isCorruptedAlt || opts?.isAlt) {
       return `From ${fromLabel} (${req.timerLabel}): Care Mistakes ≥ 3 (or CM 2 with Battles & WR < 40%), plus Heavy Weight (${req.weightRangeLabel.heavy}) or Effort ≥ 5.`;
     }
-    if (opts?.hasCorruptedAlt && req.stage !== 'in-training') {
+    if ((opts?.hasCorruptedAlt || opts?.hasAlt) && req.stage !== 'in-training') {
       return `From ${fromLabel} (${req.timerLabel}): 3+ Care Mistakes, or 2 Care Mistakes with ≥1 Battle & Win Rate < 40% (with Light/Normal Weight and Effort < 5).`;
     }
     return `From ${fromLabel} (${req.timerLabel}): 3+ Care Mistakes, or 2 Care Mistakes with ≥1 Battle & Win Rate < 40%.`;
@@ -532,13 +534,17 @@ export function formatBranchFullRule(
   } else if (typeof req.maxMistakes === 'number') {
     reqs.push(`Care Mistakes ≤ ${req.maxMistakes}`);
   }
-  if (typeof req.minEffort === 'number') {
+  if (opts?.isAlt) {
+    reqs.push(`Effort ≥ 7 or Heavy Weight (${req.weightRangeLabel.heavy})`);
+  } else if (typeof req.minEffort === 'number') {
     reqs.push(req.minEffort >= 10 ? 'Effort = 10' : `Effort ≥ ${req.minEffort}`);
   }
-  if (req.weightClass === 'Normal') {
-    reqs.push(`Normal Weight (${req.weightRangeLabel.normal})`);
-  } else if (req.weightClass === 'Heavy') {
-    reqs.push(`Heavy Weight (${req.weightRangeLabel.heavy})`);
+  if (!opts?.isAlt) {
+    if (req.weightClass === 'Normal') {
+      reqs.push(`Normal Weight (${req.weightRangeLabel.normal})`);
+    } else if (req.weightClass === 'Heavy') {
+      reqs.push(`Heavy Weight (${req.weightRangeLabel.heavy})`);
+    }
   }
   if (typeof req.minBattles === 'number') {
     reqs.push(
@@ -555,6 +561,9 @@ export function formatBranchFullRule(
   if (typeof req.minBrains === 'number') reqs.push(`BRN ≥ ${req.minBrains}`);
   if (typeof req.minDiscipline === 'number') reqs.push(`Discipline ≥ ${req.minDiscipline}%`);
   if (typeof req.minHappiness === 'number') reqs.push(`Happiness ≥ ${req.minHappiness}%`);
+  if (opts?.hasAlt && !opts?.isAlt) {
+    reqs.push(`(keep Effort < 7 & Light/Normal Weight for primary form)`);
+  }
 
   return `From ${fromLabel} (${req.timerLabel}): ${reqs.join(', ')}.`;
 }
@@ -903,9 +912,14 @@ function pickBranchSpeciesId(
     }
     return branches.corrupted;
   }
-  if (archetype === 'data') return branches.data;
-  if (archetype === 'virus') return branches.virus;
-  return branches.vaccine;
+  const prefersAlt = weightClass === 'Heavy' || effort >= 7;
+  if (archetype === 'data') {
+    return branches.dataAlt && prefersAlt ? branches.dataAlt : branches.data;
+  }
+  if (archetype === 'virus') {
+    return branches.virusAlt && prefersAlt ? branches.virusAlt : branches.virus;
+  }
+  return branches.vaccineAlt && prefersAlt ? branches.vaccineAlt : branches.vaccine;
 }
 
 export function getNextStageBranches(

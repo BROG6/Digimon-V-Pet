@@ -239,6 +239,11 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
                     <span>ARMOR CREST: {selectedEgg.armorOption.itemLabel}</span>
                   </div>
                 )}
+                {is2DExclusiveEgg(selectedEgg.id) && (
+                  <p className="mt-1.5 text-[11px] font-chakra text-emerald-300">
+                    Switches to Classic 2D Mode. You can switch back to HD once you hatch a standard egg.
+                  </p>
+                )}
               </div>
             </div>
 

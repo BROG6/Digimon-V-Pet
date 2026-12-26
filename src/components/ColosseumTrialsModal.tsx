@@ -27,6 +27,7 @@ import {
 } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { getActivePartnerAura } from '../utils/companionAddons';
+import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from '../utils/classic2dSprites';
 import {
   classifyAttackVisual,
   getBaseBattleStatsForSpecies,
@@ -227,15 +228,23 @@ function renderTrialElementIcon(id: TrialElementId, cls = 'w-4 h-4') {
 }
 
 function pickSpeciesFromPool(pool: string[], fallbackStage: 'champion' | 'ultimate' | 'mega'): DigimonSpecies {
-  const valid = pool.map((id) => DIGIMON_DATABASE[id]).filter(Boolean);
+  const mode = getSpriteArtMode();
+  const valid = pool
+    .map((id) => DIGIMON_DATABASE[id])
+    .filter((sp): sp is DigimonSpecies => Boolean(sp) && isSpeciesAllowedInSpriteMode(sp, mode));
   if (valid.length > 0) {
     return valid[Math.floor(Math.random() * valid.length)];
   }
-  const stagePool = Object.values(DIGIMON_DATABASE).filter((s) => s.stage === fallbackStage);
+  const stagePool = Object.values(DIGIMON_DATABASE).filter(
+    (s) => s.stage === fallbackStage && isSpeciesAllowedInSpriteMode(s, mode)
+  );
   if (stagePool.length > 0) {
     return stagePool[Math.floor(Math.random() * stagePool.length)];
   }
-  return DIGIMON_DATABASE['wargreymon'] || Object.values(DIGIMON_DATABASE)[0];
+  const modeAny = Object.values(DIGIMON_DATABASE).filter(
+    (s) => s.stage !== 'egg' && isSpeciesAllowedInSpriteMode(s, mode)
+  );
+  return modeAny[0] || DIGIMON_DATABASE['wargreymon'] || Object.values(DIGIMON_DATABASE)[0];
 }
 
 export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({

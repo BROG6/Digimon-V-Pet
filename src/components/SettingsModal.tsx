@@ -62,7 +62,12 @@ import {
   isTamerBirthdayToday,
 } from '../utils/realWorldAwareness';
 import { CLASSIC_2D_STATS } from '../data/classic2dCatalog';
-import { setSpriteArtMode, useSpriteArtMode } from '../utils/classic2dSprites';
+import {
+  is2DExclusiveEgg,
+  is2DExclusiveSpecies,
+  setSpriteArtMode,
+  useSpriteArtMode,
+} from '../utils/classic2dSprites';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -770,51 +775,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {/* Sprite Art Style: HD Sprites vs Classic 2D Mode */}
-          {activeTab === 'style' && (
-            <section className="rounded-2xl bg-slate-950/75 border border-emerald-500/35 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-pixel text-[10px] text-emerald-300">
-                  SPRITE ART MODE
-                </span>
-                <span className="text-[10px] font-chakra font-bold text-slate-400">
-                  {CLASSIC_2D_STATS.crossoverAnimatedCount + CLASSIC_2D_STATS.crossoverIdleOnlyCount} crossovers · {CLASSIC_2D_STATS.exclusiveSpeciesCount} 2D-only
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    setSpriteArtMode('hd');
-                  }}
-                  className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer ${
-                    spriteArtMode === 'hd'
-                      ? 'bg-cyan-500 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  HD Sprites
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    setSpriteArtMode('2d');
-                  }}
-                  className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer ${
-                    spriteArtMode === '2d'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  Classic 2D Mode
-                </button>
-              </div>
-              <p className="text-[11px] font-chakra text-slate-400 leading-snug">
-                Swaps all matching Digimon and Digitama eggs between HD pixel sheets and classic 2D V-Pet sprites. Digimon from the 6 new 2D-exclusive eggs always use their classic 2D art.
-              </p>
-            </section>
-          )}
+          {activeTab === 'style' && (() => {
+            const isLockedTo2D = Boolean(
+              pet && (is2DExclusiveEgg(pet.eggId) || is2DExclusiveSpecies(pet.currentSpeciesId))
+            );
+            const activeMode = isLockedTo2D ? '2d' : spriteArtMode;
+            return (
+              <section className="rounded-2xl bg-slate-950/75 border border-emerald-500/35 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-pixel text-[10px] text-emerald-300">
+                    SPRITE ART MODE
+                  </span>
+                  <span className="text-[10px] font-chakra font-bold text-slate-400">
+                    {CLASSIC_2D_STATS.crossoverAnimatedCount + CLASSIC_2D_STATS.crossoverIdleOnlyCount} crossovers · {CLASSIC_2D_STATS.exclusiveSpeciesCount} 2D-only
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                  <button
+                    type="button"
+                    disabled={isLockedTo2D}
+                    onClick={() => {
+                      if (isLockedTo2D) return;
+                      sound.playButton();
+                      setSpriteArtMode('hd');
+                    }}
+                    className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-chakra font-bold transition-colors ${
+                      isLockedTo2D
+                        ? 'text-slate-500 cursor-not-allowed opacity-60'
+                        : activeMode === 'hd'
+                        ? 'bg-cyan-500 text-slate-950 cursor-pointer'
+                        : 'text-slate-300 hover:text-white cursor-pointer'
+                    }`}
+                  >
+                    HD Sprites
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      setSpriteArtMode('2d');
+                    }}
+                    className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-chakra font-bold transition-colors cursor-pointer ${
+                      activeMode === '2d'
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Classic 2D Mode
+                  </button>
+                </div>
+                {isLockedTo2D ? (
+                  <p className="text-[11px] font-chakra text-amber-300 leading-snug">
+                    Locked to Classic 2D while raising a 2D-exclusive egg or partner. Pick a standard egg to switch back to HD Sprites.
+                  </p>
+                ) : (
+                  <p className="text-[11px] font-chakra text-slate-400 leading-snug">
+                    Swaps matching Digimon, eggs, and battles between HD pixel sheets and classic 2D V-Pet sprites. Picking one of the 6 2D-exclusive eggs locks this to Classic 2D until you hatch a standard egg.
+                  </p>
+                )}
+              </section>
+            );
+          })()}
 
           {/* Digivice Shells & LCD Palettes */}
           {activeTab === 'style' && pet && (onSelectShellTheme || onSelectLcdTheme || onSelectAura) && (

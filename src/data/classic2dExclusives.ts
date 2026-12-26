@@ -172,6 +172,7 @@ export const CLASSIC_2D_EGG_MATRIX: Record<string, EggMatrixDefinition> = {
     champion: {
       vaccine: 'betelgammamon',
       data: 'symbareangoramon',
+      dataAlt: 'wezengammamon',
       virus: 'teslajellymon',
       corrupted: 'gulusgammamon',
       corruptedAlt: 'kausgammamon',
@@ -215,6 +216,7 @@ export const CLASSIC_2D_EGG_MATRIX: Record<string, EggMatrixDefinition> = {
       vaccine: 'alphamon',
       data: 'ouryumon',
       virus: 'jesmon',
+      virusAlt: 'jesmonx',
       corrupted: 'dorugoramon',
       corruptedAlt: 'alphamonouryuken',
     },
@@ -227,25 +229,33 @@ export const CLASSIC_2D_EGG_MATRIX: Record<string, EggMatrixDefinition> = {
       vaccine: 'lucemon',
       data: 'petitmamon',
       virus: 'impmon',
+      virusAlt: 'impmonx',
       corrupted: 'arkadimonchild',
     },
     champion: {
       vaccine: 'wizarmon',
+      vaccineAlt: 'wizarmonx',
       data: 'icedevimon',
       virus: 'darklizamon',
       corrupted: 'gulusgammamon',
+      corruptedAlt: 'arkadimonadult',
     },
     ultimate: {
       vaccine: 'lucemonfalldown',
       data: 'manticoremon',
       virus: 'baalmon',
       corrupted: 'astamon',
+      corruptedAlt: 'arkadimonperfect',
     },
     mega: {
       vaccine: 'beelzebumonblast',
+      vaccineAlt: 'lucemonx',
       data: 'beelzebumon',
+      dataAlt: 'beelzebumonx',
       virus: 'belphemonrage',
+      virusAlt: 'belphemonsleep',
       corrupted: 'lucemonsatan',
+      corruptedAlt: 'arkadimonultimate',
     },
   },
   'egg-twin2d': {
@@ -254,9 +264,11 @@ export const CLASSIC_2D_EGG_MATRIX: Record<string, EggMatrixDefinition> = {
     baby2: 'chocomon',
     rookie: {
       vaccine: 'lopmon',
+      vaccineAlt: 'lopmonx',
       data: 'meicoochild',
       virus: 'bearmon',
       corrupted: 'elecmon',
+      corruptedAlt: 'elecmonviolet',
     },
     champion: {
       vaccine: 'turuiemon',
@@ -273,10 +285,13 @@ export const CLASSIC_2D_EGG_MATRIX: Record<string, EggMatrixDefinition> = {
     },
     mega: {
       vaccine: 'cherubimonvirtue',
+      vaccineAlt: 'cherubimonvirtuex',
       data: 'rasielmon',
+      dataAlt: 'raguelmon',
       virus: 'callismon',
+      virusAlt: 'blacksaintgalgomon',
       corrupted: 'cherubimonvice',
-      corruptedAlt: 'raguelmon',
+      corruptedAlt: 'cherubimonvicex',
     },
   },
   'egg-eclipse2d': {
@@ -286,26 +301,32 @@ export const CLASSIC_2D_EGG_MATRIX: Record<string, EggMatrixDefinition> = {
     rookie: {
       vaccine: 'coronamon',
       data: 'lunamon',
+      dataAlt: 'jazamon',
       virus: 'blucomon',
       corrupted: 'vorvomon',
     },
     champion: {
       vaccine: 'firamon',
       data: 'lekismon',
+      dataAlt: 'jazardmon',
       virus: 'paledramon',
       corrupted: 'lavorvomon',
     },
     ultimate: {
       vaccine: 'flaremon',
       data: 'crescemon',
+      dataAlt: 'jazarichmon',
       virus: 'cryspaledramon',
       corrupted: 'lavogaritamon',
     },
     mega: {
-      vaccine: 'gracenovamon',
-      data: 'metallicdramon',
+      vaccine: 'apollomon',
+      vaccineAlt: 'gracenovamon',
+      data: 'dianamon',
+      dataAlt: 'metallicdramon',
       virus: 'hexeblaumon',
       corrupted: 'volcanicdramon',
+      corruptedAlt: 'apollomonwhispered',
     },
   },
   'egg-pulse2d': {
@@ -329,12 +350,15 @@ export const CLASSIC_2D_EGG_MATRIX: Record<string, EggMatrixDefinition> = {
       vaccine: 'boutmon',
       data: 'machgaogamon',
       virus: 'shootmon',
+      virusAlt: 'stiffilmon',
       corrupted: 'cannonbeemon',
       corruptedAlt: 'blackmachgaogamon',
     },
     mega: {
       vaccine: 'kazuchimon',
+      vaccineAlt: 'miragegaogamonburst',
       data: 'rasenmon',
+      dataAlt: 'miragegaogamon',
       virus: 'rasenmonfury',
       corrupted: 'tigervespamon',
     },
@@ -468,6 +492,26 @@ const RAW_CLASSIC_2D_SPECIES: SpeciesTuple[] = [
   ['rasenmon', 'Rasenmon', 'ラセンモン', 'mega', 'wind', 'Data', 'Beast Man', '#f59e0b', 'Spiral Vanish', 'electric', 'blast', 'Unleashes a blinding golden helical beam obliterating shields on contact!'],
   ['rasenmonfury', 'Rasenmon: Fury Mode', 'ラセンモン(激昂)', 'mega', 'shadow', 'Virus', 'Beast Man', '#dc2626', 'Gyro Smash', 'dark', 'punch', 'Spins furiously in crimson fury smashing targets with a blazing drill!'],
   ['tigervespamon', 'TigerVespamon', 'タイガーヴェスパモン', 'mega', 'wind', 'Virus', 'Cyborg', '#facc15', 'Mach Stinger V', 'electric', 'laser', 'Strikes faster than light slicing twin glowing V-shaped stinger beams!'],
+
+  // === EXPANDED 2D BRANCHING ALTERNATE EVOLUTIONS ===
+  ['jesmonx', 'Jesmon X', 'ジエスモンX', 'mega', 'miracles', 'Data', 'Holy Knight', '#ef4444', 'Knights’ Intruder', 'holy', 'laser', 'Pierces through armor and barriers with a colossal blazing greatsword!'],
+  ['impmonx', 'Impmon X', 'インプモンX', 'rookie', 'shadow', 'Virus', 'Evil', '#a855f7', 'Night of Blizzard', 'dark', 'blast', 'Flings icy violet orbs crackling with mischievous X-Antibody flame!'],
+  ['wizarmonx', 'Wizardmon X', 'ウィザーモンX', 'champion', 'mystic', 'Data', 'Wizard', '#2563eb', 'Magic Game', 'electric', 'laser', 'Weaves dazzling arcane lightning circles confusing enemies before striking!'],
+  ['arkadimonadult', 'Arkadimon (Adult)', 'アルカディモン(成熟期)', 'champion', 'shadow', 'Virus', 'Unidentified', '#7e22ce', 'Freeze Tentacle', 'dark', 'laser', 'Lashes razor-sharp crystalline tendrils draining enemy vitality instantly!'],
+  ['arkadimonperfect', 'Arkadimon (Perfect)', 'アルカディモン(完全体)', 'ultimate', 'shadow', 'Virus', 'Unidentified', '#6b21a8', 'Dot Matrix', 'dark', 'laser', 'Unleashes sweeping violet waves breaking targets down into raw pixels!'],
+  ['arkadimonultimate', 'Arkadimon (Ultimate)', 'アルカディモン(究極体)', 'mega', 'shadow', 'Virus', 'Unidentified', '#581c87', 'God Matrix', 'dark', 'blast', 'Fires a cataclysmic emerald-violet annihilation beam disintegrating defenses!'],
+  ['belphemonsleep', 'Belphemon: Sleep', 'ベルフェモンSM', 'mega', 'shadow', 'Virus', 'Demon Lord', '#334155', 'Eternal Nightmare', 'dark', 'howl', 'Emits hypnotic midnight shockwaves dragging rivals into waking dread!'],
+  ['beelzebumonx', 'Beelzebumon X', 'ベルゼブモンX', 'mega', 'shadow', 'Virus', 'Demon Lord', '#dc2626', 'Seventh Full Cluster', 'dark', 'blast', 'Conjures seven crimson demon-lord crests unleashing explosive dark fire!'],
+  ['lucemonx', 'Lucemon X', 'ルーチェモンX', 'mega', 'light', 'Vaccine', 'Demon Lord', '#fde047', 'Seventh Divine Cruz', 'holy', 'laser', 'Rains down blinding golden cruciform beams radiating absolute judgment!'],
+  ['lopmonx', 'Lopmon X', 'ロップモンX', 'rookie', 'light', 'Data', 'Beast', '#b45309', 'Tiny Twister', 'ice', 'howl', 'Spins crystalline frosted ears whipping up a brisk chilling spiral!'],
+  ['elecmonviolet', 'Elecmon (Violet)', 'エレキモン(紫)', 'rookie', 'shadow', 'Virus', 'Mammal', '#9333ea', 'Thunder Strike', 'electric', 'laser', 'Cracks volatile violet voltage sparks surging from spiked tails!'],
+  ['blacksaintgalgomon', 'BlackMegaGargomon', 'ブラックセントガルゴモン', 'mega', 'shadow', 'Virus', 'Machine', '#1e293b', 'Giant Bazooka', 'fire', 'blast', 'Detonates heavy dark-chrome twin missile pods across the battlefield!'],
+  ['cherubimonvirtuex', 'Cherubimon (Virtue) X', 'ケルビモン(善)X', 'mega', 'light', 'Vaccine', 'Cherub', '#f9a8d4', 'Lightning Spear', 'holy', 'laser', 'Hurls dazzling radiant storm-lances purifying shadows on impact!'],
+  ['cherubimonvicex', 'Cherubimon (Vice) X', 'ケルビモン(悪)X', 'mega', 'shadow', 'Virus', 'Cherub', '#7e22ce', 'Terminal Judgment', 'dark', 'blast', 'Calls down apocalyptic crimson-violet thunder across the entire arena!'],
+  ['apollomonwhispered', 'Apollomon Whispered', 'アポロモン ウィスパード', 'mega', 'shadow', 'Virus', 'God Man', '#991b1b', 'Phoebus Blow', 'dark', 'punch', 'Drives a cursed black-flame solar fist shattering armor with dark heat!'],
+  ['stiffilmon', 'Stefilmon', 'ステフィルモン', 'ultimate', 'wind', 'Data', 'Beast Man', '#ea580c', 'Vermilion Tempest', 'electric', 'punch', 'Blasts through defenses with blazing crimson-gold supersonic claw combos!'],
+  ['miragegaogamon', 'MirageGaogamon', 'ミラージュガオガモン', 'mega', 'wind', 'Data', 'Beast Knight', '#0284c7', 'Double Crescent Mirage', 'ice', 'laser', 'Fires razor-sharp silver-blue crescent energy waves from twin gauntlets!'],
+  ['miragegaogamonburst', 'MirageGaogamon: BM', 'ミラージュガオガモンBM', 'mega', 'wind', 'Data', 'Beast Knight', '#f59e0b', 'Final Mirage Burst', 'holy', 'blast', 'Channels planetary light through a golden morning-star mace burst!'],
 ];
 
 export const CLASSIC_2D_SPECIES: Record<string, DigimonSpecies> = {};
@@ -562,57 +606,35 @@ function link2DEvo(
 for (const egg of Object.values(CLASSIC_2D_EGG_MATRIX)) {
   link2DEvo(egg.baby1, egg.baby2, 'in-training', egg.eggId, 'data');
 
-  const rookies = [egg.rookie.vaccine, egg.rookie.data, egg.rookie.virus, egg.rookie.corrupted];
-  for (const [arch, rId] of [
-    ['vaccine', egg.rookie.vaccine],
-    ['data', egg.rookie.data],
-    ['virus', egg.rookie.virus],
-    ['corrupted', egg.rookie.corrupted],
-  ] as [EvolutionArchetype, string][]) {
-    link2DEvo(egg.baby2, rId, 'rookie', egg.eggId, arch);
-  }
-
-  const champs = [
-    egg.champion.vaccine,
-    egg.champion.data,
-    egg.champion.virus,
-    egg.champion.corrupted,
-    ...(egg.champion.corruptedAlt ? [egg.champion.corruptedAlt] : []),
-  ];
-  for (const rId of rookies) {
-    link2DEvo(rId, egg.champion.vaccine, 'champion', egg.eggId, 'vaccine');
-    link2DEvo(rId, egg.champion.data, 'champion', egg.eggId, 'data');
-    link2DEvo(rId, egg.champion.virus, 'champion', egg.eggId, 'virus');
-    link2DEvo(rId, egg.champion.corrupted, 'champion', egg.eggId, 'corrupted');
-    if (egg.champion.corruptedAlt) {
-      link2DEvo(rId, egg.champion.corruptedAlt, 'champion', egg.eggId, 'corrupted');
+  const pushStage = (
+    fromIds: string[],
+    branch: typeof egg.rookie,
+    targetStage: DigimonStage
+  ): string[] => {
+    const out: string[] = [];
+    const pairs: Array<[EvolutionArchetype, string | undefined]> = [
+      ['vaccine', branch.vaccine],
+      ['vaccine', branch.vaccineAlt],
+      ['data', branch.data],
+      ['data', branch.dataAlt],
+      ['virus', branch.virus],
+      ['virus', branch.virusAlt],
+      ['corrupted', branch.corrupted],
+      ['corrupted', branch.corruptedAlt],
+    ];
+    for (const [, targetId] of pairs) {
+      if (targetId && !out.includes(targetId)) out.push(targetId);
     }
-  }
-
-  const ults = [
-    egg.ultimate.vaccine,
-    egg.ultimate.data,
-    egg.ultimate.virus,
-    egg.ultimate.corrupted,
-    ...(egg.ultimate.corruptedAlt ? [egg.ultimate.corruptedAlt] : []),
-  ];
-  for (const cId of champs) {
-    link2DEvo(cId, egg.ultimate.vaccine, 'ultimate', egg.eggId, 'vaccine');
-    link2DEvo(cId, egg.ultimate.data, 'ultimate', egg.eggId, 'data');
-    link2DEvo(cId, egg.ultimate.virus, 'ultimate', egg.eggId, 'virus');
-    link2DEvo(cId, egg.ultimate.corrupted, 'ultimate', egg.eggId, 'corrupted');
-    if (egg.ultimate.corruptedAlt) {
-      link2DEvo(cId, egg.ultimate.corruptedAlt, 'ultimate', egg.eggId, 'corrupted');
+    for (const fromId of fromIds) {
+      for (const [arch, targetId] of pairs) {
+        if (targetId) link2DEvo(fromId, targetId, targetStage, egg.eggId, arch);
+      }
     }
-  }
+    return out;
+  };
 
-  for (const uId of ults) {
-    link2DEvo(uId, egg.mega.vaccine, 'mega', egg.eggId, 'vaccine');
-    link2DEvo(uId, egg.mega.data, 'mega', egg.eggId, 'data');
-    link2DEvo(uId, egg.mega.virus, 'mega', egg.eggId, 'virus');
-    link2DEvo(uId, egg.mega.corrupted, 'mega', egg.eggId, 'corrupted');
-    if (egg.mega.corruptedAlt) {
-      link2DEvo(uId, egg.mega.corruptedAlt, 'mega', egg.eggId, 'corrupted');
-    }
-  }
+  const rookies = pushStage([egg.baby2], egg.rookie, 'rookie');
+  const champs = pushStage(rookies, egg.champion, 'champion');
+  const ults = pushStage(champs, egg.ultimate, 'ultimate');
+  pushStage(ults, egg.mega, 'mega');
 }

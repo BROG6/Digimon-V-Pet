@@ -19,6 +19,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { BattleFighter, BattleMove, DigimonStage } from '../types/digimon';
 import { CombatStatusState, createInitialCombatStatus, determineOpeningTurn } from './battleMechanics';
+import { SpriteArtMode, getSpriteArtMode } from './classic2dSprites';
 
 export type OnlineRoomVisibility = 'public' | 'private';
 export type OnlineRoomStatus = 'waiting' | 'battling' | 'finished' | 'cancelled';
@@ -72,6 +73,7 @@ export interface OnlineBattleFighter {
     soundType?: 'blast' | 'punch' | 'laser' | 'howl';
   };
   equippedMoves: OnlineBattleMoveSnapshot[];
+  spriteMode?: SpriteArtMode;
 }
 
 export interface OnlineBattleAction {
@@ -251,6 +253,7 @@ export function serializeFighterForOnline(
       soundType: safeSoundType,
     },
     equippedMoves: safeEquipped,
+    spriteMode: getSpriteArtMode(),
   };
 }
 

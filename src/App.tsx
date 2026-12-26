@@ -107,6 +107,12 @@ import { GridAlignmentModal } from './components/GridAlignmentModal';
 import { SettingsModal } from './components/SettingsModal';
 import { OledBlackoutOverlay } from './components/OledBlackoutOverlay';
 import { FreePlayDigidexModal } from './components/FreePlayDigidexModal';
+import { FirstLaunchSetupModal } from './components/FirstLaunchSetupModal';
+import {
+  SpriteArtMode,
+  is2DExclusiveEgg,
+  setSpriteArtMode,
+} from './utils/classic2dSprites';
 import { DailyBountiesModal } from './components/DailyBountiesModal';
 import { ReflexSparringGame, ReflexSparringResult } from './components/ReflexSparringGame';
 import { DataDashGame, DataDashResult } from './components/DataDashGame';
@@ -451,6 +457,7 @@ import {
 } from './utils/tamerExpansionEngine';
 
 const STORAGE_KEY = 'digipet_vpet_save_v1';
+const FIRST_LAUNCH_SETUP_KEY = 'digipet_first_launch_setup_v1';
 const FREEPLAY_BACKUP_KEY = 'digipet_freeplay_backup_v1';
 const FREEPLAY_ACTIVE_KEY = 'digipet_freeplay_active_v1';
 
@@ -763,6 +770,17 @@ export default function App() {
   });
   const [isOledBlackoutOpen, setIsOledBlackoutOpen] = useState<boolean>(false);
   const [isCloudModalOpen, setIsCloudModalOpen] = useState<boolean>(false);
+  const [isFirstLaunchSetupOpen, setIsFirstLaunchSetupOpen] = useState<boolean>(() => {
+    try {
+      const done = localStorage.getItem(FIRST_LAUNCH_SETUP_KEY);
+      if (done) return false;
+      const hasExistingSave = Boolean(localStorage.getItem(STORAGE_KEY));
+      if (hasExistingSave || initialFreePlayRef.current.active) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
   // Automatic modal/screen back-navigation history stack
   const openScreenIds = [
@@ -2002,7 +2020,7 @@ export default function App() {
 
   // Automatic Egg Hatching Animation -> Baby I + Pendulum Ver. 20th Automatic Evolution
   useEffect(() => {
-    if (pet.isDead || pet.evolutionLocked || pet.isFrozen) return;
+    if (pet.isDead || pet.evolutionLocked || pet.isFrozen || isFirstLaunchSetupOpen) return;
 
     // 1. Egg -> Fresh hatching sequence on the Digivice
     if (pet.stage === 'egg' && evoTiming.readyToEvolve && !eggHatchInProgressRef.current) {
@@ -2126,6 +2144,7 @@ export default function App() {
     isTrialsOpen,
     isEvolutionModalOpen,
     isEggModalOpen,
+    isFirstLaunchSetupOpen,
   ]);
 
   // Native Android Overlay: sync evolutions done in background & push live updates in-place
@@ -6963,8 +6982,32 @@ export default function App() {
     }
   };
 
+  const handleCompleteFirstLaunchSetup = ({
+    spriteMode,
+    birthday,
+  }: {
+    spriteMode: SpriteArtMode;
+    birthday: string;
+  }) => {
+    try {
+      localStorage.setItem(FIRST_LAUNCH_SETUP_KEY, '1');
+    } catch {}
+    setSpriteArtMode(spriteMode);
+    if (birthday) {
+      handleUpdateTamerBirthday(birthday);
+    }
+    setIsFirstLaunchSetupOpen(false);
+    const modeLabel = spriteMode === '2d' ? 'Classic 2D Mode' : 'HD Sprites';
+    if (!birthday) {
+      showNotification(`Welcome! Playing with ${modeLabel}.`);
+    }
+  };
+
   // NEW EGG / RESET (Places Egg onto Digivice to incubate for 1m before hatching)
   const handleSelectNewEgg = (egg: DigiEggInfo, nickname: string, playerName?: string) => {
+    if (is2DExclusiveEgg(egg.id)) {
+      setSpriteArtMode('2d');
+    }
     const starterSpecies = egg.baby1Id || 'botamon';
     const cleanNickname = nickname.trim();
     const now = Date.now();
@@ -7850,7 +7893,8 @@ export default function App() {
             !isSoundTestOpen &&
             !isEggModalOpen &&
             !isEvolutionModalOpen &&
-            !isTalkModalOpen
+            !isTalkModalOpen &&
+            !isFirstLaunchSetupOpen
           }
         />
 
@@ -9483,6 +9527,17 @@ export default function App() {
         onRestoreFromCloud={handleRestoreFromCloud}
         onResolveUseCloud={handleResolveUseCloud}
         onResolveKeepLocal={handleResolveKeepLocal}
+      />
+
+      <FirstLaunchSetupModal
+        isOpen={isFirstLaunchSetupOpen}
+        initialBirthday={pet.tamerProfile?.tamerBirthday || ''}
+        authUser={authUser}
+        isSigningIn={isSigningIn}
+        syncError={cloudSyncError}
+        onSignInGoogle={handleSignInGoogle}
+        onCancelSignIn={handleCancelSignInGoogle}
+        onComplete={handleCompleteFirstLaunchSetup}
       />
 
       {celebrationBurst && (

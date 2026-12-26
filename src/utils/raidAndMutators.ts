@@ -16,6 +16,11 @@ import { DIGIMON_DATABASE } from '../data/digidex';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { DigimonStage, PetState, WeeklyRaidProgress } from '../types/digimon';
 import { getLocalDateKey } from './dailyBounties';
+import {
+  getSpriteArtMode,
+  isSpeciesAllowedInSpriteMode,
+  resolveSpeciesIdForSpriteMode,
+} from './classic2dSprites';
 
 export type ColosseumMutatorId =
   | 'overclock_surge'
@@ -242,8 +247,19 @@ export function getWeeklyRaidBossTemplate(now: number = Date.now()): WeeklyRaidB
   const weekKey = getIsoWeekKey(now);
   const idx = hashSeed(weekKey) % WEEKLY_RAID_BOSSES.length;
   const tpl = WEEKLY_RAID_BOSSES[idx];
-  if (DIGIMON_DATABASE[tpl.speciesId]) return tpl;
-  return WEEKLY_RAID_BOSSES[0];
+  const mode = getSpriteArtMode();
+  const baseSp = DIGIMON_DATABASE[tpl.speciesId] ? tpl : WEEKLY_RAID_BOSSES[0];
+  const spObj = DIGIMON_DATABASE[baseSp.speciesId];
+  if (spObj && isSpeciesAllowedInSpriteMode(spObj, mode)) {
+    return baseSp;
+  }
+  const resolvedId = resolveSpeciesIdForSpriteMode(baseSp.speciesId, DIGIMON_DATABASE, mode);
+  const resolvedSp = DIGIMON_DATABASE[resolvedId];
+  if (!resolvedSp) return baseSp;
+  return {
+    ...baseSp,
+    speciesId: resolvedSp.id,
+  };
 }
 
 export function ensureWeeklyRaidProgress(

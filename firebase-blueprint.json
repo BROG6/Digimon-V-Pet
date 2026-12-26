@@ -209,11 +209,11 @@
         },
         "hostFighter": {
           "type": "object",
-          "description": "Host player's Digimon fighter snapshot and vitals (native map)."
+          "description": "Host player's Digimon fighter snapshot and vitals (native map, including optional spriteMode 'hd' | '2d')."
         },
         "guestFighter": {
           "type": "object",
-          "description": "Guest challenger's Digimon fighter snapshot and vitals (native map)."
+          "description": "Guest challenger's Digimon fighter snapshot and vitals (native map, including optional spriteMode 'hd' | '2d')."
         },
         "hostStatus": {
           "type": "object",

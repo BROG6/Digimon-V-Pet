@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { DigimonSpecies } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { DigimonSprite } from './DigimonSprite';
+import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from '../utils/classic2dSprites';
 import {
   PixelCrestStar,
   PixelDarkSpireMeteor,
@@ -56,15 +57,19 @@ function pickSparringRival(playerSpecies?: DigimonSpecies): DigimonSpecies | und
     ultimate: ['metalgreymon', 'skullgreymon', 'myotismon', 'weregarurumon'],
     mega: ['piedmon', 'machinedramon', 'wargreymon', 'beelzemon'],
   };
+  const mode = getSpriteArtMode();
   const candidates = preferredByStage[stage] || preferredByStage.rookie;
   for (const id of candidates) {
     const sp = DIGIMON_DATABASE[id];
-    if (sp && sp.id !== playerSpecies?.id) return sp;
+    if (sp && sp.id !== playerSpecies?.id && isSpeciesAllowedInSpriteMode(sp, mode)) return sp;
   }
   const fallback = Object.values(DIGIMON_DATABASE).find(
-    (sp) => sp.stage === stage && sp.id !== playerSpecies?.id
+    (sp) => sp.stage === stage && sp.id !== playerSpecies?.id && isSpeciesAllowedInSpriteMode(sp, mode)
   );
-  return fallback || DIGIMON_DATABASE['devimon'] || DIGIMON_DATABASE['agumon'];
+  const anyAllowed = Object.values(DIGIMON_DATABASE).find(
+    (sp) => sp.stage !== 'egg' && sp.id !== playerSpecies?.id && isSpeciesAllowedInSpriteMode(sp, mode)
+  );
+  return fallback || anyAllowed || DIGIMON_DATABASE['devimon'] || DIGIMON_DATABASE['agumon'];
 }
 
 export const ReflexSparringGame: React.FC<ReflexSparringGameProps> = ({

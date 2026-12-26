@@ -17,6 +17,11 @@ import {
   mapMoveTypeToElement,
   rollCriticalHit,
 } from '../data/battleTechniques';
+import {
+  SpriteArtMode,
+  filterDatabaseBySpriteMode,
+  getSpriteArtMode,
+} from './classic2dSprites';
 
 export interface CombatStatusState {
   atkStage: number; // -2 to +2
@@ -156,8 +161,10 @@ export interface ColosseumMatchPick {
 export function pickColosseumCpuOpponent(
   playerStage: DigimonStage,
   playerSpeciesId: string,
-  database: Record<string, DigimonSpecies>
+  database: Record<string, DigimonSpecies>,
+  spriteMode: SpriteArtMode = getSpriteArtMode()
 ): ColosseumMatchPick {
+  const modeDatabase = filterDatabaseBySpriteMode(database, spriteMode);
   const validStages: DigimonStage[] = [
     'fresh',
     'in-training',
@@ -170,7 +177,7 @@ export function pickColosseumCpuOpponent(
 
   const pools: Array<{ stage: DigimonStage; list: DigimonSpecies[]; weight: number; gap: number }> = [];
   for (const st of validStages) {
-    const list = Object.values(database).filter((sp) => sp.stage === st && sp.id !== playerSpeciesId);
+    const list = Object.values(modeDatabase).filter((sp) => sp.stage === st && sp.id !== playerSpeciesId);
     if (list.length === 0) continue;
     const tIdx = getStageOrderIndex(st);
     const gap = tIdx - pIdx;
@@ -187,7 +194,7 @@ export function pickColosseumCpuOpponent(
   }
 
   if (pools.length === 0) {
-    const fallback = database['agumon'] || Object.values(database)[0];
+    const fallback = modeDatabase['agumon'] || Object.values(modeDatabase)[0] || Object.values(database)[0];
     return {
       species: fallback,
       stageGap: 0,

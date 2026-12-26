@@ -25,6 +25,7 @@ import {
 import { getEffectivePetCurrentHp } from '../utils/carePacing';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import { DigimonSprite } from './DigimonSprite';
+import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from '../utils/classic2dSprites';
 import {
   PixelMeatIcon,
   PixelSirloinIcon,
@@ -1450,10 +1451,12 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             match = pickColosseumCpuOpponent('rookie', pet.currentSpeciesId, DIGIMON_DATABASE);
           }
           if (isBossRift) {
+            const activeMode = getSpriteArtMode();
             const bossCandidates = Object.values(DIGIMON_DATABASE).filter(
               (s) =>
                 (s.stage === 'mega' || s.stage === 'ultimate') &&
-                s.id !== pet.currentSpeciesId
+                s.id !== pet.currentSpeciesId &&
+                isSpeciesAllowedInSpriteMode(s, activeMode)
             );
             if (bossCandidates.length > 0) {
               const bossPick = bossCandidates[Math.floor(Math.random() * bossCandidates.length)];

@@ -9,6 +9,7 @@ import {
   PetState,
 } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
+import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from '../utils/classic2dSprites';
 import {
   classifyAttackVisual,
   getBaseBattleStatsForSpecies,
@@ -138,7 +139,10 @@ const ROUND_CONFIG: {
 
 function generateGrandPrixBracket(pet: PetState): GrandPrixRoundEntry[] {
   const usedIds = new Set<string>([pet.currentSpeciesId]);
-  const allValid = Object.values(DIGIMON_DATABASE).filter((s) => s.stage !== 'egg');
+  const mode = getSpriteArtMode();
+  const allValid = Object.values(DIGIMON_DATABASE).filter(
+    (s) => s.stage !== 'egg' && isSpeciesAllowedInSpriteMode(s, mode)
+  );
 
   return ROUND_CONFIG.map((cfg) => {
     let chosen: DigimonSpecies | undefined;

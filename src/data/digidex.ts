@@ -1,17 +1,28 @@
 import { DigimonSpecies, FurnitureItem, RoomTheme } from '../types/digimon';
 import {
-  DIGI_EGGS,
+  DIGI_EGGS as BASE_DIGI_EGGS,
   SPECIAL_ITEMS,
-  EGG_LINE_MATRIX,
+  EGG_LINE_MATRIX as BASE_EGG_LINE_MATRIX,
   MATRIX_SPECIES,
 } from './eggsAndMatrix';
+import {
+  CLASSIC_2D_EGGS,
+  CLASSIC_2D_EGG_MATRIX,
+  CLASSIC_2D_SPECIES,
+} from './classic2dExclusives';
 import { EXTRA_ROSTER_SPECIES } from './extraRoster';
 
-export { DIGI_EGGS, SPECIAL_ITEMS, EGG_LINE_MATRIX };
+export const DIGI_EGGS = [...BASE_DIGI_EGGS, ...CLASSIC_2D_EGGS];
+export const EGG_LINE_MATRIX = {
+  ...BASE_EGG_LINE_MATRIX,
+  ...CLASSIC_2D_EGG_MATRIX,
+};
+export { SPECIAL_ITEMS };
 
 export const DIGIMON_DATABASE: Record<string, DigimonSpecies> = {
   ...EXTRA_ROSTER_SPECIES,
   ...MATRIX_SPECIES,
+  ...CLASSIC_2D_SPECIES,
 };
 
 /**

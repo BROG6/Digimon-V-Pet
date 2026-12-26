@@ -7,6 +7,7 @@ import { DigiEggInfo, PetState } from '../types/digimon';
 import { DigimonSprite } from './DigimonSprite';
 import { sound } from '../utils/audio';
 import { buildNextLegacySparks } from '../utils/legacyAndThemes';
+import { is2DExclusiveEgg } from '../utils/classic2dSprites';
 import { ArrowLeft, Sparkles, Check, Shield, X } from 'lucide-react';
 
 interface EggSelectionModalProps {
@@ -103,10 +104,10 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
         <div className="text-center mb-4 px-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-cyan-500/20 border border-cyan-500/40 rounded-full text-cyan-300 text-xs font-pixel mb-2">
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-            <span>DIGIMON UP • 15-EGG MATRIX NURSERY</span>
+            <span>DIGIMON UP • {DIGI_EGGS.length}-EGG MATRIX NURSERY</span>
           </div>
           <h2 className="text-xl sm:text-3xl font-bold font-chakra text-white tracking-wide">
-            CHOOSE ONE OF 15 DESTINED DIGI-EGGS
+            CHOOSE ONE OF {DIGI_EGGS.length} DESTINED DIGI-EGGS
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm mt-1 max-w-2xl mx-auto">
             Your Digi-Egg incubates on the Digivice screen for 1 minute before hatching, then follows Pendulum Ver. 20th timings across 4 Raise Archetypes!
@@ -187,6 +188,11 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
                     <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[8px] font-pixel text-amber-300 mt-0.5">
                       <Shield className="w-2.5 h-2.5" />
                       <span>ARMOR READY</span>
+                    </div>
+                  )}
+                  {is2DExclusiveEgg(egg.id) && (
+                    <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[8px] font-pixel text-emerald-300 mt-0.5">
+                      <span>2D EXCLUSIVE</span>
                     </div>
                   )}
                 </div>

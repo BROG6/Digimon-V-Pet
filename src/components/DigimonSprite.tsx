@@ -20,6 +20,14 @@ import {
   PixelVitaminIcon,
 } from './PixelItemIcons';
 import { PartnerAuraLayer } from './PartnerAuraLayer';
+import { Classic2DEggView, Classic2DSpriteView } from './Classic2DSprite';
+import {
+  is2DExclusiveEgg,
+  resolveClassic2DEggUrl,
+  resolveClassic2DSprite,
+  shouldUseClassic2DSprite,
+  useSpriteArtMode,
+} from '../utils/classic2dSprites';
 
 // Cached HTMLImageElement loader so spritesheet frames blit onto native-pixel canvases
 // without reallocating oversized DOM/GPU textures mid-attack.
@@ -802,6 +810,7 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   onClick,
   className = '',
 }) => {
+  const spriteArtMode = useSpriteArtMode();
   // Determine active pose
   const activePose: DigimonPose = pose || (
     action === 'walk' ? 'walking' :
@@ -1227,7 +1236,11 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
     const isHatchAnim = activePose === 'hatching';
     const showCracks = isHatchAnim || isCracking;
     const resolvedEggId = eggInfo.id && eggInfo.id !== 'egg-default' ? eggInfo.id : 'egg-courage';
-    const usePixelEggAsset = eggImgFailedId !== resolvedEggId;
+    const classicEggUrl =
+      spriteArtMode === '2d' || is2DExclusiveEgg(resolvedEggId)
+        ? resolveClassic2DEggUrl(resolvedEggId)
+        : null;
+    const usePixelEggAsset = !classicEggUrl && eggImgFailedId !== resolvedEggId;
 
     return (
       <div
@@ -1270,7 +1283,17 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
           className="relative w-full h-full flex items-center justify-center"
         >
           <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-[78%] h-[14%] bg-black/30 rounded-full pointer-events-none" />
-          {usePixelEggAsset ? (
+          {classicEggUrl ? (
+            <div className="w-[44px] h-[44px] flex items-center justify-center" style={{ width: `${Math.round(42 * scale)}px`, height: `${Math.round(42 * scale)}px` }}>
+              <Classic2DEggView
+                url={classicEggUrl}
+                alt={eggInfo.crestName || 'Digi-Egg'}
+                isHatching={isHatchAnim}
+                isCracking={Boolean(isCracking)}
+                lcdMode={lcdMode}
+              />
+            </div>
+          ) : usePixelEggAsset ? (
             <img
               src={`/assets/eggs/${resolvedEggId}.png`}
               alt={eggInfo.crestName || 'Digi-Egg'}
@@ -1341,10 +1364,53 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
   }
 
   // =========================================================================
-  // AUTHENTIC NEW SPRITE SHEET RENDERER (ALL DIGIMON SPECIES)
+  // CLASSIC 2D V-PET SPRITE RENDERER (2D Mode toggle OR 2D-exclusive Digimon)
   // =========================================================================
   const spriteLookupId = species.spriteId || species.id;
   const newConfig = getEffectiveSpriteConfig(spriteLookupId);
+  if (shouldUseClassic2DSprite(spriteArtMode, species.id, species.spriteId, Boolean(newConfig))) {
+    const classicEntry = resolveClassic2DSprite(species.id, species.spriteId);
+    if (classicEntry) {
+      const moodBubble = canShowMood && (activeNeed || (isMoodVisible && ambientMood)) ? (
+        <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div className="px-1.5 py-0.5 rounded-full bg-slate-950/90 border border-cyan-400/50 text-[10px] leading-none shadow">
+            {activeNeed === 'meat' ? '🍖' :
+             activeNeed === 'poop' ? '💩' :
+             activeNeed === 'zzz' ? '💤' :
+             activeNeed === 'needle' ? '💉' :
+             activeNeed === 'bandaid' ? '🩹' :
+             activeNeed === 'evo' ? '✨' :
+             activeNeed === 'fly' ? '🪰' :
+             activeNeed === 'sweat' ? '💦' :
+             ambientMood === 'heart' ? '💗' :
+             ambientMood === 'sweat' ? '💧' : '💬'}
+          </div>
+        </div>
+      ) : null;
+
+      return (
+        <Classic2DSpriteView
+          url={classicEntry.url}
+          kind={classicEntry.kind}
+          species={species}
+          activePose={activePose}
+          scale={scale}
+          facing={facing}
+          lcdMode={lcdMode}
+          auraId={auraId}
+          isOverclocked={isOverclocked}
+          microMood={microMood}
+          onClick={onClick}
+          className={className}
+          moodOverlay={moodBubble}
+        />
+      );
+    }
+  }
+
+  // =========================================================================
+  // AUTHENTIC NEW SPRITE SHEET RENDERER (ALL DIGIMON SPECIES)
+  // =========================================================================
   if (newConfig) {
     const poseFrames = resolvePoseFrames(newConfig, activePose);
     const currentFrame: SpriteFrame =

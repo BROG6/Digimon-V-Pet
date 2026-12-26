@@ -6889,27 +6889,6 @@ export default function App() {
     }
   }, [pet.roomWeather]);
 
-  const handleChangeRoomWeather = (nextWeather: RoomWeatherTheme) => {
-    const normalized = normalizeRoomWeather(nextWeather);
-    const spec = getRoomWeatherSpec(normalized);
-    const now = Date.now();
-    lastNotifiedWeatherRef.current = normalized;
-    setPet((prev) => {
-      const nextWeatherPet: PetState = {
-        ...prev,
-        roomWeather: normalized,
-        lastWeatherHappinessAt: now,
-        nextWeatherChangeAt: now + rollNextWeatherChangeIntervalMs(),
-        tamerProfile: {
-          ...(prev.tamerProfile || {}),
-          lastWeatherSeen: normalized,
-        },
-      };
-      return advancePartnerWish(nextWeatherPet, 'weather_enjoy', { weather: normalized }, now).nextPet;
-    });
-    showNotification(`${spec.icon} Room weather set to ${spec.label} (${spec.trainingEffectLabel})`);
-  };
-
   const handleCycleDayNight = () => {
     const order: DayNightPreference[] = ['auto', 'night', 'day'];
     const nextPref = order[(order.indexOf(dayNightPref) + 1) % order.length];
@@ -8959,7 +8938,6 @@ export default function App() {
         onUpdateFurniturePosition={handleUpdateFurniturePosition}
         onChangeTheme={handleChangeTheme}
         weather={normalizeRoomWeather(pet.roomWeather)}
-        onChangeWeather={handleChangeRoomWeather}
         isNightTime={isNightMode}
         dayNightPref={dayNightPref}
         onCycleDayNight={handleCycleDayNight}

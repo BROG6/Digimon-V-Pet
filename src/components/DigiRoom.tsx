@@ -38,8 +38,6 @@ import {
 } from '../utils/livingCompanion';
 import {
   FURNITURE_SYNERGY_SETS,
-  ROOM_WEATHER_ORDER,
-  ROOM_WEATHER_SPECS,
   canSpawnWeatherCrystal,
   getRoomFurnitureSynergies,
   getRoomWeatherSpec,
@@ -190,7 +188,6 @@ interface DigiRoomProps {
   onUpdateFurniturePosition?: (instanceId: string, x: number, y: number) => void;
   onChangeTheme: (themeId: string) => void;
   weather?: RoomWeatherTheme;
-  onChangeWeather?: (weather: RoomWeatherTheme) => void;
   isNightTime?: boolean;
   dayNightPref?: DayNightPreference;
   onCycleDayNight?: () => void;
@@ -583,7 +580,6 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   onUpdateFurniturePosition,
   onChangeTheme,
   weather,
-  onChangeWeather,
   isNightTime = false,
   dayNightPref = 'auto',
   onCycleDayNight,
@@ -1225,18 +1221,6 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
   };
   const activeWeather: RoomWeatherTheme = normalizeRoomWeather(weather ?? pet.roomWeather);
   const activeWeatherSpec = getRoomWeatherSpec(activeWeather);
-  const handleSelectWeather = (nextWeather: RoomWeatherTheme) => {
-    sound.playButton();
-    onChangeWeather?.(nextWeather);
-    const nextSpec = getRoomWeatherSpec(nextWeather);
-    setInteractMsg(`${nextSpec.icon} ${nextSpec.label} Weather: ${nextSpec.trainingEffectLabel}`);
-    setTimeout(() => setInteractMsg(null), 2800);
-  };
-  const cycleWeather = () => {
-    const idx = ROOM_WEATHER_ORDER.indexOf(activeWeather);
-    const nextWeather = ROOM_WEATHER_ORDER[(idx + 1) % ROOM_WEATHER_ORDER.length];
-    handleSelectWeather(nextWeather);
-  };
 
   const handleToggleRoomBall = () => {
     if (roomBall) {
@@ -2135,9 +2119,9 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-3xl bg-slate-900 border-2 border-emerald-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[95vh] overflow-y-auto"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Header: Back & X always pinned to opposite corners on phone screens */}
+        <div className="pb-3 border-b border-slate-800 space-y-2">
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => goBack(() => {
@@ -2145,137 +2129,146 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 setSelectedFurnitureId(null);
                 onClose();
               })}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-slate-300 hover:text-white cursor-pointer shrink-0"
               aria-label="Back"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <Home className="w-5 h-5 text-emerald-400 shrink-0 hidden sm:block" />
-            <div className="min-w-0">
-              <h3 className="font-chakra font-bold text-white text-lg truncate">
-                "MY ROOM" HABITAT &amp; DECOR
-              </h3>
-              <p className="text-slate-400 text-xs truncate">
-                Interactive sanctuary · Unlock themes &amp; decor by raising Tamer Rank
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
-            <button
-              onClick={cycleWeather}
-              className={`min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-full font-pixel text-[9px] border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${activeWeatherSpec.badgeClasses}`}
-              title="Toggle Room Weather (Sunny / Rainy / Snowy)"
-            >
-              {activeWeather === 'sunny' ? (
-                <Sun className="w-3.5 h-3.5 text-amber-300" />
-              ) : activeWeather === 'rainy' ? (
-                <CloudRain className="w-3.5 h-3.5 text-sky-300" />
-              ) : (
-                <Snowflake className="w-3.5 h-3.5 text-cyan-200" />
-              )}
-              <span>
-                {activeWeatherSpec.icon} {activeWeatherSpec.shortLabel}
-              </span>
-            </button>
-            {onCycleDayNight && (
-              <button
-                onClick={() => {
-                  sound.playButton();
-                  onCycleDayNight();
-                }}
-                className={`min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-full font-pixel text-[9px] border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                  isNightTime
-                    ? 'bg-indigo-950/90 border-indigo-400/60 text-indigo-200 hover:bg-indigo-900'
-                    : 'bg-amber-950/60 border-amber-400/50 text-amber-200 hover:bg-amber-900/60'
-                }`}
-                title="Cycle Day/Night Lighting (Auto / Night / Day)"
-              >
-                {isNightTime ? <Moon className="w-3.5 h-3.5 text-indigo-300" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
-                <span>
-                  {dayNightPref === 'auto'
-                    ? isNightTime
-                      ? 'AUTO: NIGHT'
-                      : 'AUTO: DAY'
-                    : dayNightPref === 'night'
-                    ? 'NIGHT'
-                    : 'DAY'}
-                </span>
-              </button>
-            )}
-            <button
-              onClick={handleToggleAmbient}
-              className={`min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-full font-pixel text-[9px] border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                !ambientMuted
-                  ? 'bg-emerald-950/75 border-emerald-400/50 text-emerald-200 hover:bg-emerald-900/70'
-                  : 'bg-slate-800/90 border-slate-700 text-slate-400 hover:text-slate-200'
-              }`}
-              title="Toggle Cozy Ambient Room Soundscape"
-            >
-              {ambientMuted ? (
-                <VolumeX className="w-3.5 h-3.5 text-slate-400" />
-              ) : (
-                <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
-              )}
-              <span>{ambientMuted ? 'AMBIENCE OFF' : 'AMBIENCE'}</span>
-            </button>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 rounded-full font-pixel text-xs text-amber-300 border border-slate-700 whitespace-nowrap shrink-0 tabular-nums">
-              <span>🪙</span>
-              <span>{pet.digiBits}</span>
+            <div className="flex-1 min-w-0 flex items-center justify-center gap-2 text-center">
+              <Home className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 shrink-0 hidden sm:block" />
+              <div className="min-w-0">
+                <h3 className="font-chakra font-bold text-white text-base sm:text-lg truncate leading-tight">
+                  &ldquo;MY ROOM&rdquo; HABITAT
+                </h3>
+                <p className="text-slate-400 text-[11px] truncate hidden sm:block">
+                  Interactive sanctuary · Unlock themes &amp; decor by raising Tamer Rank
+                </p>
+              </div>
             </div>
             <button
+              type="button"
               onClick={() => {
                 setIsEditRoomMode(false);
                 setSelectedFurnitureId(null);
                 onClose();
               }}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-slate-300 hover:text-white cursor-pointer shrink-0"
               aria-label="Close Room"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
+
+          {/* Utility Row: wraps cleanly on narrow phone screens */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+              <span
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-chakra font-semibold text-slate-300 whitespace-nowrap select-none"
+                title={`Current weather: ${activeWeatherSpec.label} (${activeWeatherSpec.trainingEffectLabel}). Shifts randomly on its own.`}
+              >
+                {activeWeather === 'sunny' ? (
+                  <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                ) : activeWeather === 'rainy' ? (
+                  <CloudRain className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                ) : (
+                  <Snowflake className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+                )}
+                <span>{activeWeatherSpec.label}</span>
+              </span>
+              {onCycleDayNight && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onCycleDayNight();
+                  }}
+                  className={`min-h-[38px] flex items-center gap-1.5 px-2.5 py-1 rounded-xl font-pixel text-[9px] border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                    isNightTime
+                      ? 'bg-indigo-950/90 border-indigo-400/60 text-indigo-200 hover:bg-indigo-900'
+                      : 'bg-amber-950/60 border-amber-400/50 text-amber-200 hover:bg-amber-900/60'
+                  }`}
+                  title="Cycle Day/Night Lighting (Auto / Night / Day)"
+                >
+                  {isNightTime ? <Moon className="w-3.5 h-3.5 text-indigo-300" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
+                  <span>
+                    {dayNightPref === 'auto'
+                      ? isNightTime
+                        ? 'AUTO: NIGHT'
+                        : 'AUTO: DAY'
+                      : dayNightPref === 'night'
+                      ? 'NIGHT'
+                      : 'DAY'}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleToggleAmbient}
+                className={`min-h-[38px] flex items-center gap-1.5 px-2.5 py-1 rounded-xl font-pixel text-[9px] border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                  !ambientMuted
+                    ? 'bg-emerald-950/75 border-emerald-400/50 text-emerald-200 hover:bg-emerald-900/70'
+                    : 'bg-slate-800/90 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+                title="Toggle Cozy Ambient Room Soundscape"
+              >
+                {ambientMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
+                )}
+                <span>{ambientMuted ? 'AUDIO OFF' : 'AUDIO'}</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-1 px-2.5 py-1 bg-slate-800/90 rounded-xl font-pixel text-[11px] text-amber-300 border border-slate-700 whitespace-nowrap shrink-0 tabular-nums">
+              <span>🪙</span>
+              <span>{pet.digiBits}</span>
+            </div>
+          </div>
         </div>
 
-        {/* Tab Navigation + Tamer Rank Pill */}
+        {/* Tab Navigation + Tamer Rank */}
         <div className="flex flex-wrap items-center justify-between gap-2 mt-3 mb-2">
-          <div className="flex items-center gap-2 font-pixel text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 font-pixel text-[10px] sm:text-xs">
             <button
+              type="button"
               onClick={() => setActiveTab('room')}
-              className={`px-3 py-2 rounded-xl transition-all cursor-pointer ${
+              className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'room'
                   ? 'bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/30'
                   : 'bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              VIEW ROOM
+              ROOM
             </button>
             <button
+              type="button"
               onClick={() => {
                 setIsEditRoomMode(false);
                 setSelectedFurnitureId(null);
                 setActiveTab('shop');
               }}
-              className={`px-3 py-2 rounded-xl transition-all cursor-pointer ${
+              className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'shop'
                   ? 'bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/30'
                   : 'bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              FURNITURE SHOP
+              FURNITURE
             </button>
             <button
+              type="button"
               onClick={() => {
                 setIsEditRoomMode(false);
                 setSelectedFurnitureId(null);
                 setActiveTab('themes');
               }}
-              className={`px-3 py-2 rounded-xl transition-all cursor-pointer ${
+              className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'themes'
                   ? 'bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/30'
                   : 'bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              ROOM THEMES
+              THEMES
             </button>
           </div>
 
@@ -2869,33 +2862,7 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 </div>
 
                 <div
-                  className="bg-slate-950/80 p-1 rounded-xl border border-slate-800 flex items-center gap-1"
-                  role="group"
-                  aria-label="Room Weather Theme"
-                >
-                  {ROOM_WEATHER_ORDER.map((wId) => {
-                    const spec = ROOM_WEATHER_SPECS[wId];
-                    const isActive = activeWeather === wId;
-                    return (
-                      <button
-                        key={wId}
-                        type="button"
-                        onClick={() => handleSelectWeather(wId)}
-                        title={`${spec.label}: ${spec.happinessEffectLabel} | ${spec.trainingEffectLabel}`}
-                        className={`min-h-[36px] px-2.5 py-1 rounded-lg font-chakra text-[11px] font-bold border transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                          isActive
-                            ? spec.activeButtonClasses
-                            : 'bg-slate-900/70 border-transparent text-slate-300 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <span>{spec.icon}</span>
-                        <span>{spec.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div
-                  className="bg-slate-950/80 p-1 rounded-xl border border-slate-800 flex items-center gap-1"
+                  className="bg-slate-950/80 p-1 rounded-xl border border-slate-800 flex flex-wrap items-center gap-1"
                   role="group"
                   aria-label="Room Toys"
                 >

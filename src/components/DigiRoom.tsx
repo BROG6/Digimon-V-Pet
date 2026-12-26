@@ -2219,10 +2219,12 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 <span>{ambientMuted ? 'AUDIO OFF' : 'AUDIO'}</span>
               </button>
             </div>
-            <div className="flex items-center gap-1 px-2.5 py-1 bg-slate-800/90 rounded-xl font-pixel text-[11px] text-amber-300 border border-slate-700 whitespace-nowrap shrink-0 tabular-nums">
-              <span>🪙</span>
-              <span>{pet.digiBits}</span>
-            </div>
+            {activeTab === 'shop' && (
+              <div className="flex items-center gap-1 px-2.5 py-1 bg-slate-800/90 rounded-xl font-pixel text-[11px] text-amber-300 border border-slate-700 whitespace-nowrap shrink-0 tabular-nums">
+                <span>🪙</span>
+                <span>{pet.digiBits}</span>
+              </div>
+            )}
           </div>
         </div>
 

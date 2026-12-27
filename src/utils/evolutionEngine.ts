@@ -1604,5 +1604,9 @@ export function buildNativeOverlayPayload(params: {
     playerLifestealPct: combatBonuses.lifestealPct || 0,
     playerBitsMult: combatBonuses.bitsMult || 1,
     invasionPoolJson: JSON.stringify(invasionPool),
+    recoverySmallStock: Math.max(0, Math.round(Number(pet.recoverySmallStock) || 0)),
+    recoveryMediumStock: Math.max(0, Math.round(Number(pet.recoveryMediumStock) || 0)),
+    recoveryLargeStock: Math.max(0, Math.round(Number(pet.recoveryLargeStock) || 0)),
+    recoveryMaxStock: Math.max(0, Math.round(Number(pet.recoveryMaxStock) || 0)),
   };
 }

@@ -344,6 +344,10 @@ public class OverlayPlugin extends Plugin {
         double playerLifestealPct = readDoubleOption(call, "playerLifestealPct", 0.0);
         double playerBitsMult = readDoubleOption(call, "playerBitsMult", 1.0);
         String invasionPoolJson = call.getString("invasionPoolJson", "[]");
+        int recoverySmallStock = readIntOption(call, "recoverySmallStock", -1);
+        int recoveryMediumStock = readIntOption(call, "recoveryMediumStock", -1);
+        int recoveryLargeStock = readIntOption(call, "recoveryLargeStock", -1);
+        int recoveryMaxStock = readIntOption(call, "recoveryMaxStock", -1);
 
         android.content.SharedPreferences syncPrefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
@@ -412,6 +416,30 @@ public class OverlayPlugin extends Plugin {
             vitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", 0) - pendingVit);
         } else {
             vitaminStock = Math.max(0, vitaminStock - pendingVit);
+        }
+        int pendingRecSmall = Math.max(0, syncPrefs.getInt("pendingRecoverySmallUsed", 0));
+        int pendingRecMed = Math.max(0, syncPrefs.getInt("pendingRecoveryMediumUsed", 0));
+        int pendingRecLarge = Math.max(0, syncPrefs.getInt("pendingRecoveryLargeUsed", 0));
+        int pendingRecMax = Math.max(0, syncPrefs.getInt("pendingRecoveryMaxUsed", 0));
+        if (recoverySmallStock < 0) {
+            recoverySmallStock = Math.max(0, syncPrefs.getInt("lastKnownRecoverySmallStock", 0) - pendingRecSmall);
+        } else {
+            recoverySmallStock = Math.max(0, recoverySmallStock - pendingRecSmall);
+        }
+        if (recoveryMediumStock < 0) {
+            recoveryMediumStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryMediumStock", 0) - pendingRecMed);
+        } else {
+            recoveryMediumStock = Math.max(0, recoveryMediumStock - pendingRecMed);
+        }
+        if (recoveryLargeStock < 0) {
+            recoveryLargeStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryLargeStock", 0) - pendingRecLarge);
+        } else {
+            recoveryLargeStock = Math.max(0, recoveryLargeStock - pendingRecLarge);
+        }
+        if (recoveryMaxStock < 0) {
+            recoveryMaxStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryMaxStock", 0) - pendingRecMax);
+        } else {
+            recoveryMaxStock = Math.max(0, recoveryMaxStock - pendingRecMax);
         }
 
         int totalPendingFood = pendingMeat + pendingSirloin + pendingMushroom + pendingBerry
@@ -495,6 +523,10 @@ public class OverlayPlugin extends Plugin {
             .putInt("lastKnownFishStock", fishStock)
             .putString("activeFoodKind", lastFedFood)
             .putInt("lastKnownVitStock", vitaminStock)
+            .putInt("lastKnownRecoverySmallStock", recoverySmallStock)
+            .putInt("lastKnownRecoveryMediumStock", recoveryMediumStock)
+            .putInt("lastKnownRecoveryLargeStock", recoveryLargeStock)
+            .putInt("lastKnownRecoveryMaxStock", recoveryMaxStock)
             .putString("lastKnownVitHistoryJson", mergedVitHistoryJson)
             .putString("petStage", stage != null ? stage : "rookie")
             .putBoolean("isPetFrozen", isFrozen != null ? isFrozen : false)
@@ -602,6 +634,10 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("playerLifestealPct", (float) playerLifestealPct);
         serviceIntent.putExtra("playerBitsMult", (float) playerBitsMult);
         serviceIntent.putExtra("invasionPoolJson", invasionPoolJson != null ? invasionPoolJson : "[]");
+        serviceIntent.putExtra("recoverySmallStock", recoverySmallStock);
+        serviceIntent.putExtra("recoveryMediumStock", recoveryMediumStock);
+        serviceIntent.putExtra("recoveryLargeStock", recoveryLargeStock);
+        serviceIntent.putExtra("recoveryMaxStock", recoveryMaxStock);
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -720,6 +756,10 @@ public class OverlayPlugin extends Plugin {
         boolean hasChat = pendingUserChatJson != null && !pendingUserChatJson.isEmpty();
         String pendingInvasionsJson = prefs.getString("pendingInvasionsJson", "[]");
         boolean hasInvasions = pendingInvasionsJson != null && !pendingInvasionsJson.isEmpty() && !"[]".equals(pendingInvasionsJson);
+        int recoverySmallUsed = prefs.getInt("pendingRecoverySmallUsed", 0);
+        int recoveryMediumUsed = prefs.getInt("pendingRecoveryMediumUsed", 0);
+        int recoveryLargeUsed = prefs.getInt("pendingRecoveryLargeUsed", 0);
+        int recoveryMaxUsed = prefs.getInt("pendingRecoveryMaxUsed", 0);
         if (
             meatUsed != 0 ||
             sirloinUsed != 0 ||
@@ -741,7 +781,11 @@ public class OverlayPlugin extends Plugin {
             poopCleanCount != 0 ||
             lastPoopCleanedAtMs != 0L ||
             hasChat ||
-            hasInvasions
+            hasInvasions ||
+            recoverySmallUsed != 0 ||
+            recoveryMediumUsed != 0 ||
+            recoveryLargeUsed != 0 ||
+            recoveryMaxUsed != 0
         ) {
             prefs.edit()
                 .remove("pendingMeatUsed")
@@ -766,6 +810,10 @@ public class OverlayPlugin extends Plugin {
                 .remove("lastOverlayPoopCleanAtMs")
                 .remove("pendingUserChatJson")
                 .remove("pendingInvasionsJson")
+                .remove("pendingRecoverySmallUsed")
+                .remove("pendingRecoveryMediumUsed")
+                .remove("pendingRecoveryLargeUsed")
+                .remove("pendingRecoveryMaxUsed")
                 .apply();
         }
         JSObject ret = new JSObject();
@@ -790,6 +838,10 @@ public class OverlayPlugin extends Plugin {
         ret.put("lastPoopCleanedAtMs", lastPoopCleanedAtMs);
         ret.put("pendingUserMessagesJson", hasChat ? pendingUserChatJson : "[]");
         ret.put("pendingInvasionsJson", hasInvasions ? pendingInvasionsJson : "[]");
+        ret.put("recoverySmallUsed", recoverySmallUsed);
+        ret.put("recoveryMediumUsed", recoveryMediumUsed);
+        ret.put("recoveryLargeUsed", recoveryLargeUsed);
+        ret.put("recoveryMaxUsed", recoveryMaxUsed);
         call.resolve(ret);
     }
 

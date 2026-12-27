@@ -2176,6 +2176,12 @@ export default function App() {
         const hasPoopCleaned = poopCleanCount > 0;
         const ballPlays = Math.max(0, care.ballPlayCount || 0);
         const rubs = Math.max(0, care.rubCount || 0);
+        const usedRecSmallCfg = Math.max(0, care.recoverySmallUsed || 0);
+        const usedRecMedCfg = Math.max(0, care.recoveryMediumUsed || 0);
+        const usedRecLargeCfg = Math.max(0, care.recoveryLargeUsed || 0);
+        const usedRecMaxCfg = Math.max(0, care.recoveryMaxUsed || 0);
+        const hasRecDelta =
+          usedRecSmallCfg > 0 || usedRecMedCfg > 0 || usedRecLargeCfg > 0 || usedRecMaxCfg > 0;
         const hasCareDelta =
           care.meatUsed > 0 ||
           care.sirloinUsed > 0 ||
@@ -2190,7 +2196,8 @@ export default function App() {
           care.praiseCount > 0 ||
           ballPlays > 0 ||
           rubs > 0 ||
-          hasPoopCleaned;
+          hasPoopCleaned ||
+          hasRecDelta;
         const hasChatMsgs = care.pendingUserMessages && care.pendingUserMessages.length > 0;
         if (hasCareDelta || hasChatMsgs) {
           const now = Date.now();
@@ -2296,6 +2303,35 @@ export default function App() {
             }
             const vitHealCount = Math.max(reactVitHealCount, Math.max(0, care.vitHealCount || 0));
 
+            if (hasRecDelta) {
+              const recSpecies = DIGIMON_DATABASE[working.currentSpeciesId];
+              const recMaxHp = getEffectiveBattleStats(working, recSpecies).maxHp;
+              let recCurHp = getEffectivePetCurrentHp(working, recMaxHp);
+              const uSmall = Math.min(working.recoverySmallStock ?? 0, usedRecSmallCfg);
+              const uMed = Math.min(working.recoveryMediumStock ?? 0, usedRecMedCfg);
+              const uLarge = Math.min(working.recoveryLargeStock ?? 0, usedRecLargeCfg);
+              const uMax = Math.min(working.recoveryMaxStock ?? 0, usedRecMaxCfg);
+              const healTotal =
+                uSmall * getHealAmountForTier('recovery_small', recMaxHp) +
+                uMed * getHealAmountForTier('recovery_medium', recMaxHp) +
+                uLarge * getHealAmountForTier('recovery_large', recMaxHp) +
+                uMax * getHealAmountForTier('recovery_max', recMaxHp);
+              if (uSmall + uMed + uLarge + uMax > 0) {
+                recCurHp = Math.min(recMaxHp, recCurHp + healTotal);
+                working = {
+                  ...working,
+                  recoverySmallStock: Math.max(0, (working.recoverySmallStock ?? 0) - uSmall),
+                  recoveryMediumStock: Math.max(0, (working.recoveryMediumStock ?? 0) - uMed),
+                  recoveryLargeStock: Math.max(0, (working.recoveryLargeStock ?? 0) - uLarge),
+                  recoveryMaxStock: Math.max(0, (working.recoveryMaxStock ?? 0) - uMax),
+                  currentHp: recCurHp,
+                  lastHpRegenAt: now,
+                  isSick: uMax > 0 ? false : working.isSick,
+                  sickSince: uMax > 0 ? undefined : working.sickSince,
+                };
+              }
+            }
+
             const bondDelta =
               praises * 4 +
               rubs * 3 +
@@ -2354,6 +2390,30 @@ export default function App() {
           for (const inv of care.pendingInvasions) {
             handleFloatInvasionCompleteRef.current(inv as FloatInvasionResult);
           }
+        }
+        // Apply emergency recovery disks AFTER invasion results if both occurred in the same batch
+        if (hasRecDelta) {
+          const nowRec = Date.now();
+          setPet((prev) => {
+            if (prev.stage === 'egg' || prev.isDead) return prev;
+            const recSpecies = DIGIMON_DATABASE[prev.currentSpeciesId];
+            const recMaxHp = getEffectiveBattleStats(prev, recSpecies).maxHp;
+            const recCurHp = getEffectivePetCurrentHp(prev, recMaxHp);
+            if (recCurHp > 0) return prev;
+            const healFloor =
+              usedRecMaxCfg > 0
+                ? getHealAmountForTier('recovery_max', recMaxHp)
+                : usedRecLargeCfg > 0
+                  ? getHealAmountForTier('recovery_large', recMaxHp)
+                  : usedRecMedCfg > 0
+                    ? getHealAmountForTier('recovery_medium', recMaxHp)
+                    : getHealAmountForTier('recovery_small', recMaxHp);
+            return {
+              ...prev,
+              currentHp: Math.min(recMaxHp, Math.max(recCurHp, healFloor)),
+              lastHpRegenAt: nowRec,
+            };
+          });
         }
       } finally {
         isPulling = false;
@@ -3575,7 +3635,7 @@ export default function App() {
       showNotification(
         result.won
           ? `⚔️ Repelled wild ${result.enemyName}! +${result.bitsDelta} Bits${result.dataShardsGain ? ` · +${result.dataShardsGain} Shard` : ''} · HP ${result.remainingHp}/${result.maxHp}`
-          : `💥 Knocked down by invading ${result.enemyName}! HP ${result.remainingHp}/${result.maxHp}`
+          : `💫 Unconscious after battle vs ${result.enemyName}! Open your partner screen or use a Recovery Disk to revive them.`
       );
     }
   };
@@ -9150,6 +9210,7 @@ export default function App() {
         onFeedMeat={handleFeedMeat}
         onFeedFood={handleFeedFood}
         onGiveVitamin={handleGiveVitamin}
+        onUseRecoveryItem={handleUseRecoveryItem}
         onCleanPoop={handleCleanPoop}
         onPet={handlePetDigimon}
         onOpenRoom={handleOpenRoom}

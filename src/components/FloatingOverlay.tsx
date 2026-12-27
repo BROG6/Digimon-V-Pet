@@ -22,7 +22,12 @@ import {
   getStageOrderIndex,
   pickColosseumCpuOpponent,
 } from '../utils/battleMechanics';
-import { getEffectivePetCurrentHp } from '../utils/carePacing';
+import {
+  getEffectivePetCurrentHp,
+  getRecoveryStockCount,
+  HEAL_ITEM_ORDER,
+  HealItemTier,
+} from '../utils/carePacing';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import { DigimonSprite } from './DigimonSprite';
 import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from '../utils/classic2dSprites';
@@ -171,6 +176,7 @@ interface FloatingOverlayProps {
   onFeedMeat: () => void;
   onFeedFood?: (food: FoodKind) => { ok: boolean; refused?: boolean } | boolean | void;
   onGiveVitamin: () => { ok: boolean; overused?: boolean } | void;
+  onUseRecoveryItem?: (tier: HealItemTier, opts?: { inBattle?: boolean }) => boolean;
   onCleanPoop: () => void;
   onPet: () => void;
   onForageReward?: (reward: 'meat' | 'friends') => void;
@@ -284,11 +290,13 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   onFeedMeat,
   onFeedFood,
   onGiveVitamin,
+  onUseRecoveryItem,
   onCleanPoop,
   onPet,
   onForageReward,
   onOpenRoom,
   onOpenColosseum,
+  onOpenDigivice,
   onOpenTraining: _onOpenTraining,
   onOpenNativePip,
   onUpdatePlayerName,
@@ -373,6 +381,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     rotation: number;
   } | null>(null);
   const [floatInvasion, setFloatInvasion] = useState<FloatInvasionState | null>(null);
+  const [unconsciousAfterLoss, setUnconsciousAfterLoss] = useState<boolean>(false);
 
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isChatInputOpen, setIsChatInputOpen] = useState<boolean>(false);
@@ -500,18 +509,47 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   onVisitorGiftRef.current = onVisitorGift;
   const isFlying = isFlyingSpecies(species);
   const isPetSleeping = Boolean(pet.isSleeping || pet.lightsOff);
+  const petCurrentEffectiveHp =
+    pet.stage !== 'egg' && !pet.isDead && !pet.isFrozen
+      ? getEffectivePetCurrentHp(pet, getEffectiveBattleStats(pet, species).maxHp)
+      : 1;
+  const isUnconscious =
+    pet.stage !== 'egg' && !pet.isDead && !pet.isFrozen && (unconsciousAfterLoss || petCurrentEffectiveHp <= 0);
+  const nextEmergencyTier: HealItemTier | null =
+    HEAL_ITEM_ORDER.find((t) => getRecoveryStockCount(pet, t) > 0) ?? null;
+  const totalRecoveryDiskCount = HEAL_ITEM_ORDER.reduce(
+    (sum, t) => sum + getRecoveryStockCount(pet, t),
+    0
+  );
+
+  useEffect(() => {
+    if (petCurrentEffectiveHp > 0 && unconsciousAfterLoss) {
+      setUnconsciousAfterLoss(false);
+    }
+  }, [petCurrentEffectiveHp, unconsciousAfterLoss]);
+
+  useEffect(() => {
+    if (isUnconscious && !floatInvasionRef.current) {
+      setCurrentAction('sick');
+    }
+  }, [isUnconscious]);
+
+  const isUnconsciousRef = useRef<boolean>(isUnconscious);
+  isUnconsciousRef.current = isUnconscious;
 
   const petVitalsRef = useRef({
     hunger: pet.hunger,
     happiness: pet.happiness,
     isSick: pet.isSick,
     isSleeping: isPetSleeping,
+    isUnconscious,
   });
   petVitalsRef.current = {
     hunger: pet.hunger,
     happiness: pet.happiness,
     isSick: pet.isSick,
     isSleeping: isPetSleeping,
+    isUnconscious,
   };
 
   const onForageRewardRef = useRef(onForageReward);
@@ -966,6 +1004,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         isMenuOpenRef.current ||
         isChatInputOpen ||
         petVitalsRef.current.isSleeping ||
+        isUnconsciousRef.current ||
         Boolean(floatInvasionRef.current) ||
         Date.now() < eatLockUntilRef.current
       ) {
@@ -1426,6 +1465,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         isMenuOpenRef.current ||
         isChatInputOpen ||
         isOffScreenHidden ||
+        isUnconsciousRef.current ||
         Boolean(floatInvasionRef.current) ||
         Date.now() < eatLockUntilRef.current
       ) {
@@ -1859,17 +1899,26 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         } else {
           sound.playFaint();
           triggerHaptic('heavy');
+          setUnconsciousAfterLoss(true);
           setCurrentAction('sick');
           triggerFloatMicroMood('annoyed', 2800);
           showShortSpeech(
-            `Knocked down by ${prev.enemyName}... Heal HP! (0/${prev.playerMaxHp})`,
-            4000
+            `Unconscious! Open the app or double-tap for an emergency Med disk. (0/${prev.playerMaxHp})`,
+            5200
           );
         }
 
         clearAfterTimer = window.setTimeout(() => {
           setFloatInvasion((cur) => (cur && cur.id === invId ? null : cur));
-          setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+          setCurrentAction(
+            !playerWon || isUnconsciousRef.current
+              ? 'sick'
+              : petVitalsRef.current.isSleeping
+                ? 'sleep'
+                : petVitalsRef.current.isSick
+                  ? 'sick'
+                  : 'idle'
+          );
         }, 3400);
 
         setFloatInvasion({
@@ -2428,6 +2477,17 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           return;
         }
 
+        if (isUnconsciousRef.current) {
+          sound.playAlert();
+          showShortSpeech(
+            totalRecoveryDiskCount > 0
+              ? '💫 Unconscious... Open the app or double-tap for an emergency Med!'
+              : '💫 Unconscious... No Recovery Disks! Open the app to check on them.',
+            3800
+          );
+          return;
+        }
+
         sound.playChirp();
         if (!speechBubble) {
           triggerSpeech();
@@ -2511,6 +2571,28 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : (wasOverused || petVitalsRef.current.isSick) ? 'sick' : 'idle');
       }, 1000);
     }, 1500);
+  };
+
+  const handleUseEmergencyMed = () => {
+    if (!nextEmergencyTier || !onUseRecoveryItem) {
+      sound.playAlert();
+      showShortSpeech('No Recovery Disks left! Tap Open App to heal them.', 3600);
+      return;
+    }
+    const ok = onUseRecoveryItem(nextEmergencyTier);
+    if (!ok) {
+      sound.playAlert();
+      return;
+    }
+    setUnconsciousAfterLoss(false);
+    setIsMenuOpen(false);
+    sound.playVictory();
+    triggerHaptic('success');
+    setCurrentAction('happy');
+    showShortSpeech('Back on my feet! Thanks for the emergency Med! ♥', 3200);
+    setTimeout(() => {
+      setCurrentAction(petVitalsRef.current.isSleeping ? 'sleep' : petVitalsRef.current.isSick ? 'sick' : 'idle');
+    }, 1400);
   };
 
   const toggleSound = () => {
@@ -3449,7 +3531,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             isEvolvingFlash ? 'scale-125 brightness-150 drop-shadow-[0_0_16px_rgba(250,204,21,0.95)]' : ''
           } ${floatInvasion?.playerLunging ? 'translate-x-4' : ''} ${
             floatInvasion?.playerHurtFlash ? 'brightness-200 scale-95' : ''
-          }`}
+          } ${isUnconscious && !floatInvasion ? 'opacity-75 grayscale-[0.55] -rotate-12 translate-y-1' : ''}`}
         >
           <AnimatePresence>
             {isEvolvingFlash && (
@@ -3513,6 +3595,11 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
             onClick={handleSpriteClick}
           />
+          {isUnconscious && !floatInvasion && (
+            <div className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-30 rounded-full border border-rose-400/90 bg-rose-950/95 px-2 py-0.5 text-[8px] font-pixel font-bold tracking-wider text-rose-200 shadow-lg whitespace-nowrap animate-pulse">
+              KO · MED
+            </div>
+          )}
         </div>
 
         {/* Tap-to-Assist Control During Float Invasion */}
@@ -3560,48 +3647,85 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.85, y: 6 }}
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 bg-slate-950/95 backdrop-blur-md border border-cyan-500/40 rounded-2xl p-1.5 shadow-2xl grid grid-cols-4 gap-1 z-50 text-slate-100 w-max pointer-events-auto"
+              className={`absolute top-full mt-1.5 left-1/2 -translate-x-1/2 bg-slate-950/95 backdrop-blur-md border rounded-2xl p-1.5 shadow-2xl gap-1 z-50 text-slate-100 w-max pointer-events-auto ${
+                isUnconscious
+                  ? 'border-rose-500/70 grid grid-cols-2'
+                  : 'border-cyan-500/40 grid grid-cols-4'
+              }`}
             >
-              <button
-                onClick={handleFeedActiveFood}
-                className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-slate-800/85 hover:bg-amber-500/30 text-amber-300 border border-amber-500/35 transition-transform active:scale-90 cursor-pointer min-w-[52px]"
-                title={`Feed ${FOOD_LABELS[activeFood]} (${activeFoodStock})`}
-              >
-                {renderFoodIcon(activeFood, 'w-4 h-4')}
-                <span className="text-[8px] font-pixel mt-0.5">{activeFoodShort} {activeFoodStock}</span>
-              </button>
+              {isUnconscious ? (
+                <>
+                  <button
+                    onClick={handleUseEmergencyMed}
+                    className={`flex flex-col items-center justify-center px-3 py-1.5 rounded-xl border transition-transform active:scale-90 cursor-pointer min-w-[74px] ${
+                      nextEmergencyTier
+                        ? 'bg-emerald-950/90 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/50'
+                        : 'bg-slate-800/80 text-slate-400 border-slate-600/50'
+                    }`}
+                    title={nextEmergencyTier ? `Use Emergency Recovery Disk (${totalRecoveryDiskCount} left)` : 'No Recovery Disks in bag'}
+                  >
+                    <Shield className="w-4 h-4" />
+                    <span className="text-[8px] font-pixel mt-0.5">
+                      MED {totalRecoveryDiskCount}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      sound.playButton();
+                      onOpenDigivice();
+                    }}
+                    className="flex flex-col items-center justify-center px-3 py-1.5 rounded-xl bg-rose-950/85 hover:bg-rose-500/30 text-rose-200 border border-rose-500/50 transition-transform active:scale-90 cursor-pointer min-w-[74px]"
+                    title="Open Digivice to check on partner"
+                  >
+                    <Smartphone className="w-4 h-4 text-rose-300" />
+                    <span className="text-[8px] font-pixel mt-0.5">OPEN APP</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={handleFeedActiveFood}
+                    className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-slate-800/85 hover:bg-amber-500/30 text-amber-300 border border-amber-500/35 transition-transform active:scale-90 cursor-pointer min-w-[52px]"
+                    title={`Feed ${FOOD_LABELS[activeFood]} (${activeFoodStock})`}
+                  >
+                    {renderFoodIcon(activeFood, 'w-4 h-4')}
+                    <span className="text-[8px] font-pixel mt-0.5">{activeFoodShort} {activeFoodStock}</span>
+                  </button>
 
-              <button
-                onClick={handleGiveVitamin}
-                className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-slate-800/85 hover:bg-purple-500/30 text-purple-300 border border-purple-500/35 transition-transform active:scale-90 cursor-pointer min-w-[52px]"
-                title={`Give Vitamin (${pet.vitaminStock})`}
-              >
-                <PixelVitaminIcon className="w-4 h-4" />
-                <span className="text-[8px] font-pixel mt-0.5">VIT {pet.vitaminStock}</span>
-              </button>
+                  <button
+                    onClick={handleGiveVitamin}
+                    className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-slate-800/85 hover:bg-purple-500/30 text-purple-300 border border-purple-500/35 transition-transform active:scale-90 cursor-pointer min-w-[52px]"
+                    title={`Give Vitamin (${pet.vitaminStock})`}
+                  >
+                    <PixelVitaminIcon className="w-4 h-4" />
+                    <span className="text-[8px] font-pixel mt-0.5">VIT {pet.vitaminStock}</span>
+                  </button>
 
-              <button
-                onClick={handlePetDigimon}
-                className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-slate-800/85 hover:bg-rose-500/30 text-rose-300 border border-rose-500/35 transition-transform active:scale-90 cursor-pointer min-w-[46px]"
-                title="Praise Digimon"
-              >
-                <Heart className="w-4 h-4 text-rose-400 fill-rose-400" />
-                <span className="text-[8px] font-pixel mt-0.5">PRAISE</span>
-              </button>
+                  <button
+                    onClick={handlePetDigimon}
+                    className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-slate-800/85 hover:bg-rose-500/30 text-rose-300 border border-rose-500/35 transition-transform active:scale-90 cursor-pointer min-w-[46px]"
+                    title="Praise Digimon"
+                  >
+                    <Heart className="w-4 h-4 text-rose-400 fill-rose-400" />
+                    <span className="text-[8px] font-pixel mt-0.5">PRAISE</span>
+                  </button>
 
-              <button
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  unlockVoiceAudio();
-                  setIsChatInputOpen(true);
-                  sound.playButton();
-                }}
-                className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 transition-transform active:scale-90 cursor-pointer min-w-[46px]"
-                title="Chat with Digimon"
-              >
-                <MessageSquare className="w-4 h-4 text-cyan-400" />
-                <span className="text-[8px] font-pixel mt-0.5">CHAT</span>
-              </button>
+                  <button
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      unlockVoiceAudio();
+                      setIsChatInputOpen(true);
+                      sound.playButton();
+                    }}
+                    className="flex flex-col items-center justify-center px-2 py-1.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 transition-transform active:scale-90 cursor-pointer min-w-[46px]"
+                    title="Chat with Digimon"
+                  >
+                    <MessageSquare className="w-4 h-4 text-cyan-400" />
+                    <span className="text-[8px] font-pixel mt-0.5">CHAT</span>
+                  </button>
+                </>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

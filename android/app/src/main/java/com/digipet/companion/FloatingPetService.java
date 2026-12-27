@@ -162,6 +162,13 @@ public class FloatingPetService extends Service {
     private WindowManager.LayoutParams hudStatsParams;
     private LinearLayout hudButtonsContainer;
     private WindowManager.LayoutParams hudButtonsParams;
+    private LinearLayout hudMeatBtn;
+    private LinearLayout hudVitBtn;
+    private LinearLayout hudPraiseBtn;
+    private LinearLayout hudChatBtn;
+    private LinearLayout hudMedBtn;
+    private LinearLayout hudOpenAppBtn;
+    private TextView hudMedLabel;
     private TextView hudFoodIconLabel;
     private TextView hudMeatLabel;
     private TextView hudVitLabel;
@@ -297,6 +304,7 @@ public class FloatingPetService extends Service {
     private boolean isPetSick = false;
     private boolean isPetSleepy = false;
     private boolean isPetInjured = false;
+    private boolean isPetUnconscious = false;
     private boolean isCanEvolve = false;
     private int petStrength = 50;
     private int petWeight = 20;
@@ -314,6 +322,10 @@ public class FloatingPetService extends Service {
     private int petFishStock = 0;
     private String activeFoodKind = "meat";
     private int petVitaminStock = 0;
+    private int petRecoverySmallStock = 0;
+    private int petRecoveryMediumStock = 0;
+    private int petRecoveryLargeStock = 0;
+    private int petRecoveryMaxStock = 0;
     private String petStage = "rookie";
     private boolean isPetFrozen = false;
     private long hungerHeartMs = 3600000L;
@@ -1356,6 +1368,10 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("playerLifestealPct")) ed.putFloat("savedInvPlayerLifestealPct", intent.getFloatExtra("playerLifestealPct", 0f));
         if (intent.hasExtra("playerBitsMult")) ed.putFloat("savedInvPlayerBitsMult", intent.getFloatExtra("playerBitsMult", 1f));
         if (intent.hasExtra("invasionPoolJson")) ed.putString("savedInvasionPoolJson", intent.getStringExtra("invasionPoolJson"));
+        if (intent.hasExtra("recoverySmallStock")) ed.putInt("lastKnownRecoverySmallStock", Math.max(0, intent.getIntExtra("recoverySmallStock", 0)));
+        if (intent.hasExtra("recoveryMediumStock")) ed.putInt("lastKnownRecoveryMediumStock", Math.max(0, intent.getIntExtra("recoveryMediumStock", 0)));
+        if (intent.hasExtra("recoveryLargeStock")) ed.putInt("lastKnownRecoveryLargeStock", Math.max(0, intent.getIntExtra("recoveryLargeStock", 0)));
+        if (intent.hasExtra("recoveryMaxStock")) ed.putInt("lastKnownRecoveryMaxStock", Math.max(0, intent.getIntExtra("recoveryMaxStock", 0)));
         ed.apply();
     }
 
@@ -1612,8 +1628,18 @@ public class FloatingPetService extends Service {
             petFishStock = Math.max(0, syncPrefs.getInt("lastKnownFishStock", petFishStock) - pendingFish);
             activeFoodKind = normalizeFoodKind(syncPrefs.getString("activeFoodKind", activeFoodKind));
             petVitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", petVitaminStock) - pendingVit);
+            petRecoverySmallStock = Math.max(0, syncPrefs.getInt("lastKnownRecoverySmallStock", petRecoverySmallStock) - Math.max(0, syncPrefs.getInt("pendingRecoverySmallUsed", 0)));
+            petRecoveryMediumStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryMediumStock", petRecoveryMediumStock) - Math.max(0, syncPrefs.getInt("pendingRecoveryMediumUsed", 0)));
+            petRecoveryLargeStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryLargeStock", petRecoveryLargeStock) - Math.max(0, syncPrefs.getInt("pendingRecoveryLargeUsed", 0)));
+            petRecoveryMaxStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryMaxStock", petRecoveryMaxStock) - Math.max(0, syncPrefs.getInt("pendingRecoveryMaxUsed", 0)));
             petStage = syncPrefs.getString("petStage", petStage);
             isPetFrozen = syncPrefs.getBoolean("isPetFrozen", isPetFrozen);
+            invPlayerMaxHp = Math.max(0, syncPrefs.getInt("savedInvPlayerMaxHp", invPlayerMaxHp));
+            if (syncPrefs.contains("savedInvPlayerHp")) {
+                invPlayerHp = Math.max(0, syncPrefs.getInt("savedInvPlayerHp", invPlayerHp));
+            }
+            isPetUnconscious = !"egg".equalsIgnoreCase(petStage) && !isPetFrozen
+                && (syncPrefs.getBoolean("savedIsUnconscious", false) || (invPlayerMaxHp > 0 && invPlayerHp <= 0));
             hungerHeartMs = syncPrefs.getLong("hungerHeartMs", hungerHeartMs);
             lastHungerDropAtMs = syncPrefs.getLong("lastHungerDropAtMs", nowMs);
             poopIntervalMs = syncPrefs.getLong("poopIntervalMs", poopIntervalMs);
@@ -1735,6 +1761,30 @@ public class FloatingPetService extends Service {
         } else {
             petVitaminStock = Math.max(0, syncPrefs.getInt("lastKnownVitStock", petVitaminStock) - pendingVit);
         }
+        int pendingRecSmall = Math.max(0, syncPrefs.getInt("pendingRecoverySmallUsed", 0));
+        int pendingRecMed = Math.max(0, syncPrefs.getInt("pendingRecoveryMediumUsed", 0));
+        int pendingRecLarge = Math.max(0, syncPrefs.getInt("pendingRecoveryLargeUsed", 0));
+        int pendingRecMax = Math.max(0, syncPrefs.getInt("pendingRecoveryMaxUsed", 0));
+        if (intent.hasExtra("recoverySmallStock")) {
+            petRecoverySmallStock = Math.max(0, intent.getIntExtra("recoverySmallStock", petRecoverySmallStock) - pendingRecSmall);
+        } else {
+            petRecoverySmallStock = Math.max(0, syncPrefs.getInt("lastKnownRecoverySmallStock", petRecoverySmallStock) - pendingRecSmall);
+        }
+        if (intent.hasExtra("recoveryMediumStock")) {
+            petRecoveryMediumStock = Math.max(0, intent.getIntExtra("recoveryMediumStock", petRecoveryMediumStock) - pendingRecMed);
+        } else {
+            petRecoveryMediumStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryMediumStock", petRecoveryMediumStock) - pendingRecMed);
+        }
+        if (intent.hasExtra("recoveryLargeStock")) {
+            petRecoveryLargeStock = Math.max(0, intent.getIntExtra("recoveryLargeStock", petRecoveryLargeStock) - pendingRecLarge);
+        } else {
+            petRecoveryLargeStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryLargeStock", petRecoveryLargeStock) - pendingRecLarge);
+        }
+        if (intent.hasExtra("recoveryMaxStock")) {
+            petRecoveryMaxStock = Math.max(0, intent.getIntExtra("recoveryMaxStock", petRecoveryMaxStock) - pendingRecMax);
+        } else {
+            petRecoveryMaxStock = Math.max(0, syncPrefs.getInt("lastKnownRecoveryMaxStock", petRecoveryMaxStock) - pendingRecMax);
+        }
         int totalPendingFood = pendingMeat + pendingSirloin + pendingMushroom + pendingBerry
             + pendingCarrot + pendingBroccoli + pendingBanana + pendingMelon + pendingFish;
         if (totalPendingFood > 0) {
@@ -1852,10 +1902,14 @@ public class FloatingPetService extends Service {
         }
         if (intent.hasExtra("playerHp") && intent.getIntExtra("playerMaxHp", 0) > 0) {
             invPlayerHp = Math.max(0, Math.min(invPlayerMaxHp, intent.getIntExtra("playerHp", invPlayerMaxHp)));
+            isPetUnconscious = !"egg".equalsIgnoreCase(petStage) && !isPetFrozen && invPlayerMaxHp > 0 && invPlayerHp <= 0;
+            syncPrefs.edit().putBoolean("savedIsUnconscious", isPetUnconscious).putInt("savedInvPlayerHp", invPlayerHp).apply();
         } else if (syncPrefs.contains("savedInvPlayerHp")) {
             invPlayerHp = Math.max(0, Math.min(invPlayerMaxHp, syncPrefs.getInt("savedInvPlayerHp", invPlayerMaxHp)));
+            isPetUnconscious = !"egg".equalsIgnoreCase(petStage) && !isPetFrozen && (syncPrefs.getBoolean("savedIsUnconscious", false) || (invPlayerMaxHp > 0 && invPlayerHp <= 0));
         } else if (invPlayerHp <= 0 && invPlayerMaxHp > 0) {
             invPlayerHp = invPlayerMaxHp;
+            isPetUnconscious = false;
         }
         int incOff = intent.getIntExtra("playerOffense", syncPrefs.getInt("savedInvPlayerOffense", 0));
         if (incOff > 0) invPlayerOffense = incOff;
@@ -3322,10 +3376,10 @@ public class FloatingPetService extends Service {
             }
         });
 
-        LinearLayout meatBtn = createHudActionButton("🍖", "MEAT", 0xFFFDBA74, 0xFFEA580C, true);
-        hudFoodIconLabel = (TextView) meatBtn.getChildAt(0);
-        hudMeatLabel = (TextView) meatBtn.getChildAt(1);
-        meatBtn.setOnClickListener(new View.OnClickListener() {
+        hudMeatBtn = createHudActionButton("🍖", "MEAT", 0xFFFDBA74, 0xFFEA580C, true);
+        hudFoodIconLabel = (TextView) hudMeatBtn.getChildAt(0);
+        hudMeatLabel = (TextView) hudMeatBtn.getChildAt(1);
+        hudMeatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -3333,9 +3387,9 @@ public class FloatingPetService extends Service {
             }
         });
 
-        LinearLayout vitBtn = createHudActionButton("💊", "VIT", 0xFF7DD3FC, 0xFF0284C7, false);
-        hudVitLabel = (TextView) vitBtn.getChildAt(1);
-        vitBtn.setOnClickListener(new View.OnClickListener() {
+        hudVitBtn = createHudActionButton("💊", "VIT", 0xFF7DD3FC, 0xFF0284C7, false);
+        hudVitLabel = (TextView) hudVitBtn.getChildAt(1);
+        hudVitBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -3343,8 +3397,8 @@ public class FloatingPetService extends Service {
             }
         });
 
-        LinearLayout praiseBtn = createHudActionButton("💖", "PRAISE", 0xFFFDA4AF, 0xFFE11D48, false);
-        praiseBtn.setOnClickListener(new View.OnClickListener() {
+        hudPraiseBtn = createHudActionButton("💖", "PRAISE", 0xFFFDA4AF, 0xFFE11D48, false);
+        hudPraiseBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -3363,8 +3417,8 @@ public class FloatingPetService extends Service {
             }
         });
 
-        LinearLayout chatBtn = createHudActionButton("💬", "CHAT", 0xFF93C5FD, 0xFF2563EB, false);
-        chatBtn.setOnClickListener(new View.OnClickListener() {
+        hudChatBtn = createHudActionButton("💬", "CHAT", 0xFF93C5FD, 0xFF2563EB, false);
+        hudChatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -3372,11 +3426,36 @@ public class FloatingPetService extends Service {
             }
         });
 
-        hudButtonsContainer.addView(meatBtn);
-        hudButtonsContainer.addView(vitBtn);
-        hudButtonsContainer.addView(praiseBtn);
+        hudMedBtn = createHudActionButton("🛡️", "MED 0", 0xFF6EE7B7, 0xFF10B981, true);
+        hudMedLabel = (TextView) hudMedBtn.getChildAt(1);
+        hudMedBtn.getLayoutParams().width = dpToPx(74);
+        hudMedBtn.setVisibility(View.GONE);
+        hudMedBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                onHudEmergencyMedClicked();
+            }
+        });
+
+        hudOpenAppBtn = createHudActionButton("📱", "OPEN APP", 0xFFFECDD3, 0xFFF43F5E, false);
+        hudOpenAppBtn.getLayoutParams().width = dpToPx(74);
+        hudOpenAppBtn.setVisibility(View.GONE);
+        hudOpenAppBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                onHudOpenAppClicked();
+            }
+        });
+
+        hudButtonsContainer.addView(hudMeatBtn);
+        hudButtonsContainer.addView(hudVitBtn);
+        hudButtonsContainer.addView(hudPraiseBtn);
         hudButtonsContainer.addView(hudBallBtn);
-        hudButtonsContainer.addView(chatBtn);
+        hudButtonsContainer.addView(hudChatBtn);
+        hudButtonsContainer.addView(hudMedBtn);
+        hudButtonsContainer.addView(hudOpenAppBtn);
 
         hudButtonsParams = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -3445,34 +3524,56 @@ public class FloatingPetService extends Service {
         int filledStars = petHappiness <= 0 ? 0 : Math.min(4, (int) Math.ceil((petHappiness / 100.0) * 4.0));
 
         if (hudStatsTextView != null) {
-            SpannableStringBuilder sb = new SpannableStringBuilder();
-            int start = sb.length();
-            sb.append("H:");
-            sb.setSpan(new ForegroundColorSpan(0xFFFCD34D), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (isPetUnconscious) {
+                SpannableStringBuilder koSb = new SpannableStringBuilder();
+                koSb.append("💫 UNCONSCIOUS · HP 0/" + Math.max(1, invPlayerMaxHp));
+                koSb.setSpan(new ForegroundColorSpan(0xFFFECDD3), 0, koSb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                hudStatsTextView.setText(koSb);
+            } else {
+                SpannableStringBuilder sb = new SpannableStringBuilder();
+                int start = sb.length();
+                sb.append("H:");
+                sb.setSpan(new ForegroundColorSpan(0xFFFCD34D), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
-            for (int i = 0; i < 4; i++) {
-                boolean f = i < filledHearts;
-                int s = sb.length();
-                sb.append(f ? "♥" : "♡");
-                sb.setSpan(new ForegroundColorSpan(f ? 0xFFFB7185 : 0xFF475569), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                for (int i = 0; i < 4; i++) {
+                    boolean f = i < filledHearts;
+                    int s = sb.length();
+                    sb.append(f ? "♥" : "♡");
+                    sb.setSpan(new ForegroundColorSpan(f ? 0xFFFB7185 : 0xFF475569), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+
+                int sepStart = sb.length();
+                sb.append("  ");
+                sb.setSpan(new ForegroundColorSpan(0xFF64748B), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+                int starPrefixStart = sb.length();
+                sb.append("S:");
+                sb.setSpan(new ForegroundColorSpan(0xFF7DD3FC), starPrefixStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+                for (int i = 0; i < 4; i++) {
+                    boolean f = i < filledStars;
+                    int s = sb.length();
+                    sb.append(f ? "★" : "☆");
+                    sb.setSpan(new ForegroundColorSpan(f ? 0xFFFACC15 : 0xFF475569), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+
+                hudStatsTextView.setText(sb);
             }
+        }
 
-            int sepStart = sb.length();
-            sb.append("  ");
-            sb.setSpan(new ForegroundColorSpan(0xFF64748B), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-
-            int starPrefixStart = sb.length();
-            sb.append("S:");
-            sb.setSpan(new ForegroundColorSpan(0xFF7DD3FC), starPrefixStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-
-            for (int i = 0; i < 4; i++) {
-                boolean f = i < filledStars;
-                int s = sb.length();
-                sb.append(f ? "★" : "☆");
-                sb.setSpan(new ForegroundColorSpan(f ? 0xFFFACC15 : 0xFF475569), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-
-            hudStatsTextView.setText(sb);
+        int totalMedStock = getTotalRecoveryDiskStock();
+        int normalVis = isPetUnconscious ? View.GONE : View.VISIBLE;
+        int emergVis = isPetUnconscious ? View.VISIBLE : View.GONE;
+        if (hudMeatBtn != null) hudMeatBtn.setVisibility(normalVis);
+        if (hudVitBtn != null) hudVitBtn.setVisibility(normalVis);
+        if (hudPraiseBtn != null) hudPraiseBtn.setVisibility(normalVis);
+        if (hudBallBtn != null) hudBallBtn.setVisibility(normalVis);
+        if (hudChatBtn != null) hudChatBtn.setVisibility(normalVis);
+        if (hudMedBtn != null) hudMedBtn.setVisibility(emergVis);
+        if (hudOpenAppBtn != null) hudOpenAppBtn.setVisibility(emergVis);
+        if (hudMedLabel != null) {
+            hudMedLabel.setText("MED " + totalMedStock);
+            hudMedLabel.setTextColor(totalMedStock > 0 ? 0xFF6EE7B7 : 0xFF94A3B8);
         }
 
         int activeStock = getStockForFoodKind(activeFoodKind);
@@ -3501,7 +3602,8 @@ public class FloatingPetService extends Service {
         }
         if (webView != null) {
             webView.evaluateJavascript(
-                "window.setPetMood && window.setPetMood(" + petHunger + "," + petHappiness + "," + (isPetSleeping ? "true" : "false") + ");",
+                "window.setPetMood && window.setPetMood(" + petHunger + "," + petHappiness + "," + (isPetSleeping ? "true" : "false") + ");"
+                + "if(window.setPetUnconscious)window.setPetUnconscious(" + (isPetUnconscious ? "true" : "false") + ");",
                 null
             );
         }
@@ -4006,6 +4108,82 @@ public class FloatingPetService extends Service {
         tossFloatBall();
     }
 
+    private int getTotalRecoveryDiskStock() {
+        return Math.max(0, petRecoverySmallStock)
+            + Math.max(0, petRecoveryMediumStock)
+            + Math.max(0, petRecoveryLargeStock)
+            + Math.max(0, petRecoveryMaxStock);
+    }
+
+    private void onHudEmergencyMedClicked() {
+        resetHudAutoHide();
+        if (!isPetUnconscious) {
+            setHudVisible(false);
+            return;
+        }
+        String usedKey = null;
+        String usedName = "";
+        int healAmt = 0;
+        int safeMax = Math.max(40, invPlayerMaxHp);
+        boolean curesSick = false;
+        if (petRecoverySmallStock > 0) {
+            petRecoverySmallStock--;
+            usedKey = "pendingRecoverySmallUsed";
+            usedName = "HP Floppy S";
+            healAmt = Math.max(15, Math.round(safeMax * 0.12f));
+        } else if (petRecoveryMediumStock > 0) {
+            petRecoveryMediumStock--;
+            usedKey = "pendingRecoveryMediumUsed";
+            usedName = "Recovery Disk";
+            healAmt = Math.max(35, Math.round(safeMax * 0.25f));
+        } else if (petRecoveryLargeStock > 0) {
+            petRecoveryLargeStock--;
+            usedKey = "pendingRecoveryLargeUsed";
+            usedName = "Hyper Disk";
+            healAmt = Math.max(75, Math.round(safeMax * 0.45f));
+        } else if (petRecoveryMaxStock > 0) {
+            petRecoveryMaxStock--;
+            usedKey = "pendingRecoveryMaxUsed";
+            usedName = "Omega Omni-Disk";
+            healAmt = Math.max(140, Math.round(safeMax * 0.70f));
+            curesSick = true;
+        }
+        if (usedKey == null) {
+            showNativeBubble("No Recovery Disks! Tap OPEN APP to heal me.", 3600, bubbleSpriteHeightDp);
+            return;
+        }
+        invPlayerHp = Math.min(safeMax, Math.max(1, invPlayerHp + healAmt));
+        isPetUnconscious = false;
+        isPetInjured = invPlayerHp <= Math.round(safeMax * 0.45f);
+        if (curesSick) {
+            isPetSick = false;
+        }
+        SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+        SharedPreferences.Editor ed = prefs.edit()
+            .putInt(usedKey, prefs.getInt(usedKey, 0) + 1)
+            .putInt("lastKnownRecoverySmallStock", petRecoverySmallStock)
+            .putInt("lastKnownRecoveryMediumStock", petRecoveryMediumStock)
+            .putInt("lastKnownRecoveryLargeStock", petRecoveryLargeStock)
+            .putInt("lastKnownRecoveryMaxStock", petRecoveryMaxStock)
+            .putInt("savedInvPlayerHp", invPlayerHp)
+            .putBoolean("savedIsUnconscious", false)
+            .putBoolean("lastKnownIsInjured", isPetInjured);
+        if (curesSick) {
+            ed.putBoolean("lastKnownIsSick", false);
+        }
+        ed.apply();
+
+        setHudVisible(false);
+        updateHudStatsText();
+        refreshNeedsBubbleState();
+        triggerHudHopFeedback("Revived with " + usedName + "! (" + invPlayerHp + "/" + safeMax + " HP) ♥");
+    }
+
+    private void onHudOpenAppClicked() {
+        setHudVisible(false);
+        openMainApp();
+    }
+
     private void tossFloatBall() {
         if (windowManager == null) return;
         stopFloatBall(false);
@@ -4457,6 +4635,13 @@ public class FloatingPetService extends Service {
     private void onNativePetTapped() {
         if (invasionActive && !invasionResolved) {
             triggerNativeInvasionAssist();
+            return;
+        }
+        if (isPetUnconscious) {
+            String msg = getTotalRecoveryDiskStock() > 0
+                ? "💫 Unconscious... Open app or double-tap for an emergency Med!"
+                : "💫 Unconscious... No Recovery Disks! Open app to check on me.";
+            showNativeBubble(msg, 3800, bubbleSpriteHeightDp);
             return;
         }
         String speech = pickContextualTapSpeech();
@@ -5231,6 +5416,24 @@ public class FloatingPetService extends Service {
             offScreenPhase = OffScreenPhase.NONE;
             petState = PetState.IDLE;
             syncVisualState("idle", facingRight, carriedItem, null);
+            return;
+        }
+
+        // Unconscious after losing a wild invasion: stay still until revived via minimenu Med or main app
+        if (isPetUnconscious && !isDepartingForBattle && !invasionActive) {
+            eatAnimUntilMs = 0L;
+            if (ballActive) {
+                stopFloatBall(false);
+            }
+            if (offScreenPhase == OffScreenPhase.HIDDEN) {
+                setOverlayHidden(false);
+                posX = Math.max(dpToPx(20), (screenW - viewW) * 0.5f);
+                posY = isFlyingPet ? (screenH * 0.45f) : getTopYForFootY(rowYs[currentRowIndex]);
+                applyWindowPosition();
+            }
+            offScreenPhase = OffScreenPhase.NONE;
+            petState = PetState.IDLE;
+            syncVisualState("idle", facingRight, "", null);
             return;
         }
 
@@ -6059,6 +6262,9 @@ public class FloatingPetService extends Service {
             "#petWrap.sleeping #frameClip { transform-origin:bottom center; animation:sleepBreathe 2.6s ease-in-out infinite; }" +
             "@keyframes sleepBreathe { 0%, 100% { transform:scale(1, 1); } 50% { transform:scale(1.035, 1.045); } }" +
             "@keyframes zzzFloat { 0% { transform:translate(0px, 2px) scale(0.85); opacity:0; } 35% { opacity:1; } 100% { transform:translate(8px, -14px) scale(1.1); opacity:0; } }" +
+            "#koBadge { display:none; position:absolute; top:-13px; left:50%; transform:translateX(-50%); z-index:25; background:rgba(76,5,25,0.95); border:1px solid #fb7185; border-radius:999px; padding:1px 5px; font-family:monospace; font-size:8px; font-weight:900; color:#fecdd3; white-space:nowrap; pointer-events:none; }" +
+            "#petWrap.unconscious #koBadge { display:block; }" +
+            "#petWrap.unconscious #spriteBox { opacity:0.72; filter:grayscale(0.6); transform:rotate(-14deg) translateY(3px); transform-origin:bottom center; }" +
             "#carryBadge { display:none; position:absolute; top:-12px; right:-4px; z-index:20; background:#1e1b4b; border:1.5px solid #fbbf24; border-radius:8px; padding:2px; box-shadow:0 2px 6px rgba(0,0,0,0.5); }" +
             "#carryBadge.show { display:block; }" +
             "#moodBadge { display:none; position:absolute; top:-16px; left:50%; transform:translateX(-50%); z-index:24; pointer-events:none; }" +
@@ -6079,6 +6285,7 @@ public class FloatingPetService extends Service {
             "    <div id='eatAura'></div>" +
             "    <div id='bubble'>Ready!</div>" +
             "    <div id='sleepBadge'>Zzz...</div>" +
+            "    <div id='koBadge'>KO · MED</div>" +
             "    <div id='carryBadge'>" +
             "      <svg viewBox='0 0 16 16' width='16' height='16' shape-rendering='crispEdges'>" +
             "        <rect x='2' y='2' width='2' height='2' fill='#18181b'/>" +
@@ -6467,6 +6674,10 @@ public class FloatingPetService extends Service {
             "  moodSuppressed = !!sup;" +
             "  if (moodBadge) moodBadge.classList.remove('show');" +
             "};" +
+            "window.setPetUnconscious = function(ko) {" +
+            "  if (!petWrap) return;" +
+            "  if (ko) petWrap.classList.add('unconscious'); else petWrap.classList.remove('unconscious');" +
+            "};" +
 
             "var invEnemyActive = false;" +
             "var invEnemyFrames = [];" +
@@ -6642,7 +6853,7 @@ public class FloatingPetService extends Service {
 
     private void checkAndStartNativeInvasion(long nowMs) {
         if (invasionActive || windowManager == null || floatingView == null) return;
-        if ("egg".equalsIgnoreCase(petStage) || isPetFrozen || isPetSleeping) return;
+        if ("egg".equalsIgnoreCase(petStage) || isPetFrozen || isPetSleeping || isPetUnconscious) return;
         if (invPlayerMaxHp <= 0 || invPlayerHp <= 0) return;
         if (serviceStartedAtMs <= 0L) serviceStartedAtMs = nowMs;
         if (nowMs - serviceStartedAtMs < INVASION_WARMUP_MS) return;
@@ -7166,6 +7377,12 @@ public class FloatingPetService extends Service {
         if (playerWon) petBattlesWon++;
         petHappiness = Math.max(0, Math.min(100, petHappiness + happinessDelta));
         isPetInjured = invPlayerHp <= Math.round(invPlayerMaxHp * 0.45f);
+        if (!playerWon) {
+            invPlayerHp = 0;
+            isPetUnconscious = true;
+        } else {
+            isPetUnconscious = false;
+        }
 
         try {
             SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
@@ -7200,6 +7417,7 @@ public class FloatingPetService extends Service {
                 .putInt("savedBattlesWon", petBattlesWon)
                 .putInt("savedBattlesTotal", petBattlesTotal)
                 .putBoolean("lastKnownIsInjured", isPetInjured)
+                .putBoolean("savedIsUnconscious", isPetUnconscious)
                 .apply();
         } catch (Exception ignored) {}
 
@@ -7214,11 +7432,16 @@ public class FloatingPetService extends Service {
                     ? "⚡ Rift Cleared! +" + bitsDelta + " Bits +1 Core"
                     : "⚔️ Beat " + enemyName + "! +" + bitsDelta + " Bits");
             } else {
-                invasionBannerText.setText("💥 Knocked down by " + enemyName + "...");
+                invasionBannerText.setText("💫 Unconscious! Open app or double-tap for Med");
             }
         }
         refreshInvasionHpBars();
-        syncVisualState(playerWon ? "idle" : "idle", true, "", null);
+        syncVisualState("idle", true, "", null);
+        if (!playerWon && webView != null) {
+            try {
+                webView.evaluateJavascript("if(window.setPetUnconscious)window.setPetUnconscious(true);", null);
+            } catch (Exception ignored) {}
+        }
         if (floatingView != null) {
             floatingView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         }
@@ -7238,7 +7461,11 @@ public class FloatingPetService extends Service {
 
         if (webView != null) {
             try {
-                webView.evaluateJavascript("if(window.exitInvasionMode)window.exitInvasionMode();", null);
+                webView.evaluateJavascript(
+                    "if(window.exitInvasionMode)window.exitInvasionMode();"
+                    + "if(window.setPetUnconscious)window.setPetUnconscious(" + (isPetUnconscious ? "true" : "false") + ");",
+                    null
+                );
             } catch (Exception ignored) {}
         }
 

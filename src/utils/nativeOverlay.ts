@@ -91,6 +91,10 @@ export interface OverlayLaunchParams {
   playerLifestealPct?: number;
   playerBitsMult?: number;
   invasionPoolJson?: string;
+  recoverySmallStock?: number;
+  recoveryMediumStock?: number;
+  recoveryLargeStock?: number;
+  recoveryMaxStock?: number;
 }
 
 export interface OverlayPluginInterface {
@@ -138,6 +142,10 @@ export interface OverlayPluginInterface {
     lastPoopCleanedAtMs?: number;
     pendingUserMessagesJson?: string;
     pendingInvasionsJson?: string;
+    recoverySmallUsed?: number;
+    recoveryMediumUsed?: number;
+    recoveryLargeUsed?: number;
+    recoveryMaxUsed?: number;
   }>;
   enterPip(): Promise<{ success: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
@@ -319,6 +327,10 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   lastPoopCleanedAtMs: number;
   pendingUserMessages: string[];
   pendingInvasions: any[];
+  recoverySmallUsed: number;
+  recoveryMediumUsed: number;
+  recoveryLargeUsed: number;
+  recoveryMaxUsed: number;
 }> {
   if (!Capacitor.isNativePlatform()) {
     return {
@@ -343,6 +355,10 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       lastPoopCleanedAtMs: 0,
       pendingUserMessages: [],
       pendingInvasions: [],
+      recoverySmallUsed: 0,
+      recoveryMediumUsed: 0,
+      recoveryLargeUsed: 0,
+      recoveryMaxUsed: 0,
     };
   }
   try {
@@ -397,6 +413,10 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       lastPoopCleanedAtMs: typeof res?.lastPoopCleanedAtMs === 'number' ? res.lastPoopCleanedAtMs : 0,
       pendingUserMessages,
       pendingInvasions,
+      recoverySmallUsed: typeof res?.recoverySmallUsed === 'number' ? res.recoverySmallUsed : 0,
+      recoveryMediumUsed: typeof res?.recoveryMediumUsed === 'number' ? res.recoveryMediumUsed : 0,
+      recoveryLargeUsed: typeof res?.recoveryLargeUsed === 'number' ? res.recoveryLargeUsed : 0,
+      recoveryMaxUsed: typeof res?.recoveryMaxUsed === 'number' ? res.recoveryMaxUsed : 0,
     };
   } catch {
     return {
@@ -421,6 +441,10 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       lastPoopCleanedAtMs: 0,
       pendingUserMessages: [],
       pendingInvasions: [],
+      recoverySmallUsed: 0,
+      recoveryMediumUsed: 0,
+      recoveryLargeUsed: 0,
+      recoveryMaxUsed: 0,
     };
   }
 }

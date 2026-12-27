@@ -5938,9 +5938,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             <div
               className={`relative w-full ${
                 battleMode === 'weekly_raid'
-                  ? 'h-[19rem] sm:h-[21rem] items-end pt-10 pb-11'
-                  : 'h-60 sm:h-[16.5rem] items-center pt-3 pb-10'
-              } bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} px-3.5 sm:px-4 flex justify-between overflow-hidden transition-transform duration-300 [--battle-dash:125px] sm:[--battle-dash:260px] ${
+                  ? 'min-h-[19rem] sm:min-h-[21rem] pt-2.5 pb-9'
+                  : 'min-h-[15.25rem] sm:min-h-[16.5rem] pt-2.5 pb-9'
+              } bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} px-2.5 sm:px-4 flex items-stretch justify-between gap-2 overflow-hidden transition-transform duration-300 [--battle-dash:125px] sm:[--battle-dash:260px] ${
                 arenaShake ? 'battle-arena-shake' : ''
               } ${photoFinishFlash ? 'scale-[1.03] ring-2 ring-amber-300/80' : ''}`}
             >
@@ -6043,20 +6043,23 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 initial={prefersReducedMotion ? false : { opacity: 0, x: -24 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-                className={`flex flex-col items-center relative ${playerEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
+                className={`flex-1 min-w-0 flex flex-col justify-between items-center gap-2 relative ${playerEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
               >
-                <div className="w-36 sm:w-44 bg-slate-950/90 border border-cyan-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
-                  <div className="flex justify-between items-center text-cyan-200 font-bold gap-1">
+                <div className="w-full max-w-[11.25rem] sm:max-w-[11.5rem] bg-slate-950/90 border border-cyan-500/40 rounded-xl px-2 py-1.5 text-xs font-chakra tabular-nums">
+                  <div className="flex items-center justify-between gap-1 text-cyan-200 font-bold leading-tight">
                     <span className="truncate">{playerFighter.name}</span>
-                    <span className="text-[10px] text-slate-300 shrink-0">
+                  </div>
+                  <div className="flex items-center justify-between gap-1 text-[9px] text-slate-300 leading-tight mt-0.5">
+                    <span className="truncate">
                       {ATTACK_ELEMENT_META[playerFighter.element || 'neutral'].shortLabel} · {getEffectiveSpeed(playerFighter, playerStatus)} SPD
                     </span>
+                    {battleStreak.currentStreak > 0 && (
+                      <span className="text-amber-300 font-bold shrink-0">
+                        {battleStreak.currentStreak}W
+                      </span>
+                    )}
                   </div>
-                  <div className="text-[9px] font-chakra font-bold text-amber-300/95 truncate">
-                    {getWinStreakTitle(battleStreak.currentStreak)}
-                    {battleStreak.currentStreak > 0 ? ` · ${battleStreak.currentStreak}W` : ''}
-                  </div>
-                  <div className="flex justify-between text-[10px] text-slate-300 mt-0.5 mb-0.5">
+                  <div className="flex justify-between text-[10px] text-slate-300 mt-1 mb-0.5 leading-none">
                     <span>HP {playerFighter.currentHp}/{playerFighter.maxHp}</span>
                     <span className="text-cyan-300">MP {playerFighter.mp ?? 0}/{playerFighter.maxMp ?? 60}</span>
                   </div>
@@ -6189,16 +6192,34 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 initial={prefersReducedMotion ? false : { opacity: 0, x: 24 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-                className={`flex flex-col items-center relative ${opponentEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
+                className={`flex-1 min-w-0 flex flex-col justify-between items-center gap-2 relative ${opponentEffect === 'melee_rush' ? 'z-20' : 'z-10'}`}
               >
-                <div className="w-36 sm:w-44 bg-slate-950/90 border border-rose-500/40 rounded-xl p-2 mb-2 text-xs font-chakra tabular-nums">
-                  <div className="flex justify-between items-center text-rose-200 font-bold gap-1">
+                <div className="w-full max-w-[11.25rem] sm:max-w-[11.5rem] bg-slate-950/90 border border-rose-500/40 rounded-xl px-2 py-1.5 text-xs font-chakra tabular-nums">
+                  <div className="flex items-center justify-between gap-1 text-rose-200 font-bold leading-tight">
                     <span className="truncate">{opponentFighter.name}</span>
-                    <span className="text-[10px] text-slate-300 shrink-0">
+                    {battleMode === 'weekly_raid' && (
+                      <span className="px-1 py-0.5 rounded bg-rose-950 border border-rose-400/70 text-rose-200 text-[8px] font-bold leading-none uppercase shrink-0">
+                        RAID
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-1 text-[9px] text-slate-300 leading-tight mt-0.5">
+                    <span className="truncate">
                       {ATTACK_ELEMENT_META[opponentFighter.element || 'neutral'].shortLabel} · {getEffectiveSpeed(opponentFighter, opponentStatus)} SPD
                     </span>
+                    {opponentFighter.stage !== playerFighter.stage && (
+                      <span
+                        className={`text-[8px] font-bold uppercase shrink-0 ${
+                          getStageOrderIndex(opponentFighter.stage) > getStageOrderIndex(playerFighter.stage)
+                            ? 'text-amber-300'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {opponentFighter.stage}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex justify-between text-[10px] text-slate-300 mt-0.5 mb-0.5">
+                  <div className="flex justify-between text-[10px] text-slate-300 mt-1 mb-0.5 leading-none">
                     <span>HP {opponentFighter.currentHp}/{opponentFighter.maxHp}</span>
                     <span className="text-cyan-300">MP {opponentFighter.mp ?? 0}/{opponentFighter.maxMp ?? 60}</span>
                   </div>
@@ -6222,105 +6243,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       />
                     </div>
                   </div>
-                  {(modBonuses.scannerLevel >= 1 || battleMode === 'weekly_raid' || opponentFighter.stage !== playerFighter.stage || opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0 || (pet.rivalRecords?.[opponentFighter.speciesId]?.wins || 0) + (pet.rivalRecords?.[opponentFighter.speciesId]?.losses || 0) > 0) && (
+                  {(opponentFighter.sp >= 50 || getStatusHudPills(opponentStatus).length > 0) && (
                     <div className="flex flex-wrap gap-1 mt-1">
-                      {modBonuses.scannerLevel >= 1 && (() => {
-                        const radarWeaks = (
-                          ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
-                        )
-                          .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
-                          .map((el) => ATTACK_ELEMENT_META[el].shortLabel);
-                        const spdDiff = getEffectiveSpeed(playerFighter, playerStatus) - getEffectiveSpeed(opponentFighter, opponentStatus);
-                        return (
-                          <>
-                            <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded border border-cyan-400/60 bg-cyan-950/90 text-cyan-200 text-[9px] font-bold leading-none">
-                              <Radio className="w-2.5 h-2.5" />
-                              RADAR Lv.{modBonuses.scannerLevel}
-                            </span>
-                            {radarWeaks.length > 0 && (
-                              <span className="px-1 py-0.5 rounded border border-emerald-500/50 bg-emerald-950/85 text-emerald-300 text-[9px] font-bold leading-none">
-                                WEAK: {radarWeaks.slice(0, 2).join('/')}
-                              </span>
-                            )}
-                            <span className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none ${
-                              spdDiff >= 0
-                                ? 'border-sky-500/45 bg-sky-950/80 text-sky-200'
-                                : 'border-orange-500/45 bg-orange-950/80 text-orange-200'
-                            }`}>
-                              {spdDiff >= 0 ? `OUTSPD +${spdDiff}` : `SLOWER ${spdDiff}`}
-                            </span>
-                            {modBonuses.scannerLevel >= 2 && (
-                              <span className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none ${
-                                opponentFighter.sp >= sigSpCost
-                                  ? 'border-rose-400/80 bg-rose-950/90 text-rose-200'
-                                  : opponentStatus.charged
-                                  ? 'border-amber-400/80 bg-amber-950/90 text-amber-200'
-                                  : (opponentFighter.mp ?? 0) >= 24
-                                  ? 'border-cyan-500/50 bg-slate-900 text-cyan-300'
-                                  : 'border-slate-700 bg-slate-900 text-slate-400'
-                              }`}>
-                                {opponentFighter.sp >= sigSpCost
-                                  ? 'INTENT: SIG'
-                                  : opponentStatus.charged
-                                  ? 'INTENT: CHARGED'
-                                  : (opponentFighter.mp ?? 0) >= 24
-                                  ? 'INTENT: TECH'
-                                  : 'INTENT: STRIKE'}
-                              </span>
-                            )}
-                            {modBonuses.scannerLevel >= 3 && (
-                              <span className="px-1 py-0.5 rounded border border-violet-400/50 bg-violet-950/85 text-violet-200 text-[9px] font-bold leading-none">
-                                {opponentFighter.atk}A/{opponentFighter.def}D
-                              </span>
-                            )}
-                          </>
-                        );
-                      })()}
-                      {battleMode === 'weekly_raid' && (
-                        <span className="px-1 py-0.5 rounded border border-rose-400/70 bg-rose-950/90 text-rose-200 text-[9px] font-bold leading-none uppercase">
-                          RAID BOSS
-                        </span>
-                      )}
-                      {opponentFighter.stage !== playerFighter.stage && (
-                        <span
-                          className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none uppercase ${
-                            getStageOrderIndex(opponentFighter.stage) > getStageOrderIndex(playerFighter.stage)
-                              ? 'border-amber-400/70 bg-amber-950/90 text-amber-200'
-                              : 'border-slate-600 bg-slate-900 text-slate-300'
-                          }`}
-                        >
-                          {opponentFighter.stage}
-                        </span>
-                      )}
-                      {opponentFighter.sp >= 50 && modBonuses.scannerLevel < 2 && (
+                      {opponentFighter.sp >= 50 && (
                         <span className="px-1 py-0.5 rounded border border-amber-400/70 bg-amber-950/90 text-amber-300 text-[9px] font-bold leading-none">
                           SIG READY
                         </span>
                       )}
-                      {(() => {
-                        const rec = pet.rivalRecords?.[opponentFighter.speciesId];
-                        if (!rec || rec.wins + rec.losses <= 0) return null;
-                        const weakList =
-                          modBonuses.scannerLevel >= 1
-                            ? []
-                            : (
-                                ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
-                              )
-                                .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
-                                .map((el) => ATTACK_ELEMENT_META[el].shortLabel);
-                        return (
-                          <>
-                            <span className="px-1 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 text-[9px] font-bold leading-none">
-                              VS {rec.wins}W-{rec.losses}L
-                            </span>
-                            {weakList.length > 0 && (
-                              <span className="px-1 py-0.5 rounded border border-emerald-500/45 bg-emerald-950/80 text-emerald-300 text-[9px] font-bold leading-none">
-                                WEAK: {weakList.slice(0, 2).join('/')}
-                              </span>
-                            )}
-                          </>
-                        );
-                      })()}
                       {getStatusHudPills(opponentStatus).map((pill) => (
                         <span
                           key={pill.label}
@@ -6432,6 +6361,58 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   ))}
               </div>
             </div>
+
+            {/* Compact Enemy Radar & Rival Intel Strip (kept outside sprite card so names stay clear) */}
+            {(() => {
+              const rec = pet.rivalRecords?.[opponentFighter.speciesId];
+              const hasRec = Boolean(rec && rec.wins + rec.losses > 0);
+              if (modBonuses.scannerLevel < 1 && !hasRec) return null;
+              const weaks = (
+                ['fire', 'nature', 'air', 'ice', 'holy', 'dark', 'hand', 'weapon', 'filth'] as const
+              )
+                .filter((el) => getElementDamageMultiplier(el, opponentFighter.element || 'neutral') > 1)
+                .map((el) => ATTACK_ELEMENT_META[el].shortLabel)
+                .slice(0, 2);
+              const spdDiff = getEffectiveSpeed(playerFighter, playerStatus) - getEffectiveSpeed(opponentFighter, opponentStatus);
+              const intent =
+                opponentFighter.sp >= sigSpCost
+                  ? 'SIG'
+                  : opponentStatus.charged
+                  ? 'CHARGED'
+                  : (opponentFighter.mp ?? 0) >= 24
+                  ? 'TECH'
+                  : 'STRIKE';
+              return (
+                <div className="px-2.5 py-1 rounded-xl bg-slate-950/80 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 text-[10px] font-chakra tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-cyan-200 font-semibold">
+                    <Radio className="w-3 h-3 text-cyan-400 shrink-0" />
+                    {weaks.length > 0 ? (
+                      <span className="text-emerald-300">Weak: {weaks.join('/')}</span>
+                    ) : (
+                      <span>Intel</span>
+                    )}
+                    {modBonuses.scannerLevel >= 1 && (
+                      <span className={spdDiff >= 0 ? 'text-sky-300' : 'text-orange-300'}>
+                        · {spdDiff >= 0 ? `+${spdDiff}` : spdDiff} SPD
+                      </span>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-slate-300">
+                    {modBonuses.scannerLevel >= 2 && (
+                      <span className={intent === 'SIG' ? 'text-rose-300 font-bold' : intent === 'CHARGED' ? 'text-amber-300 font-bold' : 'text-cyan-200'}>
+                        Intent: {intent}
+                      </span>
+                    )}
+                    {modBonuses.scannerLevel >= 3 && (
+                      <span className="text-violet-300">{opponentFighter.atk}A/{opponentFighter.def}D</span>
+                    )}
+                    {hasRec && rec && (
+                      <span className="text-slate-400">{rec.wins}W-{rec.losses}L</span>
+                    )}
+                  </span>
+                </div>
+              );
+            })()}
 
             {(battleMode === 'offline_cpu' || battleMode === 'weekly_raid') && (
               <BattleTimingBar

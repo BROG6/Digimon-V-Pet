@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AttackVisualSpec, SignatureVfxStyle } from '../data/battleTechniques';
 import { getBattleVfxSheets, SpriteVfxSheetMeta } from '../data/vfxSpriteCatalog';
+import { useSpriteArtMode } from '../utils/classic2dSprites';
+import { RetroPixelAttackVfx } from './RetroPixelAttackVfx';
 
 export interface ActiveBattleVfx {
   id: number;
@@ -1805,6 +1807,7 @@ const SignatureChoreography: React.FC<{
 };
 
 export const BattleAttackVfx: React.FC<BattleAttackVfxProps> = ({ activeVfx }) => {
+  const spriteArtMode = useSpriteArtMode();
   const [sheetLoadError, setSheetLoadError] = useState(false);
 
   useEffect(() => {
@@ -1847,7 +1850,19 @@ export const BattleAttackVfx: React.FC<BattleAttackVfxProps> = ({ activeVfx }) =
             transition={{ duration: 0.16, ease: 'easeOut' }}
             className="absolute inset-0 pointer-events-none z-30 overflow-hidden"
           >
-            {sheetLoadError ? (
+            {spriteArtMode === '2d' ? (
+              <RetroPixelAttackVfx
+                mode="battle"
+                element={spec.element}
+                moveName={moveName}
+                fromLeft={fromLeft}
+                startX={attackerX}
+                endX={defenderX}
+                yPct="62%"
+                isCrit={isCrit}
+                nonce={activeVfx.id}
+              />
+            ) : sheetLoadError ? (
               <>
                 <SignatureChoreography
                   styleKey={styleKey}

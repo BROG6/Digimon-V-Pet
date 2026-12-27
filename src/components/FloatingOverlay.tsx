@@ -30,6 +30,7 @@ import {
 } from '../utils/carePacing';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import { DigimonSprite } from './DigimonSprite';
+import { RetroPixelAttackVfx } from './RetroPixelAttackVfx';
 import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from '../utils/classic2dSprites';
 import {
   PixelMeatIcon,
@@ -127,7 +128,7 @@ interface FloatInvasionState {
   enemyX: number;
   enemyY: number;
   enemyFacing: 'left' | 'right';
-  enemyAction: 'idle' | 'walk' | 'happy' | 'sick';
+  enemyAction: 'idle' | 'walk' | 'happy' | 'sick' | 'faint';
   playerHp: number;
   playerMaxHp: number;
   startingPlayerHp: number;
@@ -160,6 +161,7 @@ interface FloatInvasionState {
     damage: number;
     crit: boolean;
     moveName: string;
+    element?: AttackElement;
     nonce: number;
   } | null;
   playerLunging: boolean;
@@ -330,7 +332,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const yMotion = useMotionValue(initialY);
 
   const [facing, setFacing] = useState<'left' | 'right'>('right');
-  const [currentAction, setCurrentAction] = useState<'idle' | 'walk' | 'sleep' | 'sick' | 'eat' | 'happy' | 'sit' | 'poop'>('idle');
+  const [currentAction, setCurrentAction] = useState<'idle' | 'walk' | 'sleep' | 'sick' | 'faint' | 'eat' | 'happy' | 'sit' | 'poop'>('idle');
   const [floatMicroMood, setFloatMicroMood] = useState<SpriteMicroMood | null>(null);
   const [activeEatItem, setActiveEatItem] = useState<'meat' | 'vitamin' | 'sirloin' | 'mushroom' | 'berry' | 'carrot' | 'broccoli' | 'banana' | 'melon' | 'fish'>('meat');
   const [speechBubble, setSpeechBubble] = useState<string | null>(null);
@@ -531,7 +533,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
   useEffect(() => {
     if (isUnconscious && !floatInvasionRef.current) {
-      setCurrentAction('sick');
+      setCurrentAction('faint');
     }
   }, [isUnconscious]);
 
@@ -1840,7 +1842,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
                 enemyLunging: false,
                 playerHurtFlash: false,
                 enemyHurtFlash: false,
-                enemyAction: cur.phase === 'resolved' ? (cur.won ? 'sick' : 'happy') : 'idle',
+                enemyAction: cur.phase === 'resolved' ? (cur.won ? 'faint' : 'happy') : 'idle',
               }
             : cur
         );
@@ -1902,7 +1904,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           sound.playFaint();
           triggerHaptic('heavy');
           setUnconsciousAfterLoss(true);
-          setCurrentAction('sick');
+          setCurrentAction('faint');
           triggerFloatMicroMood('annoyed', 2800);
           showShortSpeech(
             `Unconscious! Open the app or double-tap for an emergency Med disk. (0/${prev.playerMaxHp})`,
@@ -1914,7 +1916,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           setFloatInvasion((cur) => (cur && cur.id === invId ? null : cur));
           setCurrentAction(
             !playerWon || isUnconsciousRef.current
-              ? 'sick'
+              ? 'faint'
               : petVitalsRef.current.isSleeping
                 ? 'sleep'
                 : petVitalsRef.current.isSick
@@ -1931,7 +1933,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           enemyHp: nextEnemyHp,
           playerGuardReady: false,
           assistFeedbackText: guardedEnemyHit ? 'GUARDED! -60%' : null,
-          enemyAction: playerWon ? 'sick' : 'happy',
+          enemyAction: playerWon ? 'faint' : 'happy',
           playerLunging: isPlayerTurn,
           enemyLunging: !isPlayerTurn,
           playerHurtFlash: !isPlayerTurn,
@@ -1941,6 +1943,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             damage: dmg,
             crit,
             moveName,
+            element: moveEl,
             nonce: Date.now(),
           },
           bannerText: playerWon
@@ -1969,6 +1972,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           damage: dmg,
           crit,
           moveName,
+          element: moveEl,
           nonce: Date.now(),
         },
       });
@@ -2366,7 +2370,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               lastAssistAt: now,
               assistsUsed: nextAssistsUsed,
               assistFeedbackText: 'ASSIST KO!',
-              enemyAction: 'sick',
+              enemyAction: 'faint',
               playerLunging: true,
               enemyHurtFlash: true,
               activeStrike: {
@@ -2374,6 +2378,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
                 damage: pulseDmg,
                 crit: true,
                 moveName: 'Assist Pulse',
+                element: cur.playerMoveElement,
                 nonce: now,
               },
               bannerText: cur.isBossRift
@@ -2405,6 +2410,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
               damage: pulseDmg,
               crit: false,
               moveName: 'Assist Pulse',
+              element: cur.playerMoveElement,
               nonce: now,
             },
           }
@@ -3264,6 +3270,30 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
                 />
               </div>
             </motion.div>
+
+            {/* Retro 2D Digivice Pixel Attack Projectile */}
+            {floatInvasion.activeStrike && (() => {
+              const fromLeft = floatInvasion.activeStrike.attacker === 'player';
+              const playerPt = { x: xMotion.get() + 48, y: yMotion.get() + 62 };
+              const enemyPt = { x: floatInvasion.enemyX + 48, y: floatInvasion.enemyY + 62 };
+              return (
+                <RetroPixelAttackVfx
+                  key={`float-vfx-${floatInvasion.activeStrike.nonce}`}
+                  mode="float"
+                  element={
+                    floatInvasion.activeStrike.element ||
+                    (fromLeft ? floatInvasion.playerMoveElement : floatInvasion.enemyMoveElement)
+                  }
+                  moveName={floatInvasion.activeStrike.moveName}
+                  fromLeft={fromLeft}
+                  fixedStart={fromLeft ? playerPt : enemyPt}
+                  fixedEnd={fromLeft ? enemyPt : playerPt}
+                  isCrit={floatInvasion.activeStrike.crit}
+                  sizePx={Math.round((floatInvasion.activeStrike.crit ? 56 : 46) * Math.max(0.75, floatScale))}
+                  nonce={floatInvasion.activeStrike.nonce}
+                />
+              );
+            })()}
           </>
         )}
       </AnimatePresence>
@@ -3535,7 +3565,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             isEvolvingFlash ? 'scale-125 brightness-150 drop-shadow-[0_0_16px_rgba(250,204,21,0.95)]' : ''
           } ${floatInvasion?.playerLunging ? 'translate-x-4' : ''} ${
             floatInvasion?.playerHurtFlash ? 'brightness-200 scale-95' : ''
-          } ${isUnconscious && !floatInvasion ? 'opacity-75 grayscale-[0.55] -rotate-12 translate-y-1' : ''}`}
+          } ${isUnconscious && !floatInvasion ? 'opacity-85 grayscale-[0.5]' : ''}`}
         >
           <AnimatePresence>
             {isEvolvingFlash && (

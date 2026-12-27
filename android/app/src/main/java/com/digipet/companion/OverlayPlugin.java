@@ -255,6 +255,7 @@ public class OverlayPlugin extends Plugin {
         String walkingFramesJson = call.getString("walkingFramesJson", "[]");
         String sleepingFramesJson = call.getString("sleepingFramesJson", "[]");
         String eatingFramesJson = call.getString("eatingFramesJson", "[]");
+        String faintFramesJson = call.getString("faintFramesJson", "[]");
         String quotesJson = call.getString("quotesJson", "[]");
         Integer frameX = call.getInt("frameX", 2);
         Integer frameY = call.getInt("frameY", 2);
@@ -573,6 +574,7 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("walkingFramesJson", walkingFramesJson);
         serviceIntent.putExtra("sleepingFramesJson", sleepingFramesJson);
         serviceIntent.putExtra("eatingFramesJson", eatingFramesJson);
+        serviceIntent.putExtra("faintFramesJson", faintFramesJson);
         serviceIntent.putExtra("quotesJson", quotesJson);
         serviceIntent.putExtra("frameX", frameX);
         serviceIntent.putExtra("frameY", frameY);

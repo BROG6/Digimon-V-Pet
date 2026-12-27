@@ -123,6 +123,7 @@ public class FloatingPetService extends Service {
     private String lastDimWalkJson = "[]";
     private String lastDimSleepJson = "[]";
     private String lastDimEatJson = "[]";
+    private String lastDimFaintJson = "[]";
 
     // Dedicated non-touchable Digimon World Needs / Ambient Mood pixel speech bubble window
     private FrameLayout needsBubbleContainer;
@@ -1345,6 +1346,11 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("walkingFramesJson")) ed.putString("savedWalkingFramesJson", intent.getStringExtra("walkingFramesJson"));
         if (intent.hasExtra("sleepingFramesJson")) ed.putString("savedSleepingFramesJson", intent.getStringExtra("sleepingFramesJson"));
         if (intent.hasExtra("eatingFramesJson")) ed.putString("savedEatingFramesJson", intent.getStringExtra("eatingFramesJson"));
+        if (intent.hasExtra("faintFramesJson")) {
+            String fj = intent.getStringExtra("faintFramesJson");
+            lastDimFaintJson = fj != null ? fj : "[]";
+            ed.putString("savedFaintFramesJson", lastDimFaintJson);
+        }
         if (intent.hasExtra("quotesJson")) ed.putString("savedQuotesJson", intent.getStringExtra("quotesJson"));
         if (intent.hasExtra("gridRowRatiosJson")) ed.putString("savedGridRowRatiosJson", intent.getStringExtra("gridRowRatiosJson"));
         if (intent.hasExtra("isFlying")) ed.putBoolean("savedIsFlying", intent.getBooleanExtra("isFlying", false));
@@ -5353,6 +5359,7 @@ public class FloatingPetService extends Service {
             updateHudStatsText();
             refreshNeedsBubbleState();
 
+            lastDimFaintJson = obj.optString("faintFramesJson", "[]");
             loadWebViewFromFields(
                 spriteUrl,
                 obj.optInt("sheetWidth", 200),
@@ -6001,6 +6008,9 @@ public class FloatingPetService extends Service {
             ? intent.getStringExtra("spriteUrl")
             : syncPrefs.getString("savedSpriteUrl", "assets/digidestined/agumon.webp");
         loadedSpeciesKey = speciesName + "|" + rawSpriteUrl;
+        lastDimFaintJson = intent != null && intent.getStringExtra("faintFramesJson") != null
+            ? intent.getStringExtra("faintFramesJson")
+            : syncPrefs.getString("savedFaintFramesJson", "[]");
 
         loadWebViewFromFields(
             rawSpriteUrl,
@@ -6284,7 +6294,9 @@ public class FloatingPetService extends Service {
             "@keyframes zzzFloat { 0% { transform:translate(0px, 2px) scale(0.85); opacity:0; } 35% { opacity:1; } 100% { transform:translate(8px, -14px) scale(1.1); opacity:0; } }" +
             "#koBadge { display:none; position:absolute; top:-13px; left:50%; transform:translateX(-50%); z-index:25; background:rgba(76,5,25,0.95); border:1px solid #fb7185; border-radius:999px; padding:1px 5px; font-family:monospace; font-size:8px; font-weight:900; color:#fecdd3; white-space:nowrap; pointer-events:none; }" +
             "#petWrap.unconscious #koBadge { display:block; }" +
-            "#petWrap.unconscious #spriteBox { opacity:0.72; filter:grayscale(0.6); transform:rotate(-14deg) translateY(3px); transform-origin:bottom center; }" +
+            "#petWrap.unconscious #spriteBox { opacity:0.86; filter:grayscale(0.5); }" +
+            "#invProjectile { display:none; position:absolute; top:52%; left:26%; width:42px; height:28px; transform:translate(-50%,-50%); z-index:28; pointer-events:none; image-rendering:pixelated; }" +
+            "#invImpact { display:none; position:absolute; top:52%; left:74%; width:38px; height:38px; transform:translate(-50%,-50%); z-index:29; pointer-events:none; image-rendering:pixelated; }" +
             "#carryBadge { display:none; position:absolute; top:-12px; right:-4px; z-index:20; background:#1e1b4b; border:1.5px solid #fbbf24; border-radius:8px; padding:2px; box-shadow:0 2px 6px rgba(0,0,0,0.5); }" +
             "#carryBadge.show { display:block; }" +
             "#moodBadge { display:none; position:absolute; top:-16px; left:50%; transform:translateX(-50%); z-index:24; pointer-events:none; }" +
@@ -6300,6 +6312,8 @@ public class FloatingPetService extends Service {
             ".hopping { animation: hopAnim 0.3s ease-in-out; }" +
             "</style></head><body>" +
             "<div id='stage'>" +
+            "  <div id='invProjectile'></div>" +
+            "  <div id='invImpact'></div>" +
             "  <div id='petWrap'>" +
             "    <div id='evoAura'></div>" +
             "    <div id='eatAura'></div>" +
@@ -6437,20 +6451,24 @@ public class FloatingPetService extends Service {
             "var fallbackFrame = { x: " + frameX + ", y: " + frameY + ", w: " + frameW + ", h: " + frameH + ", rotate: " + frameRotate + " };" +
             "var initialEvoMsg = " + safeEvoJs + ";" +
             "var isSleeping = " + (initialIsSleeping ? "true" : "false") + ";" +
+            "var isUnconscious = " + (isPetUnconscious ? "true" : "false") + ";" +
             "var standingFrames = [];" +
             "var walkingFrames = [];" +
             "var sleepingFrames = [];" +
             "var eatingFrames = [];" +
+            "var faintFrames = [];" +
             "var quotes = [];" +
             "try { standingFrames = " + standingFramesJson + "; } catch(e){}" +
             "try { walkingFrames = " + walkingFramesJson + "; } catch(e){}" +
             "try { sleepingFrames = " + sleepingFramesJson + "; } catch(e){}" +
             "try { eatingFrames = " + eatingFramesJson + "; } catch(e){}" +
+            "try { faintFrames = " + (lastDimFaintJson != null && !lastDimFaintJson.isEmpty() ? lastDimFaintJson : "[]") + "; } catch(e){}" +
             "try { quotes = " + quotesJson + "; } catch(e){}" +
             "if (!standingFrames || standingFrames.length === 0) standingFrames = [fallbackFrame];" +
             "if (!walkingFrames || walkingFrames.length === 0) walkingFrames = standingFrames;" +
             "if (!sleepingFrames || sleepingFrames.length === 0) sleepingFrames = standingFrames;" +
             "if (!eatingFrames || eatingFrames.length === 0) eatingFrames = standingFrames;" +
+            "if (!faintFrames || faintFrames.length === 0) faintFrames = sleepingFrames;" +
             "if (!quotes || quotes.length === 0) quotes = ['Exploring your home screen!', 'Ready to train!', 'Together forever, Tamer!'];" +
 
             "var petWrap = document.getElementById('petWrap');" +
@@ -6486,7 +6504,7 @@ public class FloatingPetService extends Service {
 
             "var maxSpriteW = Math.max(stageBoxW || 0, fallbackFrame.w || 48);" +
             "var maxSpriteH = Math.max(stageBoxH || 0, fallbackFrame.h || 48);" +
-            "var allPoseLists = [standingFrames, walkingFrames, sleepingFrames, eatingFrames];" +
+            "var allPoseLists = [standingFrames, walkingFrames, sleepingFrames, eatingFrames, faintFrames];" +
             "for (var li = 0; li < allPoseLists.length; li++) {" +
             "  var plist = allPoseLists[li];" +
             "  for (var fi = 0; fi < plist.length; fi++) {" +
@@ -6513,6 +6531,8 @@ public class FloatingPetService extends Service {
             "var lastEatFrameAt = 0;" +
             "var lastEatBeatAt = 0;" +
             "var sleepFrameIdx = isSleeping ? Math.max(0, sleepingFrames.length - 1) : 0;" +
+            "var faintFrameIdx = isUnconscious ? Math.max(0, faintFrames.length - 1) : 0;" +
+            "var faintTick = 0;" +
             "var bubbleTimeout = null;" +
 
             "function renderFrame(frame) {" +
@@ -6665,7 +6685,8 @@ public class FloatingPetService extends Service {
             "  }" +
             "  if (carried === 'meat' && !isEating) carryBadge.classList.add('show'); else carryBadge.classList.remove('show');" +
             "  if (speech) showSpeech(speech);" +
-            "  if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
+            "  if (isUnconscious) renderFrame(faintFrames[Math.min(faintFrameIdx, faintFrames.length - 1)]);" +
+            "  else if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
             "  else if (isEating) renderFrame(eatingFrames[eatFrameIdx % eatingFrames.length]);" +
             "  else renderFrame(isWalking ? walkingFrames[walkFrameIdx] : standingFrames[standFrameIdx]);" +
             "};" +
@@ -6673,7 +6694,8 @@ public class FloatingPetService extends Service {
             "  var s = Math.max(0.45, Math.min(1.35, Number(next) || 0.85));" +
             "  userOverlayScale = s;" +
             "  scale = baseScale * userOverlayScale;" +
-            "  if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
+            "  if (isUnconscious) renderFrame(faintFrames[Math.min(faintFrameIdx, faintFrames.length - 1)]);" +
+            "  else if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
             "  else if (isEating) renderFrame(eatingFrames[eatFrameIdx % eatingFrames.length]);" +
             "  else renderFrame(isWalking ? walkingFrames[walkFrameIdx] : standingFrames[standFrameIdx]);" +
             "};" +
@@ -6695,8 +6717,18 @@ public class FloatingPetService extends Service {
             "  if (moodBadge) moodBadge.classList.remove('show');" +
             "};" +
             "window.setPetUnconscious = function(ko) {" +
+            "  var nextKo = !!ko;" +
+            "  if (nextKo && !isUnconscious) { faintFrameIdx = 0; faintTick = 0; }" +
+            "  isUnconscious = nextKo;" +
             "  if (!petWrap) return;" +
-            "  if (ko) petWrap.classList.add('unconscious'); else petWrap.classList.remove('unconscious');" +
+            "  if (isUnconscious) {" +
+            "    petWrap.classList.add('unconscious');" +
+            "    renderFrame(faintFrames[Math.min(faintFrameIdx, faintFrames.length - 1)]);" +
+            "  } else {" +
+            "    petWrap.classList.remove('unconscious');" +
+            "    if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
+            "    else renderFrame(isWalking ? walkingFrames[walkFrameIdx] : standingFrames[standFrameIdx]);" +
+            "  }" +
             "};" +
 
             "var invEnemyActive = false;" +
@@ -6796,8 +6828,127 @@ public class FloatingPetService extends Service {
             "  renderFrame(standingFrames[standFrameIdx]);" +
             "  renderEnemyFrame(invEnemyFrames[0]);" +
             "};" +
+            "var invProjEl = document.getElementById('invProjectile');" +
+            "var invImpEl = document.getElementById('invImpact');" +
+            "var invProjTimer = null;" +
+            "var invImpTimer = null;" +
+            "function clearInvVfx() {" +
+            "  if (invProjTimer) { clearInterval(invProjTimer); invProjTimer = null; }" +
+            "  if (invImpTimer) { clearInterval(invImpTimer); invImpTimer = null; }" +
+            "  if (invProjEl) { invProjEl.style.display = 'none'; invProjEl.innerHTML = ''; }" +
+            "  if (invImpEl) { invImpEl.style.display = 'none'; invImpEl.innerHTML = ''; }" +
+            "}" +
+            "function resolveRetroKindJs(el, mn) {" +
+            "  var n = String(mn || '').toLowerCase();" +
+            "  var e = String(el || 'neutral').toLowerCase();" +
+            "  if (/poop|dung|sludge|stink|filth|waste|mud/.test(n)) return 'poop';" +
+            "  if (/heart|love|charm|kiss/.test(n)) return 'heart';" +
+            "  if (/thunder|lightning|volt|spark|shock|bolt|zap/.test(n)) return 'lightning';" +
+            "  if (/blizzard|frost|ice|freeze|snow|hail/.test(n)) return 'ice';" +
+            "  if (/petal|blossom|flower|leaf|thorn|seed|poison|spore/.test(n)) return 'blossom';" +
+            "  if (/claw|scratch|slash|fang|bite|punch|fist|paw|chop|kick/.test(n)) return 'claw';" +
+            "  if (/missile|rocket|torpedo|bullet|arrow|spear|sword|saber|blade|knife/.test(n)) return 'missile';" +
+            "  if (/wind|gale|gust|tornado|air|crescent|wing/.test(n)) return 'wind';" +
+            "  if (/holy|angel|light|solar|sun|heaven|star|ray|beam/.test(n)) return 'holy';" +
+            "  if (/shadow|dark|night|void|evil|doom|curse|bat|ghost/.test(n)) return 'dark';" +
+            "  if (/fire|flame|blaze|burn|ember|inferno|pepper|flare/.test(n)) return 'fire';" +
+            "  if (e === 'fire') return 'fire';" +
+            "  if (e === 'ice') return 'ice';" +
+            "  if (e === 'air') return 'wind';" +
+            "  if (e === 'nature') return 'blossom';" +
+            "  if (e === 'holy') return 'holy';" +
+            "  if (e === 'dark') return 'dark';" +
+            "  if (e === 'hand') return 'claw';" +
+            "  if (e === 'weapon') return 'missile';" +
+            "  if (e === 'filth') return 'poop';" +
+            "  return 'bubble';" +
+            "}" +
+            "function buildProjSvg(kind, f, flip) {" +
+            "  var t = f % 2; var body = ''; var acc = '#f97316';" +
+            "  if (kind === 'fire') {" +
+            "    body = '<rect x=\"'+(1+t)+'\" y=\"5\" width=\"4\" height=\"2\" fill=\"#dc2626\"/><rect x=\"'+t+'\" y=\"7\" width=\"5\" height=\"3\" fill=\"#ef4444\"/><rect x=\"8\" y=\"3\" width=\"10\" height=\"10\" fill=\"#991b1b\"/><rect x=\"7\" y=\"4\" width=\"12\" height=\"8\" fill=\"#ef4444\"/><rect x=\"9\" y=\"5\" width=\"8\" height=\"6\" fill=\"#f97316\"/><rect x=\"'+(11+t)+'\" y=\"5\" width=\"5\" height=\"5\" fill=\"#facc15\"/><rect x=\"'+(12+t)+'\" y=\"6\" width=\"3\" height=\"3\" fill=\"#ffffff\"/><rect x=\"19\" y=\"'+(6+t)+'\" width=\"2\" height=\"3\" fill=\"#fde047\"/>';" +
+            "  } else if (kind === 'ice') {" +
+            "    acc = '#38bdf8';" +
+            "    body = '<rect x=\"12\" y=\"2\" width=\"2\" height=\"10\" fill=\"#38bdf8\"/><rect x=\"8\" y=\"6\" width=\"10\" height=\"2\" fill=\"#38bdf8\"/><rect x=\"11\" y=\"5\" width=\"4\" height=\"4\" fill=\"#bae6fd\"/><rect x=\"12\" y=\"6\" width=\"2\" height=\"2\" fill=\"#ffffff\"/><rect x=\"'+(4+t)+'\" y=\"2\" width=\"1\" height=\"5\" fill=\"#7dd3fc\"/><rect x=\"'+(2+t)+'\" y=\"4\" width=\"5\" height=\"1\" fill=\"#7dd3fc\"/><rect x=\"19\" y=\"'+(9-t)+'\" width=\"1\" height=\"5\" fill=\"#e0f2fe\"/><rect x=\"17\" y=\"'+(11-t)+'\" width=\"5\" height=\"1\" fill=\"#e0f2fe\"/>';" +
+            "  } else if (kind === 'lightning') {" +
+            "    acc = '#facc15'; var c1 = t ? '#38bdf8' : '#facc15'; var c2 = t ? '#e0f2fe' : '#fef9c3';" +
+            "    body = '<rect x=\"0\" y=\"7\" width=\"5\" height=\"2\" fill=\"'+c1+'\"/><rect x=\"4\" y=\"4\" width=\"4\" height=\"4\" fill=\"'+c1+'\"/><rect x=\"6\" y=\"7\" width=\"5\" height=\"4\" fill=\"'+c1+'\"/><rect x=\"10\" y=\"3\" width=\"4\" height=\"5\" fill=\"'+c1+'\"/><rect x=\"12\" y=\"6\" width=\"5\" height=\"5\" fill=\"'+c1+'\"/><rect x=\"16\" y=\"4\" width=\"4\" height=\"4\" fill=\"'+c1+'\"/><rect x=\"19\" y=\"6\" width=\"4\" height=\"3\" fill=\"'+c2+'\"/>';" +
+            "  } else if (kind === 'wind') {" +
+            "    acc = '#38bdf8';" +
+            "    body = '<rect x=\"'+t+'\" y=\"4\" width=\"8\" height=\"1\" fill=\"#7dd3fc\"/><rect x=\"2\" y=\"7\" width=\"9\" height=\"2\" fill=\"#38bdf8\"/><rect x=\"9\" y=\"1\" width=\"7\" height=\"2\" fill=\"#0284c7\"/><rect x=\"12\" y=\"3\" width=\"6\" height=\"2\" fill=\"#0ea5e9\"/><rect x=\"14\" y=\"5\" width=\"6\" height=\"6\" fill=\"#38bdf8\"/><rect x=\"12\" y=\"11\" width=\"6\" height=\"2\" fill=\"#0ea5e9\"/><rect x=\"9\" y=\"13\" width=\"7\" height=\"2\" fill=\"#0284c7\"/><rect x=\"19\" y=\"5\" width=\"2\" height=\"6\" fill=\"#ffffff\"/>';" +
+            "  } else if (kind === 'holy') {" +
+            "    acc = '#facc15';" +
+            "    body = '<rect x=\"0\" y=\"7\" width=\"11\" height=\"2\" fill=\"#f59e0b\"/><rect x=\"'+(2+t)+'\" y=\"5\" width=\"9\" height=\"1\" fill=\"#fcd34d\"/><rect x=\"5\" y=\"6\" width=\"7\" height=\"4\" fill=\"#fde047\"/><rect x=\"10\" y=\"4\" width=\"10\" height=\"8\" fill=\"#facc15\"/><rect x=\"12\" y=\"4\" width=\"7\" height=\"7\" fill=\"#fef08a\"/><rect x=\"14\" y=\"5\" width=\"5\" height=\"5\" fill=\"#ffffff\"/><rect x=\"20\" y=\"6\" width=\"2\" height=\"4\" fill=\"#fef08a\"/>';" +
+            "  } else if (kind === 'dark') {" +
+            "    acc = '#a855f7'; var sx = (f * 2) % 4;" +
+            "    body = '<rect x=\"'+(3+sx)+'\" y=\"4\" width=\"2\" height=\"8\" fill=\"#7e22ce\"/><rect x=\"'+(9+sx)+'\" y=\"3\" width=\"2\" height=\"10\" fill=\"#a855f7\"/><rect x=\"'+(15+sx)+'\" y=\"2\" width=\"2\" height=\"12\" fill=\"#d8b4fe\"/><rect x=\"19\" y=\"6\" width=\"2\" height=\"4\" fill=\"#f3e8ff\"/>';" +
+            "  } else if (kind === 'claw') {" +
+            "    var ox = f * 2;" +
+            "    body = '<rect x=\"'+(3+ox)+'\" y=\"2\" width=\"11\" height=\"2\" fill=\"#ef4444\"/><rect x=\"'+(1+ox)+'\" y=\"6\" width=\"13\" height=\"2\" fill=\"#dc2626\"/><rect x=\"'+(8+ox)+'\" y=\"7\" width=\"6\" height=\"1\" fill=\"#ffffff\"/><rect x=\"'+(3+ox)+'\" y=\"11\" width=\"11\" height=\"2\" fill=\"#ef4444\"/>';" +
+            "  } else if (kind === 'missile') {" +
+            "    body = '<rect x=\"'+(6-(t?5:3))+'\" y=\"6\" width=\"'+(t?5:3)+'\" height=\"4\" fill=\"#ef4444\"/><rect x=\"6\" y=\"4\" width=\"3\" height=\"2\" fill=\"#dc2626\"/><rect x=\"6\" y=\"10\" width=\"3\" height=\"2\" fill=\"#dc2626\"/><rect x=\"6\" y=\"6\" width=\"12\" height=\"4\" fill=\"#cbd5e1\"/><rect x=\"10\" y=\"6\" width=\"2\" height=\"4\" fill=\"#ef4444\"/><rect x=\"18\" y=\"6\" width=\"2\" height=\"4\" fill=\"#dc2626\"/><rect x=\"20\" y=\"7\" width=\"2\" height=\"2\" fill=\"#f87171\"/>';" +
+            "  } else if (kind === 'blossom') {" +
+            "    acc = '#f472b6';" +
+            "    body = '<rect x=\"13\" y=\"3\" width=\"2\" height=\"2\" fill=\"#f472b6\"/><rect x=\"13\" y=\"9\" width=\"2\" height=\"2\" fill=\"#f472b6\"/><rect x=\"10\" y=\"6\" width=\"2\" height=\"2\" fill=\"#f9a8d4\"/><rect x=\"16\" y=\"6\" width=\"2\" height=\"2\" fill=\"#f9a8d4\"/><rect x=\"13\" y=\"6\" width=\"2\" height=\"2\" fill=\"#fef08a\"/><rect x=\"'+(4+t)+'\" y=\"4\" width=\"3\" height=\"2\" fill=\"#4ade80\"/><rect x=\"19\" y=\"'+(10-t)+'\" width=\"2\" height=\"2\" fill=\"#22c55e\"/>';" +
+            "  } else if (kind === 'poop') {" +
+            "    acc = '#a3e635';" +
+            "    body = '<rect x=\"11\" y=\"2\" width=\"2\" height=\"2\" fill=\"#a855f7\"/><rect x=\"9\" y=\"4\" width=\"6\" height=\"3\" fill=\"#c084fc\"/><rect x=\"7\" y=\"7\" width=\"10\" height=\"3\" fill=\"#9333ea\"/><rect x=\"6\" y=\"10\" width=\"12\" height=\"3\" fill=\"#7e22ce\"/><rect x=\"4\" y=\"'+(5+t)+'\" width=\"2\" height=\"1\" fill=\"#a3e635\"/>';" +
+            "  } else if (kind === 'heart') {" +
+            "    acc = '#f472b6';" +
+            "    body = '<rect x=\"9\" y=\"4\" width=\"3\" height=\"2\" fill=\"#ec4899\"/><rect x=\"14\" y=\"4\" width=\"3\" height=\"2\" fill=\"#ec4899\"/><rect x=\"8\" y=\"6\" width=\"10\" height=\"3\" fill=\"#f472b6\"/><rect x=\"9\" y=\"9\" width=\"8\" height=\"2\" fill=\"#ec4899\"/><rect x=\"11\" y=\"11\" width=\"4\" height=\"2\" fill=\"#be185d\"/>';" +
+            "  } else {" +
+            "    acc = '#38bdf8';" +
+            "    body = '<rect x=\"9\" y=\"3\" width=\"8\" height=\"1\" fill=\"#0c4a6e\"/><rect x=\"9\" y=\"12\" width=\"8\" height=\"1\" fill=\"#0c4a6e\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"6\" fill=\"#0c4a6e\"/><rect x=\"18\" y=\"5\" width=\"1\" height=\"6\" fill=\"#0c4a6e\"/><rect x=\"8\" y=\"5\" width=\"10\" height=\"6\" fill=\"#06b6d4\"/><rect x=\"9\" y=\"4\" width=\"8\" height=\"8\" fill=\"#22d3ee\"/><rect x=\"10\" y=\"5\" width=\"3\" height=\"2\" fill=\"#ffffff\"/>';" +
+            "  }" +
+            "  return { acc: acc, svg: '<svg viewBox=\"0 0 24 16\" width=\"100%\" height=\"100%\" shape-rendering=\"crispEdges\" style=\"'+(flip?'transform:scaleX(-1);':'')+'\">'+body+'</svg>' };" +
+            "}" +
+            "function buildImpactSvg(f, c) {" +
+            "  var b = '';" +
+            "  if (f === 0) b = '<rect x=\"7\" y=\"7\" width=\"6\" height=\"6\" fill=\"#f97316\"/><rect x=\"8\" y=\"8\" width=\"4\" height=\"4\" fill=\"#fef08a\"/><rect x=\"9\" y=\"9\" width=\"2\" height=\"2\" fill=\"#ffffff\"/>';" +
+            "  else if (f === 1) b = '<rect x=\"5\" y=\"5\" width=\"10\" height=\"10\" fill=\"'+c+'\"/><rect x=\"6\" y=\"6\" width=\"8\" height=\"8\" fill=\"#facc15\"/><rect x=\"8\" y=\"8\" width=\"4\" height=\"4\" fill=\"#ffffff\"/><rect x=\"9\" y=\"1\" width=\"2\" height=\"4\" fill=\"'+c+'\"/><rect x=\"9\" y=\"15\" width=\"2\" height=\"4\" fill=\"'+c+'\"/><rect x=\"1\" y=\"9\" width=\"4\" height=\"2\" fill=\"'+c+'\"/><rect x=\"15\" y=\"9\" width=\"4\" height=\"2\" fill=\"'+c+'\"/>';" +
+            "  else if (f === 2) b = '<rect x=\"5\" y=\"2\" width=\"10\" height=\"2\" fill=\"'+c+'\"/><rect x=\"5\" y=\"16\" width=\"10\" height=\"2\" fill=\"'+c+'\"/><rect x=\"2\" y=\"5\" width=\"2\" height=\"10\" fill=\"'+c+'\"/><rect x=\"16\" y=\"5\" width=\"2\" height=\"10\" fill=\"'+c+'\"/><rect x=\"3\" y=\"3\" width=\"3\" height=\"3\" fill=\"#fef08a\"/><rect x=\"14\" y=\"3\" width=\"3\" height=\"3\" fill=\"#fef08a\"/><rect x=\"3\" y=\"14\" width=\"3\" height=\"3\" fill=\"#fef08a\"/><rect x=\"14\" y=\"14\" width=\"3\" height=\"3\" fill=\"#fef08a\"/>';" +
+            "  else b = '<rect x=\"9\" y=\"0\" width=\"2\" height=\"2\" fill=\"'+c+'\"/><rect x=\"9\" y=\"18\" width=\"2\" height=\"2\" fill=\"'+c+'\"/><rect x=\"0\" y=\"9\" width=\"2\" height=\"2\" fill=\"'+c+'\"/><rect x=\"18\" y=\"9\" width=\"2\" height=\"2\" fill=\"'+c+'\"/>';" +
+            "  return '<svg viewBox=\"0 0 20 20\" width=\"100%\" height=\"100%\" shape-rendering=\"crispEdges\">'+b+'</svg>';" +
+            "}" +
+            "window.playInvasionAttack = function(who, element, moveName, isCrit) {" +
+            "  if (!invProjEl || !invImpEl) return;" +
+            "  clearInvVfx();" +
+            "  var fromPlayer = (who !== 'enemy');" +
+            "  var kind = resolveRetroKindJs(element, moveName);" +
+            "  var sx = fromPlayer ? 26 : 74; var ex = fromPlayer ? 74 : 26;" +
+            "  var step = 0; var totalSteps = 6;" +
+            "  invProjEl.style.width = (isCrit ? '50px' : '42px');" +
+            "  invProjEl.style.height = (isCrit ? '34px' : '28px');" +
+            "  invProjEl.style.filter = isCrit ? 'drop-shadow(0 0 6px #facc15)' : 'drop-shadow(0 1px 2px rgba(0,0,0,0.65))';" +
+            "  invProjEl.style.display = 'block';" +
+            "  var first = buildProjSvg(kind, 0, !fromPlayer);" +
+            "  var accColor = first.acc;" +
+            "  invProjEl.style.left = sx + '%';" +
+            "  invProjEl.innerHTML = first.svg;" +
+            "  invProjTimer = setInterval(function() {" +
+            "    step++;" +
+            "    if (step >= totalSteps) {" +
+            "      clearInterval(invProjTimer); invProjTimer = null;" +
+            "      invProjEl.style.display = 'none';" +
+            "      var impStep = 0;" +
+            "      invImpEl.style.left = ex + '%';" +
+            "      invImpEl.style.display = 'block';" +
+            "      invImpEl.innerHTML = buildImpactSvg(0, accColor);" +
+            "      invImpTimer = setInterval(function() {" +
+            "        impStep++;" +
+            "        if (impStep >= 4) { clearInterval(invImpTimer); invImpTimer = null; invImpEl.style.display = 'none'; }" +
+            "        else invImpEl.innerHTML = buildImpactSvg(impStep, accColor);" +
+            "      }, 55);" +
+            "      return;" +
+            "    }" +
+            "    var pct = sx + ((ex - sx) * (step / totalSteps));" +
+            "    invProjEl.style.left = pct + '%';" +
+            "    invProjEl.innerHTML = buildProjSvg(kind, step & 3, !fromPlayer).svg;" +
+            "  }, 55);" +
+            "};" +
             "window.exitInvasionMode = function() {" +
             "  invEnemyActive = false;" +
+            "  clearInvVfx();" +
             "  if (stageEl) stageEl.classList.remove('invading');" +
             "  if (enemyWrap) enemyWrap.classList.remove('boss', 'inv-lunge', 'inv-hurt');" +
             "  if (petWrap) petWrap.classList.remove('inv-lunge', 'inv-hurt');" +
@@ -6822,7 +6973,11 @@ public class FloatingPetService extends Service {
             "      renderEnemyFrame(invEnemyFrames[invEnemyIdx]);" +
             "    }" +
             "  }" +
-            "  if (isSleeping) {" +
+            "  if (isUnconscious) {" +
+            "    faintTick++;" +
+            "    if (faintTick >= 3) { faintTick = 0; if (faintFrameIdx < faintFrames.length - 1) faintFrameIdx++; }" +
+            "    renderFrame(faintFrames[Math.min(faintFrameIdx, faintFrames.length - 1)]);" +
+            "  } else if (isSleeping) {" +
             "    if (sleepFrameIdx < sleepingFrames.length - 1) sleepFrameIdx++;" +
             "    renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
             "  } else if (isEating) {" +
@@ -6846,7 +7001,10 @@ public class FloatingPetService extends Service {
             "  }" +
             "}, 62);" +
 
-            "if (isSleeping) {" +
+            "if (isUnconscious) {" +
+            "  petWrap.classList.add('unconscious');" +
+            "  renderFrame(faintFrames[Math.min(faintFrameIdx, faintFrames.length - 1)]);" +
+            "} else if (isSleeping) {" +
             "  petWrap.classList.add('sleeping');" +
             "  renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
             "} else if (isWalking) {" +
@@ -7275,9 +7433,11 @@ public class FloatingPetService extends Service {
         invEnemyHp = Math.max(0, invEnemyHp - pulseDmg);
         try {
             if (webView != null) {
+                String safeEl = (invPlayerMoveElement != null ? invPlayerMoveElement : "neutral").replace("'", "");
                 webView.evaluateJavascript(
                     "if(window.setInvasionStrike)window.setInvasionStrike('player',true);" +
-                    "if(window.setInvasionHurt)window.setInvasionHurt('enemy',true);",
+                    "if(window.setInvasionHurt)window.setInvasionHurt('enemy',true);" +
+                    "if(window.playInvasionAttack)window.playInvasionAttack('player','" + safeEl + "','Assist Pulse',false);",
                     null
                 );
             }
@@ -7322,9 +7482,12 @@ public class FloatingPetService extends Service {
             }
             try {
                 if (webView != null) {
+                    String safeEl = (moveEl != null ? moveEl : "neutral").replace("'", "");
+                    String safeMn = (invPlayerMoveName != null ? invPlayerMoveName : "").replace("\\", "").replace("'", "");
                     webView.evaluateJavascript(
                         "if(window.setInvasionStrike)window.setInvasionStrike('player',true);" +
-                        "if(window.setInvasionHurt)window.setInvasionHurt('enemy',true);",
+                        "if(window.setInvasionHurt)window.setInvasionHurt('enemy',true);" +
+                        "if(window.playInvasionAttack)window.playInvasionAttack('player','" + safeEl + "','" + safeMn + "'," + (crit ? "true" : "false") + ");",
                         null
                     );
                 }
@@ -7341,9 +7504,12 @@ public class FloatingPetService extends Service {
             }
             try {
                 if (webView != null) {
+                    String safeEl = (moveEl != null ? moveEl : "neutral").replace("'", "");
+                    String safeMn = invCurEnemy.optString("moveName", "Clash").replace("\\", "").replace("'", "");
                     webView.evaluateJavascript(
                         "if(window.setInvasionStrike)window.setInvasionStrike('enemy',true);" +
-                        "if(window.setInvasionHurt)window.setInvasionHurt('player',true);",
+                        "if(window.setInvasionHurt)window.setInvasionHurt('player',true);" +
+                        "if(window.playInvasionAttack)window.playInvasionAttack('enemy','" + safeEl + "','" + safeMn + "'," + (crit ? "true" : "false") + ");",
                         null
                     );
                 }

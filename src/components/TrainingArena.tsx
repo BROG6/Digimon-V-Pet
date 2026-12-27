@@ -527,7 +527,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
     const animateMeter = (timestamp: number) => {
       const deltaMs = Math.min(50, Math.max(8, timestamp - lastTime));
       lastTime = timestamp;
-      const step = (deltaMs / 16.667) * 3.1;
+      const step = (deltaMs / 16.667) * 4.2;
 
       setMeterVal((prev) => {
         let next = prev + meterDirectionRef.current * step;

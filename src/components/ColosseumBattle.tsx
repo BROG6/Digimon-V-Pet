@@ -180,6 +180,7 @@ import {
   Award,
   Radio,
   ArrowLeft,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 export interface WeeklyRaidCompleteSummary {
@@ -495,6 +496,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   // Daily Mutator, Tag-Team Assist & Weekly Raid Boss state
   const [mutatorEnabled, setMutatorEnabled] = useState<boolean>(true);
+  const [showModifierDetails, setShowModifierDetails] = useState<boolean>(false);
   const activeMutator = useMemo(() => getTodayColosseumMutator(), [isOpen]);
   const [assistUsedThisBattle, setAssistUsedThisBattle] = useState<boolean>(false);
   const [activeAssistFlash, setActiveAssistFlash] = useState<{
@@ -4839,8 +4841,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <h3 className="font-chakra font-bold text-white text-lg truncate">
                 Digital Colosseum
               </h3>
-              <p className="text-slate-400 text-xs truncate">
-                Elemental Matchups (1.5x Adv / 0.75x Res) &amp; Persistent Battle HP
+              <p className="text-slate-400 text-[11px] truncate">
+                Choose a battle mode · Persistent HP
               </p>
             </div>
           </div>
@@ -4881,43 +4883,43 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="py-5 space-y-4"
+            className="py-3 space-y-2.5"
           >
             {/* Persistent HP, Energy & Quick Recovery Status */}
-            <div className={`p-3 rounded-2xl border flex flex-col gap-2.5 ${
+            <div className={`p-2.5 rounded-2xl border flex flex-col gap-1.5 ${
               persistentCurrentHp <= 0 || !hasEnoughEnergy
                 ? 'bg-rose-950/55 border-rose-500/50'
                 : persistentCurrentHp < persistentMaxHp * 0.45
                 ? 'bg-amber-950/45 border-amber-500/40'
                 : 'bg-slate-950/80 border-slate-800'
             }`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 font-chakra font-bold text-xs sm:text-sm text-white">
-                    <HeartPulse className={`w-4 h-4 ${persistentCurrentHp <= 0 ? 'text-rose-400' : 'text-emerald-400'}`} />
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1 font-chakra font-bold text-xs text-white tabular-nums">
+                    <HeartPulse className={`w-3.5 h-3.5 ${persistentCurrentHp <= 0 ? 'text-rose-400' : 'text-emerald-400'}`} />
                     <span>
-                      HP: {persistentCurrentHp} / {persistentMaxHp}
+                      {persistentCurrentHp}/{persistentMaxHp} HP
                     </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 font-chakra font-bold text-xs sm:text-sm text-white tabular-nums">
-                    <Zap className={`w-4 h-4 ${!hasEnoughEnergy ? 'text-amber-400' : 'text-cyan-400'}`} />
+                  <span className="inline-flex items-center gap-1 font-chakra font-bold text-xs text-white tabular-nums">
+                    <Zap className={`w-3.5 h-3.5 ${!hasEnoughEnergy ? 'text-amber-400' : 'text-cyan-400'}`} />
                     <span>
-                      Energy: {pet.energy} / 100 ({BATTLE_ENERGY_COST}/fight)
+                      {pet.energy}/100 EN ({BATTLE_ENERGY_COST}/fight)
                     </span>
                   </span>
                 </div>
-                <span className="text-[11px] font-chakra text-slate-300">
+                <span className="text-[10px] font-chakra text-slate-300">
                   {persistentCurrentHp <= 0
-                    ? '0 HP — Heal before battling!'
+                    ? '0 HP — Heal first'
                     : !hasEnoughEnergy
-                    ? `Need ${BATTLE_ENERGY_COST} Energy — feed Mushrooms, take Vitamins, or rest!`
+                    ? `Need ${BATTLE_ENERGY_COST} EN — feed or rest`
                     : persistentCurrentHp < persistentMaxHp
-                    ? 'Damaged from previous fight (slowly regens out of battle)'
-                    : 'Ready for Battle'}
+                    ? 'Damaged (regens slowly)'
+                    : 'Ready'}
                 </span>
               </div>
               {persistentCurrentHp < persistentMaxHp && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {HEAL_ITEM_ORDER.map((tier) => {
                     const spec = HEAL_ITEM_SPECS[tier];
                     const stock = getRecoveryStockCount(pet, tier);
@@ -4931,16 +4933,16 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                           triggerHaptic('medium');
                           onUseRecoveryItem?.(tier);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 font-chakra font-bold text-[11px] flex items-center gap-1 cursor-pointer leading-none"
                       >
-                        <PixelRecoveryDiskIcon tier={tier} className="w-4 h-4" />
-                        <span>Use {spec.shortName} (x{stock})</span>
+                        <PixelRecoveryDiskIcon tier={tier} className="w-3.5 h-3.5" />
+                        <span>{spec.shortName} (x{stock})</span>
                       </button>
                     );
                   })}
                   {HEAL_ITEM_ORDER.every((t) => getRecoveryStockCount(pet, t) <= 0) && (
-                    <span className="text-[11px] font-chakra text-amber-200/90">
-                      No Recovery Disks in bag — buy some in the Shop or wait for passive HP regen.
+                    <span className="text-[10px] font-chakra text-amber-200/90">
+                      No Recovery Disks in bag — buy some in the Shop or wait for regen.
                     </span>
                   )}
                 </div>
@@ -4951,7 +4953,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             <div
               role="tablist"
               aria-label="Arena mode"
-              className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-950/90 border border-slate-800"
+              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800"
             >
               <button
                 type="button"
@@ -4961,13 +4963,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   sound.playButton();
                   setLobbyTab('offline');
                 }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   lobbyTab === 'offline'
                     ? 'bg-indigo-500 text-slate-950 shadow-md shadow-indigo-500/25'
                     : 'text-slate-300 hover:text-white hover:bg-slate-900'
                 }`}
               >
-                <Swords className="w-4 h-4 shrink-0" />
+                <Swords className="w-3.5 h-3.5 shrink-0" />
                 <span>Offline Modes</span>
               </button>
               <button
@@ -4978,150 +4980,203 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   sound.playButton();
                   setLobbyTab('online');
                 }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   lobbyTab === 'online'
                     ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/25'
                     : 'text-slate-300 hover:text-white hover:bg-slate-900'
                 }`}
               >
-                <Globe className="w-4 h-4 shrink-0" />
+                <Globe className="w-3.5 h-3.5 shrink-0" />
                 <span>Online &amp; Raid</span>
               </button>
             </div>
 
             {lobbyTab === 'offline' && (
-              <div className="space-y-4">
-            {/* Daily Mutator & Tag-Team Assist Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div
-                className={`p-3 rounded-2xl bg-slate-950/80 border ${
-                  mutatorEnabled ? activeMutator.borderClass : 'border-slate-800'
-                } flex flex-col justify-between gap-2`}
+              <div className="space-y-2.5">
+            {/* ALL SOLO ARENA MODES — compact grid visible without scrolling */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
+                onClick={() => handleStartQuickMatch()}
+                className={`col-span-2 p-2.5 bg-gradient-to-r from-indigo-950/90 via-slate-950/90 to-slate-900 border border-indigo-500/45 rounded-xl transition-all flex items-center justify-between gap-2.5 text-left ${
+                  persistentCurrentHp <= 0 || !hasEnoughEnergy ? 'opacity-55 cursor-not-allowed' : 'hover:border-indigo-400 cursor-pointer'
+                }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 font-chakra font-bold text-xs uppercase tracking-wider text-slate-400">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>Daily Arena Mutator</span>
-                    </div>
-                    <h5 className={`font-chakra font-bold text-sm mt-0.5 ${activeMutator.accentClass}`}>
-                      {activeMutator.name}
-                    </h5>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center shrink-0">
+                    <Swords className="w-4 h-4 text-indigo-300" />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playButton();
-                      setMutatorEnabled((prev) => !prev);
-                    }}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-lg border font-chakra font-bold text-[11px] shrink-0 cursor-pointer transition-colors ${
-                      mutatorEnabled
-                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-400'
-                    }`}
-                  >
-                    {mutatorEnabled ? `ON · +${activeMutator.bonusBitsPct}% Bits` : 'OFF'}
-                  </button>
+                  <div className="min-w-0">
+                    <h5 className="font-chakra font-bold text-white text-sm leading-tight">Arena Battle</h5>
+                    <p className="text-slate-300 text-[11px] truncate leading-tight mt-0.5">
+                      Rival match · {BATTLE_ENERGY_COST} EN{mutatorEnabled ? ` · +${activeMutator.bonusBitsPct}% Bits` : ''}
+                    </p>
+                  </div>
                 </div>
-                <p className="text-[11px] font-chakra text-slate-300 leading-snug">
-                  {activeMutator.shortRule} — {activeMutator.description}
-                </p>
-              </div>
+                <span className="min-h-[34px] px-3 py-1 bg-indigo-500/25 border border-indigo-400/50 text-indigo-100 font-chakra text-xs font-bold rounded-lg shrink-0 flex items-center justify-center">
+                  {persistentCurrentHp <= 0 ? '0 HP' : !hasEnoughEnergy ? 'Low EN' : 'Fight'}
+                </span>
+              </button>
 
-              <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2 text-xs font-chakra">
-                  <span className="flex items-center gap-1.5 font-bold text-cyan-200">
-                    <Users className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                    <span>
-                      Tag-Team Assist:{' '}
-                      <strong className="text-white">
-                        {assistSpecies ? assistSpecies.name : 'None'}
-                      </strong>
-                    </span>
-                  </span>
-                  {assistSpecies && (
-                    <span className="text-[10px] text-cyan-300/90 truncate">
-                      {getAssistStanceSpec(pet.companionSystems?.assistStance).name} · Lv.{getAssistAffinityInfo(pet, assistSpecies.id).level}
-                    </span>
+              {onOpenAdventure && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onOpenAdventure();
+                  }}
+                  className="p-2.5 bg-gradient-to-br from-emerald-950/90 to-slate-900 border border-emerald-500/40 hover:border-emerald-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+                    <Compass className="w-4 h-4 text-emerald-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">World Adventure</h5>
+                    <p className="text-emerald-200/80 text-[10px] truncate mt-0.5">7 Biomes · Relics</p>
+                  </div>
+                </button>
+              )}
+
+              {onOpenSpire && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenSpire();
+                  }}
+                  className="p-2.5 bg-gradient-to-br from-purple-950/90 to-slate-900 border border-purple-500/40 hover:border-purple-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-500/40 flex items-center justify-center shrink-0">
+                    <Layers className="w-4 h-4 text-purple-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">Infinity Spire</h5>
+                    <p className="text-purple-200/80 text-[10px] truncate mt-0.5">
+                      Endless · Best F{pet.companionSystems?.spireRecord?.bestFloor || 0}
+                    </p>
+                  </div>
+                </button>
+              )}
+
+              {onOpenGrandPrix && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenGrandPrix();
+                  }}
+                  className="p-2.5 bg-gradient-to-br from-amber-950/90 to-slate-900 border border-amber-500/40 hover:border-amber-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
+                    <Award className="w-4 h-4 text-amber-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">Grand Prix</h5>
+                    <p className="text-amber-200/80 text-[10px] truncate mt-0.5">
+                      4-Round · {pet.companionSystems?.grandPrixTitlesWon || 0} Titles
+                    </p>
+                  </div>
+                </button>
+              )}
+
+              {onOpenTrials && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenTrials();
+                  }}
+                  className="p-2.5 bg-gradient-to-br from-rose-950/90 to-slate-900 border border-rose-500/40 hover:border-rose-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0">
+                    <Flame className="w-4 h-4 text-rose-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">Elemental Trials</h5>
+                    <p className="text-rose-200/80 text-[10px] truncate mt-0.5">
+                      Handicaps · {pet.companionSystems?.trialsCleared || 0} Cleared
+                    </p>
+                  </div>
+                </button>
+              )}
+            </div>
+
+            {/* Unified Compact Battle Modifiers (Daily Mutator + High-Stakes Directives + X-Overclock) */}
+            {(() => {
+              const totalBitsPct =
+                (mutatorEnabled ? activeMutator.bonusBitsPct : 0) +
+                (onToggleBattleDirective && activeDirectives.length > 0
+                  ? Math.round((directiveMods.bitsMult - 1) * 100)
+                  : 0);
+              return (
+                <div className="p-2.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2">
+                  {overclockBonuses.active && (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-rose-950/75 via-amber-950/55 to-rose-950/75 border border-amber-400/50 flex flex-wrap items-center justify-between gap-1 text-[10px] font-chakra">
+                      <span className="flex items-center gap-1 font-bold text-amber-200">
+                        <Zap className="w-3 h-3 text-amber-400 shrink-0" />
+                        <span>X-Overclock ({overclockBonuses.battlesRemaining} left)</span>
+                      </span>
+                      <span className="text-rose-200 font-semibold">
+                        +18% ATK · +15% DEF · +16% SPD · {overclockBonuses.multiHitPct}% Twin
+                      </span>
+                    </div>
                   )}
-                </div>
-                {assistCandidates.length > 0 && onSelectAssistPartner ? (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-chakra font-bold text-[11px] uppercase tracking-wider text-slate-300 min-w-0">
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="truncate">Battle Modifiers</span>
+                      {(totalBitsPct > 0 || directiveMods.bonusShardsOnWin > 0) && (
+                        <span className="text-emerald-300 normal-case tracking-normal font-bold shrink-0">
+                          +{totalBitsPct}% Bits
+                          {directiveMods.bonusShardsOnWin > 0 ? ` · +${directiveMods.bonusShardsOnWin} Sh` : ''}
+                        </span>
+                      )}
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
                         sound.playButton();
-                        onSelectAssistPartner(null);
+                        setShowModifierDetails((v) => !v);
                       }}
-                      className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-chakra font-semibold shrink-0 cursor-pointer ${
-                        !assistSpecies
-                          ? 'bg-slate-700 border-slate-400 text-white'
-                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                      className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 hover:border-slate-500 text-[10px] font-chakra font-semibold text-slate-300 shrink-0 cursor-pointer"
+                    >
+                      {showModifierDetails ? 'Hide' : 'Details'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setMutatorEnabled((prev) => !prev);
+                      }}
+                      className={`px-2 py-1.5 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5 min-w-0 ${
+                        mutatorEnabled
+                          ? `${activeMutator.borderClass} bg-emerald-950/25`
+                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
                       }`}
                     >
-                      None
-                    </button>
-                    {assistCandidates.slice(0, 10).map((sp) => {
-                      const active = assistSpecies?.id === sp.id;
-                      return (
-                        <button
-                          key={sp.id}
-                          type="button"
-                          onClick={() => {
-                            sound.playButton();
-                            onSelectAssistPartner(sp.id);
-                          }}
-                          className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-chakra font-semibold shrink-0 cursor-pointer flex items-center gap-1 transition-colors ${
-                            active
-                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
-                          }`}
-                        >
-                          <span>{sp.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-[11px] font-chakra text-slate-400">
-                    Unlock another Digimon in your Digidex to summon them once per battle.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* X-Overclock Active Strip & High-Stakes Battle Directives */}
-            {(overclockBonuses.active || onToggleBattleDirective) && (
-              <div className="p-3 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">
-                {overclockBonuses.active && (
-                  <div className="px-3 py-2 rounded-xl bg-gradient-to-r from-rose-950/75 via-amber-950/55 to-rose-950/75 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
-                    <span className="flex items-center gap-1.5 font-bold text-amber-200">
-                      <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>X-Overclock Active · {overclockBonuses.battlesRemaining} battle{overclockBonuses.battlesRemaining === 1 ? '' : 's'} left</span>
-                    </span>
-                    <span className="text-[11px] text-rose-200 font-semibold">
-                      +18% ATK · +15% DEF · +16% SPD · {overclockBonuses.multiHitPct}% Twin-Strike
-                    </span>
-                  </div>
-                )}
-
-                {onToggleBattleDirective && (
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                      <span className="flex items-center gap-1.5 font-chakra font-bold text-xs uppercase tracking-wider text-amber-300">
-                        <Skull className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        <span>High-Stakes Battle Directives (CPU / Raid / Spire)</span>
-                      </span>
-                      {activeDirectives.length > 0 && (
-                        <span className="text-[11px] font-chakra font-bold text-emerald-300">
-                          {Math.round(directiveMods.bitsMult * 100)}% Bits
-                          {directiveMods.bonusShardsOnWin > 0 ? ` · +${directiveMods.bonusShardsOnWin} Shards` : ''}
-                          {directiveMods.bonusCoreChanceOnWin > 0 ? ` · ${Math.round(directiveMods.bonusCoreChanceOnWin * 100)}% Core` : ''}
+                      <span className="flex items-center gap-1 min-w-0">
+                        <Sparkles className={`w-3 h-3 shrink-0 ${mutatorEnabled ? 'text-amber-400' : 'text-slate-500'}`} />
+                        <span className={`font-chakra font-bold text-[11px] truncate ${mutatorEnabled ? activeMutator.accentClass : 'text-slate-400'}`}>
+                          {activeMutator.name}
                         </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {BATTLE_DIRECTIVES.map((dir) => {
+                      </span>
+                      <span className={`text-[9px] font-chakra font-bold px-1 py-0.5 rounded shrink-0 ${
+                        mutatorEnabled ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-slate-500'
+                      }`}>
+                        {mutatorEnabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+
+                    {onToggleBattleDirective &&
+                      BATTLE_DIRECTIVES.map((dir) => {
                         const enabled = activeDirectives.includes(dir.id);
                         return (
                           <button
@@ -5131,177 +5186,113 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                               sound.playButton();
                               onToggleBattleDirective(dir.id);
                             }}
-                            className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            className={`px-2 py-1.5 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5 min-w-0 ${
                               enabled
-                                ? `${dir.borderClass} ring-1 ring-amber-400/40`
+                                ? `${dir.borderClass} ring-1 ring-amber-400/35`
                                 : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className={`font-chakra font-bold text-xs ${enabled ? dir.accentClass : 'text-slate-200'}`}>
+                            <span className="flex items-center gap-1 min-w-0">
+                              <Skull className={`w-3 h-3 shrink-0 ${enabled ? 'text-rose-400' : 'text-slate-500'}`} />
+                              <span className={`font-chakra font-bold text-[11px] truncate ${enabled ? dir.accentClass : 'text-slate-400'}`}>
                                 {dir.name}
                               </span>
-                              <span className={`text-[10px] font-chakra font-bold px-1.5 py-0.5 rounded ${enabled ? 'bg-amber-500/20 text-amber-200' : 'bg-slate-800 text-slate-400'}`}>
-                                {enabled ? 'ACTIVE' : 'OFF'}
-                              </span>
-                            </div>
-                            <p className="text-[10px] font-chakra text-slate-300 mt-0.5 leading-snug">{dir.ruleText}</p>
-                            <p className="text-[10px] font-chakra text-emerald-300 mt-0.5 font-semibold">{dir.rewardText}</p>
+                            </span>
+                            <span className={`text-[9px] font-chakra font-bold px-1 py-0.5 rounded shrink-0 ${
+                              enabled ? 'bg-amber-500/20 text-amber-200' : 'bg-slate-800 text-slate-500'
+                            }`}>
+                              {enabled ? 'ON' : 'OFF'}
+                            </span>
                           </button>
                         );
                       })}
-                    </div>
                   </div>
+
+                  {showModifierDetails && (
+                    <div className="pt-1.5 border-t border-slate-800/80 space-y-1 text-[10px] font-chakra leading-snug">
+                      <div className="text-slate-300">
+                        <span className={`font-bold ${activeMutator.accentClass}`}>Daily · {activeMutator.name}:</span>{' '}
+                        {activeMutator.shortRule} — {activeMutator.description}{' '}
+                        <span className="text-emerald-300 font-semibold">(+{activeMutator.bonusBitsPct}% Bits)</span>
+                      </div>
+                      {onToggleBattleDirective &&
+                        BATTLE_DIRECTIVES.map((dir) => (
+                          <div key={`detail-${dir.id}`} className="text-slate-300">
+                            <span className={`font-bold ${dir.accentClass}`}>{dir.name}:</span>{' '}
+                            {dir.ruleText}{' '}
+                            <span className="text-emerald-300 font-semibold">({dir.rewardText})</span>
+                          </div>
+                        ))}
+                      {directiveMods.bonusCoreChanceOnWin > 0 && (
+                        <div className="text-amber-300 font-semibold">
+                          Total Directive Core chance: {Math.round(directiveMods.bonusCoreChanceOnWin * 100)}% on win
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Compact Tag-Team Assist Strip */}
+            <div className="p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-chakra">
+                <span className="flex items-center gap-1.5 font-bold text-cyan-200 truncate">
+                  <Users className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="truncate">
+                    Assist:{' '}
+                    <strong className="text-white">
+                      {assistSpecies ? assistSpecies.name : 'None'}
+                    </strong>
+                  </span>
+                </span>
+                {assistSpecies && (
+                  <span className="text-[10px] text-cyan-300/90 shrink-0">
+                    {getAssistStanceSpec(pet.companionSystems?.assistStance).name} · Lv.{getAssistAffinityInfo(pet, assistSpecies.id).level}
+                  </span>
                 )}
               </div>
-            )}
-
-            <div className="text-center">
-              <div className="text-xs text-emerald-300 font-chakra font-semibold mb-1">
-                Elemental Cycle: Fire &gt; Nature &gt; Air &gt; Ice &gt; Fire (1.5x / 0.75x) · Holy ↔ Dark · Hand ↔ Weapon
-              </div>
-              <h4 className="font-chakra font-bold text-white text-xl">Solo Arena Modes</h4>
-            </div>
-
-            {/* ARENA BATTLE & WORLD ADVENTURE */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div
-                onClick={() => handleStartQuickMatch()}
-                className={`p-3.5 bg-slate-950/80 border border-slate-700/80 rounded-2xl transition-all flex items-center justify-between gap-3 ${
-                  persistentCurrentHp <= 0 || !hasEnoughEnergy ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-400/70 cursor-pointer'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center shrink-0">
-                    <Swords className="w-5 h-5 text-indigo-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-sm">Arena Battle</h5>
-                    <p className="text-slate-400 text-[11px] truncate">
-                      Colosseum rival ({BATTLE_ENERGY_COST} EN){mutatorEnabled ? ` · +${activeMutator.bonusBitsPct}% Bits` : ''}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
-                  className="min-h-[40px] px-3.5 py-1.5 bg-slate-800 hover:bg-indigo-500 hover:text-slate-950 disabled:opacity-45 text-indigo-200 border border-indigo-500/40 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-                >
-                  {persistentCurrentHp <= 0 ? '0 HP' : !hasEnoughEnergy ? 'Low EN' : 'Fight'}
-                </button>
-              </div>
-
-              {onOpenAdventure && (
-                <div
-                  onClick={() => {
-                    sound.playButton();
-                    onOpenAdventure();
-                  }}
-                  className="p-3.5 bg-gradient-to-r from-emerald-950/90 to-slate-900 border border-emerald-500/40 hover:border-emerald-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                      <Compass className="w-5 h-5 text-emerald-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h5 className="font-chakra font-bold text-white text-sm">World Adventure</h5>
-                      <p className="text-slate-300 text-[11px] truncate">7 Biomes · Boss Relics</p>
-                    </div>
-                  </div>
+              {assistCandidates.length > 0 && onSelectAssistPartner ? (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                   <button
                     type="button"
-                    className="min-h-[40px] px-3 py-1.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                    onClick={() => {
+                      sound.playButton();
+                      onSelectAssistPartner(null);
+                    }}
+                    className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-chakra font-semibold shrink-0 cursor-pointer ${
+                      !assistSpecies
+                        ? 'bg-slate-700 border-slate-400 text-white'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
                   >
-                    Explore
+                    None
                   </button>
+                  {assistCandidates.slice(0, 10).map((sp) => {
+                    const active = assistSpecies?.id === sp.id;
+                    return (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onSelectAssistPartner(sp.id);
+                        }}
+                        className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-chakra font-semibold shrink-0 cursor-pointer flex items-center gap-1 transition-colors ${
+                          active
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
+                        }`}
+                      >
+                        <span>{sp.name}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-
-              {onOpenSpire && (
-                <div
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenSpire();
-                  }}
-                  className="p-3.5 bg-gradient-to-r from-purple-950/90 to-slate-900 border border-purple-500/40 hover:border-purple-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center shrink-0">
-                      <Layers className="w-5 h-5 text-purple-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h5 className="font-chakra font-bold text-white text-sm">Infinity Spire Gauntlet</h5>
-                      <p className="text-slate-300 text-[11px] truncate">
-                        Endless Climb · Floor 3/6/9 Relics · Best F{pet.companionSystems?.spireRecord?.bestFloor || 0}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="min-h-[40px] px-3 py-1.5 bg-purple-400 hover:bg-purple-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-                  >
-                    Climb
-                  </button>
-                </div>
-              )}
-
-              {onOpenGrandPrix && (
-                <div
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenGrandPrix();
-                  }}
-                  className="p-3.5 bg-gradient-to-r from-amber-950/90 to-slate-900 border border-amber-500/40 hover:border-amber-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-                      <Award className="w-5 h-5 text-amber-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h5 className="font-chakra font-bold text-white text-sm">Colosseum Grand Prix</h5>
-                      <p className="text-slate-300 text-[11px] truncate">
-                        4-Round Knockout · Shards &amp; Boss Core · {pet.companionSystems?.grandPrixTitlesWon || 0} Titles
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="min-h-[40px] px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-                  >
-                    Enter Cup
-                  </button>
-                </div>
-              )}
-
-              {onOpenTrials && (
-                <div
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenTrials();
-                  }}
-                  className="p-3.5 bg-gradient-to-r from-rose-950/90 to-slate-900 border border-rose-500/40 hover:border-rose-400 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0">
-                      <Flame className="w-5 h-5 text-rose-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <h5 className="font-chakra font-bold text-white text-sm">Elemental Trials</h5>
-                      <p className="text-slate-300 text-[11px] truncate">
-                        Stake Handicaps · Multiplied Shards &amp; Scrolls · {pet.companionSystems?.trialsCleared || 0} Cleared
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="min-h-[40px] px-3 py-1.5 bg-rose-400 hover:bg-rose-300 text-slate-950 font-chakra text-xs font-bold rounded-xl shrink-0 cursor-pointer"
-                  >
-                    Enter Trial
-                  </button>
-                </div>
+              ) : (
+                <p className="text-[10px] font-chakra text-slate-400">
+                  Unlock another Digimon in your Digidex to summon them once per battle.
+                </p>
               )}
             </div>
 

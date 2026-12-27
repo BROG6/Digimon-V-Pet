@@ -113,6 +113,16 @@ public class FloatingPetService extends Service {
     private WindowManager.LayoutParams bubbleParams;
     private boolean bubbleVisible = false;
     private int bubbleSpriteHeightDp = 58;
+    private float overlayScale = 0.85f;
+    private int lastDimStageW = 0;
+    private int lastDimStageH = 0;
+    private int lastDimFrameW = 48;
+    private int lastDimFrameH = 48;
+    private int lastDimFrameRot = 0;
+    private String lastDimStandJson = "[]";
+    private String lastDimWalkJson = "[]";
+    private String lastDimSleepJson = "[]";
+    private String lastDimEatJson = "[]";
 
     // Dedicated non-touchable Digimon World Needs / Ambient Mood pixel speech bubble window
     private FrameLayout needsBubbleContainer;
@@ -1240,6 +1250,10 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("gridRowRatiosJson")) ed.putString("savedGridRowRatiosJson", intent.getStringExtra("gridRowRatiosJson"));
         if (intent.hasExtra("isFlying")) ed.putBoolean("savedIsFlying", intent.getBooleanExtra("isFlying", false));
         if (intent.hasExtra("isSleeping")) ed.putBoolean("savedIsSleeping", intent.getBooleanExtra("isSleeping", false));
+        if (intent.hasExtra("overlayScale")) {
+            float incScale = intent.getFloatExtra("overlayScale", 0.85f);
+            ed.putFloat("overlayScale", Math.max(0.45f, Math.min(1.35f, incScale)));
+        }
         if (intent.hasExtra("nextEvoTriggerMsStr")) ed.putString("savedNextEvoTriggerMsStr", intent.getStringExtra("nextEvoTriggerMsStr"));
         if (intent.hasExtra("nextEvoPayloadJson")) ed.putString("savedNextEvoPayloadJson", intent.getStringExtra("nextEvoPayloadJson"));
         ed.apply();
@@ -1340,6 +1354,39 @@ public class FloatingPetService extends Service {
             return START_NOT_STICKY;
         }
 
+        if (intent != null && "SET_OVERLAY_SCALE".equals(intent.getAction())) {
+            float rawScale = intent.getFloatExtra("overlayScale", overlayScale);
+            float clampedScale = Math.max(0.45f, Math.min(1.35f, rawScale));
+            overlayScale = clampedScale;
+            getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
+                .edit()
+                .putFloat("overlayScale", clampedScale)
+                .apply();
+            if (lastDimFrameW > 0 && lastDimFrameH > 0) {
+                computeSpriteWindowDimensions(
+                    lastDimStageW, lastDimStageH, lastDimFrameW, lastDimFrameH, lastDimFrameRot,
+                    lastDimStandJson, lastDimWalkJson, lastDimSleepJson, lastDimEatJson
+                );
+                applyWindowDimensionsForSleepState(isPetSleeping);
+            }
+            if (webView != null) {
+                final String jsCall = "if (window.setOverlayScale) window.setOverlayScale(" + clampedScale + ");";
+                webView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (webView != null) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                                webView.evaluateJavascript(jsCall, null);
+                            } else {
+                                webView.loadUrl("javascript:" + jsCall);
+                            }
+                        }
+                    }
+                });
+            }
+            return START_STICKY;
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             markOverlayShouldRun(false);
             stopForegroundCompat();
@@ -1380,6 +1427,7 @@ public class FloatingPetService extends Service {
 
     private void parseConfigFromIntent(Intent intent) {
         SharedPreferences syncPrefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+        overlayScale = Math.max(0.45f, Math.min(1.35f, syncPrefs.getFloat("overlayScale", 0.85f)));
         long nowMs = System.currentTimeMillis();
         if (intent == null) {
             isFlyingPet = syncPrefs.getBoolean("savedIsFlying", isFlyingPet);
@@ -1694,6 +1742,9 @@ public class FloatingPetService extends Service {
         }
         if (intent.hasExtra("voiceGender")) {
             voiceGender = nonNull(intent.getStringExtra("voiceGender"), voiceGender);
+        }
+        if (intent.hasExtra("overlayScale")) {
+            overlayScale = Math.max(0.45f, Math.min(1.35f, intent.getFloatExtra("overlayScale", overlayScale)));
         }
 
         String qJson = intent.getStringExtra("quotesJson");
@@ -5654,6 +5705,16 @@ public class FloatingPetService extends Service {
         String sleepingFramesJson,
         String eatingFramesJson
     ) {
+        lastDimStageW = stageWidth;
+        lastDimStageH = stageHeight;
+        lastDimFrameW = frameW;
+        lastDimFrameH = frameH;
+        lastDimFrameRot = frameRotate;
+        lastDimStandJson = standingFramesJson != null ? standingFramesJson : "[]";
+        lastDimWalkJson = walkingFramesJson != null ? walkingFramesJson : "[]";
+        lastDimSleepJson = sleepingFramesJson != null ? sleepingFramesJson : "[]";
+        lastDimEatJson = eatingFramesJson != null ? eatingFramesJson : "[]";
+
         boolean fbRot = (frameRotate == 90 || frameRotate == -90 || frameRotate == 270);
         int fbW = Math.max(1, fbRot ? frameH : frameW);
         int fbH = Math.max(1, fbRot ? frameW : frameH);
@@ -5669,12 +5730,17 @@ public class FloatingPetService extends Service {
 
         int maxAllW = Math.max(awakeMaxW, sleepMaxW);
         int maxAllH = Math.max(awakeMaxH, sleepMaxH);
-        double scale = Math.min(1.22, Math.min(168.0 / Math.max(1, maxAllW), 152.0 / Math.max(1, maxAllH)));
+        double userScale = Math.max(0.45, Math.min(1.35, overlayScale));
+        double baseScale = Math.min(1.22, Math.min(168.0 / Math.max(1, maxAllW), 152.0 / Math.max(1, maxAllH)));
+        double scale = baseScale * userScale;
+        double padFactor = Math.max(0.65, userScale);
+        int maxWinW = (int) Math.round(198 * Math.max(1.0, userScale));
+        int maxWinH = (int) Math.round(184 * Math.max(1.0, userScale));
 
-        awakeViewW = dpToPx(Math.max(58, Math.min(198, (int) Math.ceil(awakeMaxW * scale) + 34)));
-        awakeViewH = dpToPx(Math.max(48, Math.min(184, (int) Math.ceil(awakeMaxH * scale) + 20)));
-        sleepViewW = dpToPx(Math.max(48, Math.min(184, (int) Math.ceil(sleepMaxW * scale) + 12)));
-        sleepViewH = dpToPx(Math.max(48, Math.min(184, (int) Math.ceil(sleepMaxH * scale) + 22)));
+        awakeViewW = dpToPx(Math.max(42, Math.min(maxWinW, (int) Math.ceil(awakeMaxW * scale) + (int) Math.round(34 * padFactor))));
+        awakeViewH = dpToPx(Math.max(38, Math.min(maxWinH, (int) Math.ceil(awakeMaxH * scale) + (int) Math.round(20 * padFactor))));
+        sleepViewW = dpToPx(Math.max(38, Math.min(maxWinW, (int) Math.ceil(sleepMaxW * scale) + (int) Math.round(12 * padFactor))));
+        sleepViewH = dpToPx(Math.max(38, Math.min(maxWinH, (int) Math.ceil(sleepMaxH * scale) + (int) Math.round(22 * padFactor))));
     }
 
     private void applyWindowDimensionsForSleepState(boolean sleeping) {
@@ -6029,7 +6095,9 @@ public class FloatingPetService extends Service {
             "    if (ph > maxSpriteH) maxSpriteH = ph;" +
             "  }" +
             "}" +
-            "var scale = Math.min(1.22, 168 / Math.max(1, maxSpriteW), 152 / Math.max(1, maxSpriteH));" +
+            "var baseScale = Math.min(1.22, 168 / Math.max(1, maxSpriteW), 152 / Math.max(1, maxSpriteH));" +
+            "var userOverlayScale = " + Math.max(0.45f, Math.min(1.35f, overlayScale)) + ";" +
+            "var scale = baseScale * userOverlayScale;" +
             "var facingRight = " + (initialFacingRight ? "true" : "false") + ";" +
             "var isWalking = " + (initialIsWalking ? "true" : "false") + ";" +
             "var isEating = false;" +
@@ -6193,6 +6261,14 @@ public class FloatingPetService extends Service {
             "  }" +
             "  if (carried === 'meat' && !isEating) carryBadge.classList.add('show'); else carryBadge.classList.remove('show');" +
             "  if (speech) showSpeech(speech);" +
+            "  if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
+            "  else if (isEating) renderFrame(eatingFrames[eatFrameIdx % eatingFrames.length]);" +
+            "  else renderFrame(isWalking ? walkingFrames[walkFrameIdx] : standingFrames[standFrameIdx]);" +
+            "};" +
+            "window.setOverlayScale = function(next) {" +
+            "  var s = Math.max(0.45, Math.min(1.35, Number(next) || 0.85));" +
+            "  userOverlayScale = s;" +
+            "  scale = baseScale * userOverlayScale;" +
             "  if (isSleeping) renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
             "  else if (isEating) renderFrame(eatingFrames[eatFrameIdx % eatingFrames.length]);" +
             "  else renderFrame(isWalking ? walkingFrames[walkFrameIdx] : standingFrames[standFrameIdx]);" +

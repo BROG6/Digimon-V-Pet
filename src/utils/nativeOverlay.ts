@@ -75,6 +75,7 @@ export interface OverlayLaunchParams {
   neuralPlaybackPitch?: number;
   voiceGender?: string;
   soundMuted?: boolean;
+  overlayScale?: number;
   enterFromEdge?: boolean;
   enterFromLeft?: boolean;
 }
@@ -140,6 +141,7 @@ export interface OverlayPluginInterface {
   }): Promise<{ success: boolean }>;
   cancelCareNotifications(): Promise<{ success: boolean }>;
   setSoundMuted(options: { muted: boolean }): Promise<{ success: boolean }>;
+  setOverlayScale(options: { scale: number }): Promise<{ success: boolean }>;
   savePngToGallery(options: {
     dataUrl: string;
     filename: string;
@@ -400,6 +402,13 @@ export async function syncNativeOverlayMute(muted: boolean): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     await OverlayPlugin.setSoundMuted({ muted });
+  } catch {}
+}
+
+export async function syncNativeOverlayScale(scale: number): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await OverlayPlugin.setOverlayScale({ scale });
   } catch {}
 }
 

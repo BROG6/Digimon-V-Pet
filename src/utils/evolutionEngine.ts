@@ -18,7 +18,7 @@ import {
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from './customSpriteManager';
 import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getPersonalityProfile, personalizeQuoteForPlayer } from './digimonPersonality';
-import { getGridRowRatios, GridLayoutPresetId, isFlyingSpecies } from './petOverlayEngine';
+import { getGridRowRatios, getSavedOverlayScale, GridLayoutPresetId, isFlyingSpecies } from './petOverlayEngine';
 import { OverlayLaunchParams } from './nativeOverlay';
 import { getEffectivePetCurrentHp, getStageHungerHeartMs, getStagePoopIntervalMs, isWithinSleepWindow } from './carePacing';
 import { resolveSpeakEndpointCandidates, resolveTalkEndpointCandidates } from './appUpdater';
@@ -1371,6 +1371,7 @@ export function buildNativeOverlayPayload(params: {
     neuralPlaybackPitch: neuralTuning.pitchFactor,
     voiceGender: voiceProfile.speech.voiceGender || 'male',
     soundMuted: sound.getMuted(),
+    overlayScale: getSavedOverlayScale(),
     spriteUrl: base.spriteUrl,
     sheetWidth: base.sheetWidth,
     sheetHeight: base.sheetHeight,

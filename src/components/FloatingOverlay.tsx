@@ -82,6 +82,8 @@ import {
   getSavedGridPreset,
   setSavedGridPreset,
   getGridRowRatios,
+  OVERLAY_SCALE_CHANGED_EVENT,
+  getSavedOverlayScale,
   isFlyingSpecies,
   computeSurfaceRowYs,
   snapToNearestSurfaceRow,
@@ -303,6 +305,14 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
   const winH = typeof window !== 'undefined' ? window.innerHeight : 760;
 
   const [gridPreset, setGridPreset] = useState<GridLayoutPresetId>(() => getSavedGridPreset());
+  const [floatScale, setFloatScale] = useState<number>(() => getSavedOverlayScale());
+
+  useEffect(() => {
+    const onScaleChange = () => setFloatScale(getSavedOverlayScale());
+    window.addEventListener(OVERLAY_SCALE_CHANGED_EVENT, onScaleChange);
+    return () => window.removeEventListener(OVERLAY_SCALE_CHANGED_EVENT, onScaleChange);
+  }, []);
+
   const initialRowYs = computeSurfaceRowYs(winH, getGridRowRatios(getSavedGridPreset()));
   const initialY = (initialRowYs[initialRowYs.length - 1] ?? winH - 120) - SPRITE_FOOT_OFFSET;
   const initialX = Math.max(16, winW / 2 - 48);
@@ -3036,7 +3046,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
                   species={floatVisitor.species}
                   action={floatVisitor.claimed ? 'happy' : 'idle'}
                   facing={floatVisitor.x > winW * 0.5 ? 'left' : 'right'}
-                  scale={0.62}
+                  scale={Number((0.62 * floatScale).toFixed(2))}
                 />
               </div>
               {!floatVisitor.claimed && (
@@ -3166,7 +3176,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
                   species={floatInvasion.enemySpecies}
                   action={floatInvasion.enemyAction}
                   facing={floatInvasion.enemyFacing}
-                  scale={0.8}
+                  scale={Number((0.8 * floatScale).toFixed(2))}
                 />
               </div>
             </motion.div>
@@ -3499,7 +3509,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             eatItem={activeEatItem}
             facing={facing}
             microMood={floatMicroMood}
-            scale={0.8}
+            scale={Number((0.8 * floatScale).toFixed(2))}
             auraId={pet.stage !== 'egg' && !pet.isDead ? getActivePartnerAura(pet) : undefined}
             onClick={handleSpriteClick}
           />

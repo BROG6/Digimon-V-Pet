@@ -20,6 +20,7 @@ import {
 import { TRAINING_ENERGY_COST } from '../utils/carePacing';
 import { getMaxEquippedAttacksForPet } from '../utils/digiChipsAndMastery';
 import { DigimonSprite } from './DigimonSprite';
+import { TrainingGymMap } from './TrainingGymMap';
 import {
   PixelBlackboardProp,
   PixelBookPencilOverhead,
@@ -452,6 +453,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
 }) => {
   const goBack = useModalBack();
   const [activeTab, setActiveTab] = useState<'menu' | 'punch' | 'pendulum' | 'moves'>('menu');
+  const [stationViewMode, setStationViewMode] = useState<'map' | 'list'>('map');
   const [selectedStat, setSelectedStat] = useState<TrainingStatKey>('offense');
   const [meterVal, setMeterVal] = useState<number>(0);
   const [round, setRound] = useState<number>(1);
@@ -503,6 +505,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab('menu');
+      setStationViewMode('map');
       setCritStreak(0);
       setPendulumPhase('ready');
       setPendulumShakes(0);
@@ -978,6 +981,51 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
               );
             })()}
 
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="font-chakra font-bold text-xs uppercase tracking-wider text-emerald-300">
+                {stationViewMode === 'map' ? 'Green Gym Map' : 'Training Stations'}
+              </span>
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setStationViewMode('map');
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-chakra font-bold text-[11px] transition-colors cursor-pointer ${
+                    stationViewMode === 'map'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Map
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setStationViewMode('list');
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-chakra font-bold text-[11px] transition-colors cursor-pointer ${
+                    stationViewMode === 'list'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  List
+                </button>
+              </div>
+            </div>
+
+            {stationViewMode === 'map' ? (
+              <TrainingGymMap
+                species={species}
+                partnerName={species?.name || 'Your partner'}
+                roomWeather={pet.roomWeather}
+                hasEnoughEnergy={hasEnoughEnergy}
+                onSelectStation={handleStartStationTraining}
+              />
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {GYM_STATIONS.map((station) => {
                 const pref = getStationPreferenceMultiplier(station.id, species);
@@ -1025,6 +1073,7 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
                 );
               })}
             </div>
+            )}
           </div>
         )}
 

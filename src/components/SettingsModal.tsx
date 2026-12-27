@@ -50,6 +50,15 @@ import {
   getActivePartnerAura,
   isPartnerAuraUnlocked,
 } from '../utils/companionAddons';
+import {
+  DEFAULT_OVERLAY_SCALE,
+  MAX_OVERLAY_SCALE,
+  MIN_OVERLAY_SCALE,
+  OVERLAY_SCALE_CHANGED_EVENT,
+  getSavedOverlayScale,
+  setSavedOverlayScale,
+} from '../utils/petOverlayEngine';
+import { syncNativeOverlayScale } from '../utils/nativeOverlay';
 import { CloudSyncStatus, GoogleGLogo } from './CloudSaveModal';
 import { ClassicLcdBackdrop } from './ClassicLcdBackdrop';
 import {
@@ -183,10 +192,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<'audio' | 'style' | 'device' | 'account'>('audio');
   const [styleSubTab, setStyleSubTab] = useState<'shells' | 'lcd' | 'auras'>('shells');
   const spriteArtMode = useSpriteArtMode();
+  const [floatScale, setFloatScale] = useState<number>(() => getSavedOverlayScale());
 
   useEffect(() => {
     setConfirmPermanent(false);
   }, [isOpen, isFreePlayActive]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setFloatScale(getSavedOverlayScale());
+    const onScaleChanged = () => setFloatScale(getSavedOverlayScale());
+    window.addEventListener(OVERLAY_SCALE_CHANGED_EVENT, onScaleChanged);
+    return () => window.removeEventListener(OVERLAY_SCALE_CHANGED_EVENT, onScaleChanged);
+  }, [isOpen]);
+
+  const handleChangeFloatScale = (nextRaw: number) => {
+    const saved = setSavedOverlayScale(nextRaw);
+    setFloatScale(saved);
+    syncNativeOverlayScale(saved).catch(() => {});
+  };
 
   if (!isOpen) return null;
 
@@ -1446,6 +1470,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </span>
               </button>
             )}
+
+            {/* Float App Size Control */}
+            <div className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-chakra font-bold text-sm text-slate-100">
+                    Float App Size
+                  </div>
+                  <div className="text-[11px] font-chakra text-slate-400">
+                    Adjust floating companion scale for your screen
+                  </div>
+                </div>
+                <span className="font-pixel text-[10px] px-2 py-0.5 rounded-lg bg-cyan-950/70 border border-cyan-500/40 text-cyan-200 tabular-nums shrink-0">
+                  {Math.round(floatScale * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={Math.round(MIN_OVERLAY_SCALE * 100)}
+                max={Math.round(MAX_OVERLAY_SCALE * 100)}
+                step={5}
+                value={Math.round(floatScale * 100)}
+                onChange={(e) => handleChangeFloatScale(Number(e.target.value) / 100)}
+                aria-label="Float App Size"
+                className="w-full accent-cyan-400 cursor-pointer"
+              />
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { label: 'Small', value: 0.6 },
+                  { label: 'Default', value: DEFAULT_OVERLAY_SCALE },
+                  { label: '100%', value: 1.0 },
+                  { label: 'Large', value: 1.2 },
+                ].map((preset) => {
+                  const active = Math.abs(floatScale - preset.value) < 0.03;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        handleChangeFloatScale(preset.value);
+                      }}
+                      className={`py-1 rounded-lg font-chakra font-bold text-[11px] border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white hover:border-slate-600'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* Care Alerts */}
             <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2.5">

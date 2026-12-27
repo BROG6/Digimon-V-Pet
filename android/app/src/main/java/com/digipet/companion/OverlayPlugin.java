@@ -325,6 +325,10 @@ public class OverlayPlugin extends Plugin {
         String voiceGender = call.getString("voiceGender", "male");
         boolean hasSoundMuted = call.getData() != null && call.getData().has("soundMuted");
         boolean soundMuted = Boolean.TRUE.equals(call.getBoolean("soundMuted", false));
+        boolean hasOverlayScale = call.getData() != null && call.getData().has("overlayScale");
+        double overlayScale = readDoubleOption(call, "overlayScale", 0.85);
+        if (overlayScale < 0.45) overlayScale = 0.45;
+        if (overlayScale > 1.35) overlayScale = 1.35;
         boolean enterFromEdge = Boolean.TRUE.equals(call.getBoolean("enterFromEdge", false));
         boolean enterFromLeft = !Boolean.FALSE.equals(call.getBoolean("enterFromLeft", true));
 
@@ -488,6 +492,9 @@ public class OverlayPlugin extends Plugin {
         if (hasSoundMuted) {
             prefEd.putBoolean("soundMuted", soundMuted);
         }
+        if (hasOverlayScale) {
+            prefEd.putFloat("overlayScale", (float) overlayScale);
+        }
         prefEd.apply();
 
         Intent serviceIntent = new Intent(ctx, FloatingPetService.class);
@@ -566,6 +573,9 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("nextEvoPayloadJson", nextEvoPayloadJson != null ? nextEvoPayloadJson : "");
         serviceIntent.putExtra("enterFromEdge", enterFromEdge);
         serviceIntent.putExtra("enterFromLeft", enterFromLeft);
+        if (hasOverlayScale) {
+            serviceIntent.putExtra("overlayScale", (float) overlayScale);
+        }
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1191,6 +1201,33 @@ public class OverlayPlugin extends Plugin {
             .apply();
         JSObject ret = new JSObject();
         ret.put("success", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setOverlayScale(PluginCall call) {
+        Context ctx = getActivity() != null ? getActivity() : getContext();
+        double rawScale = readDoubleOption(call, "scale", 0.85);
+        float clamped = (float) Math.max(0.45, Math.min(1.35, rawScale));
+        ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE)
+            .edit()
+            .putFloat("overlayScale", clamped)
+            .apply();
+        if (FloatingPetService.isRunning) {
+            Intent serviceIntent = new Intent(ctx, FloatingPetService.class);
+            serviceIntent.setAction("SET_OVERLAY_SCALE");
+            serviceIntent.putExtra("overlayScale", clamped);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ctx.startForegroundService(serviceIntent);
+                } else {
+                    ctx.startService(serviceIntent);
+                }
+            } catch (Exception ignored) {}
+        }
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        ret.put("scale", clamped);
         call.resolve(ret);
     }
 

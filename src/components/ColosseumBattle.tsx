@@ -5992,34 +5992,6 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 )}
               </AnimatePresence>
 
-              {/* Expedition Backup Squad indicator during Boss Invasions */}
-              {isOutbreakBattle && expeditionBackupSpecies.length > 0 && (
-                <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-emerald-400/50 backdrop-blur-sm pointer-events-none">
-                  <div className="flex items-center -space-x-2">
-                    {expeditionBackupSpecies.slice(0, 3).map((sp) => (
-                      <div
-                        key={`exp-bkp-${sp.id}`}
-                        className="w-7 h-7 rounded-full bg-slate-900 border border-emerald-400/60 flex items-center justify-center overflow-hidden"
-                      >
-                        <DigimonSprite
-                          species={sp}
-                          action="idle"
-                          facing="right"
-                          scale={0.34}
-                          showMoodIndicator={false}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="font-chakra leading-tight">
-                    <div className="text-[10px] font-bold text-emerald-300">Expedition Backup</div>
-                    <div className="text-[9px] text-slate-300">
-                      {expeditionBackupSpecies.map((s) => s.name).join(' · ')}
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* Subtle KO transition vignette before Victory/Defeat summary */}
               <AnimatePresence>
                 {koPhase && (
@@ -6361,6 +6333,34 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   ))}
               </div>
             </div>
+
+            {/* Expedition Backup Squad indicator during Boss Invasions (kept outside stage so HP bars stay clear) */}
+            {isOutbreakBattle && expeditionBackupSpecies.length > 0 && (
+              <div className="px-2.5 py-1 rounded-xl bg-emerald-950/55 border border-emerald-400/40 flex items-center gap-2">
+                <div className="flex items-center -space-x-1.5 shrink-0">
+                  {expeditionBackupSpecies.slice(0, 3).map((sp) => (
+                    <div
+                      key={`exp-bkp-${sp.id}`}
+                      className="w-6 h-6 rounded-full bg-slate-900 border border-emerald-400/60 flex items-center justify-center overflow-hidden"
+                    >
+                      <DigimonSprite
+                        species={sp}
+                        action="idle"
+                        facing="right"
+                        scale={0.28}
+                        showMoodIndicator={false}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="font-chakra leading-tight min-w-0 flex flex-wrap items-center gap-x-2">
+                  <span className="text-[10px] font-bold text-emerald-300 shrink-0">Expedition Backup:</span>
+                  <span className="text-[10px] text-emerald-100/90 truncate">
+                    {expeditionBackupSpecies.map((s) => s.name).join(' · ')}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Compact Enemy Radar & Rival Intel Strip (kept outside sprite card so names stay clear) */}
             {(() => {

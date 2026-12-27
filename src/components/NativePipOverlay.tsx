@@ -9,6 +9,7 @@ import {
   startNativeFloatingOverlay, 
   stopNativeFloatingOverlay, 
   getNativeOverlayStatus,
+  syncNativeOverlayScale,
 } from '../utils/nativeOverlay';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
 import { DigimonSpriteConfig, SpriteFrame } from '../utils/newDigimonSprites';
@@ -16,8 +17,14 @@ import {
   GridLayoutPresetId,
   GRID_LAYOUT_PRESETS,
   GRID_RATIOS_CHANGED_EVENT,
+  OVERLAY_SCALE_CHANGED_EVENT,
+  MIN_OVERLAY_SCALE,
+  MAX_OVERLAY_SCALE,
+  DEFAULT_OVERLAY_SCALE,
   getSavedGridPreset,
   setSavedGridPreset,
+  getSavedOverlayScale,
+  setSavedOverlayScale,
   getGridRowRatios,
   isFlyingSpecies,
   computeParabolicJumpPoint,
@@ -57,6 +64,13 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
   const [isCheckingPerm, setIsCheckingPerm] = useState<boolean>(false);
   const [gridPreset, setGridPreset] = useState<GridLayoutPresetId>(() => getSavedGridPreset());
   const [gridRevision, setGridRevision] = useState<number>(0);
+  const [floatScale, setFloatScale] = useState<number>(() => getSavedOverlayScale());
+
+  const handleChangeFloatScale = (nextRaw: number) => {
+    const saved = setSavedOverlayScale(nextRaw);
+    setFloatScale(saved);
+    syncNativeOverlayScale(saved).catch(() => {});
+  };
 
   const isFlying = isFlyingSpecies(species);
 
@@ -168,6 +182,7 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setGridPreset(getSavedGridPreset());
+    setFloatScale(getSavedOverlayScale());
     const handleFocus = () => {
       checkPermStatus();
     };
@@ -175,11 +190,16 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
       setGridPreset(getSavedGridPreset());
       setGridRevision((v) => v + 1);
     };
+    const handleScaleChange = () => {
+      setFloatScale(getSavedOverlayScale());
+    };
     window.addEventListener('focus', handleFocus);
     window.addEventListener(GRID_RATIOS_CHANGED_EVENT, handleGridChange);
+    window.addEventListener(OVERLAY_SCALE_CHANGED_EVENT, handleScaleChange);
     return () => {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener(GRID_RATIOS_CHANGED_EVENT, handleGridChange);
+      window.removeEventListener(OVERLAY_SCALE_CHANGED_EVENT, handleScaleChange);
     };
   }, [isOpen]);
 
@@ -339,7 +359,7 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
         const unitH = isRot ? srcW : srcH;
 
         const maxDim = Math.max(config?.stageWidth || unitW, config?.stageHeight || unitH, unitW, unitH, 32);
-        const renderScale = Math.min(1.35, 70 / maxDim);
+        const renderScale = Math.min(1.35, 70 / maxDim) * floatScale;
 
         const destW = unitW * renderScale;
         const destH = unitH * renderScale;
@@ -428,7 +448,7 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
       isCancelled = true;
       cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isOpen, pet, species, isImgLoaded, gridPreset, gridRevision, isFlying]);
+  }, [isOpen, pet, species, isImgLoaded, gridPreset, gridRevision, isFlying, floatScale]);
 
   if (!isOpen) return null;
 
@@ -533,7 +553,7 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
           <div id="pip-sprite-stage" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; position: relative; margin: 4px 0;">
             ${
               spriteSrc && walkFrame0
-                ? `<div id="pip-sprite-box" style="width: ${walkFrame0.w}px; height: ${walkFrame0.h}px; background-image: url('${spriteSrc}'); background-position: -${walkFrame0.x}px -${walkFrame0.y}px; background-repeat: no-repeat; image-rendering: pixelated; transform: scale(1.54); transform-origin: center;"></div>`
+                ? `<div id="pip-sprite-box" style="width: ${walkFrame0.w}px; height: ${walkFrame0.h}px; background-image: url('${spriteSrc}'); background-position: -${walkFrame0.x}px -${walkFrame0.y}px; background-repeat: no-repeat; image-rendering: pixelated; transform: scale(${(1.54 * floatScale).toFixed(2)}); transform-origin: center;"></div>`
                 : `<div style="font-size: 40px;">👾</div>`
             }
           </div>
@@ -889,6 +909,56 @@ export const NativePipOverlay: React.FC<NativePipOverlayProps> = ({
                 ? `${species?.name || 'Your partner'} flies freely across the full display and periodically ventures off-screen to forage.`
                 : `${GRID_LAYOUT_PRESETS[gridPreset].description}. Grounded pets jump between icon rows and wander off-screen to forage.`}
             </p>
+          </div>
+
+          {/* Float App Size Control */}
+          <div className="p-3.5 bg-slate-950/90 border border-slate-800 rounded-2xl space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-cyan-300 font-chakra font-bold text-xs">
+                <SlidersHorizontal className="w-4 h-4 text-cyan-400" />
+                <span>FLOAT APP SIZE</span>
+              </div>
+              <span className="text-[10px] font-pixel px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-200 border border-cyan-500/35 tabular-nums">
+                {Math.round(floatScale * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={Math.round(MIN_OVERLAY_SCALE * 100)}
+              max={Math.round(MAX_OVERLAY_SCALE * 100)}
+              step={5}
+              value={Math.round(floatScale * 100)}
+              onChange={(e) => handleChangeFloatScale(Number(e.target.value) / 100)}
+              aria-label="Float App Size"
+              className="w-full accent-cyan-400 cursor-pointer"
+            />
+            <div className="grid grid-cols-4 gap-1.5">
+              {[
+                { label: 'Small', value: 0.6 },
+                { label: 'Default', value: DEFAULT_OVERLAY_SCALE },
+                { label: '100%', value: 1.0 },
+                { label: 'Large', value: 1.2 },
+              ].map((preset) => {
+                const active = Math.abs(floatScale - preset.value) < 0.03;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      handleChangeFloatScale(preset.value);
+                    }}
+                    className={`py-1.5 rounded-xl font-chakra font-bold text-[11px] border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400'
+                        : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-800'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {errorMsg && (

@@ -42,6 +42,41 @@ const GRID_PRESET_STORAGE_KEY = 'digipet_overlay_grid_preset_v1';
 const CUSTOM_GRID_RATIOS_STORAGE_KEY = 'digipet_overlay_custom_grid_ratios_v1';
 export const GRID_RATIOS_CHANGED_EVENT = 'digipet-grid-ratios-changed';
 
+const OVERLAY_SCALE_STORAGE_KEY = 'digipet_overlay_scale_v1';
+export const OVERLAY_SCALE_CHANGED_EVENT = 'digipet-overlay-scale-changed';
+export const MIN_OVERLAY_SCALE = 0.45;
+export const MAX_OVERLAY_SCALE = 1.35;
+export const DEFAULT_OVERLAY_SCALE = 0.85;
+
+export function clampOverlayScale(value: number): number {
+  const safe = Number.isFinite(value) ? value : DEFAULT_OVERLAY_SCALE;
+  const clamped = Math.max(MIN_OVERLAY_SCALE, Math.min(MAX_OVERLAY_SCALE, safe));
+  return Math.round(clamped * 100) / 100;
+}
+
+export function getSavedOverlayScale(): number {
+  try {
+    const raw = localStorage.getItem(OVERLAY_SCALE_STORAGE_KEY);
+    if (raw === null || raw.trim() === '') return DEFAULT_OVERLAY_SCALE;
+    const parsed = parseFloat(raw);
+    if (!Number.isFinite(parsed)) return DEFAULT_OVERLAY_SCALE;
+    return clampOverlayScale(parsed);
+  } catch {
+    return DEFAULT_OVERLAY_SCALE;
+  }
+}
+
+export function setSavedOverlayScale(scale: number): number {
+  const normalized = clampOverlayScale(scale);
+  try {
+    localStorage.setItem(OVERLAY_SCALE_STORAGE_KEY, String(normalized));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(OVERLAY_SCALE_CHANGED_EVENT, { detail: { scale: normalized } }));
+    }
+  } catch {}
+  return normalized;
+}
+
 function dispatchGridRatiosChanged(): void {
   if (typeof window !== 'undefined') {
     try {

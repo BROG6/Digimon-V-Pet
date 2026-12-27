@@ -396,6 +396,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     'lobby' | 'matching' | 'waiting_room' | 'no_battles' | 'battling' | 'victory' | 'defeat'
   >('lobby');
   const [battleMode, setBattleMode] = useState<'offline_cpu' | 'online_pvp' | 'weekly_raid'>('offline_cpu');
+  const [lobbyTab, setLobbyTab] = useState<'offline' | 'online'>('offline');
   const [roomCode, setRoomCode] = useState<string>('');
   const [pinInput, setPinInput] = useState<string>('');
   const [copiedPin, setCopiedPin] = useState<boolean>(false);
@@ -408,7 +409,6 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   const [isSubmittingOnlineMove, setIsSubmittingOnlineMove] = useState<boolean>(false);
   const [turnIdleSec, setTurnIdleSec] = useState<number>(0);
 
-  const [selectedArenaChoice, setSelectedArenaChoice] = useState<ColosseumArenaId | 'random'>('random');
   const [arenaTheme, setArenaTheme] = useState<ColosseumArenaTheme>(COLOSSEUM_ARENAS[0]);
   const [playerFighter, setPlayerFighter] = useState<BattleFighter | null>(null);
   const [opponentFighter, setOpponentFighter] = useState<BattleFighter | null>(null);
@@ -660,11 +660,23 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   };
 
   const showDamagePopup = (target: 'player' | 'opponent', text: string, color: string) => {
+    const cleanedText = text.trim();
+    if (!cleanedText) return;
+    const sanitizedColor = color
+      .replace(/\btext-(?:xs|sm|base|lg|xl|2xl)\b/g, '')
+      .replace(/\bfont-pixel\b/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
     const id = Date.now() + Math.random();
-    setDamagePopups((prev) => [...prev, { id, target, text, color }]);
+    setDamagePopups((prev) => {
+      const others = prev.filter((p) => p.target !== target);
+      const sameTarget = prev.filter((p) => p.target === target && p.text !== cleanedText);
+      const nextTarget = [...sameTarget, { id, target, text: cleanedText, color: sanitizedColor }].slice(-2);
+      return [...others, ...nextTarget];
+    });
     setTimeout(() => {
       setDamagePopups((prev) => prev.filter((p) => p.id !== id));
-    }, 1400);
+    }, 1150);
   };
 
   const triggerArenaShake = () => {
@@ -724,11 +736,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       if (won) {
         setOpponentActionAnim('faint');
         setPlayerActionAnim('idle');
-        showDamagePopup('opponent', 'K.O.!', 'text-rose-300 font-black text-sm');
       } else {
         setPlayerActionAnim('faint');
         setOpponentActionAnim('idle');
-        showDamagePopup('player', 'FAINTED!', 'text-rose-400 font-black text-sm');
       }
     }, startDelayMs + (won ? 240 : 0));
 
@@ -1076,17 +1086,11 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
   };
 
   const resolveChosenArena = (): ColosseumArenaTheme => {
-    if (selectedArenaChoice === 'active-lcd') {
-      return buildActiveLcdArenaTheme();
-    }
-    if (selectedArenaChoice === 'random') {
-      const otherArenas = COLOSSEUM_ARENAS.filter((a) => a.id !== arenaTheme.id);
-      return (
-        otherArenas[Math.floor(Math.random() * otherArenas.length)] ||
-        COLOSSEUM_ARENAS[Math.floor(Math.random() * COLOSSEUM_ARENAS.length)]
-      );
-    }
-    return COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice) || COLOSSEUM_ARENAS[0];
+    const otherArenas = COLOSSEUM_ARENAS.filter((a) => a.id !== arenaTheme.id);
+    return (
+      otherArenas[Math.floor(Math.random() * otherArenas.length)] ||
+      COLOSSEUM_ARENAS[Math.floor(Math.random() * COLOSSEUM_ARENAS.length)]
+    );
   };
 
   const isCpuMutatorActive = battleMode === 'offline_cpu' && mutatorEnabled;
@@ -4943,93 +4947,50 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               )}
             </div>
 
-            {/* Arena Stage Picker */}
-            <div className="bg-slate-950/75 border border-slate-800 rounded-2xl p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs font-chakra">
-                <span className="font-bold text-slate-200">Arena Stage</span>
-                <span className="text-indigo-300 font-semibold">
-                  {selectedArenaChoice === 'random'
-                    ? 'Random Rotation (6 Stages)'
-                    : selectedArenaChoice === 'active-lcd'
-                    ? `Active LCD: ${getActiveLcdThemeSpec(pet).name}`
-                    : COLOSSEUM_ARENAS.find((a) => a.id === selectedArenaChoice)?.name}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    setSelectedArenaChoice('random');
-                  }}
-                  className={`h-12 rounded-xl border text-[11px] font-chakra font-bold flex items-center justify-center cursor-pointer transition-all ${
-                    selectedArenaChoice === 'random'
-                      ? 'bg-indigo-500/25 border-indigo-400 text-white'
-                      : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-500'
-                  }`}
-                >
-                  Random
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    setSelectedArenaChoice('active-lcd');
-                    setArenaTheme(buildActiveLcdArenaTheme());
-                  }}
-                  title={`Fight inside ${getActiveLcdThemeSpec(pet).name}`}
-                  className={`relative h-12 rounded-xl border overflow-hidden cursor-pointer transition-all flex items-center justify-center ${
-                    selectedArenaChoice === 'active-lcd'
-                      ? 'border-cyan-400 ring-1 ring-cyan-400/70'
-                      : 'border-slate-700/80 hover:border-cyan-400/60'
-                  }`}
-                >
-                  {getActiveLcdThemeSpec(pet).bgImage && (
-                    <img
-                      src={getActiveLcdThemeSpec(pet).bgImage}
-                      alt={getActiveLcdThemeSpec(pet).name}
-                      className="absolute inset-0 w-full h-full object-cover [image-rendering:pixelated]"
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-slate-950/60" />
-                  <span className="relative z-10 text-[9px] font-chakra font-bold text-cyan-200 px-1 text-center leading-tight">
-                    My LCD
-                  </span>
-                </button>
-                {COLOSSEUM_ARENAS.map((arena) => {
-                  const active = selectedArenaChoice === arena.id;
-                  return (
-                    <button
-                      key={arena.id}
-                      type="button"
-                      onClick={() => {
-                        sound.playButton();
-                        setSelectedArenaChoice(arena.id);
-                        setArenaTheme(arena);
-                      }}
-                      title={arena.name}
-                      className={`relative h-12 rounded-xl border overflow-hidden cursor-pointer transition-all ${
-                        active
-                          ? 'border-amber-400 ring-1 ring-amber-400/70'
-                          : 'border-slate-700/80 hover:border-slate-400'
-                      }`}
-                    >
-                      <img
-                        src={arena.imagePath}
-                        alt={arena.name}
-                        loading="lazy"
-                        className="absolute inset-0 w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
-                      <span className="relative z-10 block px-1 pt-5 text-[9px] font-chakra font-bold text-white truncate">
-                        {arena.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Offline / Online Arena Tab Switcher */}
+            <div
+              role="tablist"
+              aria-label="Arena mode"
+              className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-950/90 border border-slate-800"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={lobbyTab === 'offline'}
+                onClick={() => {
+                  sound.playButton();
+                  setLobbyTab('offline');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  lobbyTab === 'offline'
+                    ? 'bg-indigo-500 text-slate-950 shadow-md shadow-indigo-500/25'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-900'
+                }`}
+              >
+                <Swords className="w-4 h-4 shrink-0" />
+                <span>Offline Modes</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={lobbyTab === 'online'}
+                onClick={() => {
+                  sound.playButton();
+                  setLobbyTab('online');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl font-chakra font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  lobbyTab === 'online'
+                    ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/25'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-900'
+                }`}
+              >
+                <Globe className="w-4 h-4 shrink-0" />
+                <span>Online &amp; Raid</span>
+              </button>
             </div>
 
+            {lobbyTab === 'offline' && (
+              <div className="space-y-4">
             {/* Daily Mutator & Tag-Team Assist Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div
@@ -5199,7 +5160,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
               <div className="text-xs text-emerald-300 font-chakra font-semibold mb-1">
                 Elemental Cycle: Fire &gt; Nature &gt; Air &gt; Ice &gt; Fire (1.5x / 0.75x) · Holy ↔ Dark · Hand ↔ Weapon
               </div>
-              <h4 className="font-chakra font-bold text-white text-xl">Arena &amp; Online Battles</h4>
+              <h4 className="font-chakra font-bold text-white text-xl">Solo Arena Modes</h4>
             </div>
 
             {/* ARENA BATTLE & WORLD ADVENTURE */}
@@ -5340,6 +5301,219 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   >
                     Enter Trial
                   </button>
+                </div>
+              )}
+            </div>
+
+            {/* HALL OF FAME SPARRING */}
+            {(() => {
+              const legends = (pet.companionSystems?.hallOfFame || []).slice(0, 6);
+              if (legends.length === 0) return null;
+              return (
+                <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/35 via-slate-950/85 to-slate-950 border border-amber-500/35 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-chakra">
+                    <span className="font-bold text-amber-200 flex items-center gap-1.5">
+                      <Award className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Hall of Fame Sparring</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">Challenge your retired champions</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {legends.map((leg) => (
+                      <button
+                        key={leg.id}
+                        type="button"
+                        disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
+                        onClick={() => handleStartLegendSpar(leg)}
+                        className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-amber-950/60 border border-amber-500/35 hover:border-amber-400/70 disabled:opacity-45 text-xs font-chakra flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">
+                          G{leg.generation}
+                        </span>
+                        <span className="font-bold text-white">{leg.digimonName}</span>
+                        <span className="text-[10px] text-slate-300 tabular-nums">
+                          {leg.stats.offense} ATK
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* REMATCH PAST RIVALS */}
+            {(() => {
+              const rivalEntries = Object.entries(pet.rivalRecords || {})
+                .filter(([id, rec]) => Boolean(DIGIMON_DATABASE[id]) && (rec.wins + rec.losses > 0))
+                .sort((a, b) => (b[1].lastFoughtAt || 0) - (a[1].lastFoughtAt || 0))
+                .slice(0, 6);
+              if (rivalEntries.length === 0) return null;
+              return (
+                <div className="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-chakra">
+                    <span className="font-bold text-amber-200 flex items-center gap-1.5">
+                      <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Rematch Past Rivals</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">Pick a defeated or rival foe</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {rivalEntries.map(([oppId, rec]) => {
+                      const oppSp = DIGIMON_DATABASE[oppId];
+                      if (!oppSp) return null;
+                      return (
+                        <button
+                          key={oppId}
+                          type="button"
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
+                          onClick={() => handleStartQuickMatch(oppId)}
+                          className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-indigo-950/70 border border-slate-700 hover:border-indigo-400/70 disabled:opacity-45 text-xs font-chakra flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <span className="font-bold text-white">{oppSp.name}</span>
+                          <span className="text-[10px] text-slate-300 tabular-nums">
+                            {rec.wins}W-{rec.losses}L
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            </div>
+            )}
+
+            {lobbyTab === 'online' && (
+              <div className="space-y-4">
+            {/* ONLINE PVP SECTION */}
+            <div className="p-4 bg-gradient-to-br from-indigo-950/80 via-slate-900 to-cyan-950/60 border border-cyan-500/45 rounded-2xl space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <h5 className="font-chakra font-bold text-white text-base">Online PvP Colosseum</h5>
+                </div>
+                <span className="text-[10px] font-chakra font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
+                  REAL PLAYERS
+                </span>
+              </div>
+
+              {!authUser ? (
+                <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="text-xs font-chakra text-slate-300 leading-relaxed">
+                    Sign in with Google to challenge friends using a 4-digit Room PIN or search for live online challengers.
+                  </div>
+                  {onSignInGoogle && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        onSignInGoogle();
+                      }}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      <span>Sign in with Google</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {onlineError && (
+                    <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/50 text-rose-200 text-xs font-chakra">
+                      {onlineError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Search for Battle */}
+                    <div className="p-3.5 rounded-xl bg-slate-950/75 border border-indigo-500/35 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <div className="flex items-center gap-1.5 font-chakra font-bold text-sm text-indigo-200">
+                          <Search className="w-4 h-4 text-indigo-400" />
+                          <span>Search for Battle</span>
+                        </div>
+                        <p className="text-[11px] font-chakra text-slate-400 mt-1">
+                          Find an online Tamer currently waiting for a public match, or open a public lobby.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
+                          onClick={handleSearchOnlineBattle}
+                          className="w-full min-h-[42px] bg-indigo-500 hover:bg-indigo-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <Search className="w-4 h-4" />
+                          <span>
+                            {persistentCurrentHp <= 0
+                              ? 'Need HP to Battle'
+                              : !hasEnoughEnergy
+                              ? `Need ${BATTLE_ENERGY_COST} Energy`
+                              : 'Search for Battle'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
+                          onClick={() => handleHostOnlineRoom('public')}
+                          className="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-indigo-200 font-chakra text-[11px] font-semibold cursor-pointer"
+                        >
+                          Host Public Match (Wait for Challenger)
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Private Friend Room with 4-Digit PIN */}
+                    <div className="p-3.5 rounded-xl bg-slate-950/75 border border-cyan-500/35 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <div className="flex items-center gap-1.5 font-chakra font-bold text-sm text-cyan-200">
+                          <KeyRound className="w-4 h-4 text-cyan-400" />
+                          <span>Friend Room (PIN)</span>
+                        </div>
+                        <p className="text-[11px] font-chakra text-slate-400 mt-1">
+                          Create a 4-digit PIN room for someone you know, or enter their PIN below.
+                        </p>
+                      </div>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
+                          onClick={() => handleHostOnlineRoom('private')}
+                          className="w-full min-h-[40px] bg-cyan-500 hover:bg-cyan-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer"
+                        >
+                          {persistentCurrentHp <= 0
+                            ? 'Need HP to Battle'
+                            : !hasEnoughEnergy
+                            ? `Need ${BATTLE_ENERGY_COST} Energy`
+                            : 'Create PIN Room'}
+                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={pinInput}
+                            onChange={(e) => {
+                              setOnlineError(null);
+                              setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
+                            }}
+                            placeholder="4-digit PIN"
+                            aria-label="4-digit room PIN"
+                            className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-white font-pixel text-xs tracking-widest text-center"
+                          />
+                          <button
+                            type="button"
+                            disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction || pinInput.length !== 4}
+                            onClick={handleJoinByPin}
+                            className="h-10 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs cursor-pointer shrink-0"
+                          >
+                            Join
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -5515,214 +5689,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 </div>
               );
             })()}
-
-            {/* HALL OF FAME SPARRING */}
-            {(() => {
-              const legends = (pet.companionSystems?.hallOfFame || []).slice(0, 6);
-              if (legends.length === 0) return null;
-              return (
-                <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/35 via-slate-950/85 to-slate-950 border border-amber-500/35 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-chakra">
-                    <span className="font-bold text-amber-200 flex items-center gap-1.5">
-                      <Award className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Hall of Fame Sparring</span>
-                    </span>
-                    <span className="text-[11px] text-slate-400">Challenge your retired champions</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {legends.map((leg) => (
-                      <button
-                        key={leg.id}
-                        type="button"
-                        disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
-                        onClick={() => handleStartLegendSpar(leg)}
-                        className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-amber-950/60 border border-amber-500/35 hover:border-amber-400/70 disabled:opacity-45 text-xs font-chakra flex items-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">
-                          G{leg.generation}
-                        </span>
-                        <span className="font-bold text-white">{leg.digimonName}</span>
-                        <span className="text-[10px] text-slate-300 tabular-nums">
-                          {leg.stats.offense} ATK
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* REMATCH PAST RIVALS */}
-            {(() => {
-              const rivalEntries = Object.entries(pet.rivalRecords || {})
-                .filter(([id, rec]) => Boolean(DIGIMON_DATABASE[id]) && (rec.wins + rec.losses > 0))
-                .sort((a, b) => (b[1].lastFoughtAt || 0) - (a[1].lastFoughtAt || 0))
-                .slice(0, 6);
-              if (rivalEntries.length === 0) return null;
-              return (
-                <div className="p-3 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-chakra">
-                    <span className="font-bold text-amber-200 flex items-center gap-1.5">
-                      <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Rematch Past Rivals</span>
-                    </span>
-                    <span className="text-[11px] text-slate-400">Pick a defeated or rival foe</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {rivalEntries.map(([oppId, rec]) => {
-                      const oppSp = DIGIMON_DATABASE[oppId];
-                      if (!oppSp) return null;
-                      return (
-                        <button
-                          key={oppId}
-                          type="button"
-                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
-                          onClick={() => handleStartQuickMatch(oppId)}
-                          className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-indigo-950/70 border border-slate-700 hover:border-indigo-400/70 disabled:opacity-45 text-xs font-chakra flex items-center gap-1.5 cursor-pointer transition-colors"
-                        >
-                          <span className="font-bold text-white">{oppSp.name}</span>
-                          <span className="text-[10px] text-slate-300 tabular-nums">
-                            {rec.wins}W-{rec.losses}L
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* ONLINE PVP SECTION */}
-            <div className="p-4 bg-gradient-to-br from-indigo-950/80 via-slate-900 to-cyan-950/60 border border-cyan-500/45 rounded-2xl space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <h5 className="font-chakra font-bold text-white text-base">Online PvP Colosseum</h5>
-                </div>
-                <span className="text-[10px] font-chakra font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
-                  REAL PLAYERS
-                </span>
               </div>
-
-              {!authUser ? (
-                <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="text-xs font-chakra text-slate-300 leading-relaxed">
-                    Sign in with Google to challenge friends using a 4-digit Room PIN or search for live online challengers.
-                  </div>
-                  {onSignInGoogle && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playButton();
-                        onSignInGoogle();
-                      }}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-chakra font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-                    >
-                      <LogIn className="w-4 h-4" />
-                      <span>Sign in with Google</span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {onlineError && (
-                    <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/50 text-rose-200 text-xs font-chakra">
-                      {onlineError}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Search for Battle */}
-                    <div className="p-3.5 rounded-xl bg-slate-950/75 border border-indigo-500/35 flex flex-col justify-between gap-2.5">
-                      <div>
-                        <div className="flex items-center gap-1.5 font-chakra font-bold text-sm text-indigo-200">
-                          <Search className="w-4 h-4 text-indigo-400" />
-                          <span>Search for Battle</span>
-                        </div>
-                        <p className="text-[11px] font-chakra text-slate-400 mt-1">
-                          Find an online Tamer currently waiting for a public match, or open a public lobby.
-                        </p>
-                      </div>
-                      <div className="space-y-1.5">
-                        <button
-                          type="button"
-                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
-                          onClick={handleSearchOnlineBattle}
-                          className="w-full min-h-[42px] bg-indigo-500 hover:bg-indigo-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer flex items-center justify-center gap-1.5"
-                        >
-                          <Search className="w-4 h-4" />
-                          <span>
-                            {persistentCurrentHp <= 0
-                              ? 'Need HP to Battle'
-                              : !hasEnoughEnergy
-                              ? `Need ${BATTLE_ENERGY_COST} Energy`
-                              : 'Search for Battle'}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
-                          onClick={() => handleHostOnlineRoom('public')}
-                          className="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-indigo-200 font-chakra text-[11px] font-semibold cursor-pointer"
-                        >
-                          Host Public Match (Wait for Challenger)
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Private Friend Room with 4-Digit PIN */}
-                    <div className="p-3.5 rounded-xl bg-slate-950/75 border border-cyan-500/35 flex flex-col justify-between gap-2.5">
-                      <div>
-                        <div className="flex items-center gap-1.5 font-chakra font-bold text-sm text-cyan-200">
-                          <KeyRound className="w-4 h-4 text-cyan-400" />
-                          <span>Friend Room (PIN)</span>
-                        </div>
-                        <p className="text-[11px] font-chakra text-slate-400 mt-1">
-                          Create a 4-digit PIN room for someone you know, or enter their PIN below.
-                        </p>
-                      </div>
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction}
-                          onClick={() => handleHostOnlineRoom('private')}
-                          className="w-full min-h-[40px] bg-cyan-500 hover:bg-cyan-400 disabled:opacity-45 text-slate-950 font-chakra text-xs sm:text-sm py-2 rounded-xl font-bold cursor-pointer"
-                        >
-                          {persistentCurrentHp <= 0
-                            ? 'Need HP to Battle'
-                            : !hasEnoughEnergy
-                            ? `Need ${BATTLE_ENERGY_COST} Energy`
-                            : 'Create PIN Room'}
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={4}
-                            value={pinInput}
-                            onChange={(e) => {
-                              setOnlineError(null);
-                              setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
-                            }}
-                            placeholder="4-digit PIN"
-                            aria-label="4-digit room PIN"
-                            className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 outline-none text-white font-pixel text-xs tracking-widest text-center"
-                          />
-                          <button
-                            type="button"
-                            disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy || isBusyAction || pinInput.length !== 4}
-                            onClick={handleJoinByPin}
-                            className="h-10 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs cursor-pointer shrink-0"
-                          >
-                            Join
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            )}
           </motion.div>
         )}
 
@@ -5979,8 +5947,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
             <div
               className={`relative w-full ${
                 battleMode === 'weekly_raid'
-                  ? 'h-72 sm:h-80 items-end pt-10 pb-3 sm:pb-4'
-                  : 'h-56 sm:h-64 items-center p-3.5 sm:p-4'
+                  ? 'h-[19rem] sm:h-[21rem] items-end pt-10 pb-11'
+                  : 'h-60 sm:h-[16.5rem] items-center pt-3 pb-10'
               } bg-gradient-to-b ${arenaTheme.skyGradient} rounded-2xl border ${arenaTheme.borderClass} px-3.5 sm:px-4 flex justify-between overflow-hidden transition-transform duration-300 [--battle-dash:125px] sm:[--battle-dash:260px] ${
                 arenaShake ? 'battle-arena-shake' : ''
               } ${photoFinishFlash ? 'scale-[1.03] ring-2 ring-amber-300/80' : ''}`}
@@ -6078,16 +6046,6 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                   />
                 )}
               </AnimatePresence>
-
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 bg-slate-950/90 border border-slate-700 rounded-lg font-chakra text-xs font-semibold text-amber-300 z-20 whitespace-nowrap">
-                {koPhase === 'victory'
-                  ? `💥 ${opponentFighter.name} fainted!`
-                  : koPhase === 'defeat'
-                  ? `💥 ${playerFighter.name} fainted!`
-                  : isPlayerTurn
-                  ? 'Your Turn — Select Command'
-                  : `${opponentFighter.name} Acting...`}
-              </div>
 
               {/* Player Fighter Side */}
               <motion.div
@@ -6220,17 +6178,6 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       <Zap className="w-7 h-7 text-amber-300" />
                     </div>
                   )}
-
-                  {damagePopups
-                    .filter((p) => p.target === 'player')
-                    .map((p) => (
-                      <div
-                        key={p.id}
-                        className={`absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap font-pixel text-xs [text-shadow:0_2px_4px_rgba(0,0,0,0.95)] pointer-events-none z-40 battle-damage-float ${p.color}`}
-                      >
-                        {p.text}
-                      </div>
-                    ))}
                 </div>
               </motion.div>
 
@@ -6465,19 +6412,34 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                       <Zap className="w-7 h-7 text-amber-300" />
                     </div>
                   )}
-
-                  {damagePopups
-                    .filter((p) => p.target === 'opponent')
-                    .map((p) => (
-                      <div
-                        key={p.id}
-                        className={`absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap font-pixel text-xs [text-shadow:0_2px_4px_rgba(0,0,0,0.95)] pointer-events-none z-40 battle-damage-float ${p.color}`}
-                      >
-                        {p.text}
-                      </div>
-                    ))}
                 </div>
               </motion.div>
+
+              {/* Compact non-overlapping battle popup stacks anchored in bottom corners */}
+              <div className="absolute bottom-1.5 left-2.5 sm:left-4 flex flex-col items-start gap-0.5 pointer-events-none z-30 max-w-[46%]">
+                {damagePopups
+                  .filter((p) => p.target === 'player')
+                  .map((p) => (
+                    <div
+                      key={p.id}
+                      className={`px-1.5 py-0.5 rounded-md bg-slate-950/80 border border-slate-700/60 font-chakra font-bold text-[10px] sm:text-[11px] leading-tight truncate max-w-full shadow-sm battle-popup-chip ${p.color}`}
+                    >
+                      {p.text}
+                    </div>
+                  ))}
+              </div>
+              <div className="absolute bottom-1.5 right-2.5 sm:right-4 flex flex-col items-end gap-0.5 pointer-events-none z-30 max-w-[46%]">
+                {damagePopups
+                  .filter((p) => p.target === 'opponent')
+                  .map((p) => (
+                    <div
+                      key={p.id}
+                      className={`px-1.5 py-0.5 rounded-md bg-slate-950/80 border border-slate-700/60 font-chakra font-bold text-[10px] sm:text-[11px] leading-tight truncate max-w-full shadow-sm battle-popup-chip ${p.color}`}
+                    >
+                      {p.text}
+                    </div>
+                  ))}
+              </div>
             </div>
 
             {(battleMode === 'offline_cpu' || battleMode === 'weekly_raid') && (

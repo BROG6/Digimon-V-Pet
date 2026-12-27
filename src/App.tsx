@@ -8366,7 +8366,7 @@ export default function App() {
                     <h4 className="px-1 font-pixel text-[9px] tracking-wider text-cyan-300/90 uppercase flex items-center justify-between">
                       <span>Partner &amp; Progression</span>
                       <span className="text-[10px] font-chakra font-normal text-slate-500 normal-case">
-                        Gear · Chips · Guide
+                        Gear · Journal · Guide
                       </span>
                     </h4>
                     <div className="grid grid-cols-2 gap-2 text-xs font-chakra font-bold">
@@ -8442,6 +8442,23 @@ export default function App() {
                         onClick={() => {
                           sound.playButton();
                           setIsMoreSheetOpen(false);
+                          handleOpenDigest();
+                        }}
+                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                      >
+                        <BookOpen className="w-5 h-5 text-amber-400 shrink-0" />
+                        <span className="truncate">PARTNER JOURNAL</span>
+                        {unreadDigestToday && (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                            NEW
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
                           setIsTamerRankOpen(true);
                         }}
                         className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-yellow-950/60 border border-yellow-500/40 rounded-2xl flex items-center justify-between gap-2.5 text-yellow-300 cursor-pointer"
@@ -8461,7 +8478,7 @@ export default function App() {
                 {(moreSheetCategory === 'all' || moreSheetCategory === 'social') && (
                   <section className="space-y-2">
                     <h4 className="px-1 font-pixel text-[9px] tracking-wider text-amber-300/90 uppercase flex items-center justify-between">
-                      <span>Journal &amp; Community</span>
+                      <span>Bounties &amp; Community</span>
                       <span className="text-[10px] font-chakra font-normal text-slate-500 normal-case">
                         Bounties · Memories · Online
                       </span>
@@ -8480,23 +8497,6 @@ export default function App() {
                         {readyBountyCount > 0 && (
                           <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
                             {readyBountyCount}
-                          </span>
-                        )}
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          sound.playButton();
-                          setIsMoreSheetOpen(false);
-                          handleOpenDigest();
-                        }}
-                        className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
-                      >
-                        <BookOpen className="w-5 h-5 text-amber-400 shrink-0" />
-                        <span className="truncate">PARTNER JOURNAL</span>
-                        {unreadDigestToday && (
-                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
-                            NEW
                           </span>
                         )}
                       </button>
@@ -8537,7 +8537,7 @@ export default function App() {
                           setIsMoreSheetOpen(false);
                           setIsChatOpen(true);
                         }}
-                        className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-pink-950/60 border border-pink-500/40 rounded-2xl flex items-center gap-2.5 text-pink-300 cursor-pointer"
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-pink-950/60 border border-pink-500/40 rounded-2xl flex items-center gap-2.5 text-pink-300 cursor-pointer"
                       >
                         <MessageSquare className="w-5 h-5 text-pink-400 shrink-0" />
                         <span className="truncate">TAMER LOUNGE</span>

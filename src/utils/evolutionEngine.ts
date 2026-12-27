@@ -31,9 +31,18 @@ import { sound } from './audio';
 import {
   getBaseBattleStatsForSpecies,
   getEffectiveBattleStats,
+  getEquippedBattleMoves,
   getLearnedTechniqueIds,
+  getOpponentTechniquesForSpecies,
+  getSpeciesElementType,
 } from '../data/battleTechniques';
-import { getMaxEquippedAttacksForPet } from './digiChipsAndMastery';
+import {
+  computeColosseumOpponentStats,
+  getStageOrderIndex,
+  pickColosseumCpuOpponent,
+} from './battleMechanics';
+import { getCombinedCombatBonuses, getMaxEquippedAttacksForPet } from './digiChipsAndMastery';
+import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from './classic2dSprites';
 import type { EggStageBranches } from '../data/eggsAndMatrix';
 
 export interface EvolutionEligibility {
@@ -1277,6 +1286,91 @@ function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, pl
   };
 }
 
+function buildCompactInvasionCandidate(
+  oppSpecies: DigimonSpecies,
+  isBossRift: boolean,
+  playerEffective: ReturnType<typeof getEffectiveBattleStats>,
+  playerSpecies: DigimonSpecies | undefined,
+  playerMaxHp: number,
+  pAtk: number,
+  pDef: number,
+  pSpd: number,
+  stageGap: number
+) {
+  const spriteKey = oppSpecies.spriteId || oppSpecies.id;
+  const conf =
+    getEffectiveSpriteConfig(spriteKey) ||
+    NEW_DIGIMON_SPRITES[spriteKey] ||
+    NEW_DIGIMON_SPRITES['agumon'];
+  const standingRaw = conf?.frames?.standing || [];
+  const walkingRaw = conf?.frames?.walking || standingRaw;
+  const slimFrame = (f: any) => ({
+    x: f?.x ?? 0,
+    y: f?.y ?? 0,
+    w: f?.w ?? 48,
+    h: f?.h ?? 48,
+    ...(f?.rotate ? { rotate: f.rotate } : {}),
+    ...(f?.offsetX ? { offsetX: f.offsetX } : {}),
+    ...(f?.offsetY ? { offsetY: f.offsetY } : {}),
+    ...(f?.sheetPath ? { sheetPath: f.sheetPath } : {}),
+  });
+  const standing = standingRaw.slice(0, 4).map(slimFrame);
+  const walking = walkingRaw.slice(0, 4).map(slimFrame);
+  const activeFrame = standing[0] || walking[0] || { x: 2, y: 2, w: 48, h: 48 };
+  const enemyStats = computeColosseumOpponentStats({
+    oppSpecies,
+    playerEffective,
+    playerSpecies,
+  });
+  const difficultyMult = isBossRift ? 1.35 : stageGap >= 0 ? 1.06 : 0.96;
+  const maxHp = isBossRift
+    ? Math.max(Math.round(enemyStats.maxHp * 2.4), Math.round(playerMaxHp * 2.6))
+    : Math.max(45, Math.round(enemyStats.maxHp * difficultyMult));
+  const offense = isBossRift
+    ? Math.max(Math.round(enemyStats.offense * 1.35), Math.round(pAtk * 0.98))
+    : Math.max(12, Math.round(enemyStats.offense * difficultyMult));
+  const defense = isBossRift
+    ? Math.max(Math.round(enemyStats.defense * 1.4), Math.round(pDef * 1.05))
+    : Math.max(10, Math.round(enemyStats.defense * difficultyMult));
+  const speed = isBossRift
+    ? Math.max(Math.round(enemyStats.speed * 1.12), Math.round(pSpd * 0.95))
+    : Math.max(10, Math.round(enemyStats.speed));
+  const eTechs = getOpponentTechniquesForSpecies(oppSpecies);
+  const moveName = oppSpecies.signatureMove?.name || eTechs[0]?.name || 'Wild Clash';
+  const movePower = Math.max(38, oppSpecies.signatureMove?.power || enemyStats.sigPower || 48);
+  const eElement = getSpeciesElementType(oppSpecies);
+  const moveElement = eTechs[0]?.element || eElement;
+
+  return {
+    id: oppSpecies.id,
+    name: oppSpecies.name,
+    stage: oppSpecies.stage,
+    stageIdx: Math.max(1, getStageOrderIndex(oppSpecies.stage)),
+    isBossRift,
+    spriteUrl: normalizeDigidestinedSheetPath(conf?.sheetPath) || '/assets/digidestined/agumon.webp',
+    sheetW: conf?.sheetWidth || 200,
+    sheetH: conf?.sheetHeight || 200,
+    stageW: conf?.stageWidth || 0,
+    stageH: conf?.stageHeight || 0,
+    groundOff: conf?.groundOffset || 0,
+    fx: activeFrame.x,
+    fy: activeFrame.y,
+    fw: activeFrame.w,
+    fh: activeFrame.h,
+    fr: activeFrame.rotate || 0,
+    stand: standing,
+    walk: walking,
+    maxHp,
+    atk: offense,
+    def: defense,
+    spd: speed,
+    moveName,
+    movePower,
+    moveEl: moveElement,
+    el: eElement,
+  };
+}
+
 export function buildNativeOverlayPayload(params: {
   pet: PetState;
   species?: DigimonSpecies;
@@ -1348,6 +1442,66 @@ export function buildNativeOverlayPayload(params: {
   const voiceProfile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species);
   const neuralParams = resolveNeuralTtsParams(voiceProfile, false);
   const neuralTuning = computeVocalPlaybackTuning(voiceProfile, false);
+
+  const combatBonuses = getCombinedCombatBonuses(pet);
+  const playerMaxHp = Math.max(40, Math.round(rpgStats.maxHp * combatBonuses.hpMult));
+  const playerCurHp = Math.min(playerMaxHp, Math.max(0, currentHp));
+  const pAtk = Math.round(rpgStats.offense * combatBonuses.atkMult);
+  const pDef = Math.round(rpgStats.defense * combatBonuses.defMult);
+  const pSpd = Math.round(rpgStats.speed * combatBonuses.spdMult);
+  const playerMoves = getEquippedBattleMoves(pet, species);
+  const pBestMove =
+    playerMoves.find((m) => m.name === species?.signatureMove?.name) || playerMoves[0];
+  const pElement = getSpeciesElementType(species);
+  const invasionPool: any[] = [];
+  if (pet.stage !== 'egg' && !pet.isDead) {
+    const seenIds = new Set<string>();
+    for (let i = 0; i < 16 && invasionPool.length < 9; i++) {
+      let match = pickColosseumCpuOpponent(pet.stage, pet.currentSpeciesId, DIGIMON_DATABASE);
+      if (match.species.stage === 'egg') {
+        match = pickColosseumCpuOpponent('rookie', pet.currentSpeciesId, DIGIMON_DATABASE);
+      }
+      if (!seenIds.has(match.species.id) && match.species.id !== pet.currentSpeciesId) {
+        seenIds.add(match.species.id);
+        invasionPool.push(
+          buildCompactInvasionCandidate(
+            match.species,
+            false,
+            rpgStats,
+            species,
+            playerMaxHp,
+            pAtk,
+            pDef,
+            pSpd,
+            match.stageGap
+          )
+        );
+      }
+    }
+    const activeMode = getSpriteArtMode();
+    const bossCandidates = Object.values(DIGIMON_DATABASE).filter(
+      (s) =>
+        (s.stage === 'mega' || s.stage === 'ultimate') &&
+        s.id !== pet.currentSpeciesId &&
+        isSpeciesAllowedInSpriteMode(s, activeMode)
+    );
+    const shuffledBosses = [...bossCandidates].sort(() => Math.random() - 0.5).slice(0, 3);
+    shuffledBosses.forEach((b) => {
+      invasionPool.push(
+        buildCompactInvasionCandidate(
+          b,
+          true,
+          rpgStats,
+          species,
+          playerMaxHp,
+          pAtk,
+          pDef,
+          pSpd,
+          getStageOrderIndex(b.stage) - getStageOrderIndex(pet.stage)
+        )
+      );
+    });
+  }
 
   return {
     speciesName: base.speciesName,
@@ -1437,5 +1591,18 @@ export function buildNativeOverlayPayload(params: {
     nextEvoPayloadJson,
     enterFromEdge: Boolean(enterFromEdge),
     enterFromLeft: enterFromLeft !== false,
+    playerMaxHp,
+    playerHp: playerCurHp,
+    playerOffense: pAtk,
+    playerDefense: pDef,
+    playerSpeed: pSpd,
+    playerMoveName: species?.signatureMove?.name || pBestMove?.name || 'Digi-Strike',
+    playerMovePower: Math.max(38, species?.signatureMove?.power || pBestMove?.power || 48),
+    playerMoveElement: pBestMove?.element || pElement,
+    playerElement: pElement,
+    playerCritBonus: combatBonuses.critChanceBonus || 0,
+    playerLifestealPct: combatBonuses.lifestealPct || 0,
+    playerBitsMult: combatBonuses.bitsMult || 1,
+    invasionPoolJson: JSON.stringify(invasionPool),
   };
 }

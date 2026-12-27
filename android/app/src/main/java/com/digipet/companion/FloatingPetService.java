@@ -424,6 +424,88 @@ public class FloatingPetService extends Service {
     private boolean screenReceiverRegistered = false;
     private boolean foregroundActive = false;
 
+    // Wild Digimon Invasion & Boss Rift state (mirrors FloatingOverlay.tsx cadence)
+    private static final long INVASION_WARMUP_MS = 16_000L;
+    private static final long INVASION_CHECK_INTERVAL_MS = 26_000L;
+    private static final long INVASION_COOLDOWN_MS = 65_000L;
+    private static final float INVASION_CHANCE = 0.22f;
+    private static final float BOSS_RIFT_CHANCE = 0.22f;
+    private static final long INVASION_TURN_MS = 1250L;
+
+    private int invPlayerMaxHp = 100;
+    private int invPlayerHp = 100;
+    private int invPlayerOffense = 30;
+    private int invPlayerDefense = 20;
+    private int invPlayerSpeed = 20;
+    private String invPlayerMoveName = "Digi-Strike";
+    private int invPlayerMovePower = 48;
+    private String invPlayerMoveElement = "neutral";
+    private String invPlayerElement = "neutral";
+    private float invPlayerCritBonus = 0f;
+    private float invPlayerLifestealPct = 0f;
+    private float invPlayerBitsMult = 1f;
+    private String invasionPoolJson = "[]";
+
+    private long serviceStartedAtMs = 0L;
+    private long lastInvasionCheckMs = 0L;
+    private long lastInvasionAtMs = 0L;
+    private boolean invasionActive = false;
+    private boolean invasionResolved = false;
+    private boolean invasionWon = false;
+    private boolean invasionNextAttackerPlayer = true;
+    private boolean invasionGuardReady = false;
+    private int invasionAssistsUsed = 0;
+    private int invasionStartPlayerHp = 100;
+    private JSONObject invCurEnemy = null;
+    private int invEnemyHp = 0;
+    private int invEnemyMaxHp = 0;
+    private float invPlayerBaseX = 0f;
+    private float invPlayerBaseY = 0f;
+    private float invEnemyBaseX = 0f;
+    private float invEnemyBaseY = 0f;
+    private int invEnemyViewW = 0;
+    private int invEnemyViewH = 0;
+
+    private LinearLayout invasionBannerContainer;
+    private TextView invasionBannerText;
+    private WindowManager.LayoutParams invasionBannerParams;
+
+    private LinearLayout invasionEnemyContainer;
+    private WebView invasionEnemyWebView;
+    private TextView invasionEnemyNameText;
+    private View invasionEnemyHpFill;
+    private TextView invasionEnemyHpText;
+    private TextView invasionEnemyDmgText;
+    private WindowManager.LayoutParams invasionEnemyParams;
+
+    private LinearLayout invasionPlayerHudContainer;
+    private View invasionPlayerHpFill;
+    private TextView invasionPlayerHpText;
+    private TextView invasionPlayerDmgText;
+    private WindowManager.LayoutParams invasionPlayerHudParams;
+
+    private TextView invasionAssistBtn;
+    private WindowManager.LayoutParams invasionAssistParams;
+
+    private final Runnable invasionTurnRunnable = new Runnable() {
+        @Override
+        public void run() {
+            stepInvasionTurn();
+        }
+    };
+    private final Runnable invasionCleanupRunnable = new Runnable() {
+        @Override
+        public void run() {
+            cleanupInvasionWindows();
+        }
+    };
+    private final Runnable invasionFxResetRunnable = new Runnable() {
+        @Override
+        public void run() {
+            resetInvasionStrikeVisuals();
+        }
+    };
+
     private final BroadcastReceiver screenStateReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -499,6 +581,8 @@ public class FloatingPetService extends Service {
         ensureForegroundStarted();
         registerScreenReceiver();
         initOverlayTts();
+        serviceStartedAtMs = System.currentTimeMillis();
+        lastInvasionCheckMs = serviceStartedAtMs;
     }
 
     private boolean isOverlayGoogleTtsInstalled() {
@@ -1256,6 +1340,19 @@ public class FloatingPetService extends Service {
         }
         if (intent.hasExtra("nextEvoTriggerMsStr")) ed.putString("savedNextEvoTriggerMsStr", intent.getStringExtra("nextEvoTriggerMsStr"));
         if (intent.hasExtra("nextEvoPayloadJson")) ed.putString("savedNextEvoPayloadJson", intent.getStringExtra("nextEvoPayloadJson"));
+        if (intent.hasExtra("playerMaxHp")) ed.putInt("savedInvPlayerMaxHp", intent.getIntExtra("playerMaxHp", 0));
+        if (intent.hasExtra("playerHp")) ed.putInt("savedInvPlayerHp", intent.getIntExtra("playerHp", 0));
+        if (intent.hasExtra("playerOffense")) ed.putInt("savedInvPlayerOffense", intent.getIntExtra("playerOffense", 0));
+        if (intent.hasExtra("playerDefense")) ed.putInt("savedInvPlayerDefense", intent.getIntExtra("playerDefense", 0));
+        if (intent.hasExtra("playerSpeed")) ed.putInt("savedInvPlayerSpeed", intent.getIntExtra("playerSpeed", 0));
+        if (intent.hasExtra("playerMoveName")) ed.putString("savedInvPlayerMoveName", intent.getStringExtra("playerMoveName"));
+        if (intent.hasExtra("playerMovePower")) ed.putInt("savedInvPlayerMovePower", intent.getIntExtra("playerMovePower", 48));
+        if (intent.hasExtra("playerMoveElement")) ed.putString("savedInvPlayerMoveElement", intent.getStringExtra("playerMoveElement"));
+        if (intent.hasExtra("playerElement")) ed.putString("savedInvPlayerElement", intent.getStringExtra("playerElement"));
+        if (intent.hasExtra("playerCritBonus")) ed.putFloat("savedInvPlayerCritBonus", intent.getFloatExtra("playerCritBonus", 0f));
+        if (intent.hasExtra("playerLifestealPct")) ed.putFloat("savedInvPlayerLifestealPct", intent.getFloatExtra("playerLifestealPct", 0f));
+        if (intent.hasExtra("playerBitsMult")) ed.putFloat("savedInvPlayerBitsMult", intent.getFloatExtra("playerBitsMult", 1f));
+        if (intent.hasExtra("invasionPoolJson")) ed.putString("savedInvasionPoolJson", intent.getStringExtra("invasionPoolJson"));
         ed.apply();
     }
 
@@ -1746,6 +1843,36 @@ public class FloatingPetService extends Service {
         if (intent.hasExtra("overlayScale")) {
             overlayScale = Math.max(0.45f, Math.min(1.35f, intent.getFloatExtra("overlayScale", overlayScale)));
         }
+        int incMaxHp = intent.getIntExtra("playerMaxHp", syncPrefs.getInt("savedInvPlayerMaxHp", 0));
+        if (incMaxHp > 0) {
+            invPlayerMaxHp = Math.max(40, incMaxHp);
+        }
+        if (intent.hasExtra("playerHp") && intent.getIntExtra("playerMaxHp", 0) > 0) {
+            invPlayerHp = Math.max(0, Math.min(invPlayerMaxHp, intent.getIntExtra("playerHp", invPlayerMaxHp)));
+        } else if (syncPrefs.contains("savedInvPlayerHp")) {
+            invPlayerHp = Math.max(0, Math.min(invPlayerMaxHp, syncPrefs.getInt("savedInvPlayerHp", invPlayerMaxHp)));
+        } else if (invPlayerHp <= 0 && invPlayerMaxHp > 0) {
+            invPlayerHp = invPlayerMaxHp;
+        }
+        int incOff = intent.getIntExtra("playerOffense", syncPrefs.getInt("savedInvPlayerOffense", 0));
+        if (incOff > 0) invPlayerOffense = incOff;
+        int incDef = intent.getIntExtra("playerDefense", syncPrefs.getInt("savedInvPlayerDefense", 0));
+        if (incDef > 0) invPlayerDefense = incDef;
+        int incSpd = intent.getIntExtra("playerSpeed", syncPrefs.getInt("savedInvPlayerSpeed", 0));
+        if (incSpd > 0) invPlayerSpeed = incSpd;
+        invPlayerMoveName = nonNull(intent.getStringExtra("playerMoveName"), syncPrefs.getString("savedInvPlayerMoveName", "Digi-Strike"));
+        invPlayerMovePower = Math.max(38, intent.getIntExtra("playerMovePower", syncPrefs.getInt("savedInvPlayerMovePower", 48)));
+        invPlayerMoveElement = nonNull(intent.getStringExtra("playerMoveElement"), syncPrefs.getString("savedInvPlayerMoveElement", "neutral"));
+        invPlayerElement = nonNull(intent.getStringExtra("playerElement"), syncPrefs.getString("savedInvPlayerElement", "neutral"));
+        invPlayerCritBonus = intent.getFloatExtra("playerCritBonus", syncPrefs.getFloat("savedInvPlayerCritBonus", 0f));
+        invPlayerLifestealPct = intent.getFloatExtra("playerLifestealPct", syncPrefs.getFloat("savedInvPlayerLifestealPct", 0f));
+        invPlayerBitsMult = Math.max(0.5f, intent.getFloatExtra("playerBitsMult", syncPrefs.getFloat("savedInvPlayerBitsMult", 1f)));
+        String incPool = intent.getStringExtra("invasionPoolJson");
+        if (incPool != null && !incPool.isEmpty()) {
+            invasionPoolJson = incPool;
+        } else {
+            invasionPoolJson = nonNull(syncPrefs.getString("savedInvasionPoolJson", "[]"), "[]");
+        }
 
         String qJson = intent.getStringExtra("quotesJson");
         if (qJson != null && !qJson.isEmpty()) currentQuotesJson = qJson;
@@ -2076,6 +2203,7 @@ public class FloatingPetService extends Service {
                             setHudVisible(false);
                             setChatBarVisible(false);
                             stopFloatBall(false);
+                            cleanupInvasionWindows();
                             hideNativeBubble();
                             hideNeedsBubbleWindow();
                             clearPoopWindows();
@@ -4324,6 +4452,10 @@ public class FloatingPetService extends Service {
     }
 
     private void onNativePetTapped() {
+        if (invasionActive && !invasionResolved) {
+            triggerNativeInvasionAssist();
+            return;
+        }
         String speech = pickContextualTapSpeech();
         if (isPetSleeping) {
             showNativeBubble(speech, 2800, bubbleSpriteHeightDp);
@@ -5149,13 +5281,23 @@ public class FloatingPetService extends Service {
         }
         eatAnimUntilMs = 0L;
 
-        // Hold position steady while Care HUD or Chat Bar is open so buttons don't walk away
-        if ((hudVisible || chatVisible) && !isDepartingForBattle) {
-            if (ballActive) {
+        // Hold position steady while Care HUD, Chat Bar, or Wild Invasion is active
+        if ((hudVisible || chatVisible || invasionActive) && !isDepartingForBattle) {
+            if (ballActive && !invasionActive) {
                 stepFloatBall(nowMs, false);
             }
-            syncVisualState("idle", facingRight, carriedItem, null);
+            if (!invasionActive) {
+                syncVisualState("idle", facingRight, carriedItem, null);
+            }
             return;
+        }
+
+        // Occasional Wild Digimon Invasion auto-battle (mirrors web FloatingOverlay cadence)
+        if (!isDepartingForBattle && offScreenPhase == OffScreenPhase.NONE && !ballActive) {
+            checkAndStartNativeInvasion(nowMs);
+            if (invasionActive) {
+                return;
+            }
         }
 
         // Clear carried forage item badge cleanly after arrival showcase
@@ -6340,6 +6482,700 @@ public class FloatingPetService extends Service {
         return (int) (dp * getResources().getDisplayMetrics().density);
     }
 
+    // ==================== Wild Digimon Invasion & Boss Rifts ====================
+
+    private void checkAndStartNativeInvasion(long nowMs) {
+        if (invasionActive || windowManager == null || floatingView == null) return;
+        if ("egg".equalsIgnoreCase(petStage) || isPetFrozen || isPetSleeping) return;
+        if (invPlayerMaxHp <= 0 || invPlayerHp <= 0) return;
+        if (serviceStartedAtMs <= 0L) serviceStartedAtMs = nowMs;
+        if (nowMs - serviceStartedAtMs < INVASION_WARMUP_MS) return;
+        if (lastInvasionAtMs > 0L && nowMs - lastInvasionAtMs < INVASION_COOLDOWN_MS) return;
+        if (nowMs - lastInvasionCheckMs < INVASION_CHECK_INTERVAL_MS) return;
+        lastInvasionCheckMs = nowMs;
+
+        if (random.nextFloat() >= INVASION_CHANCE) return;
+        if (invasionPoolJson == null || invasionPoolJson.isEmpty() || "[]".equals(invasionPoolJson)) return;
+
+        try {
+            JSONArray pool = new JSONArray(invasionPoolJson);
+            if (pool.length() == 0) return;
+            List<JSONObject> normals = new ArrayList<>();
+            List<JSONObject> bosses = new ArrayList<>();
+            for (int i = 0; i < pool.length(); i++) {
+                JSONObject item = pool.optJSONObject(i);
+                if (item == null) continue;
+                if (item.optBoolean("isBossRift", false)) {
+                    bosses.add(item);
+                } else {
+                    normals.add(item);
+                }
+            }
+            boolean wantBoss = random.nextFloat() < BOSS_RIFT_CHANCE && !bosses.isEmpty();
+            JSONObject pick;
+            if (wantBoss) {
+                pick = bosses.get(random.nextInt(bosses.size()));
+            } else if (!normals.isEmpty()) {
+                pick = normals.get(random.nextInt(normals.size()));
+            } else {
+                pick = bosses.get(random.nextInt(bosses.size()));
+            }
+            startNativeInvasion(pick, nowMs);
+        } catch (Exception ignored) {
+            // Safe ignore malformed pool
+        }
+    }
+
+    private float getInvasionElementMult(String atkEl, String defEl) {
+        if (atkEl == null || defEl == null) return 1.0f;
+        String a = atkEl.toLowerCase(Locale.US);
+        String d = defEl.toLowerCase(Locale.US);
+        if (a.equals("neutral") || d.equals("neutral") || a.equals(d)) return 1.0f;
+        if ((a.equals("fire") && d.equals("nature"))
+            || (a.equals("water") && d.equals("fire"))
+            || (a.equals("nature") && d.equals("earth"))
+            || (a.equals("earth") && d.equals("electric"))
+            || (a.equals("electric") && d.equals("water"))
+            || (a.equals("light") && d.equals("dark"))
+            || (a.equals("dark") && d.equals("light"))) {
+            return 1.3f;
+        }
+        if ((a.equals("nature") && d.equals("fire"))
+            || (a.equals("fire") && d.equals("water"))
+            || (a.equals("earth") && d.equals("nature"))
+            || (a.equals("electric") && d.equals("earth"))
+            || (a.equals("water") && d.equals("electric"))) {
+            return 0.78f;
+        }
+        return 1.0f;
+    }
+
+    private void startNativeInvasion(JSONObject enemy, long nowMs) {
+        cleanupInvasionWindows();
+        refreshScreenMetrics();
+
+        invCurEnemy = enemy;
+        invEnemyMaxHp = Math.max(45, enemy.optInt("maxHp", 90));
+        invEnemyHp = invEnemyMaxHp;
+        invasionStartPlayerHp = Math.max(1, Math.min(invPlayerMaxHp, invPlayerHp));
+        invPlayerHp = invasionStartPlayerHp;
+        invasionActive = true;
+        invasionResolved = false;
+        invasionWon = false;
+        invasionGuardReady = false;
+        invasionAssistsUsed = 0;
+        invasionNextAttackerPlayer = invPlayerSpeed >= enemy.optInt("spd", 20);
+        lastInvasionAtMs = nowMs;
+
+        boolean isBossRift = enemy.optBoolean("isBossRift", false);
+        String enemyName = enemy.optString("name", "Wild Digimon");
+
+        // Position both fighters facing each other inside visible screen bounds
+        int scaledEnemyW = Math.max(dpToPx(92), Math.round(dpToPx(124) * overlayScale));
+        int scaledEnemyH = Math.max(dpToPx(92), Math.round(dpToPx(124) * overlayScale));
+        invEnemyViewW = scaledEnemyW + dpToPx(24);
+        invEnemyViewH = scaledEnemyH + dpToPx(56);
+
+        float centerX = screenW * 0.5f;
+        float gap = dpToPx(12);
+        invPlayerBaseX = Math.max(dpToPx(6), Math.min(screenW - viewW - scaledEnemyW - dpToPx(18), centerX - viewW * 0.55f - gap * 0.5f));
+        invPlayerBaseY = isFlyingPet
+            ? Math.max(dpToPx(110), Math.min(screenH - viewH - dpToPx(120), posY))
+            : getTopYForFootY(rowYs[Math.max(0, Math.min(currentRowIndex, rowYs.length - 1))]);
+        invEnemyBaseX = Math.max(dpToPx(24), Math.min(screenW - invEnemyViewW - dpToPx(6), invPlayerBaseX + viewW - dpToPx(42)));
+        invEnemyBaseY = invPlayerBaseY + (viewH - invEnemyViewH) + dpToPx(12);
+        invEnemyBaseY = Math.max(dpToPx(90), Math.min(screenH - invEnemyViewH - dpToPx(70), invEnemyBaseY));
+
+        posX = invPlayerBaseX;
+        posY = invPlayerBaseY;
+        facingRight = true;
+        petState = PetState.IDLE;
+        applyWindowPosition();
+        syncVisualState("idle", true, "", null);
+        hideNativeBubble();
+        setHudVisible(false);
+        setChatBarVisible(false);
+
+        if (floatingView != null) {
+            floatingView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        }
+
+        int layoutType = getOverlayWindowLayoutType();
+
+        // 1. Top Invasion Alert Banner
+        try {
+            invasionBannerContainer = new LinearLayout(this);
+            invasionBannerContainer.setOrientation(LinearLayout.HORIZONTAL);
+            invasionBannerContainer.setGravity(Gravity.CENTER);
+            invasionBannerContainer.setPadding(dpToPx(12), dpToPx(7), dpToPx(12), dpToPx(7));
+            GradientDrawable bBg = new GradientDrawable();
+            bBg.setCornerRadius(dpToPx(14));
+            bBg.setColor(isBossRift ? Color.parseColor("#E63B0764") : Color.parseColor("#E64C0519"));
+            bBg.setStroke(dpToPx(2), isBossRift ? Color.parseColor("#E879F9") : Color.parseColor("#FB7185"));
+            invasionBannerContainer.setBackground(bBg);
+
+            invasionBannerText = new TextView(this);
+            invasionBannerText.setText(isBossRift ? "⚡ BOSS RIFT: " + enemyName + "!" : "⚔️ Wild " + enemyName + " invaded!");
+            invasionBannerText.setTextColor(Color.WHITE);
+            invasionBannerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            invasionBannerText.setTypeface(Typeface.DEFAULT_BOLD);
+            invasionBannerContainer.addView(invasionBannerText);
+
+            invasionBannerParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT
+            );
+            invasionBannerParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            invasionBannerParams.y = Math.max(dpToPx(44), dpToPx(64) - topSystemOffsetPx);
+            windowManager.addView(invasionBannerContainer, invasionBannerParams);
+        } catch (Exception ignored) {}
+
+        // 2. Invader Window (Name + HP bar + Damage popup + Sprite WebView)
+        try {
+            invasionEnemyContainer = new LinearLayout(this);
+            invasionEnemyContainer.setOrientation(LinearLayout.VERTICAL);
+            invasionEnemyContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+            invasionEnemyContainer.setClickable(false);
+            invasionEnemyContainer.setFocusable(false);
+
+            LinearLayout eCard = new LinearLayout(this);
+            eCard.setOrientation(LinearLayout.VERTICAL);
+            eCard.setPadding(dpToPx(6), dpToPx(4), dpToPx(6), dpToPx(4));
+            GradientDrawable eBg = new GradientDrawable();
+            eBg.setCornerRadius(dpToPx(8));
+            eBg.setColor(Color.parseColor("#D90F172A"));
+            eBg.setStroke(dpToPx(1), isBossRift ? Color.parseColor("#E879F9") : Color.parseColor("#F43F5E"));
+            eCard.setBackground(eBg);
+
+            invasionEnemyNameText = new TextView(this);
+            invasionEnemyNameText.setText((isBossRift ? "RIFT " : "") + enemyName);
+            invasionEnemyNameText.setTextColor(isBossRift ? Color.parseColor("#F5D0FE") : Color.parseColor("#FECDD3"));
+            invasionEnemyNameText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            invasionEnemyNameText.setTypeface(Typeface.DEFAULT_BOLD);
+            invasionEnemyNameText.setSingleLine(true);
+            eCard.addView(invasionEnemyNameText);
+
+            FrameLayout eHpTrack = new FrameLayout(this);
+            GradientDrawable trackBg = new GradientDrawable();
+            trackBg.setCornerRadius(dpToPx(4));
+            trackBg.setColor(Color.parseColor("#FF1E293B"));
+            eHpTrack.setBackground(trackBg);
+            LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(dpToPx(88), dpToPx(6));
+            trackLp.topMargin = dpToPx(2);
+
+            invasionEnemyHpFill = new View(this);
+            GradientDrawable fillBg = new GradientDrawable();
+            fillBg.setCornerRadius(dpToPx(4));
+            fillBg.setColor(isBossRift ? Color.parseColor("#D946EF") : Color.parseColor("#F43F5E"));
+            invasionEnemyHpFill.setBackground(fillBg);
+            eHpTrack.addView(invasionEnemyHpFill, new FrameLayout.LayoutParams(dpToPx(88), FrameLayout.LayoutParams.MATCH_PARENT));
+            eCard.addView(eHpTrack, trackLp);
+
+            invasionEnemyHpText = new TextView(this);
+            invasionEnemyHpText.setText(invEnemyHp + "/" + invEnemyMaxHp);
+            invasionEnemyHpText.setTextColor(Color.parseColor("#E2E8F0"));
+            invasionEnemyHpText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+            eCard.addView(invasionEnemyHpText);
+
+            invasionEnemyContainer.addView(eCard, new LinearLayout.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT
+            ));
+
+            invasionEnemyDmgText = new TextView(this);
+            invasionEnemyDmgText.setText("");
+            invasionEnemyDmgText.setTextColor(Color.parseColor("#FDE047"));
+            invasionEnemyDmgText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            invasionEnemyDmgText.setTypeface(Typeface.DEFAULT_BOLD);
+            invasionEnemyDmgText.setVisibility(View.INVISIBLE);
+            invasionEnemyContainer.addView(invasionEnemyDmgText);
+
+            invasionEnemyWebView = new WebView(this);
+            invasionEnemyWebView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            invasionEnemyWebView.setBackgroundColor(Color.TRANSPARENT);
+            invasionEnemyWebView.setClickable(false);
+            invasionEnemyWebView.setFocusable(false);
+            WebSettings es = invasionEnemyWebView.getSettings();
+            es.setJavaScriptEnabled(true);
+            es.setAllowFileAccess(true);
+            es.setAllowContentAccess(false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                es.setAllowFileAccessFromFileURLs(false);
+                es.setAllowUniversalAccessFromFileURLs(false);
+            }
+            invasionEnemyWebView.setVerticalScrollBarEnabled(false);
+            invasionEnemyWebView.setHorizontalScrollBarEnabled(false);
+            String eHtml = buildInvaderSpriteHtml(enemy);
+            invasionEnemyWebView.loadDataWithBaseURL("file:///android_asset/public/", eHtml, "text/html", "utf-8", null);
+            invasionEnemyContainer.addView(invasionEnemyWebView, new LinearLayout.LayoutParams(scaledEnemyW, scaledEnemyH));
+
+            invasionEnemyParams = new WindowManager.LayoutParams(
+                invEnemyViewW,
+                invEnemyViewH,
+                layoutType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            );
+            invasionEnemyParams.gravity = Gravity.TOP | Gravity.START;
+            invasionEnemyParams.x = Math.round(invEnemyBaseX);
+            invasionEnemyParams.y = Math.round(invEnemyBaseY);
+            windowManager.addView(invasionEnemyContainer, invasionEnemyParams);
+        } catch (Exception ignored) {}
+
+        // 3. Player Invasion HP Bar + Damage popup above pet
+        try {
+            invasionPlayerHudContainer = new LinearLayout(this);
+            invasionPlayerHudContainer.setOrientation(LinearLayout.VERTICAL);
+            invasionPlayerHudContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+
+            LinearLayout pCard = new LinearLayout(this);
+            pCard.setOrientation(LinearLayout.VERTICAL);
+            pCard.setPadding(dpToPx(6), dpToPx(3), dpToPx(6), dpToPx(3));
+            GradientDrawable pBg = new GradientDrawable();
+            pBg.setCornerRadius(dpToPx(8));
+            pBg.setColor(Color.parseColor("#D90F172A"));
+            pBg.setStroke(dpToPx(1), Color.parseColor("#34D399"));
+            pCard.setBackground(pBg);
+
+            FrameLayout pHpTrack = new FrameLayout(this);
+            GradientDrawable pTrackBg = new GradientDrawable();
+            pTrackBg.setCornerRadius(dpToPx(4));
+            pTrackBg.setColor(Color.parseColor("#FF1E293B"));
+            pHpTrack.setBackground(pTrackBg);
+            LinearLayout.LayoutParams pTrackLp = new LinearLayout.LayoutParams(dpToPx(80), dpToPx(6));
+
+            invasionPlayerHpFill = new View(this);
+            GradientDrawable pFillBg = new GradientDrawable();
+            pFillBg.setCornerRadius(dpToPx(4));
+            pFillBg.setColor(Color.parseColor("#10B981"));
+            invasionPlayerHpFill.setBackground(pFillBg);
+            pHpTrack.addView(invasionPlayerHpFill, new FrameLayout.LayoutParams(dpToPx(80), FrameLayout.LayoutParams.MATCH_PARENT));
+            pCard.addView(pHpTrack, pTrackLp);
+
+            invasionPlayerHpText = new TextView(this);
+            invasionPlayerHpText.setText(invPlayerHp + "/" + invPlayerMaxHp);
+            invasionPlayerHpText.setTextColor(Color.parseColor("#A7F3D0"));
+            invasionPlayerHpText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+            pCard.addView(invasionPlayerHpText);
+
+            invasionPlayerHudContainer.addView(pCard);
+
+            invasionPlayerDmgText = new TextView(this);
+            invasionPlayerDmgText.setText("");
+            invasionPlayerDmgText.setTextColor(Color.parseColor("#FB7185"));
+            invasionPlayerDmgText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            invasionPlayerDmgText.setTypeface(Typeface.DEFAULT_BOLD);
+            invasionPlayerDmgText.setVisibility(View.INVISIBLE);
+            invasionPlayerHudContainer.addView(invasionPlayerDmgText);
+
+            invasionPlayerHudParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            );
+            invasionPlayerHudParams.gravity = Gravity.TOP | Gravity.START;
+            invasionPlayerHudParams.x = Math.max(dpToPx(8), Math.round(invPlayerBaseX + (viewW - dpToPx(92)) * 0.5f));
+            invasionPlayerHudParams.y = Math.max(dpToPx(88), Math.round(invPlayerBaseY - dpToPx(24)));
+            windowManager.addView(invasionPlayerHudContainer, invasionPlayerHudParams);
+        } catch (Exception ignored) {}
+
+        // 4. Tappable Assist Button below pet
+        try {
+            invasionAssistBtn = new TextView(this);
+            invasionAssistBtn.setGravity(Gravity.CENTER);
+            invasionAssistBtn.setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6));
+            invasionAssistBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            invasionAssistBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            invasionAssistBtn.setTextColor(Color.WHITE);
+            invasionAssistBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    triggerNativeInvasionAssist();
+                }
+            });
+
+            invasionAssistParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            );
+            invasionAssistParams.gravity = Gravity.TOP | Gravity.START;
+            invasionAssistParams.x = Math.max(dpToPx(8), Math.round(invPlayerBaseX + (viewW - dpToPx(116)) * 0.5f));
+            invasionAssistParams.y = Math.min(screenH - dpToPx(56), Math.round(invPlayerBaseY + viewH - dpToPx(12)));
+            windowManager.addView(invasionAssistBtn, invasionAssistParams);
+            refreshInvasionHpBars();
+        } catch (Exception ignored) {}
+
+        physicsHandler.removeCallbacks(invasionTurnRunnable);
+        physicsHandler.postDelayed(invasionTurnRunnable, 1300L);
+    }
+
+    private String buildInvaderSpriteHtml(JSONObject enemy) {
+        String spriteUrl = enemy.optString("spriteUrl", "/assets/digidestined/agumon.webp");
+        if (spriteUrl.startsWith("/")) spriteUrl = spriteUrl.substring(1);
+        int stageW = enemy.optInt("stageW", 0);
+        int stageH = enemy.optInt("stageH", 0);
+        int fx = enemy.optInt("fx", 0);
+        int fy = enemy.optInt("fy", 0);
+        int fw = Math.max(1, enemy.optInt("fw", 48));
+        int fh = Math.max(1, enemy.optInt("fh", 48));
+        int fr = enemy.optInt("fr", 0);
+        String standArr = "[]";
+        try {
+            JSONArray s = enemy.optJSONArray("stand");
+            if (s != null && s.length() > 0) standArr = s.toString();
+        } catch (Exception ignored) {}
+        String safeUrl = JSONObject.quote(spriteUrl);
+        return "<!DOCTYPE html><html><head><meta charset='utf-8'/>" +
+            "<style>" +
+            "html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;height:100%;display:flex;align-items:flex-end;justify-content:center;}" +
+            "#wrap{transition:filter .12s;display:flex;align-items:flex-end;justify-content:center;}" +
+            "#wrap.hurt{filter:brightness(2.2) saturate(2);}" +
+            "#box{position:relative;transform:scaleX(-1);}" +
+            "#clip{overflow:hidden;position:relative;}" +
+            "#img{position:absolute;image-rendering:pixelated;transform-origin:top left;}" +
+            "</style></head><body>" +
+            "<div id='wrap'><div id='box'><div id='clip'><img id='img' src=" + safeUrl + "/></div></div></div>" +
+            "<script>" +
+            "var stageW=" + stageW + ",stageH=" + stageH + ";" +
+            "var fallback={x:" + fx + ",y:" + fy + ",w:" + fw + ",h:" + fh + ",rotate:" + fr + "};" +
+            "var frames=" + standArr + ";" +
+            "if(!frames||!frames.length)frames=[fallback];" +
+            "var box=document.getElementById('box'),clip=document.getElementById('clip'),img=document.getElementById('img'),wrap=document.getElementById('wrap');" +
+            "var maxW=Math.max(stageW||0,fallback.w),maxH=Math.max(stageH||0,fallback.h);" +
+            "for(var i=0;i<frames.length;i++){var f=frames[i];if(!f)continue;var r=(f.rotate===90||f.rotate===-90||f.rotate===270);var pw=r?f.h:f.w;var ph=r?f.w:f.h;if(pw>maxW)maxW=pw;if(ph>maxH)maxH=ph;}" +
+            "var s=Math.min(2.1,Math.min((window.innerWidth-6)/Math.max(1,maxW),(window.innerHeight-6)/Math.max(1,maxH)));" +
+            "var idx=0;" +
+            "function draw(f){if(!f)return;" +
+            "if(f.sheetPath){var sp=f.sheetPath;if(sp.indexOf('android_asset/public/')!==-1)sp=sp.substring(sp.indexOf('android_asset/public/')+21);if(sp.startsWith('/'))sp=sp.substring(1);if(img.getAttribute('data-s')!==sp){img.setAttribute('data-s',sp);img.src=sp;}}" +
+            "var rot=f.rotate||0,isR=(rot===90||rot===-90||rot===270),uw=isR?f.h:f.w,uh=isR?f.w:f.h;" +
+            "box.style.width=(uw*s)+'px';box.style.height=(uh*s)+'px';" +
+            "clip.style.width=(uw*s)+'px';clip.style.height=(uh*s)+'px';" +
+            "img.style.width=(img.naturalWidth>0?img.naturalWidth*s:'auto')+'px';" +
+            "img.style.height=(img.naturalHeight>0?img.naturalHeight*s:'auto')+'px';" +
+            "if(isR){img.style.transform='rotate('+rot+'deg) translate('+(rot===90?-f.x:-f.x-f.w)*s+'px,'+(rot===90?-f.y-f.h:-f.y)*s+'px)';}" +
+            "else{img.style.left=(-f.x*s)+'px';img.style.top=(-f.y*s)+'px';img.style.transform='';}}" +
+            "window.setInvaderHurt=function(b){if(b)wrap.classList.add('hurt');else wrap.classList.remove('hurt');};" +
+            "img.onload=function(){draw(frames[idx]);};" +
+            "draw(frames[0]);" +
+            "setInterval(function(){idx=(idx+1)%frames.length;draw(frames[idx]);},180);" +
+            "</script></body></html>";
+    }
+
+    private void refreshInvasionHpBars() {
+        try {
+            if (invasionEnemyHpFill != null && invasionEnemyHpText != null) {
+                float ratio = Math.max(0f, Math.min(1f, invEnemyHp / (float) Math.max(1, invEnemyMaxHp)));
+                android.view.ViewGroup.LayoutParams lp = invasionEnemyHpFill.getLayoutParams();
+                if (lp != null) {
+                    lp.width = Math.max(0, Math.round(dpToPx(88) * ratio));
+                    invasionEnemyHpFill.setLayoutParams(lp);
+                }
+                invasionEnemyHpText.setText(invEnemyHp + "/" + invEnemyMaxHp);
+            }
+            if (invasionPlayerHpFill != null && invasionPlayerHpText != null) {
+                float ratio = Math.max(0f, Math.min(1f, invPlayerHp / (float) Math.max(1, invPlayerMaxHp)));
+                android.view.ViewGroup.LayoutParams lp = invasionPlayerHpFill.getLayoutParams();
+                if (lp != null) {
+                    lp.width = Math.max(0, Math.round(dpToPx(80) * ratio));
+                    invasionPlayerHpFill.setLayoutParams(lp);
+                }
+                invasionPlayerHpText.setText(invPlayerHp + "/" + invPlayerMaxHp);
+                GradientDrawable pFillBg = new GradientDrawable();
+                pFillBg.setCornerRadius(dpToPx(4));
+                pFillBg.setColor(ratio <= 0.3f ? Color.parseColor("#F43F5E") : Color.parseColor("#10B981"));
+                invasionPlayerHpFill.setBackground(pFillBg);
+            }
+            if (invasionAssistBtn != null) {
+                if (invasionResolved) {
+                    invasionAssistBtn.setVisibility(View.GONE);
+                } else {
+                    invasionAssistBtn.setVisibility(View.VISIBLE);
+                    GradientDrawable btnBg = new GradientDrawable();
+                    btnBg.setCornerRadius(dpToPx(14));
+                    if (!invasionNextAttackerPlayer) {
+                        btnBg.setColor(invasionGuardReady ? Color.parseColor("#FF0284C7") : Color.parseColor("#E60F172A"));
+                        btnBg.setStroke(dpToPx(1), Color.parseColor("#38BDF8"));
+                        invasionAssistBtn.setText(invasionGuardReady ? "🛡️ GUARD SET" : "🛡️ ASSIST GUARD");
+                    } else {
+                        btnBg.setColor(Color.parseColor("#E6B45309"));
+                        btnBg.setStroke(dpToPx(1), Color.parseColor("#FDE047"));
+                        invasionAssistBtn.setText("⚔️ TAP STRIKE");
+                    }
+                    invasionAssistBtn.setBackground(btnBg);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void resetInvasionStrikeVisuals() {
+        try {
+            if (invasionActive && params != null && floatingView != null) {
+                params.x = Math.round(invPlayerBaseX);
+                params.y = Math.round(invPlayerBaseY);
+                safeUpdateWindowLayout();
+            }
+            if (invasionEnemyParams != null && invasionEnemyContainer != null && windowManager != null) {
+                invasionEnemyParams.x = Math.round(invEnemyBaseX);
+                invasionEnemyParams.y = Math.round(invEnemyBaseY);
+                windowManager.updateViewLayout(invasionEnemyContainer, invasionEnemyParams);
+            }
+            if (invasionEnemyWebView != null) {
+                invasionEnemyWebView.evaluateJavascript("if(window.setInvaderHurt)window.setInvaderHurt(false);", null);
+            }
+            if (invasionEnemyDmgText != null) invasionEnemyDmgText.setVisibility(View.INVISIBLE);
+            if (invasionPlayerDmgText != null) invasionPlayerDmgText.setVisibility(View.INVISIBLE);
+        } catch (Exception ignored) {}
+    }
+
+    private void triggerNativeInvasionAssist() {
+        if (!invasionActive || invasionResolved || invCurEnemy == null) return;
+        invasionAssistsUsed++;
+        if (!invasionNextAttackerPlayer) {
+            invasionGuardReady = true;
+            if (invasionBannerText != null) {
+                invasionBannerText.setText("🛡️ Guard Ready! Reducing next hit!");
+            }
+            refreshInvasionHpBars();
+            return;
+        }
+        float elMult = getInvasionElementMult(invPlayerMoveElement, invCurEnemy.optString("el", "neutral"));
+        int pulseDmg = Math.max(4, Math.round(Math.max(8, invPlayerOffense * 0.28f - invCurEnemy.optInt("def", 15) * 0.10f) * elMult));
+        invEnemyHp = Math.max(0, invEnemyHp - pulseDmg);
+        try {
+            if (params != null) {
+                params.x = Math.round(invPlayerBaseX + dpToPx(14));
+                safeUpdateWindowLayout();
+            }
+            if (invasionEnemyWebView != null) {
+                invasionEnemyWebView.evaluateJavascript("if(window.setInvaderHurt)window.setInvaderHurt(true);", null);
+            }
+            if (invasionEnemyDmgText != null) {
+                invasionEnemyDmgText.setText("-" + pulseDmg + "!");
+                invasionEnemyDmgText.setVisibility(View.VISIBLE);
+            }
+        } catch (Exception ignored) {}
+        refreshInvasionHpBars();
+        physicsHandler.removeCallbacks(invasionFxResetRunnable);
+        physicsHandler.postDelayed(invasionFxResetRunnable, 320L);
+        if (invEnemyHp <= 0) {
+            finishNativeInvasion(true);
+        }
+    }
+
+    private void stepInvasionTurn() {
+        if (!isRunning || !invasionActive || invasionResolved || invCurEnemy == null) return;
+        boolean playerTurn = invasionNextAttackerPlayer;
+        float atk = playerTurn ? invPlayerOffense : invCurEnemy.optInt("atk", 25);
+        float def = playerTurn ? invCurEnemy.optInt("def", 15) : invPlayerDefense;
+        float spd = playerTurn ? invPlayerSpeed : invCurEnemy.optInt("spd", 20);
+        float power = playerTurn ? invPlayerMovePower : invCurEnemy.optInt("movePower", 48);
+        String moveEl = playerTurn ? invPlayerMoveElement : invCurEnemy.optString("moveEl", "neutral");
+        String defEl = playerTurn ? invCurEnemy.optString("el", "neutral") : invPlayerElement;
+        String enemyName = invCurEnemy.optString("name", "Wild Digimon");
+
+        float elMult = getInvasionElementMult(moveEl, defEl);
+        float critChance = Math.min(0.45f, 0.08f + spd / 1200f + (playerTurn ? invPlayerCritBonus : 0f));
+        boolean crit = random.nextFloat() < critChance;
+        float variance = 0.9f + random.nextFloat() * 0.22f;
+        float rawBase = Math.max(10f, atk * 0.68f - def * 0.28f) * (0.85f + power / 110f);
+        boolean guarded = !playerTurn && invasionGuardReady;
+        int dmg = Math.max(guarded ? 3 : 6, Math.round(rawBase * elMult * (crit ? 1.45f : 1f) * variance * (guarded ? 0.4f : 1f)));
+
+        if (playerTurn) {
+            int vamp = invPlayerLifestealPct > 0f ? Math.round(dmg * invPlayerLifestealPct) : 0;
+            invEnemyHp = Math.max(0, invEnemyHp - dmg);
+            invPlayerHp = Math.min(invPlayerMaxHp, invPlayerHp + vamp);
+            if (invasionBannerText != null) {
+                invasionBannerText.setText(currentSpeciesName + ": " + invPlayerMoveName + (crit ? " CRIT!" : "!"));
+            }
+            try {
+                if (params != null) {
+                    params.x = Math.round(invPlayerBaseX + dpToPx(18));
+                    safeUpdateWindowLayout();
+                }
+                if (invasionEnemyWebView != null) {
+                    invasionEnemyWebView.evaluateJavascript("if(window.setInvaderHurt)window.setInvaderHurt(true);", null);
+                }
+                if (invasionEnemyDmgText != null) {
+                    invasionEnemyDmgText.setText((crit ? "CRIT " : "") + "-" + dmg + "!");
+                    invasionEnemyDmgText.setVisibility(View.VISIBLE);
+                }
+            } catch (Exception ignored) {}
+        } else {
+            invasionGuardReady = false;
+            invPlayerHp = Math.max(0, invPlayerHp - dmg);
+            if (invasionBannerText != null) {
+                invasionBannerText.setText(enemyName + ": " + invCurEnemy.optString("moveName", "Clash") + (guarded ? " (Guarded)" : "!"));
+            }
+            try {
+                if (invasionEnemyParams != null && invasionEnemyContainer != null && windowManager != null) {
+                    invasionEnemyParams.x = Math.round(invEnemyBaseX - dpToPx(18));
+                    windowManager.updateViewLayout(invasionEnemyContainer, invasionEnemyParams);
+                }
+                if (invasionPlayerDmgText != null) {
+                    invasionPlayerDmgText.setText((crit ? "CRIT " : "") + "-" + dmg + "!");
+                    invasionPlayerDmgText.setVisibility(View.VISIBLE);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        if (floatingView != null) {
+            floatingView.performHapticFeedback(crit ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.VIRTUAL_KEY);
+        }
+
+        refreshInvasionHpBars();
+        physicsHandler.removeCallbacks(invasionFxResetRunnable);
+        physicsHandler.postDelayed(invasionFxResetRunnable, 360L);
+
+        if (invEnemyHp <= 0 || invPlayerHp <= 0) {
+            finishNativeInvasion(invEnemyHp <= 0);
+            return;
+        }
+        invasionNextAttackerPlayer = !playerTurn;
+        refreshInvasionHpBars();
+        physicsHandler.removeCallbacks(invasionTurnRunnable);
+        physicsHandler.postDelayed(invasionTurnRunnable, INVASION_TURN_MS);
+    }
+
+    private void finishNativeInvasion(boolean playerWon) {
+        if (invasionResolved || invCurEnemy == null) return;
+        invasionResolved = true;
+        invasionWon = playerWon;
+        physicsHandler.removeCallbacks(invasionTurnRunnable);
+
+        boolean isBossRift = invCurEnemy.optBoolean("isBossRift", false);
+        String enemyId = invCurEnemy.optString("id", "agumon");
+        String enemyName = invCurEnemy.optString("name", "Wild Digimon");
+        String enemyStage = invCurEnemy.optString("stage", "rookie");
+        int enemyIdx = Math.max(1, invCurEnemy.optInt("stageIdx", 1));
+        int damageTaken = Math.max(0, invasionStartPlayerHp - invPlayerHp);
+        int baseWinBits = isBossRift ? 48 + enemyIdx * 18 : Math.max(18, 22 + enemyIdx * 14);
+        int bitsDelta = playerWon ? Math.round(baseWinBits * invPlayerBitsMult) : 0;
+        int battleExpGain = playerWon ? (isBossRift ? 34 + enemyIdx * 10 : Math.max(12, 10 + enemyIdx * 7)) : 4;
+        int dpGain = playerWon ? (isBossRift ? 8 + enemyIdx : 4 + enemyIdx) : 1;
+        int happinessDelta = playerWon ? (isBossRift ? 8 : 4) : -12;
+        int dataShardsGain = playerWon ? (isBossRift ? 3 : 1) : 0;
+        int bossCoreGain = playerWon && isBossRift ? 1 : 0;
+        int recoverySmallGain = playerWon && isBossRift ? 1 : 0;
+
+        petBattlesTotal++;
+        if (playerWon) petBattlesWon++;
+        petHappiness = Math.max(0, Math.min(100, petHappiness + happinessDelta));
+        isPetInjured = invPlayerHp <= Math.round(invPlayerMaxHp * 0.45f);
+
+        try {
+            SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
+            String existingRaw = prefs.getString("pendingInvasionsJson", "[]");
+            JSONArray arr;
+            try {
+                arr = new JSONArray(existingRaw);
+            } catch (Exception e) {
+                arr = new JSONArray();
+            }
+            JSONObject res = new JSONObject();
+            res.put("won", playerWon);
+            res.put("enemySpeciesId", enemyId);
+            res.put("enemyName", enemyName);
+            res.put("enemyStage", enemyStage);
+            res.put("remainingHp", invPlayerHp);
+            res.put("maxHp", invPlayerMaxHp);
+            res.put("damageTaken", damageTaken);
+            res.put("bitsDelta", bitsDelta);
+            res.put("battleExpGain", battleExpGain);
+            res.put("dpGain", dpGain);
+            res.put("happinessDelta", happinessDelta);
+            res.put("isBossRift", isBossRift);
+            res.put("dataShardsGain", dataShardsGain);
+            res.put("bossCoreGain", bossCoreGain);
+            res.put("recoverySmallGain", recoverySmallGain);
+            res.put("assistsUsed", invasionAssistsUsed);
+            arr.put(res);
+            prefs.edit()
+                .putString("pendingInvasionsJson", arr.toString())
+                .putInt("savedInvPlayerHp", invPlayerHp)
+                .putInt("savedBattlesWon", petBattlesWon)
+                .putInt("savedBattlesTotal", petBattlesTotal)
+                .putBoolean("lastKnownIsInjured", isPetInjured)
+                .apply();
+        } catch (Exception ignored) {}
+
+        if (invasionBannerText != null && invasionBannerContainer != null) {
+            GradientDrawable bBg = new GradientDrawable();
+            bBg.setCornerRadius(dpToPx(14));
+            bBg.setColor(playerWon ? Color.parseColor("#E6064E3B") : Color.parseColor("#E64C0519"));
+            bBg.setStroke(dpToPx(2), playerWon ? Color.parseColor("#34D399") : Color.parseColor("#FB7185"));
+            invasionBannerContainer.setBackground(bBg);
+            if (playerWon) {
+                invasionBannerText.setText(isBossRift
+                    ? "⚡ Rift Cleared! +" + bitsDelta + " Bits +1 Core"
+                    : "⚔️ Beat " + enemyName + "! +" + bitsDelta + " Bits");
+            } else {
+                invasionBannerText.setText("💥 Knocked down by " + enemyName + "...");
+            }
+        }
+        refreshInvasionHpBars();
+        syncVisualState(playerWon ? "idle" : "idle", true, "", null);
+        if (floatingView != null) {
+            floatingView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        }
+        physicsHandler.removeCallbacks(invasionCleanupRunnable);
+        physicsHandler.postDelayed(invasionCleanupRunnable, 2400L);
+    }
+
+    private void cleanupInvasionWindows() {
+        physicsHandler.removeCallbacks(invasionTurnRunnable);
+        physicsHandler.removeCallbacks(invasionCleanupRunnable);
+        physicsHandler.removeCallbacks(invasionFxResetRunnable);
+        invasionActive = false;
+        invasionResolved = false;
+        invasionGuardReady = false;
+        invCurEnemy = null;
+
+        if (windowManager != null) {
+            if (invasionBannerContainer != null) {
+                try { windowManager.removeView(invasionBannerContainer); } catch (Exception ignored) {}
+                invasionBannerContainer = null;
+                invasionBannerText = null;
+            }
+            if (invasionEnemyContainer != null) {
+                try { windowManager.removeView(invasionEnemyContainer); } catch (Exception ignored) {}
+                invasionEnemyContainer = null;
+            }
+            if (invasionPlayerHudContainer != null) {
+                try { windowManager.removeView(invasionPlayerHudContainer); } catch (Exception ignored) {}
+                invasionPlayerHudContainer = null;
+            }
+            if (invasionAssistBtn != null) {
+                try { windowManager.removeView(invasionAssistBtn); } catch (Exception ignored) {}
+                invasionAssistBtn = null;
+            }
+        }
+        if (invasionEnemyWebView != null) {
+            try {
+                invasionEnemyWebView.stopLoading();
+                invasionEnemyWebView.loadUrl("about:blank");
+                invasionEnemyWebView.removeAllViews();
+                invasionEnemyWebView.destroy();
+            } catch (Exception ignored) {}
+            invasionEnemyWebView = null;
+        }
+        invasionEnemyNameText = null;
+        invasionEnemyHpFill = null;
+        invasionEnemyHpText = null;
+        invasionEnemyDmgText = null;
+        invasionPlayerHpFill = null;
+        invasionPlayerHpText = null;
+        invasionPlayerDmgText = null;
+    }
+
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
@@ -6392,6 +7228,7 @@ public class FloatingPetService extends Service {
         physicsHandler.removeCallbacksAndMessages(null);
         OverlayPlugin.notifyOverlayStateChanged(false);
         stopFloatBall(false);
+        cleanupInvasionWindows();
         if (chatContainer != null && windowManager != null) {
             try {
                 windowManager.removeView(chatContainer);

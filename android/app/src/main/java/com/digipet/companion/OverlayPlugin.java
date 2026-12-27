@@ -331,6 +331,19 @@ public class OverlayPlugin extends Plugin {
         if (overlayScale > 1.35) overlayScale = 1.35;
         boolean enterFromEdge = Boolean.TRUE.equals(call.getBoolean("enterFromEdge", false));
         boolean enterFromLeft = !Boolean.FALSE.equals(call.getBoolean("enterFromLeft", true));
+        int playerMaxHp = readIntOption(call, "playerMaxHp", 0);
+        int playerHp = readIntOption(call, "playerHp", 0);
+        int playerOffense = readIntOption(call, "playerOffense", 0);
+        int playerDefense = readIntOption(call, "playerDefense", 0);
+        int playerSpeed = readIntOption(call, "playerSpeed", 0);
+        String playerMoveName = call.getString("playerMoveName", "Digi-Strike");
+        int playerMovePower = readIntOption(call, "playerMovePower", 48);
+        String playerMoveElement = call.getString("playerMoveElement", "neutral");
+        String playerElement = call.getString("playerElement", "neutral");
+        double playerCritBonus = readDoubleOption(call, "playerCritBonus", 0.0);
+        double playerLifestealPct = readDoubleOption(call, "playerLifestealPct", 0.0);
+        double playerBitsMult = readDoubleOption(call, "playerBitsMult", 1.0);
+        String invasionPoolJson = call.getString("invasionPoolJson", "[]");
 
         android.content.SharedPreferences syncPrefs = ctx.getSharedPreferences("digipet_overlay_sync", Context.MODE_PRIVATE);
         int pendingMeat = Math.max(0, syncPrefs.getInt("pendingMeatUsed", 0));
@@ -576,6 +589,19 @@ public class OverlayPlugin extends Plugin {
         if (hasOverlayScale) {
             serviceIntent.putExtra("overlayScale", (float) overlayScale);
         }
+        serviceIntent.putExtra("playerMaxHp", playerMaxHp);
+        serviceIntent.putExtra("playerHp", playerHp);
+        serviceIntent.putExtra("playerOffense", playerOffense);
+        serviceIntent.putExtra("playerDefense", playerDefense);
+        serviceIntent.putExtra("playerSpeed", playerSpeed);
+        serviceIntent.putExtra("playerMoveName", playerMoveName != null ? playerMoveName : "Digi-Strike");
+        serviceIntent.putExtra("playerMovePower", playerMovePower);
+        serviceIntent.putExtra("playerMoveElement", playerMoveElement != null ? playerMoveElement : "neutral");
+        serviceIntent.putExtra("playerElement", playerElement != null ? playerElement : "neutral");
+        serviceIntent.putExtra("playerCritBonus", (float) playerCritBonus);
+        serviceIntent.putExtra("playerLifestealPct", (float) playerLifestealPct);
+        serviceIntent.putExtra("playerBitsMult", (float) playerBitsMult);
+        serviceIntent.putExtra("invasionPoolJson", invasionPoolJson != null ? invasionPoolJson : "[]");
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -692,6 +718,8 @@ public class OverlayPlugin extends Plugin {
         long lastPoopCleanedAtMs = prefs.getLong("lastOverlayPoopCleanAtMs", 0L);
         String pendingUserChatJson = prefs.getString("pendingUserChatJson", "");
         boolean hasChat = pendingUserChatJson != null && !pendingUserChatJson.isEmpty();
+        String pendingInvasionsJson = prefs.getString("pendingInvasionsJson", "[]");
+        boolean hasInvasions = pendingInvasionsJson != null && !pendingInvasionsJson.isEmpty() && !"[]".equals(pendingInvasionsJson);
         if (
             meatUsed != 0 ||
             sirloinUsed != 0 ||
@@ -712,7 +740,8 @@ public class OverlayPlugin extends Plugin {
             poopCleaned ||
             poopCleanCount != 0 ||
             lastPoopCleanedAtMs != 0L ||
-            hasChat
+            hasChat ||
+            hasInvasions
         ) {
             prefs.edit()
                 .remove("pendingMeatUsed")
@@ -736,6 +765,7 @@ public class OverlayPlugin extends Plugin {
                 .remove("pendingPoopCleanCount")
                 .remove("lastOverlayPoopCleanAtMs")
                 .remove("pendingUserChatJson")
+                .remove("pendingInvasionsJson")
                 .apply();
         }
         JSObject ret = new JSObject();
@@ -759,6 +789,7 @@ public class OverlayPlugin extends Plugin {
         ret.put("poopCleanCount", poopCleanCount);
         ret.put("lastPoopCleanedAtMs", lastPoopCleanedAtMs);
         ret.put("pendingUserMessagesJson", hasChat ? pendingUserChatJson : "[]");
+        ret.put("pendingInvasionsJson", hasInvasions ? pendingInvasionsJson : "[]");
         call.resolve(ret);
     }
 

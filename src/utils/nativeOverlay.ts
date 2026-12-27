@@ -78,6 +78,19 @@ export interface OverlayLaunchParams {
   overlayScale?: number;
   enterFromEdge?: boolean;
   enterFromLeft?: boolean;
+  playerMaxHp?: number;
+  playerHp?: number;
+  playerOffense?: number;
+  playerDefense?: number;
+  playerSpeed?: number;
+  playerMoveName?: string;
+  playerMovePower?: number;
+  playerMoveElement?: string;
+  playerElement?: string;
+  playerCritBonus?: number;
+  playerLifestealPct?: number;
+  playerBitsMult?: number;
+  invasionPoolJson?: string;
 }
 
 export interface OverlayPluginInterface {
@@ -124,6 +137,7 @@ export interface OverlayPluginInterface {
     poopCleanCount?: number;
     lastPoopCleanedAtMs?: number;
     pendingUserMessagesJson?: string;
+    pendingInvasionsJson?: string;
   }>;
   enterPip(): Promise<{ success: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
@@ -304,6 +318,7 @@ export async function consumeNativeOverlayCareActions(): Promise<{
   poopCleanCount: number;
   lastPoopCleanedAtMs: number;
   pendingUserMessages: string[];
+  pendingInvasions: any[];
 }> {
   if (!Capacitor.isNativePlatform()) {
     return {
@@ -327,6 +342,7 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       poopCleanCount: 0,
       lastPoopCleanedAtMs: 0,
       pendingUserMessages: [],
+      pendingInvasions: [],
     };
   }
   try {
@@ -337,6 +353,15 @@ export async function consumeNativeOverlayCareActions(): Promise<{
         const parsed = JSON.parse(res.pendingUserMessagesJson);
         if (Array.isArray(parsed)) {
           pendingUserMessages = parsed.filter((m): m is string => typeof m === 'string' && m.trim().length > 0);
+        }
+      } catch {}
+    }
+    let pendingInvasions: any[] = [];
+    if (res?.pendingInvasionsJson) {
+      try {
+        const parsedInv = JSON.parse(res.pendingInvasionsJson);
+        if (Array.isArray(parsedInv)) {
+          pendingInvasions = parsedInv.filter((item) => item && typeof item === 'object' && typeof item.enemySpeciesId === 'string');
         }
       } catch {}
     }
@@ -371,6 +396,7 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       poopCleanCount: typeof res?.poopCleanCount === 'number' ? res.poopCleanCount : poopCleaned ? 1 : 0,
       lastPoopCleanedAtMs: typeof res?.lastPoopCleanedAtMs === 'number' ? res.lastPoopCleanedAtMs : 0,
       pendingUserMessages,
+      pendingInvasions,
     };
   } catch {
     return {
@@ -394,6 +420,7 @@ export async function consumeNativeOverlayCareActions(): Promise<{
       poopCleanCount: 0,
       lastPoopCleanedAtMs: 0,
       pendingUserMessages: [],
+      pendingInvasions: [],
     };
   }
 }

@@ -2150,6 +2150,7 @@ export default function App() {
   // Native Android Overlay: sync evolutions done in background & push live updates in-place
   const lastNativeSpeciesRef = useRef<string>(pet.currentSpeciesId);
   const skipNativeEvoBubbleForRef = useRef<string | null>(null);
+  const handleFloatInvasionCompleteRef = useRef<((result: FloatInvasionResult) => void) | null>(null);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -2348,6 +2349,11 @@ export default function App() {
                   : prev.careCallStartedAt,
             };
           });
+        }
+        if (care.pendingInvasions && care.pendingInvasions.length > 0 && handleFloatInvasionCompleteRef.current) {
+          for (const inv of care.pendingInvasions) {
+            handleFloatInvasionCompleteRef.current(inv as FloatInvasionResult);
+          }
         }
       } finally {
         isPulling = false;
@@ -3573,6 +3579,7 @@ export default function App() {
       );
     }
   };
+  handleFloatInvasionCompleteRef.current = handleFloatInvasionComplete;
 
   const handleFurnitureAction = (reward: FurnitureTapReward) => {
     if (pet.isDead || pet.isFrozen) return;

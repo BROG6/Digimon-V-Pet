@@ -465,18 +465,21 @@ public class FloatingPetService extends Service {
     private float invEnemyBaseY = 0f;
     private int invEnemyViewW = 0;
     private int invEnemyViewH = 0;
+    private int preInvasionViewW = 0;
+    private float preInvasionPosX = 0f;
+    private float preInvasionPosY = 0f;
+    private int invExpandedW = 0;
 
     private LinearLayout invasionBannerContainer;
     private TextView invasionBannerText;
     private WindowManager.LayoutParams invasionBannerParams;
 
-    private LinearLayout invasionEnemyContainer;
-    private WebView invasionEnemyWebView;
+    private LinearLayout invasionEnemyHudContainer;
     private TextView invasionEnemyNameText;
     private View invasionEnemyHpFill;
     private TextView invasionEnemyHpText;
     private TextView invasionEnemyDmgText;
-    private WindowManager.LayoutParams invasionEnemyParams;
+    private WindowManager.LayoutParams invasionEnemyHudParams;
 
     private LinearLayout invasionPlayerHudContainer;
     private View invasionPlayerHpFill;
@@ -5886,6 +5889,7 @@ public class FloatingPetService extends Service {
     }
 
     private void applyWindowDimensionsForSleepState(boolean sleeping) {
+        if (invasionActive) return;
         int targetW = sleeping ? sleepViewW : awakeViewW;
         int targetH = sleeping ? sleepViewH : awakeViewH;
         if (targetW <= 0 || targetH <= 0) return;
@@ -6011,7 +6015,21 @@ public class FloatingPetService extends Service {
             "#bubble.show { transform:translateX(-50%) scale(1); opacity:1; }" +
             "#bubble::after { content:''; position:absolute; bottom:-5px; left:50%; transform:translateX(-50%); width:0; height:0; border-left:4px solid transparent; border-right:4px solid transparent; border-top:5px solid #ffffff; }" +
             "#bubble::before { content:''; position:absolute; bottom:-7px; left:50%; transform:translateX(-50%); width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid #0f172a; z-index:-1; }" +
-            "#petWrap { position:absolute; bottom:6px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; overflow:visible; }" +
+            "#petWrap { position:absolute; bottom:6px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; overflow:visible; transition:left 0.2s ease-out, transform 0.14s ease-out; }" +
+            "#stage.invading #petWrap { left:26%; }" +
+            "#stage.invading #petWrap.inv-lunge { transform:translateX(calc(-50% + 18px)); }" +
+            "#stage.invading #petWrap.inv-hurt #spriteBox { filter:brightness(2.2) saturate(2); }" +
+            "#enemyWrap { display:none; position:absolute; bottom:6px; left:74%; transform:translateX(-50%); flex-direction:column; align-items:center; overflow:visible; transition:transform 0.14s ease-out; pointer-events:none; }" +
+            "#stage.invading #enemyWrap { display:flex; }" +
+            "#enemyWrap.inv-lunge { transform:translateX(calc(-50% - 18px)); }" +
+            "#enemyWrap.inv-hurt #enemySpriteBox { filter:brightness(2.2) saturate(2); }" +
+            "#enemyAura { display:none; position:absolute; inset:-10px; border-radius:999px; background:radial-gradient(circle, rgba(217,70,239,0.58) 0%, rgba(168,85,247,0.22) 55%, rgba(0,0,0,0) 75%); z-index:4; pointer-events:none; }" +
+            "#enemyWrap.boss #enemyAura { display:block; animation:eatAuraPulse 1.0s ease-in-out infinite; }" +
+            "#enemySpriteBox { position:relative; overflow:visible; z-index:10; transform:scaleX(-1); }" +
+            "#enemyFrameClip { position:relative; overflow:hidden; }" +
+            "#enemyInnerBox { position:absolute; top:50%; left:50%; transform-origin:center center; overflow:hidden; }" +
+            "#enemySheetImg { position:absolute; max-width:none; image-rendering:pixelated; }" +
+            "#enemyShadow { width:22px; height:4px; background:rgba(0,0,0,0.35); border-radius:50%; margin-top:1px; z-index:10; }" +
             "#evoAura { display:none; position:absolute; inset:-14px; border-radius:999px; background:radial-gradient(circle, rgba(250,204,21,0.85) 0%, rgba(56,189,248,0.45) 55%, rgba(255,255,255,0) 75%); z-index:5; pointer-events:none; }" +
             "#petWrap.evolving #evoAura { display:block; animation:evoBurst 1.3s ease-out forwards; }" +
             "#petWrap.evolving #spriteBox { animation:evoFlash 1.3s ease-in-out; }" +
@@ -6171,6 +6189,17 @@ public class FloatingPetService extends Service {
             "    </div>" +
             "    <div id='shadow'></div>" +
             "  </div>" +
+            "  <div id='enemyWrap'>" +
+            "    <div id='enemyAura'></div>" +
+            "    <div id='enemySpriteBox'>" +
+            "      <div id='enemyFrameClip'>" +
+            "        <div id='enemyInnerBox'>" +
+            "          <img id='enemySheetImg' src=''/>" +
+            "        </div>" +
+            "      </div>" +
+            "    </div>" +
+            "    <div id='enemyShadow'></div>" +
+            "  </div>" +
             "</div>" +
             "<script>" +
             "var sheetW = " + sheetWidth + ";" +
@@ -6202,6 +6231,12 @@ public class FloatingPetService extends Service {
             "var frameClip = document.getElementById('frameClip');" +
             "var innerBox = document.getElementById('innerBox');" +
             "var sheetImg = document.getElementById('sheetImg');" +
+            "var stageEl = document.getElementById('stage');" +
+            "var enemyWrap = document.getElementById('enemyWrap');" +
+            "var enemySpriteBox = document.getElementById('enemySpriteBox');" +
+            "var enemyFrameClip = document.getElementById('enemyFrameClip');" +
+            "var enemyInnerBox = document.getElementById('enemyInnerBox');" +
+            "var enemySheetImg = document.getElementById('enemySheetImg');" +
             "var bubble = document.getElementById('bubble');" +
             "var carryBadge = document.getElementById('carryBadge');" +
             "var moodBadge = document.getElementById('moodBadge');" +
@@ -6433,8 +6468,129 @@ public class FloatingPetService extends Service {
             "  if (moodBadge) moodBadge.classList.remove('show');" +
             "};" +
 
+            "var invEnemyActive = false;" +
+            "var invEnemyFrames = [];" +
+            "var invEnemyIdx = 0;" +
+            "var invEnemyTick = 0;" +
+            "var invEnemySheetW = 200;" +
+            "var invEnemySheetH = 200;" +
+            "var invEnemyStageW = 0;" +
+            "var invEnemyStageH = 0;" +
+            "var invEnemyGroundOff = 0;" +
+            "var invEnemyScale = 1;" +
+            "function normalizeRelSprite(p) {" +
+            "  if (!p) return '';" +
+            "  var s = String(p);" +
+            "  if (s.indexOf('file:///android_asset/public/') !== -1) s = s.substring(s.indexOf('file:///android_asset/public/') + 29);" +
+            "  else if (s.indexOf('android_asset/public/') !== -1) s = s.substring(s.indexOf('android_asset/public/') + 21);" +
+            "  if (s.charAt(0) === '/') s = s.substring(1);" +
+            "  if (s.indexOf('assets/digidestined/') !== -1 && s.slice(-4) === '.png') s = s.slice(0, -4) + '.webp';" +
+            "  return s;" +
+            "}" +
+            "function renderEnemyFrame(frame) {" +
+            "  if (!frame || !enemySpriteBox || !enemyFrameClip || !enemyInnerBox || !enemySheetImg) return;" +
+            "  if (frame.sheetPath) {" +
+            "    var sp = normalizeRelSprite(frame.sheetPath);" +
+            "    if (sp && enemySheetImg.getAttribute('data-src') !== sp) {" +
+            "      enemySheetImg.setAttribute('data-src', sp);" +
+            "      enemySheetImg.src = sp;" +
+            "    }" +
+            "  }" +
+            "  var rot = frame.rotate || 0;" +
+            "  var isRot = (rot === 90 || rot === -90 || rot === 270);" +
+            "  var fw = Math.max(1, frame.w || 48);" +
+            "  var fh = Math.max(1, frame.h || 48);" +
+            "  var uw = isRot ? fh : fw;" +
+            "  var uh = isRot ? fw : fh;" +
+            "  var es = invEnemyScale;" +
+            "  var dw = uw * es;" +
+            "  var dh = uh * es;" +
+            "  if (invEnemyStageW > 0 && invEnemyStageH > 0) {" +
+            "    enemySpriteBox.style.width = (invEnemyStageW * es) + 'px';" +
+            "    enemySpriteBox.style.height = (invEnemyStageH * es) + 'px';" +
+            "    enemyFrameClip.style.position = 'absolute';" +
+            "    enemyFrameClip.style.left = (((invEnemyStageW - uw) * 0.5 + (frame.offsetX || 0)) * es) + 'px';" +
+            "    enemyFrameClip.style.top = ((invEnemyStageH - uh + (frame.offsetY || 0) + invEnemyGroundOff) * es) + 'px';" +
+            "    enemyFrameClip.style.width = dw + 'px';" +
+            "    enemyFrameClip.style.height = dh + 'px';" +
+            "  } else {" +
+            "    enemySpriteBox.style.width = dw + 'px';" +
+            "    enemySpriteBox.style.height = dh + 'px';" +
+            "    enemyFrameClip.style.position = 'relative';" +
+            "    enemyFrameClip.style.left = '0px';" +
+            "    enemyFrameClip.style.top = '0px';" +
+            "    enemyFrameClip.style.width = dw + 'px';" +
+            "    enemyFrameClip.style.height = dh + 'px';" +
+            "  }" +
+            "  enemyInnerBox.style.width = (fw * es) + 'px';" +
+            "  enemyInnerBox.style.height = (fh * es) + 'px';" +
+            "  enemyInnerBox.style.transform = 'translate(-50%, -50%) ' + (rot ? 'rotate(' + rot + 'deg)' : '');" +
+            "  var cW = (frame.sheetWidth || invEnemySheetW || 200) * es;" +
+            "  var cH = (frame.sheetHeight || invEnemySheetH || 200) * es;" +
+            "  enemySheetImg.style.width = cW + 'px';" +
+            "  enemySheetImg.style.height = cH + 'px';" +
+            "  enemySheetImg.style.left = '-' + ((frame.x || 0) * es) + 'px';" +
+            "  enemySheetImg.style.top = '-' + ((frame.y || 0) * es) + 'px';" +
+            "}" +
+            "window.enterInvasionMode = function(enemy) {" +
+            "  if (!enemy || !stageEl || !enemyWrap) return;" +
+            "  invEnemyActive = true;" +
+            "  invEnemySheetW = enemy.sheetW || 200;" +
+            "  invEnemySheetH = enemy.sheetH || 200;" +
+            "  invEnemyStageW = enemy.stageW || 0;" +
+            "  invEnemyStageH = enemy.stageH || 0;" +
+            "  invEnemyGroundOff = enemy.groundOff || 0;" +
+            "  var fb = { x: enemy.fx || 0, y: enemy.fy || 0, w: enemy.fw || 48, h: enemy.fh || 48, rotate: enemy.fr || 0 };" +
+            "  invEnemyFrames = (enemy.stand && enemy.stand.length) ? enemy.stand : [fb];" +
+            "  invEnemyIdx = 0;" +
+            "  invEnemyTick = 0;" +
+            "  var maxEW = Math.max(invEnemyStageW || 0, fb.w || 48);" +
+            "  var maxEH = Math.max(invEnemyStageH || 0, fb.h || 48);" +
+            "  for (var i = 0; i < invEnemyFrames.length; i++) {" +
+            "    var ef = invEnemyFrames[i]; if (!ef) continue;" +
+            "    var er = (ef.rotate === 90 || ef.rotate === -90 || ef.rotate === 270);" +
+            "    var ew = er ? ef.h : ef.w; var eh = er ? ef.w : ef.h;" +
+            "    if (ew > maxEW) maxEW = ew; if (eh > maxEH) maxEH = eh;" +
+            "  }" +
+            "  var eBase = Math.min(1.22, 168 / Math.max(1, maxEW), 152 / Math.max(1, maxEH));" +
+            "  invEnemyScale = eBase * userOverlayScale;" +
+            "  var rel = normalizeRelSprite(enemy.spriteUrl || 'assets/digidestined/agumon.webp');" +
+            "  enemySheetImg.setAttribute('data-src', rel);" +
+            "  enemySheetImg.src = rel;" +
+            "  if (enemy.isBossRift) enemyWrap.classList.add('boss'); else enemyWrap.classList.remove('boss');" +
+            "  enemyWrap.classList.remove('inv-lunge', 'inv-hurt');" +
+            "  petWrap.classList.remove('inv-lunge', 'inv-hurt');" +
+            "  facingRight = true;" +
+            "  stageEl.classList.add('invading');" +
+            "  renderFrame(standingFrames[standFrameIdx]);" +
+            "  renderEnemyFrame(invEnemyFrames[0]);" +
+            "};" +
+            "window.exitInvasionMode = function() {" +
+            "  invEnemyActive = false;" +
+            "  if (stageEl) stageEl.classList.remove('invading');" +
+            "  if (enemyWrap) enemyWrap.classList.remove('boss', 'inv-lunge', 'inv-hurt');" +
+            "  if (petWrap) petWrap.classList.remove('inv-lunge', 'inv-hurt');" +
+            "};" +
+            "window.setInvasionStrike = function(who, active) {" +
+            "  var el = (who === 'enemy') ? enemyWrap : petWrap;" +
+            "  if (!el) return;" +
+            "  if (active) el.classList.add('inv-lunge'); else el.classList.remove('inv-lunge');" +
+            "};" +
+            "window.setInvasionHurt = function(who, active) {" +
+            "  var el = (who === 'enemy') ? enemyWrap : petWrap;" +
+            "  if (!el) return;" +
+            "  if (active) el.classList.add('inv-hurt'); else el.classList.remove('inv-hurt');" +
+            "};" +
             "setInterval(function() {" +
             "  if (window.__overlayStopped || window.__overlayPaused) return;" +
+            "  if (invEnemyActive && invEnemyFrames.length > 0) {" +
+            "    invEnemyTick++;" +
+            "    if (invEnemyTick >= 3) {" +
+            "      invEnemyTick = 0;" +
+            "      invEnemyIdx = (invEnemyIdx + 1) % invEnemyFrames.length;" +
+            "      renderEnemyFrame(invEnemyFrames[invEnemyIdx]);" +
+            "    }" +
+            "  }" +
             "  if (isSleeping) {" +
             "    if (sleepFrameIdx < sleepingFrames.length - 1) sleepFrameIdx++;" +
             "    renderFrame(sleepingFrames[Math.min(sleepFrameIdx, sleepingFrames.length - 1)]);" +
@@ -6570,37 +6726,51 @@ public class FloatingPetService extends Service {
         boolean isBossRift = enemy.optBoolean("isBossRift", false);
         String enemyName = enemy.optString("name", "Wild Digimon");
 
-        // Position both fighters facing each other inside visible screen bounds
-        int scaledEnemyW = Math.max(dpToPx(92), Math.round(dpToPx(124) * overlayScale));
-        int scaledEnemyH = Math.max(dpToPx(92), Math.round(dpToPx(124) * overlayScale));
-        invEnemyViewW = scaledEnemyW + dpToPx(24);
-        invEnemyViewH = scaledEnemyH + dpToPx(56);
+        // Expand the main float overlay to double width so both Digimon stand clearly side-by-side
+        preInvasionViewW = viewW;
+        preInvasionPosX = posX;
+        preInvasionPosY = posY;
+        invExpandedW = Math.min(screenW - dpToPx(8), Math.max(dpToPx(240), preInvasionViewW * 2));
 
-        float centerX = screenW * 0.5f;
-        float gap = dpToPx(12);
-        invPlayerBaseX = Math.max(dpToPx(6), Math.min(screenW - viewW - scaledEnemyW - dpToPx(18), centerX - viewW * 0.55f - gap * 0.5f));
+        invPlayerBaseX = Math.max(dpToPx(4), Math.round((screenW - invExpandedW) * 0.5f));
         invPlayerBaseY = isFlyingPet
             ? Math.max(dpToPx(110), Math.min(screenH - viewH - dpToPx(120), posY))
             : getTopYForFootY(rowYs[Math.max(0, Math.min(currentRowIndex, rowYs.length - 1))]);
-        invEnemyBaseX = Math.max(dpToPx(24), Math.min(screenW - invEnemyViewW - dpToPx(6), invPlayerBaseX + viewW - dpToPx(42)));
-        invEnemyBaseY = invPlayerBaseY + (viewH - invEnemyViewH) + dpToPx(12);
-        invEnemyBaseY = Math.max(dpToPx(90), Math.min(screenH - invEnemyViewH - dpToPx(70), invEnemyBaseY));
+        invPlayerBaseY = Math.max(dpToPx(96), Math.min(screenH - viewH - dpToPx(64), invPlayerBaseY));
 
         posX = invPlayerBaseX;
         posY = invPlayerBaseY;
         facingRight = true;
         petState = PetState.IDLE;
+        if (params != null) {
+            params.width = invExpandedW;
+            params.height = viewH;
+        }
         applyWindowPosition();
         syncVisualState("idle", true, "", null);
         hideNativeBubble();
         setHudVisible(false);
         setChatBarVisible(false);
 
+        final String enemyPayloadJson = enemy.toString();
+        if (webView != null) {
+            webView.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (webView != null && invasionActive) {
+                        webView.evaluateJavascript("if(window.enterInvasionMode)window.enterInvasionMode(" + enemyPayloadJson + ");", null);
+                    }
+                }
+            });
+        }
+
         if (floatingView != null) {
             floatingView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         }
 
         int layoutType = getOverlayWindowLayoutType();
+        int playerCenterX = Math.round(invPlayerBaseX + invExpandedW * 0.26f);
+        int enemyCenterX = Math.round(invPlayerBaseX + invExpandedW * 0.74f);
 
         // 1. Top Invasion Alert Banner
         try {
@@ -6633,13 +6803,13 @@ public class FloatingPetService extends Service {
             windowManager.addView(invasionBannerContainer, invasionBannerParams);
         } catch (Exception ignored) {}
 
-        // 2. Invader Window (Name + HP bar + Damage popup + Sprite WebView)
+        // 2. Enemy HP Bar + Name + Damage popup anchored above the right half of the expanded overlay
         try {
-            invasionEnemyContainer = new LinearLayout(this);
-            invasionEnemyContainer.setOrientation(LinearLayout.VERTICAL);
-            invasionEnemyContainer.setGravity(Gravity.CENTER_HORIZONTAL);
-            invasionEnemyContainer.setClickable(false);
-            invasionEnemyContainer.setFocusable(false);
+            invasionEnemyHudContainer = new LinearLayout(this);
+            invasionEnemyHudContainer.setOrientation(LinearLayout.VERTICAL);
+            invasionEnemyHudContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+            invasionEnemyHudContainer.setClickable(false);
+            invasionEnemyHudContainer.setFocusable(false);
 
             LinearLayout eCard = new LinearLayout(this);
             eCard.setOrientation(LinearLayout.VERTICAL);
@@ -6680,7 +6850,7 @@ public class FloatingPetService extends Service {
             invasionEnemyHpText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
             eCard.addView(invasionEnemyHpText);
 
-            invasionEnemyContainer.addView(eCard, new LinearLayout.LayoutParams(
+            invasionEnemyHudContainer.addView(eCard, new LinearLayout.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT
             ));
 
@@ -6690,41 +6860,22 @@ public class FloatingPetService extends Service {
             invasionEnemyDmgText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             invasionEnemyDmgText.setTypeface(Typeface.DEFAULT_BOLD);
             invasionEnemyDmgText.setVisibility(View.INVISIBLE);
-            invasionEnemyContainer.addView(invasionEnemyDmgText);
+            invasionEnemyHudContainer.addView(invasionEnemyDmgText);
 
-            invasionEnemyWebView = new WebView(this);
-            invasionEnemyWebView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            invasionEnemyWebView.setBackgroundColor(Color.TRANSPARENT);
-            invasionEnemyWebView.setClickable(false);
-            invasionEnemyWebView.setFocusable(false);
-            WebSettings es = invasionEnemyWebView.getSettings();
-            es.setJavaScriptEnabled(true);
-            es.setAllowFileAccess(true);
-            es.setAllowContentAccess(false);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-                es.setAllowFileAccessFromFileURLs(false);
-                es.setAllowUniversalAccessFromFileURLs(false);
-            }
-            invasionEnemyWebView.setVerticalScrollBarEnabled(false);
-            invasionEnemyWebView.setHorizontalScrollBarEnabled(false);
-            String eHtml = buildInvaderSpriteHtml(enemy);
-            invasionEnemyWebView.loadDataWithBaseURL("file:///android_asset/public/", eHtml, "text/html", "utf-8", null);
-            invasionEnemyContainer.addView(invasionEnemyWebView, new LinearLayout.LayoutParams(scaledEnemyW, scaledEnemyH));
-
-            invasionEnemyParams = new WindowManager.LayoutParams(
-                invEnemyViewW,
-                invEnemyViewH,
+            invasionEnemyHudParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutType,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             );
-            invasionEnemyParams.gravity = Gravity.TOP | Gravity.START;
-            invasionEnemyParams.x = Math.round(invEnemyBaseX);
-            invasionEnemyParams.y = Math.round(invEnemyBaseY);
-            windowManager.addView(invasionEnemyContainer, invasionEnemyParams);
+            invasionEnemyHudParams.gravity = Gravity.TOP | Gravity.START;
+            invasionEnemyHudParams.x = Math.max(dpToPx(8), Math.min(screenW - dpToPx(112), enemyCenterX - dpToPx(50)));
+            invasionEnemyHudParams.y = Math.max(dpToPx(82), Math.round(invPlayerBaseY - dpToPx(40)));
+            windowManager.addView(invasionEnemyHudContainer, invasionEnemyHudParams);
         } catch (Exception ignored) {}
 
-        // 3. Player Invasion HP Bar + Damage popup above pet
+        // 3. Player Invasion HP Bar + Damage popup anchored above the left half of the expanded overlay
         try {
             invasionPlayerHudContainer = new LinearLayout(this);
             invasionPlayerHudContainer.setOrientation(LinearLayout.VERTICAL);
@@ -6778,16 +6929,16 @@ public class FloatingPetService extends Service {
                 PixelFormat.TRANSLUCENT
             );
             invasionPlayerHudParams.gravity = Gravity.TOP | Gravity.START;
-            invasionPlayerHudParams.x = Math.max(dpToPx(8), Math.round(invPlayerBaseX + (viewW - dpToPx(92)) * 0.5f));
-            invasionPlayerHudParams.y = Math.max(dpToPx(88), Math.round(invPlayerBaseY - dpToPx(24)));
+            invasionPlayerHudParams.x = Math.max(dpToPx(8), Math.min(screenW - dpToPx(104), playerCenterX - dpToPx(46)));
+            invasionPlayerHudParams.y = Math.max(dpToPx(82), Math.round(invPlayerBaseY - dpToPx(40)));
             windowManager.addView(invasionPlayerHudContainer, invasionPlayerHudParams);
         } catch (Exception ignored) {}
 
-        // 4. Tappable Assist Button below pet
+        // 4. Tappable Assist Button centered below the expanded overlay
         try {
             invasionAssistBtn = new TextView(this);
             invasionAssistBtn.setGravity(Gravity.CENTER);
-            invasionAssistBtn.setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6));
+            invasionAssistBtn.setPadding(dpToPx(14), dpToPx(7), dpToPx(14), dpToPx(7));
             invasionAssistBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
             invasionAssistBtn.setTypeface(Typeface.DEFAULT_BOLD);
             invasionAssistBtn.setTextColor(Color.WHITE);
@@ -6807,66 +6958,14 @@ public class FloatingPetService extends Service {
                 PixelFormat.TRANSLUCENT
             );
             invasionAssistParams.gravity = Gravity.TOP | Gravity.START;
-            invasionAssistParams.x = Math.max(dpToPx(8), Math.round(invPlayerBaseX + (viewW - dpToPx(116)) * 0.5f));
-            invasionAssistParams.y = Math.min(screenH - dpToPx(56), Math.round(invPlayerBaseY + viewH - dpToPx(12)));
+            invasionAssistParams.x = Math.max(dpToPx(8), Math.round(invPlayerBaseX + (invExpandedW - dpToPx(122)) * 0.5f));
+            invasionAssistParams.y = Math.min(screenH - dpToPx(56), Math.round(invPlayerBaseY + viewH - dpToPx(8)));
             windowManager.addView(invasionAssistBtn, invasionAssistParams);
             refreshInvasionHpBars();
         } catch (Exception ignored) {}
 
         physicsHandler.removeCallbacks(invasionTurnRunnable);
         physicsHandler.postDelayed(invasionTurnRunnable, 1300L);
-    }
-
-    private String buildInvaderSpriteHtml(JSONObject enemy) {
-        String spriteUrl = enemy.optString("spriteUrl", "/assets/digidestined/agumon.webp");
-        if (spriteUrl.startsWith("/")) spriteUrl = spriteUrl.substring(1);
-        int stageW = enemy.optInt("stageW", 0);
-        int stageH = enemy.optInt("stageH", 0);
-        int fx = enemy.optInt("fx", 0);
-        int fy = enemy.optInt("fy", 0);
-        int fw = Math.max(1, enemy.optInt("fw", 48));
-        int fh = Math.max(1, enemy.optInt("fh", 48));
-        int fr = enemy.optInt("fr", 0);
-        String standArr = "[]";
-        try {
-            JSONArray s = enemy.optJSONArray("stand");
-            if (s != null && s.length() > 0) standArr = s.toString();
-        } catch (Exception ignored) {}
-        String safeUrl = JSONObject.quote(spriteUrl);
-        return "<!DOCTYPE html><html><head><meta charset='utf-8'/>" +
-            "<style>" +
-            "html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;height:100%;display:flex;align-items:flex-end;justify-content:center;}" +
-            "#wrap{transition:filter .12s;display:flex;align-items:flex-end;justify-content:center;}" +
-            "#wrap.hurt{filter:brightness(2.2) saturate(2);}" +
-            "#box{position:relative;transform:scaleX(-1);}" +
-            "#clip{overflow:hidden;position:relative;}" +
-            "#img{position:absolute;image-rendering:pixelated;transform-origin:top left;}" +
-            "</style></head><body>" +
-            "<div id='wrap'><div id='box'><div id='clip'><img id='img' src=" + safeUrl + "/></div></div></div>" +
-            "<script>" +
-            "var stageW=" + stageW + ",stageH=" + stageH + ";" +
-            "var fallback={x:" + fx + ",y:" + fy + ",w:" + fw + ",h:" + fh + ",rotate:" + fr + "};" +
-            "var frames=" + standArr + ";" +
-            "if(!frames||!frames.length)frames=[fallback];" +
-            "var box=document.getElementById('box'),clip=document.getElementById('clip'),img=document.getElementById('img'),wrap=document.getElementById('wrap');" +
-            "var maxW=Math.max(stageW||0,fallback.w),maxH=Math.max(stageH||0,fallback.h);" +
-            "for(var i=0;i<frames.length;i++){var f=frames[i];if(!f)continue;var r=(f.rotate===90||f.rotate===-90||f.rotate===270);var pw=r?f.h:f.w;var ph=r?f.w:f.h;if(pw>maxW)maxW=pw;if(ph>maxH)maxH=ph;}" +
-            "var s=Math.min(2.1,Math.min((window.innerWidth-6)/Math.max(1,maxW),(window.innerHeight-6)/Math.max(1,maxH)));" +
-            "var idx=0;" +
-            "function draw(f){if(!f)return;" +
-            "if(f.sheetPath){var sp=f.sheetPath;if(sp.indexOf('android_asset/public/')!==-1)sp=sp.substring(sp.indexOf('android_asset/public/')+21);if(sp.startsWith('/'))sp=sp.substring(1);if(img.getAttribute('data-s')!==sp){img.setAttribute('data-s',sp);img.src=sp;}}" +
-            "var rot=f.rotate||0,isR=(rot===90||rot===-90||rot===270),uw=isR?f.h:f.w,uh=isR?f.w:f.h;" +
-            "box.style.width=(uw*s)+'px';box.style.height=(uh*s)+'px';" +
-            "clip.style.width=(uw*s)+'px';clip.style.height=(uh*s)+'px';" +
-            "img.style.width=(img.naturalWidth>0?img.naturalWidth*s:'auto')+'px';" +
-            "img.style.height=(img.naturalHeight>0?img.naturalHeight*s:'auto')+'px';" +
-            "if(isR){img.style.transform='rotate('+rot+'deg) translate('+(rot===90?-f.x:-f.x-f.w)*s+'px,'+(rot===90?-f.y-f.h:-f.y)*s+'px)';}" +
-            "else{img.style.left=(-f.x*s)+'px';img.style.top=(-f.y*s)+'px';img.style.transform='';}}" +
-            "window.setInvaderHurt=function(b){if(b)wrap.classList.add('hurt');else wrap.classList.remove('hurt');};" +
-            "img.onload=function(){draw(frames[idx]);};" +
-            "draw(frames[0]);" +
-            "setInterval(function(){idx=(idx+1)%frames.length;draw(frames[idx]);},180);" +
-            "</script></body></html>";
     }
 
     private void refreshInvasionHpBars() {
@@ -6917,18 +7016,12 @@ public class FloatingPetService extends Service {
 
     private void resetInvasionStrikeVisuals() {
         try {
-            if (invasionActive && params != null && floatingView != null) {
-                params.x = Math.round(invPlayerBaseX);
-                params.y = Math.round(invPlayerBaseY);
-                safeUpdateWindowLayout();
-            }
-            if (invasionEnemyParams != null && invasionEnemyContainer != null && windowManager != null) {
-                invasionEnemyParams.x = Math.round(invEnemyBaseX);
-                invasionEnemyParams.y = Math.round(invEnemyBaseY);
-                windowManager.updateViewLayout(invasionEnemyContainer, invasionEnemyParams);
-            }
-            if (invasionEnemyWebView != null) {
-                invasionEnemyWebView.evaluateJavascript("if(window.setInvaderHurt)window.setInvaderHurt(false);", null);
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "if(window.setInvasionStrike){window.setInvasionStrike('player',false);window.setInvasionStrike('enemy',false);}" +
+                    "if(window.setInvasionHurt){window.setInvasionHurt('player',false);window.setInvasionHurt('enemy',false);}",
+                    null
+                );
             }
             if (invasionEnemyDmgText != null) invasionEnemyDmgText.setVisibility(View.INVISIBLE);
             if (invasionPlayerDmgText != null) invasionPlayerDmgText.setVisibility(View.INVISIBLE);
@@ -6950,12 +7043,12 @@ public class FloatingPetService extends Service {
         int pulseDmg = Math.max(4, Math.round(Math.max(8, invPlayerOffense * 0.28f - invCurEnemy.optInt("def", 15) * 0.10f) * elMult));
         invEnemyHp = Math.max(0, invEnemyHp - pulseDmg);
         try {
-            if (params != null) {
-                params.x = Math.round(invPlayerBaseX + dpToPx(14));
-                safeUpdateWindowLayout();
-            }
-            if (invasionEnemyWebView != null) {
-                invasionEnemyWebView.evaluateJavascript("if(window.setInvaderHurt)window.setInvaderHurt(true);", null);
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "if(window.setInvasionStrike)window.setInvasionStrike('player',true);" +
+                    "if(window.setInvasionHurt)window.setInvasionHurt('enemy',true);",
+                    null
+                );
             }
             if (invasionEnemyDmgText != null) {
                 invasionEnemyDmgText.setText("-" + pulseDmg + "!");
@@ -6997,12 +7090,12 @@ public class FloatingPetService extends Service {
                 invasionBannerText.setText(currentSpeciesName + ": " + invPlayerMoveName + (crit ? " CRIT!" : "!"));
             }
             try {
-                if (params != null) {
-                    params.x = Math.round(invPlayerBaseX + dpToPx(18));
-                    safeUpdateWindowLayout();
-                }
-                if (invasionEnemyWebView != null) {
-                    invasionEnemyWebView.evaluateJavascript("if(window.setInvaderHurt)window.setInvaderHurt(true);", null);
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "if(window.setInvasionStrike)window.setInvasionStrike('player',true);" +
+                        "if(window.setInvasionHurt)window.setInvasionHurt('enemy',true);",
+                        null
+                    );
                 }
                 if (invasionEnemyDmgText != null) {
                     invasionEnemyDmgText.setText((crit ? "CRIT " : "") + "-" + dmg + "!");
@@ -7016,9 +7109,12 @@ public class FloatingPetService extends Service {
                 invasionBannerText.setText(enemyName + ": " + invCurEnemy.optString("moveName", "Clash") + (guarded ? " (Guarded)" : "!"));
             }
             try {
-                if (invasionEnemyParams != null && invasionEnemyContainer != null && windowManager != null) {
-                    invasionEnemyParams.x = Math.round(invEnemyBaseX - dpToPx(18));
-                    windowManager.updateViewLayout(invasionEnemyContainer, invasionEnemyParams);
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "if(window.setInvasionStrike)window.setInvasionStrike('enemy',true);" +
+                        "if(window.setInvasionHurt)window.setInvasionHurt('player',true);",
+                        null
+                    );
                 }
                 if (invasionPlayerDmgText != null) {
                     invasionPlayerDmgText.setText((crit ? "CRIT " : "") + "-" + dmg + "!");
@@ -7134,10 +7230,32 @@ public class FloatingPetService extends Service {
         physicsHandler.removeCallbacks(invasionTurnRunnable);
         physicsHandler.removeCallbacks(invasionCleanupRunnable);
         physicsHandler.removeCallbacks(invasionFxResetRunnable);
+        boolean wasActive = invasionActive || preInvasionViewW > 0;
         invasionActive = false;
         invasionResolved = false;
         invasionGuardReady = false;
         invCurEnemy = null;
+
+        if (webView != null) {
+            try {
+                webView.evaluateJavascript("if(window.exitInvasionMode)window.exitInvasionMode();", null);
+            } catch (Exception ignored) {}
+        }
+
+        if (wasActive && preInvasionViewW > 0 && params != null && floatingView != null && windowManager != null) {
+            int restoreW = preInvasionViewW;
+            preInvasionViewW = 0;
+            invExpandedW = 0;
+            viewW = restoreW;
+            params.width = restoreW;
+            params.height = viewH;
+            posX = Math.max(-dpToPx(4), Math.min(Math.max(0, screenW - restoreW + dpToPx(4)), preInvasionPosX));
+            posY = Math.max(0, Math.min(Math.max(0, screenH - viewH), preInvasionPosY));
+            applyWindowPosition();
+        } else {
+            preInvasionViewW = 0;
+            invExpandedW = 0;
+        }
 
         if (windowManager != null) {
             if (invasionBannerContainer != null) {
@@ -7145,9 +7263,9 @@ public class FloatingPetService extends Service {
                 invasionBannerContainer = null;
                 invasionBannerText = null;
             }
-            if (invasionEnemyContainer != null) {
-                try { windowManager.removeView(invasionEnemyContainer); } catch (Exception ignored) {}
-                invasionEnemyContainer = null;
+            if (invasionEnemyHudContainer != null) {
+                try { windowManager.removeView(invasionEnemyHudContainer); } catch (Exception ignored) {}
+                invasionEnemyHudContainer = null;
             }
             if (invasionPlayerHudContainer != null) {
                 try { windowManager.removeView(invasionPlayerHudContainer); } catch (Exception ignored) {}
@@ -7157,15 +7275,6 @@ public class FloatingPetService extends Service {
                 try { windowManager.removeView(invasionAssistBtn); } catch (Exception ignored) {}
                 invasionAssistBtn = null;
             }
-        }
-        if (invasionEnemyWebView != null) {
-            try {
-                invasionEnemyWebView.stopLoading();
-                invasionEnemyWebView.loadUrl("about:blank");
-                invasionEnemyWebView.removeAllViews();
-                invasionEnemyWebView.destroy();
-            } catch (Exception ignored) {}
-            invasionEnemyWebView = null;
         }
         invasionEnemyNameText = null;
         invasionEnemyHpFill = null;

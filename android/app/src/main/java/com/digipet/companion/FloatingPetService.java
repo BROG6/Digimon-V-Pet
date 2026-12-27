@@ -295,7 +295,7 @@ public class FloatingPetService extends Service {
     private boolean isFlyingPet = false;
     private double[] rowRatios = new double[] { 0.365, 0.497, 0.629, 0.76, 0.92 };
     private int[] rowYs = new int[] { 740, 1050, 1360, 1670, 2020 };
-    private int currentRowIndex = 4; // Start at bottom dock
+    private int currentRowIndex = 3; // Start at bottom row of apps (above dock/keyboard)
     private int pendingPreviewRowIndex = -1;
     private int petHunger = 80;
     private int petHappiness = 80;
@@ -2006,17 +2006,28 @@ public class FloatingPetService extends Service {
             }
         }
 
-        rowYs = new int[rowRatios.length];
         int minRow = dpToPx(72);
-        int maxRow = screenH - dpToPx(14);
+        int maxAppRowY = (int) Math.round(screenH * 0.78);
+        List<Integer> filteredRows = new ArrayList<>();
         for (int i = 0; i < rowRatios.length; i++) {
             int y = (int) Math.round(rowRatios[i] * screenH);
             if (y < minRow) y = minRow;
-            if (y > maxRow) y = maxRow;
-            rowYs[i] = y;
+            if (y <= maxAppRowY) {
+                filteredRows.add(y);
+            }
+        }
+        if (filteredRows.isEmpty()) {
+            filteredRows.add(Math.max(minRow, maxAppRowY));
+        }
+        rowYs = new int[filteredRows.size()];
+        for (int i = 0; i < filteredRows.size(); i++) {
+            rowYs[i] = filteredRows.get(i);
         }
         if (currentRowIndex >= rowYs.length) {
             currentRowIndex = rowYs.length - 1;
+        }
+        if (currentRowIndex < 0) {
+            currentRowIndex = 0;
         }
     }
 
@@ -2305,9 +2316,17 @@ public class FloatingPetService extends Service {
                             // Snap grounded pet feet onto nearest surface row
                             snapGroundedToNearestRow();
                             petState = PetState.IDLE;
-                            stateUntilMs = System.currentTimeMillis() + 1200L;
+                            stateUntilMs = System.currentTimeMillis() + 3200L;
                         } else {
-                            petState = PetState.FLYING;
+                            int maxFlyFootY = (rowYs.length > 0) ? rowYs[rowYs.length - 1] : Math.round(screenH * 0.78f);
+                            int minFlyY = Math.max(dpToPx(4), dpToPx(42) - topSystemOffsetPx);
+                            int maxFlyY = Math.max(minFlyY + 80, Math.round(getTopYForFootY(maxFlyFootY)));
+                            if (posY > maxFlyY) {
+                                posY = maxFlyY;
+                                applyWindowPosition();
+                            }
+                            petState = PetState.IDLE;
+                            stateUntilMs = System.currentTimeMillis() + 2600L;
                             pickNextFlyWaypoint();
                         }
                         return true;
@@ -5644,9 +5663,9 @@ public class FloatingPetService extends Service {
             return;
         }
 
-        if (random.nextFloat() < 0.45f) {
+        if (random.nextFloat() < 0.78f) {
             petState = PetState.IDLE;
-            stateUntilMs = nowMs + 1800L + random.nextInt(2400);
+            stateUntilMs = nowMs + 5500L + random.nextInt(6000);
         } else {
             chooseNextActiveBehavior(nowMs);
         }
@@ -5696,7 +5715,8 @@ public class FloatingPetService extends Service {
         int minX = dpToPx(4);
         int maxX = Math.max(minX + 40, screenW - viewW - dpToPx(4));
         int minY = Math.max(dpToPx(4), dpToPx(42) - topSystemOffsetPx);
-        int maxY = Math.max(minY + 120, screenH - viewH - dpToPx(24) - topSystemOffsetPx);
+        int maxAppFootY = (rowYs.length > 0) ? rowYs[rowYs.length - 1] : Math.round(screenH * 0.78f);
+        int maxY = Math.max(minY + 120, Math.round(getTopYForFootY(maxAppFootY)));
         targetX = minX + random.nextFloat() * (maxX - minX);
         targetY = minY + random.nextFloat() * (maxY - minY);
         facingRight = targetX >= posX;
@@ -5903,7 +5923,7 @@ public class FloatingPetService extends Service {
             clearItemAtMs = nowMs + 2200L;
         }
         petState = PetState.IDLE;
-        stateUntilMs = nowMs + 2200L;
+        stateUntilMs = nowMs + 3500L;
         syncVisualState("idle", facingRight, carriedItem, null);
     }
 

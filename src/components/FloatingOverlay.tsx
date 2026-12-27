@@ -90,7 +90,8 @@ import {
   OVERLAY_SCALE_CHANGED_EVENT,
   getSavedOverlayScale,
   isFlyingSpecies,
-  computeSurfaceRowYs,
+  MAX_ROAM_ROW_RATIO,
+  computeRoamableRowYs,
   snapToNearestSurfaceRow,
   computeParabolicJumpPoint,
   stepWaypointFlight,
@@ -321,7 +322,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     return () => window.removeEventListener(OVERLAY_SCALE_CHANGED_EVENT, onScaleChange);
   }, []);
 
-  const initialRowYs = computeSurfaceRowYs(winH, getGridRowRatios(getSavedGridPreset()));
+  const initialRowYs = computeRoamableRowYs(winH, getGridRowRatios(getSavedGridPreset()));
   const initialY = (initialRowYs[initialRowYs.length - 1] ?? winH - 120) - SPRITE_FOOT_OFFSET;
   const initialX = Math.max(16, winW / 2 - 48);
 
@@ -632,7 +633,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
     const w = typeof window !== 'undefined' ? window.innerWidth : 380;
     const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-    const rowYs = computeSurfaceRowYs(h, getGridRowRatios(nextPreset));
+    const rowYs = computeRoamableRowYs(h, getGridRowRatios(nextPreset));
     if (!isFlying) {
       const p = physicsRef.current;
       const snapped = snapToNearestSurfaceRow(p.posY + SPRITE_FOOT_OFFSET, rowYs);
@@ -661,7 +662,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       setGridPreset(nextPreset);
       const w = typeof window !== 'undefined' ? window.innerWidth : 380;
       const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-      const rowYs = computeSurfaceRowYs(h, getGridRowRatios(nextPreset));
+      const rowYs = computeRoamableRowYs(h, getGridRowRatios(nextPreset));
       if (!isFlying) {
         const p = physicsRef.current;
         const idx = Math.max(0, Math.min(p.rowIndex, rowYs.length - 1));
@@ -735,11 +736,12 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
     const getBounds = () => {
       const w = typeof window !== 'undefined' ? window.innerWidth : 380;
       const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-      const rowYs = computeSurfaceRowYs(h, getGridRowRatios(gridPreset));
+      const rowYs = computeRoamableRowYs(h, getGridRowRatios(gridPreset));
       const minX = 12;
       const maxX = Math.max(minX + 40, w - SPRITE_BOX_WIDTH - 12);
       const minSkyY = 76;
-      const maxSkyY = Math.max(minSkyY + 100, h - 130);
+      const maxAppFootY = rowYs[rowYs.length - 1] ?? Math.round(h * MAX_ROAM_ROW_RATIO);
+      const maxSkyY = Math.max(minSkyY + 80, maxAppFootY - SPRITE_FOOT_OFFSET);
       return { w, h, rowYs, minX, maxX, minSkyY, maxSkyY };
     };
 
@@ -888,13 +890,13 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         return;
       }
 
-      if (Math.random() < 0.45) {
+      if (Math.random() < 0.78) {
         p.petState = 'IDLE';
-        p.stateUntilMs = now + 1800 + Math.random() * 2400;
+        p.stateUntilMs = now + 5500 + Math.random() * 6000;
         setCurrentAction(
           petVitalsRef.current.isSick
             ? 'sick'
-            : Math.random() < 0.35
+            : Math.random() < 0.4
             ? 'sit'
             : 'idle'
         );
@@ -909,7 +911,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       p.offScreenPhase = 'none';
       p.lastOffScreenAtMs = now;
       p.petState = isFlying ? 'FLYING' : 'IDLE';
-      p.stateUntilMs = now + 2200;
+      p.stateUntilMs = now + 3500;
 
       if (wasInitialEntry) {
         p.forageKind = 'forage_meat';
@@ -1338,7 +1340,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       setFacing(p.targetX >= p.posX ? 'right' : 'left');
     } else if (p.petState === 'FLYING') {
       const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-      const rowYs = computeSurfaceRowYs(h, getGridRowRatios(gridPreset));
+      const rowYs = computeRoamableRowYs(h, getGridRowRatios(gridPreset));
       const snapped = snapToNearestSurfaceRow(p.posY + SPRITE_FOOT_OFFSET, rowYs);
       p.rowIndex = snapped.rowIndex;
       p.posY = snapped.y - SPRITE_FOOT_OFFSET;
@@ -1373,7 +1375,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
 
     const w = typeof window !== 'undefined' ? window.innerWidth : 380;
     const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-    const rowYs = computeSurfaceRowYs(h, getGridRowRatios(gridPreset));
+    const rowYs = computeRoamableRowYs(h, getGridRowRatios(gridPreset));
     const p = physicsRef.current;
     const canDropAtPet = !justActivatedNow && targetCount > prevCount && !isOffScreenHidden && !isPetSleeping;
 
@@ -1476,7 +1478,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
       const roll = Math.random();
       const w = typeof window !== 'undefined' ? window.innerWidth : 380;
       const h = typeof window !== 'undefined' ? window.innerHeight : 760;
-      const rowYs = computeSurfaceRowYs(h, getGridRowRatios(gridPreset));
+      const rowYs = computeRoamableRowYs(h, getGridRowRatios(gridPreset));
 
       // 0. Occasional Wild Digimon Invasion auto-battle (respects cooldown & non-egg/alive HP > 0)
       const sinceOpenMs = now - floatOpenedAtRef.current;
@@ -3330,18 +3332,20 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
             return;
           }
           const clampedX = Math.max(10, Math.min(screenW - SPRITE_BOX_WIDTH - 10, xMotion.get()));
-          let droppedY = Math.max(70, Math.min(screenH - 110, yMotion.get()));
+          const rowYs = computeRoamableRowYs(screenH, getGridRowRatios(gridPreset));
+          const maxAppTopY = (rowYs[rowYs.length - 1] ?? Math.round(screenH * MAX_ROAM_ROW_RATIO)) - SPRITE_FOOT_OFFSET;
+          let droppedY = Math.max(70, Math.min(maxAppTopY, yMotion.get()));
 
           const p = physicsRef.current;
           if (!isFlying) {
-            const rowYs = computeSurfaceRowYs(screenH, getGridRowRatios(gridPreset));
             const snapped = snapToNearestSurfaceRow(droppedY + SPRITE_FOOT_OFFSET, rowYs);
             p.rowIndex = snapped.rowIndex;
             droppedY = snapped.y - SPRITE_FOOT_OFFSET;
             p.petState = 'IDLE';
-            p.stateUntilMs = Date.now() + 1200;
+            p.stateUntilMs = Date.now() + 3200;
           } else {
-            p.petState = 'FLYING';
+            p.petState = 'IDLE';
+            p.stateUntilMs = Date.now() + 2600;
           }
 
           p.posX = clampedX;

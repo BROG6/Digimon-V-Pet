@@ -239,6 +239,24 @@ export function computeSurfaceRowYs(screenHeight: number, rowRatios: number[]): 
   return rowRatios.map((r) => Math.round(Math.max(0.12, Math.min(0.96, r)) * safeH));
 }
 
+/**
+ * Maximum Y ratio for floating pet roaming (keeps partner at or above the bottom row of apps,
+ * staying clear of the dock shelf and soft keyboard).
+ */
+export const MAX_ROAM_ROW_RATIO = 0.78;
+
+/**
+ * Compute roamable home-screen app rows excluding the bottom dock shelf.
+ */
+export function computeRoamableRowYs(screenHeight: number, rowRatios: number[]): number[] {
+  const safeH = Math.max(320, screenHeight || 640);
+  const maxY = Math.round(MAX_ROAM_ROW_RATIO * safeH);
+  const allRows = computeSurfaceRowYs(safeH, rowRatios);
+  const appRows = allRows.filter((y) => y <= maxY);
+  if (appRows.length > 0) return appRows;
+  return [Math.min(allRows[0] ?? maxY, maxY)];
+}
+
 export function snapToNearestSurfaceRow(
   footY: number,
   rowYs: number[]

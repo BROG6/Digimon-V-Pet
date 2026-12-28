@@ -1602,7 +1602,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 );
               })()}
               <div className="text-[10px] font-pixel text-slate-500 pt-1">
-                PENDULUM V20 TIMERS: Egg 1m · Baby I 10m · Baby II 12h · Rookie 24h · Champion 40h · Ultimate 72h
+                PENDULUM V20 TIMERS: Egg 1m · Baby I 10m · Baby II 12h · Rookie 24h · Champion 40h · Ultimate 48h
               </div>
             </div>
 

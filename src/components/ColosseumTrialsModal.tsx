@@ -68,6 +68,11 @@ import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
+import {
+  ElementalAmbientParticles,
+  ElementalPortalCard,
+  PORTAL_THEMES,
+} from './TrialElementPortal';
 
 export type TrialElementId = 'fire' | 'ice' | 'air' | 'nature' | 'holy' | 'dark';
 
@@ -1389,33 +1394,80 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
         {/* LOBBY */}
         {phase === 'lobby' && (
           <div className="space-y-4">
-            {/* Partner + Multiplier Hero Strip */}
-            <div className={`p-4 rounded-2xl bg-gradient-to-br ${activeSpec.gradient} border ${activeSpec.borderClass} flex flex-col sm:flex-row items-center justify-between gap-4`}>
-              <div className="flex items-center gap-3.5">
-                <div className="w-20 h-20 rounded-2xl bg-slate-950/80 border border-white/15 flex items-center justify-center shrink-0">
-                  <DigimonSprite species={species} action="idle" scale={1.6} auraId={getActivePartnerAura(pet)} />
-                </div>
+            {/* Interactive Elemental Portal Chamber */}
+            <div className="relative rounded-2xl border border-slate-700/80 bg-[#0b1020] p-3.5 sm:p-4 overflow-hidden space-y-3.5">
+              {/* Chamber ambient glow tinted by active portal */}
+              <div
+                className="absolute inset-0 pointer-events-none transition-all duration-500"
+                style={{
+                  background: `radial-gradient(circle at 50% 0%, ${PORTAL_THEMES[selectedElementId].floorGlow}, transparent 68%)`,
+                }}
+              />
+
+              {/* Subtle pixel stone wall grid */}
+              <div
+                className="absolute inset-0 opacity-20 pointer-events-none"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(to right, rgba(148,163,184,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.18) 1px, transparent 1px)',
+                  backgroundSize: '20px 20px',
+                }}
+              />
+
+              {/* Portal Chamber Header */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="font-chakra font-bold text-white text-lg">
-                    {pet.nickname?.trim() || species?.name || 'Partner'}
-                  </h4>
-                  <p className="text-xs font-chakra text-slate-300 tabular-nums">
-                    HP {currentPersistentHp}/{partnerMaxHp} · Trials Cleared:{' '}
-                    <strong className="text-amber-300">{trialsCleared}</strong> · Best Mult:{' '}
-                    <strong className="text-rose-300">
-                      {bestTrialMult > 0 ? `${bestTrialMult.toFixed(2)}x` : '—'}
-                    </strong>
+                  <div className="font-pixel text-[8px] sm:text-[9px] text-cyan-300 tracking-wider">
+                    PORTAL CHAMBER
+                  </div>
+                  <p className="font-chakra text-[11px] text-slate-300">
+                    Tap a glowing elemental rift to attune and enter
                   </p>
-                  <p className="text-[11px] font-chakra text-slate-300 mt-1">
-                    {activeSpec.subtitle}
-                  </p>
+                </div>
+                <div className="px-2.5 py-1 rounded-lg bg-slate-950/85 border border-amber-500/40 text-xs font-chakra font-bold text-amber-300 tabular-nums">
+                  {activeMultiplier.toFixed(2)}x Rewards
                 </div>
               </div>
 
-              <div className="w-full sm:w-auto flex flex-col items-stretch sm:items-end gap-1.5 shrink-0">
-                <div className="px-3 py-1 rounded-lg bg-slate-950/80 border border-amber-500/40 text-xs font-chakra font-bold text-amber-300 text-center tabular-nums">
-                  Reward Multiplier: {activeMultiplier.toFixed(2)}x
+              {/* 6 Colored Pixel Elemental Portals with Leaking Elements */}
+              <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {TRIAL_ELEMENT_SPECS.map((el) => (
+                  <ElementalPortalCard
+                    key={el.id}
+                    elementId={el.id}
+                    title={el.title}
+                    selected={el.id === selectedElementId}
+                    onClick={() => {
+                      sound.playButton();
+                      triggerHaptic('light');
+                      setSelectedElementId(el.id);
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* Attuned Partner Preview & Launch Bar */}
+              <div
+                className={`relative z-10 p-3 rounded-xl bg-gradient-to-br ${activeSpec.gradient} border ${activeSpec.borderClass} flex flex-col sm:flex-row items-center justify-between gap-3`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-16 h-16 rounded-xl bg-slate-950/80 border border-white/15 flex items-center justify-center shrink-0">
+                    <DigimonSprite species={species} action="idle" scale={1.4} auraId={getActivePartnerAura(pet)} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-chakra font-bold text-white text-sm sm:text-base truncate">
+                      {activeSpec.title}
+                    </div>
+                    <p className="text-[11px] font-chakra text-slate-300 line-clamp-2">
+                      {activeSpec.subtitle}
+                    </p>
+                    <p className="text-[10px] font-chakra text-slate-400 tabular-nums mt-0.5">
+                      HP {currentPersistentHp}/{partnerMaxHp} · Cleared: <strong className="text-amber-300">{trialsCleared}</strong>
+                      {bestTrialMult > 0 ? ` · Best: ${bestTrialMult.toFixed(2)}x` : ''}
+                    </p>
+                  </div>
                 </div>
+
                 <button
                   type="button"
                   disabled={
@@ -1426,10 +1478,13 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
                     !hasEnoughEnergy
                   }
                   onClick={handleStartTrial}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-45 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 border border-white/35 text-white font-pixel text-[9px] tracking-wider flex items-center justify-center gap-2 cursor-pointer shrink-0 transition-all active:scale-95"
+                  style={{
+                    boxShadow: `0 0 18px ${PORTAL_THEMES[selectedElementId].glow}`,
+                  }}
                 >
                   <Swords className="w-4 h-4" />
-                  <span>Begin 3-Wave Trial</span>
+                  <span>ENTER PORTAL</span>
                 </button>
               </div>
             </div>
@@ -1444,43 +1499,6 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
                 </span>
               </div>
             )}
-
-            {/* Element Selector */}
-            <div className="space-y-2">
-              <div className="text-xs font-chakra font-bold text-slate-200">
-                1. Choose Elemental Arena
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {TRIAL_ELEMENT_SPECS.map((el) => {
-                  const selected = el.id === selectedElementId;
-                  return (
-                    <button
-                      key={el.id}
-                      type="button"
-                      onClick={() => {
-                        sound.playButton();
-                        setSelectedElementId(el.id);
-                      }}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                        selected
-                          ? `bg-slate-800 ${el.borderClass} ring-1 ring-white/25`
-                          : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 text-xs font-chakra font-bold text-white">
-                        <span className={`p-1.5 rounded-lg border ${el.badgeClass}`}>
-                          {renderTrialElementIcon(el.id, 'w-3.5 h-3.5')}
-                        </span>
-                        <span className="truncate">{el.title.replace(' Trial', '')}</span>
-                      </div>
-                      <p className="text-[11px] font-chakra text-slate-400 mt-1.5 line-clamp-2">
-                        {el.subtitle}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
 
             {/* Modifiers */}
             <div className="space-y-2">
@@ -1559,6 +1577,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
             </div>
 
             <div className={`relative p-4 rounded-2xl bg-gradient-to-b ${activeSpec.gradient} border ${activeSpec.borderClass} min-h-[230px] flex flex-col justify-between overflow-hidden`}>
+              <ElementalAmbientParticles elementId={selectedElementId} />
               <BattleAttackVfx activeVfx={activeVfx} />
 
               <div className="grid grid-cols-2 gap-4 items-center relative z-10">

@@ -112,6 +112,7 @@ import {
   SpriteArtMode,
   is2DExclusiveEgg,
   setSpriteArtMode,
+  useSpriteArtMode,
 } from './utils/classic2dSprites';
 import { DailyBountiesModal } from './components/DailyBountiesModal';
 import { ReflexSparringGame, ReflexSparringResult } from './components/ReflexSparringGame';
@@ -748,6 +749,7 @@ export default function App() {
   const [isPwaModalOpen, setIsPwaModalOpen] = useState<boolean>(false);
   const [isNativePipOpen, setIsNativePipOpen] = useState<boolean>(false);
   const [voiceSyncRev, setVoiceSyncRev] = useState<number>(0);
+  const spriteArtMode = useSpriteArtMode();
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
   const [isTalkModalOpen, setIsTalkModalOpen] = useState<boolean>(false);
   const [isGalleryOpen, setIsGalleryOpen] = useState<boolean>(false);
@@ -2567,6 +2569,7 @@ export default function App() {
     pet.evolutionLocked,
     pet.isDead,
     voiceSyncRev,
+    spriteArtMode,
   ]);
 
   const requireAliveAndHatched = (): boolean => {
@@ -7479,8 +7482,6 @@ export default function App() {
               </span>
             </div>
             <div className="text-[10px] text-slate-400 flex items-center gap-1.5 truncate">
-              <span className="text-amber-300 font-pixel text-[9px]">🪙 {pet.digiBits}</span>
-              <span>•</span>
               <span className="text-orange-300 font-pixel text-[9px] inline-flex items-center gap-1">
                 <PixelMeatIcon className="w-3.5 h-3.5" /> {pet.bigMeatStock}
               </span>
@@ -7561,18 +7562,6 @@ export default function App() {
               </motion.button>
             );
           })()}
-
-          {/* Reset / Hatch New Egg */}
-          <button
-            onClick={() => {
-              sound.playButton();
-              setIsEggModalOpen(true);
-            }}
-            className="p-1.5 rounded-xl bg-amber-950/60 border border-amber-500/50 text-amber-300 hover:bg-amber-900/60 transition-colors cursor-pointer"
-            title="Hatch New Egg / Reset"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
 
           {/* Native Auto Updater Action */}
           <button

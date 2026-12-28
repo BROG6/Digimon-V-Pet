@@ -124,6 +124,7 @@ public class FloatingPetService extends Service {
     private String lastDimSleepJson = "[]";
     private String lastDimEatJson = "[]";
     private String lastDimFaintJson = "[]";
+    private boolean lastDimIs2D = false;
 
     // Dedicated non-touchable Digimon World Needs / Ambient Mood pixel speech bubble window
     private FrameLayout needsBubbleContainer;
@@ -6110,7 +6111,9 @@ public class FloatingPetService extends Service {
         int maxAllW = Math.max(awakeMaxW, sleepMaxW);
         int maxAllH = Math.max(awakeMaxH, sleepMaxH);
         double userScale = Math.max(0.45, Math.min(1.35, overlayScale));
-        double baseScale = Math.min(1.22, Math.min(168.0 / Math.max(1, maxAllW), 152.0 / Math.max(1, maxAllH)));
+        double baseScale = lastDimIs2D
+            ? Math.min(3.8, Math.min(56.0 / Math.max(1, maxAllW), 56.0 / Math.max(1, maxAllH)))
+            : Math.min(1.22, Math.min(168.0 / Math.max(1, maxAllW), 152.0 / Math.max(1, maxAllH)));
         double scale = baseScale * userScale;
         double padFactor = Math.max(0.65, userScale);
         int maxWinW = (int) Math.round(198 * Math.max(1.0, userScale));
@@ -6213,6 +6216,16 @@ public class FloatingPetService extends Service {
         boolean initialIsWalking,
         boolean initialFacingRight
     ) {
+        String relSpriteUrl = rawSpriteUrl != null ? rawSpriteUrl : "assets/digidestined/agumon.webp";
+        if (relSpriteUrl.startsWith("file:///android_asset/public/")) {
+            relSpriteUrl = relSpriteUrl.substring("file:///android_asset/public/".length());
+        } else if (relSpriteUrl.startsWith("/")) {
+            relSpriteUrl = relSpriteUrl.substring(1);
+        }
+        if (relSpriteUrl.contains("assets/digidestined/") && relSpriteUrl.endsWith(".png")) {
+            relSpriteUrl = relSpriteUrl.substring(0, relSpriteUrl.length() - 4) + ".webp";
+        }
+        lastDimIs2D = (relSpriteUrl.contains("2D Sprites") || relSpriteUrl.contains("2D%20Sprites"));
         computeSpriteWindowDimensions(
             stageWidth,
             stageHeight,
@@ -6225,16 +6238,6 @@ public class FloatingPetService extends Service {
             eatingFramesJson
         );
         applyWindowDimensionsForSleepState(initialIsSleeping || isPetUnconscious);
-
-        String relSpriteUrl = rawSpriteUrl != null ? rawSpriteUrl : "assets/digidestined/agumon.webp";
-        if (relSpriteUrl.startsWith("file:///android_asset/public/")) {
-            relSpriteUrl = relSpriteUrl.substring("file:///android_asset/public/".length());
-        } else if (relSpriteUrl.startsWith("/")) {
-            relSpriteUrl = relSpriteUrl.substring(1);
-        }
-        if (relSpriteUrl.contains("assets/digidestined/") && relSpriteUrl.endsWith(".png")) {
-            relSpriteUrl = relSpriteUrl.substring(0, relSpriteUrl.length() - 4) + ".webp";
-        }
         String absSpriteUrl = "file:///android_asset/public/" + relSpriteUrl;
 
         String safeEvoJs = (evolvedMessage != null && !evolvedMessage.isEmpty())
@@ -6518,7 +6521,8 @@ public class FloatingPetService extends Service {
             "    if (ph > maxSpriteH) maxSpriteH = ph;" +
             "  }" +
             "}" +
-            "var baseScale = Math.min(1.22, 168 / Math.max(1, maxSpriteW), 152 / Math.max(1, maxSpriteH));" +
+            "var isPet2D = " + (lastDimIs2D ? "true" : "false") + ";" +
+            "var baseScale = isPet2D ? Math.min(3.8, 56 / Math.max(1, maxSpriteW), 56 / Math.max(1, maxSpriteH)) : Math.min(1.22, 168 / Math.max(1, maxSpriteW), 152 / Math.max(1, maxSpriteH));" +
             "var userOverlayScale = " + Math.max(0.45f, Math.min(1.35f, overlayScale)) + ";" +
             "var scale = baseScale * userOverlayScale;" +
             "var facingRight = " + (initialFacingRight ? "true" : "false") + ";" +
@@ -6581,7 +6585,7 @@ public class FloatingPetService extends Service {
             "  }" +
             "  innerBox.style.width = (frame.w * scale) + 'px';" +
             "  innerBox.style.height = (frame.h * scale) + 'px';" +
-            "  innerBox.style.transform = 'translate(-50%, -50%) ' + (rot ? 'rotate(' + rot + 'deg)' : '');" +
+            "  innerBox.style.transform = 'translate(-50%, -50%) ' + (rot ? 'rotate(' + rot + 'deg) ' : '') + (isPet2D ? 'scaleX(-1)' : '');" +
             "  var curSheetW = (frame.sheetWidth || sheetW) * scale;" +
             "  var curSheetH = (frame.sheetHeight || sheetH) * scale;" +
             "  sheetImg.style.width = curSheetW + 'px';" +
@@ -6817,9 +6821,11 @@ public class FloatingPetService extends Service {
             "    var ew = er ? ef.h : ef.w; var eh = er ? ef.w : ef.h;" +
             "    if (ew > maxEW) maxEW = ew; if (eh > maxEH) maxEH = eh;" +
             "  }" +
-            "  var eBase = Math.min(1.22, 168 / Math.max(1, maxEW), 152 / Math.max(1, maxEH));" +
-            "  invEnemyScale = eBase * userOverlayScale;" +
             "  var rel = normalizeRelSprite(enemy.spriteUrl || 'assets/digidestined/agumon.webp');" +
+            "  var invEnemyIs2D = (rel.indexOf('2D Sprites') !== -1 || rel.indexOf('2D%20Sprites') !== -1);" +
+            "  var eBase = invEnemyIs2D ? Math.min(3.8, 56 / Math.max(1, maxEW), 56 / Math.max(1, maxEH)) : Math.min(1.22, 168 / Math.max(1, maxEW), 152 / Math.max(1, maxEH));" +
+            "  invEnemyScale = eBase * userOverlayScale;" +
+            "  enemySpriteBox.style.transform = invEnemyIs2D ? 'scaleX(1)' : 'scaleX(-1)';" +
             "  enemySheetImg.setAttribute('data-src', rel);" +
             "  enemySheetImg.src = rel;" +
             "  if (enemy.isBossRift) enemyWrap.classList.add('boss'); else enemyWrap.classList.remove('boss');" +

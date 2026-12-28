@@ -42,7 +42,12 @@ import {
   pickColosseumCpuOpponent,
 } from './battleMechanics';
 import { getCombinedCombatBonuses, getMaxEquippedAttacksForPet } from './digiChipsAndMastery';
-import { getSpriteArtMode, isSpeciesAllowedInSpriteMode } from './classic2dSprites';
+import {
+  getSpriteArtMode,
+  is2DExclusiveSpecies,
+  isSpeciesAllowedInSpriteMode,
+  resolveClassic2DSprite,
+} from './classic2dSprites';
 import type { EggStageBranches } from '../data/eggsAndMatrix';
 
 export interface EvolutionEligibility {
@@ -79,7 +84,7 @@ export const PENDULUM_V20_EVO_MS: Record<DigimonStage, number> = {
   'in-training': 12 * 3_600_000, // Baby II -> Child (Rookie): 12 hours
   rookie: 24 * 3_600_000, // Child -> Adult (Champion): 24 hours
   champion: 40 * 3_600_000, // Adult -> Perfect (Ultimate): 40 hours
-  ultimate: 72 * 3_600_000, // Perfect -> Ultimate (Mega): 72 hours (3 days)
+  ultimate: 48 * 3_600_000, // Perfect -> Ultimate (Mega): 48 hours (2 days)
   mega: 0,
 };
 
@@ -399,7 +404,7 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'vaccine',
-      timerLabel: '72h',
+      timerLabel: '48h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       maxMistakes: 1,
       minEffort: 6,
@@ -413,7 +418,7 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'data',
-      timerLabel: '72h',
+      timerLabel: '48h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       maxMistakes: 1,
       minEffort: 7,
@@ -428,7 +433,7 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'virus',
-      timerLabel: '72h',
+      timerLabel: '48h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       minMistakes: 1,
       maxMistakes: 2,
@@ -443,7 +448,7 @@ export const STAGE_BRANCH_REQUIREMENTS: Record<
       stage: 'ultimate',
       targetStage: 'mega',
       archetype: 'corrupted',
-      timerLabel: '72h',
+      timerLabel: '48h',
       weightRangeLabel: STAGE_WEIGHT_RANGES.ultimate,
       minMistakes: 3,
       corruptedFallbackWinRate: 40,
@@ -1173,13 +1178,28 @@ export function applyEvolutionToPetState(
     brains: Math.max(0, prevEffective.brains - prevBase.brains),
   };
 
+  const EVOLUTION_STAGE_BONUS: Record<
+    DigimonStage,
+    { hp: number; mp: number; atk: number; def: number; spd: number; brains: number; trainedMult: number }
+  > = {
+    egg: { hp: 0, mp: 0, atk: 0, def: 0, spd: 0, brains: 0, trainedMult: 0 },
+    fresh: { hp: 10, mp: 6, atk: 3, def: 3, spd: 3, brains: 2, trainedMult: 0 },
+    'in-training': { hp: 20, mp: 12, atk: 6, def: 6, spd: 6, brains: 5, trainedMult: 0.04 },
+    rookie: { hp: 48, mp: 26, atk: 14, def: 13, spd: 13, brains: 10, trainedMult: 0.08 },
+    champion: { hp: 130, mp: 60, atk: 34, def: 30, spd: 30, brains: 24, trainedMult: 0.12 },
+    ultimate: { hp: 260, mp: 110, atk: 64, def: 56, spd: 54, brains: 46, trainedMult: 0.18 },
+    mega: { hp: 520, mp: 200, atk: 125, def: 110, spd: 95, brains: 88, trainedMult: 0.28 },
+  };
+  const evoBonus = EVOLUTION_STAGE_BONUS[target.stage] || EVOLUTION_STAGE_BONUS.fresh;
+  const trainedFactor = 1 + evoBonus.trainedMult;
+
   const nextBattleStats = {
-    maxHp: targetBase.maxHp + trainedBonus.maxHp,
-    maxMp: targetBase.maxMp + trainedBonus.maxMp,
-    offense: targetBase.offense + trainedBonus.offense,
-    defense: targetBase.defense + trainedBonus.defense,
-    speed: targetBase.speed + trainedBonus.speed,
-    brains: targetBase.brains + trainedBonus.brains,
+    maxHp: targetBase.maxHp + Math.round(trainedBonus.maxHp * trainedFactor) + evoBonus.hp,
+    maxMp: targetBase.maxMp + Math.round(trainedBonus.maxMp * trainedFactor) + evoBonus.mp,
+    offense: targetBase.offense + Math.round(trainedBonus.offense * trainedFactor) + evoBonus.atk,
+    defense: targetBase.defense + Math.round(trainedBonus.defense * trainedFactor) + evoBonus.def,
+    speed: targetBase.speed + Math.round(trainedBonus.speed * trainedFactor) + evoBonus.spd,
+    brains: targetBase.brains + Math.round(trainedBonus.brains * trainedFactor) + evoBonus.brains,
   };
 
   const maxHpGain = Math.max(0, nextBattleStats.maxHp - prevEffective.maxHp);
@@ -1235,19 +1255,63 @@ export function applyEvolutionToPetState(
   };
 }
 
+function resolveOverlay2DSpriteFields(species: DigimonSpecies | undefined) {
+  if (!species) return null;
+  const use2D = getSpriteArtMode() === '2d' || is2DExclusiveSpecies(species.id);
+  if (!use2D) return null;
+  const classic = resolveClassic2DSprite(species.id, species.spriteId);
+  if (!classic) return null;
+  const isSheet = classic.kind === 'sheet';
+  const standingFrames = isSheet
+    ? [{ x: 0, y: 0, w: 16, h: 16 }, { x: 16, y: 0, w: 16, h: 16 }]
+    : [{ x: 0, y: 0, w: 16, h: 16 }];
+  const walkingFrames = standingFrames;
+  const sleepingFrames = isSheet
+    ? [{ x: 16, y: 16, w: 16, h: 16 }, { x: 32, y: 16, w: 16, h: 16 }]
+    : standingFrames;
+  const eatingFrames = isSheet
+    ? [
+        { x: 0, y: 0, w: 16, h: 16 },
+        { x: 32, y: 0, w: 16, h: 16 },
+        { x: 16, y: 32, w: 16, h: 16 },
+        { x: 32, y: 0, w: 16, h: 16 },
+      ]
+    : standingFrames;
+  const faintFrames = isSheet
+    ? [{ x: 16, y: 48, w: 16, h: 16 }]
+    : standingFrames;
+  return {
+    spriteUrl: classic.url,
+    sheetWidth: isSheet ? 48 : 16,
+    sheetHeight: isSheet ? 64 : 16,
+    stageWidth: 0,
+    stageHeight: 0,
+    groundOffset: 0,
+    standingFrames,
+    walkingFrames,
+    sleepingFrames,
+    eatingFrames,
+    faintFrames,
+    activeFrame: standingFrames[0],
+  };
+}
+
 function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, playerName?: string) {
   const speciesId = species?.id || 'agumon';
   const spriteKey = species?.spriteId || speciesId;
+  const classic2D = resolveOverlay2DSpriteFields(species);
   const conf =
     getEffectiveSpriteConfig(spriteKey) ||
     NEW_DIGIMON_SPRITES[spriteKey] ||
     NEW_DIGIMON_SPRITES['agumon'];
-  const standingFrames = conf?.frames?.standing || [];
-  const walkingFrames = conf?.frames?.walking || standingFrames;
-  const sleepingFrames = conf?.frames?.sleeping || standingFrames;
-  const eatingFrames = conf?.frames?.eating || standingFrames;
-  const faintFrames = conf?.frames?.sick || sleepingFrames;
-  const activeFrame = walkingFrames[0] || standingFrames[0] || { x: 2, y: 2, w: 48, h: 48 };
+  const standingFrames = classic2D ? classic2D.standingFrames : (conf?.frames?.standing || []);
+  const walkingFrames = classic2D ? classic2D.walkingFrames : (conf?.frames?.walking || standingFrames);
+  const sleepingFrames = classic2D ? classic2D.sleepingFrames : (conf?.frames?.sleeping || standingFrames);
+  const eatingFrames = classic2D ? classic2D.eatingFrames : (conf?.frames?.eating || standingFrames);
+  const faintFrames = classic2D ? classic2D.faintFrames : (conf?.frames?.sick || sleepingFrames);
+  const activeFrame = classic2D
+    ? classic2D.activeFrame
+    : (walkingFrames[0] || standingFrames[0] || { x: 2, y: 2, w: 48, h: 48 });
   const profile = getPersonalityProfile(speciesId);
   const speciesQuotes = [
     ...profile.catchphrases,
@@ -1267,17 +1331,19 @@ function buildSpeciesOverlayVisualFields(species: DigimonSpecies | undefined, pl
     speciesType: species?.type || 'Digital Monster',
     description: species?.description || '',
     signatureMove: species?.signatureMove?.name || '',
-    spriteUrl: normalizeDigidestinedSheetPath(conf?.sheetPath) || '/assets/digidestined/agumon.webp',
-    sheetWidth: conf?.sheetWidth || 200,
-    sheetHeight: conf?.sheetHeight || 200,
-    stageWidth: conf?.stageWidth || 0,
-    stageHeight: conf?.stageHeight || 0,
-    groundOffset: conf?.groundOffset || 0,
+    spriteUrl: classic2D
+      ? classic2D.spriteUrl
+      : (normalizeDigidestinedSheetPath(conf?.sheetPath) || '/assets/digidestined/agumon.webp'),
+    sheetWidth: classic2D ? classic2D.sheetWidth : (conf?.sheetWidth || 200),
+    sheetHeight: classic2D ? classic2D.sheetHeight : (conf?.sheetHeight || 200),
+    stageWidth: classic2D ? 0 : (conf?.stageWidth || 0),
+    stageHeight: classic2D ? 0 : (conf?.stageHeight || 0),
+    groundOffset: classic2D ? 0 : (conf?.groundOffset || 0),
     frameX: activeFrame.x || 0,
     frameY: activeFrame.y || 0,
     frameW: activeFrame.w || 48,
     frameH: activeFrame.h || 48,
-    frameRotate: activeFrame.rotate || 0,
+    frameRotate: (activeFrame as { rotate?: number }).rotate || 0,
     standingFramesJson: JSON.stringify(standingFrames),
     walkingFramesJson: JSON.stringify(walkingFrames),
     sleepingFramesJson: JSON.stringify(sleepingFrames),
@@ -1300,12 +1366,13 @@ function buildCompactInvasionCandidate(
   stageGap: number
 ) {
   const spriteKey = oppSpecies.spriteId || oppSpecies.id;
+  const classic2D = resolveOverlay2DSpriteFields(oppSpecies);
   const conf =
     getEffectiveSpriteConfig(spriteKey) ||
     NEW_DIGIMON_SPRITES[spriteKey] ||
     NEW_DIGIMON_SPRITES['agumon'];
-  const standingRaw = conf?.frames?.standing || [];
-  const walkingRaw = conf?.frames?.walking || standingRaw;
+  const standingRaw = classic2D ? classic2D.standingFrames : (conf?.frames?.standing || []);
+  const walkingRaw = classic2D ? classic2D.walkingFrames : (conf?.frames?.walking || standingRaw);
   const slimFrame = (f: any) => ({
     x: f?.x ?? 0,
     y: f?.y ?? 0,
@@ -1349,12 +1416,14 @@ function buildCompactInvasionCandidate(
     stage: oppSpecies.stage,
     stageIdx: Math.max(1, getStageOrderIndex(oppSpecies.stage)),
     isBossRift,
-    spriteUrl: normalizeDigidestinedSheetPath(conf?.sheetPath) || '/assets/digidestined/agumon.webp',
-    sheetW: conf?.sheetWidth || 200,
-    sheetH: conf?.sheetHeight || 200,
-    stageW: conf?.stageWidth || 0,
-    stageH: conf?.stageHeight || 0,
-    groundOff: conf?.groundOffset || 0,
+    spriteUrl: classic2D
+      ? classic2D.spriteUrl
+      : (normalizeDigidestinedSheetPath(conf?.sheetPath) || '/assets/digidestined/agumon.webp'),
+    sheetW: classic2D ? classic2D.sheetWidth : (conf?.sheetWidth || 200),
+    sheetH: classic2D ? classic2D.sheetHeight : (conf?.sheetHeight || 200),
+    stageW: classic2D ? 0 : (conf?.stageWidth || 0),
+    stageH: classic2D ? 0 : (conf?.stageHeight || 0),
+    groundOff: classic2D ? 0 : (conf?.groundOffset || 0),
     fx: activeFrame.x,
     fy: activeFrame.y,
     fw: activeFrame.w,

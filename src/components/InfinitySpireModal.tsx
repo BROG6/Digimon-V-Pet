@@ -53,6 +53,11 @@ import { fetchSpireLeaderboard } from '../utils/tamerPlaza';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
+import {
+  DarkSpireClimbingCutscene,
+  DarkSpireEntranceScene,
+  DarkSpireStairProgress,
+} from './DarkSpireStairway';
 import { getActivePartnerAura } from '../utils/companionAddons';
 import { PixelRecoveryDiskIcon } from './PixelItemIcons';
 import {
@@ -129,8 +134,12 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   onToggleBattleDirective,
 }) => {
   const goBack = useModalBack();
-  const [phase, setPhase] = useState<'lobby' | 'combat' | 'rest' | 'summary'>('lobby');
+  const [phase, setPhase] = useState<'lobby' | 'ascending' | 'combat' | 'rest' | 'summary'>('lobby');
   const [floor, setFloor] = useState<number>(1);
+  const [ascendFromFloor, setAscendFromFloor] = useState<number>(1);
+  const [showDirectives, setShowDirectives] = useState<boolean>(false);
+  const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
+  const ascendTimerRef = useRef<number | null>(null);
   const [spireTokens, setSpireTokens] = useState<number>(0);
   const [floorsCleared, setFloorsCleared] = useState<number>(0);
   const [bitsEarned, setBitsEarned] = useState<number>(0);
@@ -196,6 +205,10 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) {
+      if (ascendTimerRef.current !== null) {
+        window.clearTimeout(ascendTimerRef.current);
+        ascendTimerRef.current = null;
+      }
       setPhase('lobby');
       setTimingEvent(null);
       setActiveVfx(null);
@@ -286,6 +299,26 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       ]);
     },
     [pet, species, chipBonuses, relicBonuses, overclockBonuses, crestTreeBonuses, directiveMods]
+  );
+
+  const triggerAscendToFloor = useCallback(
+    (fromFloor: number, carryHp: number | null, carryMp: number | null, carrySp: number, buffs: SpireRunBuffs) => {
+      if (ascendTimerRef.current !== null) {
+        window.clearTimeout(ascendTimerRef.current);
+      }
+      const nextF = fromFloor + 1;
+      setAscendFromFloor(fromFloor);
+      setFloor(nextF);
+      setActiveVfx(null);
+      setTimingEvent(null);
+      setPhase('ascending');
+      ascendTimerRef.current = window.setTimeout(() => {
+        ascendTimerRef.current = null;
+        spawnFloor(nextF, carryHp, carryMp, carrySp, buffs);
+        setPhase('combat');
+      }, 1050);
+    },
+    [spawnFloor]
   );
 
   const handleStartRun = () => {
@@ -384,9 +417,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
             if (floor % 3 === 0) {
               setPhase('rest');
             } else {
-              const nextF = floor + 1;
-              setFloor(nextF);
-              spawnFloor(nextF, curPlayer.currentHp, curPlayer.mp ?? 40, curPlayer.sp, runBuffs);
+              triggerAscendToFloor(floor, curPlayer.currentHp, curPlayer.mp ?? 40, curPlayer.sp, runBuffs);
             }
           }, 550);
           return;
@@ -529,7 +560,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         }, 420);
       }, 420);
     },
-    [floor, runBuffs, spawnFloor, chipBonuses.miracleSurvive, crestTreeBonuses.hasSecondWind, directiveMods.enemyDmgMult, finalizeRun]
+    [floor, runBuffs, triggerAscendToFloor, chipBonuses.miracleSurvive, crestTreeBonuses.hasSecondWind, directiveMods.enemyDmgMult, finalizeRun]
   );
 
   const handleTimingResult = useCallback(
@@ -754,9 +785,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
             if (floor % 3 === 0) {
               setPhase('rest');
             } else {
-              const nextF = floor + 1;
-              setFloor(nextF);
-              spawnFloor(nextF, nextPlayer.currentHp, nextPlayer.mp ?? 40, nextPlayer.sp, runBuffs);
+              triggerAscendToFloor(floor, nextPlayer.currentHp, nextPlayer.mp ?? 40, nextPlayer.sp, runBuffs);
             }
           }, 500);
           return;
@@ -791,7 +820,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       runBuffs,
       species,
       floor,
-      spawnFloor,
+      triggerAscendToFloor,
       crestTreeBonuses,
       overclockBonuses,
       directiveMods,
@@ -875,9 +904,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
           if (floor % 3 === 0) {
             setPhase('rest');
           } else {
-            const nextF = floor + 1;
-            setFloor(nextF);
-            spawnFloor(nextF, nextPlayer.currentHp, nextPlayer.mp ?? 40, nextPlayer.sp, runBuffs);
+            triggerAscendToFloor(floor, nextPlayer.currentHp, nextPlayer.mp ?? 40, nextPlayer.sp, runBuffs);
           }
         }, 500);
         return;
@@ -1074,49 +1101,70 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         </div>
 
         {phase === 'lobby' && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-20 h-20 rounded-2xl bg-slate-900 border border-purple-500/40 flex items-center justify-center shrink-0">
-                  <DigimonSprite
-                    species={species}
-                    action="idle"
-                    scale={1.6}
-                    auraId={getActivePartnerAura(pet)}
-                    isOverclocked={isXOverclockActive(pet)}
-                  />
-                </div>
-                <div>
-                  <h4 className="font-chakra font-bold text-white text-lg">
-                    {pet.nickname?.trim() || species?.name || 'Partner'}
-                  </h4>
-                  <p className="text-xs font-chakra text-slate-300 tabular-nums">
-                    Personal Best: <strong className="text-amber-300">Floor {personalBest}</strong> ·{' '}
-                    Total Cleared: {pet.companionSystems?.spireRecord?.totalFloorsCleared || 0}
-                  </p>
-                  <p className="text-[11px] font-chakra text-slate-400 mt-1">
-                    Active Digi-Chips:{' '}
-                    {(pet.companionSystems?.equippedChips || []).length > 0
-                      ? (pet.companionSystems?.equippedChips || [])
-                          .map((id) => DIGI_CHIP_MAP[id]?.name)
-                          .filter(Boolean)
-                          .join(', ')
-                      : 'None equipped'}
-                  </p>
-                </div>
+          <div className="space-y-3">
+            <DarkSpireEntranceScene
+              species={species}
+              partnerName={pet.nickname?.trim() || species?.name || 'Partner'}
+              personalBest={personalBest}
+              totalCleared={pet.companionSystems?.spireRecord?.totalFloorsCleared || 0}
+              auraId={getActivePartnerAura(pet)}
+              isOverclocked={isXOverclockActive(pet)}
+              onEnter={handleStartRun}
+              disabled={!species || pet.stage === 'egg' || pet.isDead}
+            />
+
+            {/* Compact expandable action bar under the stairs entrance */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {(overclockBonuses.active || onToggleBattleDirective) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      setShowDirectives((v) => !v);
+                    }}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-xl border font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      showDirectives || activeDirectives.length > 0
+                        ? 'bg-amber-950/75 border-amber-400/60 text-amber-200'
+                        : 'bg-slate-950/85 border-slate-700 text-slate-300 hover:border-purple-400/50'
+                    }`}
+                  >
+                    <Skull className="w-3.5 h-3.5 text-rose-400" />
+                    <span>
+                      Directives{activeDirectives.length > 0 ? ` (${activeDirectives.length})` : ''}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setShowLeaderboard((v) => !v);
+                  }}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-xl border font-chakra font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    showLeaderboard
+                      ? 'bg-purple-950/80 border-purple-400/60 text-purple-200'
+                      : 'bg-slate-950/85 border-slate-700 text-slate-300 hover:border-purple-400/50'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Rankings</span>
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={!species || pet.stage === 'egg' || pet.isDead}
-                onClick={handleStartRun}
-                className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 disabled:opacity-45 text-white font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0"
-              >
-                <Swords className="w-4 h-4" />
-                <span>Enter Floor 1</span>
-              </button>
+
+              <div className="text-[11px] font-chakra text-slate-400 truncate">
+                Chips:{' '}
+                {(pet.companionSystems?.equippedChips || []).length > 0
+                  ? (pet.companionSystems?.equippedChips || [])
+                      .map((id) => DIGI_CHIP_MAP[id]?.name)
+                      .filter(Boolean)
+                      .join(', ')
+                  : 'None'}
+              </div>
             </div>
 
-            {(overclockBonuses.active || onToggleBattleDirective) && (
+            {showDirectives && (overclockBonuses.active || onToggleBattleDirective) && (
               <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-2.5">
                 {overclockBonuses.active && (
                   <div className="px-3 py-2 rounded-xl bg-gradient-to-r from-rose-950/75 via-amber-950/55 to-rose-950/75 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs font-chakra">
@@ -1180,48 +1228,60 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
               </div>
             )}
 
-            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-chakra">
-                <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                  <Trophy className="w-4 h-4" />
-                  <span>Spire Climbers Leaderboard</span>
-                </span>
-                {!authUser?.emailVerified && (
-                  <span className="text-slate-400">Sign in to post &amp; view rankings</span>
+            {showLeaderboard && (
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-chakra">
+                  <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                    <Trophy className="w-4 h-4" />
+                    <span>Spire Climbers Leaderboard</span>
+                  </span>
+                  {!authUser?.emailVerified && (
+                    <span className="text-slate-400">Sign in to post &amp; view rankings</span>
+                  )}
+                </div>
+                {authUser?.emailVerified && (
+                  loadingBoard ? (
+                    <p className="text-xs font-chakra text-slate-400">Loading leaderboard...</p>
+                  ) : leaderboard.length === 0 ? (
+                    <p className="text-xs font-chakra text-slate-400">
+                      No runs recorded yet — claim the #1 floor record!
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                      {leaderboard.map((row, idx) => (
+                        <div
+                          key={row.uid}
+                          className={`px-3 py-2 rounded-xl border text-xs font-chakra flex items-center justify-between gap-2 tabular-nums ${
+                            row.uid === authUser.uid
+                              ? 'bg-purple-950/50 border-purple-400/60 text-white'
+                              : 'bg-slate-900 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <span className="truncate">
+                            <strong className="text-amber-300">#{idx + 1}</strong> {row.tamerName} ·{' '}
+                            <span className="text-slate-400">{row.tamerTitle}</span>
+                          </span>
+                          <span className="font-bold text-purple-300 shrink-0">
+                            Floor {row.bestSpireFloor}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )
                 )}
               </div>
-              {authUser?.emailVerified && (
-                loadingBoard ? (
-                  <p className="text-xs font-chakra text-slate-400">Loading leaderboard...</p>
-                ) : leaderboard.length === 0 ? (
-                  <p className="text-xs font-chakra text-slate-400">
-                    No runs recorded yet — claim the #1 floor record!
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
-                    {leaderboard.map((row, idx) => (
-                      <div
-                        key={row.uid}
-                        className={`px-3 py-2 rounded-xl border text-xs font-chakra flex items-center justify-between gap-2 tabular-nums ${
-                          row.uid === authUser.uid
-                            ? 'bg-purple-950/50 border-purple-400/60 text-white'
-                            : 'bg-slate-900 border-slate-800 text-slate-300'
-                        }`}
-                      >
-                        <span className="truncate">
-                          <strong className="text-amber-300">#{idx + 1}</strong> {row.tamerName} ·{' '}
-                          <span className="text-slate-400">{row.tamerTitle}</span>
-                        </span>
-                        <span className="font-bold text-purple-300 shrink-0">
-                          Floor {row.bestSpireFloor}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )
-              )}
-            </div>
+            )}
           </div>
+        )}
+
+        {phase === 'ascending' && (
+          <DarkSpireClimbingCutscene
+            species={species}
+            fromFloor={ascendFromFloor}
+            toFloor={floor}
+            auraId={getActivePartnerAura(pet)}
+            isOverclocked={isXOverclockActive(pet)}
+          />
         )}
 
         {phase === 'combat' && playerFighter && oppFighter && (
@@ -1242,6 +1302,8 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                 Cash Out
               </button>
             </div>
+
+            <DarkSpireStairProgress currentFloor={floor} />
 
             {/* Battle Arena */}
             <div className="relative p-4 rounded-2xl bg-gradient-to-b from-indigo-950/80 via-slate-950 to-slate-900 border border-purple-500/35 min-h-[230px] flex flex-col justify-between overflow-hidden">
@@ -1433,13 +1495,14 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
 
         {phase === 'rest' && playerFighter && (
           <div className="p-5 rounded-2xl bg-slate-950/90 border border-emerald-500/45 space-y-4">
+            <DarkSpireStairProgress currentFloor={floor} />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h4 className="font-chakra font-bold text-white text-lg">
-                  Floor {floor} Cleared — Spire Rest Stop
+                  Floor {floor} Landing — Torchlit Rest Stop
                 </h4>
                 <p className="text-xs font-chakra text-slate-400">
-                  Spend Spire Tokens on healing or stackable run relics before ascending to Floor {floor + 1}.
+                  Spend Spire Tokens on healing or stackable run relics before climbing the stairs to Floor {floor + 1}.
                 </p>
               </div>
               <div className="text-sm font-chakra font-bold text-amber-300 tabular-nums">
@@ -1501,21 +1564,18 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                 type="button"
                 onClick={() => {
                   sound.playButton();
-                  const nextF = floor + 1;
-                  setFloor(nextF);
-                  spawnFloor(
-                    nextF,
+                  triggerAscendToFloor(
+                    floor,
                     playerFighter.currentHp,
                     playerFighter.mp ?? 40,
                     playerFighter.sp,
                     runBuffs
                   );
-                  setPhase('combat');
                 }}
                 className="min-h-[44px] rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-chakra font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Ascend to Floor {floor + 1}</span>
+                <span>Climb Stairs to Floor {floor + 1}</span>
               </button>
             </div>
           </div>

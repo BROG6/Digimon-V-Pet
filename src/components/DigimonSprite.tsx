@@ -1749,8 +1749,9 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             const unscaledFrameH = isRotated ? currentFrame.w : currentFrame.h;
             const baseStageW = newConfig.stageWidth || unscaledFrameW;
             const baseStageH = newConfig.stageHeight || unscaledFrameH;
-            const boxStageW = activePose === 'sleeping' ? Math.max(baseStageW, unscaledFrameW) : baseStageW;
-            const boxStageH = activePose === 'sleeping' ? Math.max(baseStageH, unscaledFrameH) : baseStageH;
+            const isRestingPose = activePose === 'sleeping' || activePose === 'faint';
+            const boxStageW = isRestingPose ? Math.max(baseStageW, unscaledFrameW) : baseStageW;
+            const boxStageH = isRestingPose ? Math.max(baseStageH, unscaledFrameH) : baseStageH;
 
             const getFramePlacement = (f: SpriteFrame) => {
               const rot = f.rotate === 90 || f.rotate === -90 || f.rotate === 270;
@@ -1758,9 +1759,9 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
               const fh = rot ? f.w : f.h;
               const rawX = f.offsetX || 0;
               const rawY = (f.offsetY || 0) + (newConfig.groundOffset || 0);
-              const fx = activePose === 'sleeping' ? (boxStageW - fw) * 0.5 : rawX;
+              const fx = isRestingPose ? (boxStageW - fw) * 0.5 : rawX;
               const fy =
-                activePose === 'sleeping'
+                isRestingPose
                   ? Math.max(0, Math.min(rawY, Math.max(0, boxStageH - fh)))
                   : rawY;
               return { fx, fy, fw, fh };

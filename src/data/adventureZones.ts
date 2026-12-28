@@ -1,4 +1,4 @@
-import { AdventureWave, AdventureZone, DigimonSpecies, DigimonStage } from '../types/digimon';
+import { AdventureFoodKind, AdventureWave, AdventureZone, DigimonSpecies, DigimonStage } from '../types/digimon';
 import { DIGIMON_DATABASE } from './digidex';
 import { getSpeciesElementType, isFilthSpecies } from './battleTechniques';
 import {
@@ -82,38 +82,80 @@ export function getStageTierCombatModifiers(
   };
 }
 
-/**
- * Rolls random trail food discoveries while walking through an Adventure zone.
- * Walk pickups only yield Mushroom or Berry (never Sirloin).
- */
-export function rollWalkFoodDiscoveries(rng: () => number = Math.random): ('mushroom' | 'berry')[] {
-  const found: ('mushroom' | 'berry')[] = [];
-  if (rng() < 0.65) {
-    found.push(rng() < 0.5 ? 'mushroom' : 'berry');
-  }
-  if (found.length === 1 && rng() < 0.25) {
-    found.push(found[0] === 'mushroom' ? 'berry' : 'mushroom');
-  }
-  return found;
+/** Biome-themed forage pools so water zones find fish, forests find berries/mushrooms, etc. */
+export const ZONE_ADVENTURE_FOOD_POOL: Record<string, AdventureFoodKind[]> = {
+  'emerald-jungle': ['mushroom', 'berry', 'banana', 'broccoli'],
+  'net-ocean': ['fish', 'fish', 'fish', 'melon'],
+  'frost-tundra': ['fish', 'berry', 'carrot'],
+  'tempest-spire': ['banana', 'melon', 'berry'],
+  'pyro-caldera': ['carrot', 'mushroom', 'melon'],
+  'cyber-factory': ['broccoli', 'carrot', 'berry'],
+  'dark-citadel': ['mushroom', 'fish', 'berry'],
+};
+
+export function pickZoneThemedFood(
+  zoneId?: string,
+  rng: () => number = Math.random
+): AdventureFoodKind {
+  const pool = (zoneId && ZONE_ADVENTURE_FOOD_POOL[zoneId]) || ['mushroom', 'berry'];
+  return pool[Math.floor(rng() * pool.length)] || 'berry';
 }
 
 /**
- * Rolls random post-battle food drops for winning an Adventure wave.
+ * Rolls rare, biome-themed trail food discoveries while walking through an Adventure zone.
+ * Max 1 item at low chance so pickups feel meaningful rather than noisy.
+ */
+export function rollWalkFoodDiscoveries(
+  zoneId?: string,
+  rng: () => number = Math.random
+): AdventureFoodKind[] {
+  if (rng() < 0.24) {
+    return [pickZoneThemedFood(zoneId, rng)];
+  }
+  return [];
+}
+
+export interface BattleFoodDropResult {
+  mushroom: number;
+  berry: number;
+  carrot: number;
+  broccoli: number;
+  banana: number;
+  melon: number;
+  fish: number;
+  sirloin: number;
+}
+
+/**
+ * Rolls sparse, biome-themed post-battle food drops for winning an Adventure wave.
  * Prime Sirloin drops strictly from Ultimate or Mega opponents only.
  */
 export function rollBattleFoodDrops(
   stageLabel: AdventureWave['stageLabel'],
+  zoneId?: string,
   rng: () => number = Math.random
-): { mushroom: number; berry: number; sirloin: number } {
-  const mushroom = rng() < 0.55 ? 1 : 0;
-  const berry = rng() < 0.55 ? 1 : 0;
-  let sirloin = 0;
-  if (stageLabel === 'Ultimate') {
-    sirloin = rng() < 0.45 ? 1 : 0;
-  } else if (stageLabel === 'Mega') {
-    sirloin = rng() < 0.65 ? 1 : 0;
+): BattleFoodDropResult {
+  const drops: BattleFoodDropResult = {
+    mushroom: 0,
+    berry: 0,
+    carrot: 0,
+    broccoli: 0,
+    banana: 0,
+    melon: 0,
+    fish: 0,
+    sirloin: 0,
+  };
+  // Single sparse themed item (~24% chance)
+  if (rng() < 0.24) {
+    const kind = pickZoneThemedFood(zoneId, rng);
+    drops[kind] += 1;
   }
-  return { mushroom, berry, sirloin };
+  if (stageLabel === 'Ultimate') {
+    drops.sirloin = rng() < 0.28 ? 1 : 0;
+  } else if (stageLabel === 'Mega') {
+    drops.sirloin = rng() < 0.42 ? 1 : 0;
+  }
+  return drops;
 }
 
 export interface TrailForkChoice {
@@ -191,7 +233,8 @@ const TRAIL_FORK_EVENTS: TrailForkEvent[] = [
 ];
 
 export function rollTrailForkEvent(rng: () => number = Math.random): TrailForkEvent | null {
-  if (rng() > 0.55) return null;
+  // Rare random trail choice (~12% chance) instead of appearing between every battle
+  if (rng() > 0.12) return null;
   return TRAIL_FORK_EVENTS[Math.floor(rng() * TRAIL_FORK_EVENTS.length)] || TRAIL_FORK_EVENTS[0];
 }
 

@@ -1489,7 +1489,7 @@ public class FloatingPetService extends Service {
                     lastDimStageW, lastDimStageH, lastDimFrameW, lastDimFrameH, lastDimFrameRot,
                     lastDimStandJson, lastDimWalkJson, lastDimSleepJson, lastDimEatJson
                 );
-                applyWindowDimensionsForSleepState(isPetSleeping);
+                applyWindowDimensionsForSleepState(isPetSleeping || isPetUnconscious);
             }
             if (webView != null) {
                 final String jsCall = "if (window.setOverlayScale) window.setOverlayScale(" + clampedScale + ");";
@@ -6100,11 +6100,12 @@ public class FloatingPetService extends Service {
         int[] walkDims = measureMaxSpriteDims(walkingFramesJson, fbW, fbH);
         int[] sleepDims = measureMaxSpriteDims(sleepingFramesJson, fbW, fbH);
         int[] eatDims = measureMaxSpriteDims(eatingFramesJson, fbW, fbH);
+        int[] faintDims = measureMaxSpriteDims(lastDimFaintJson, fbW, fbH);
 
         int awakeMaxW = Math.max(stageWidth > 0 ? stageWidth : fbW, Math.max(Math.max(standDims[0], walkDims[0]), eatDims[0]));
         int awakeMaxH = Math.max(stageHeight > 0 ? stageHeight : fbH, Math.max(Math.max(standDims[1], walkDims[1]), eatDims[1]));
-        int sleepMaxW = Math.max(stageWidth > 0 ? stageWidth : fbW, sleepDims[0]);
-        int sleepMaxH = Math.max(stageHeight > 0 ? stageHeight : fbH, sleepDims[1]);
+        int sleepMaxW = Math.max(stageWidth > 0 ? stageWidth : fbW, Math.max(sleepDims[0], faintDims[0]));
+        int sleepMaxH = Math.max(stageHeight > 0 ? stageHeight : fbH, Math.max(sleepDims[1], faintDims[1]));
 
         int maxAllW = Math.max(awakeMaxW, sleepMaxW);
         int maxAllH = Math.max(awakeMaxH, sleepMaxH);
@@ -6223,7 +6224,7 @@ public class FloatingPetService extends Service {
             sleepingFramesJson,
             eatingFramesJson
         );
-        applyWindowDimensionsForSleepState(initialIsSleeping);
+        applyWindowDimensionsForSleepState(initialIsSleeping || isPetUnconscious);
 
         String relSpriteUrl = rawSpriteUrl != null ? rawSpriteUrl : "assets/digidestined/agumon.webp";
         if (relSpriteUrl.startsWith("file:///android_asset/public/")) {
@@ -6552,12 +6553,13 @@ public class FloatingPetService extends Service {
             "  var uh = (isRot ? frame.w : frame.h);" +
             "  var dw = uw * scale;" +
             "  var dh = uh * scale;" +
+            "  var isRestingPose = (isSleeping || isUnconscious);" +
             "  if (stageBoxW > 0 && stageBoxH > 0) {" +
-            "    var effBoxW = isSleeping ? Math.max(stageBoxW, uw) : stageBoxW;" +
-            "    var effBoxH = isSleeping ? Math.max(stageBoxH, uh) : stageBoxH;" +
+            "    var effBoxW = isRestingPose ? Math.max(stageBoxW, uw) : stageBoxW;" +
+            "    var effBoxH = isRestingPose ? Math.max(stageBoxH, uh) : stageBoxH;" +
             "    var rawOy = (frame.offsetY || 0) + groundOffset;" +
-            "    var effOx = isSleeping ? ((effBoxW - uw) * 0.5) : (frame.offsetX || 0);" +
-            "    var effOy = isSleeping ? Math.max(0, Math.min(rawOy, Math.max(0, effBoxH - uh))) : rawOy;" +
+            "    var effOx = isRestingPose ? ((effBoxW - uw) * 0.5) : (frame.offsetX || 0);" +
+            "    var effOy = isRestingPose ? Math.max(0, Math.min(rawOy, Math.max(0, effBoxH - uh))) : rawOy;" +
             "    spriteBox.style.width = (effBoxW * scale) + 'px';" +
             "    spriteBox.style.height = (effBoxH * scale) + 'px';" +
             "    spriteBox.style.transform = 'scaleX(' + (facingRight ? 1 : -1) + ')';" +
@@ -6567,7 +6569,7 @@ public class FloatingPetService extends Service {
             "    frameClip.style.width = dw + 'px';" +
             "    frameClip.style.height = dh + 'px';" +
             "  } else {" +
-            "    var effOffset = isSleeping ? 0 : (((frame.offsetY || 0) + groundOffset) * scale);" +
+            "    var effOffset = isRestingPose ? 0 : (((frame.offsetY || 0) + groundOffset) * scale);" +
             "    spriteBox.style.width = dw + 'px';" +
             "    spriteBox.style.height = dh + 'px';" +
             "    spriteBox.style.transform = 'translateY(' + effOffset + 'px) scaleX(' + (facingRight ? 1 : -1) + ')';" +
@@ -7669,6 +7671,7 @@ public class FloatingPetService extends Service {
             preInvasionViewW = 0;
             invExpandedW = 0;
         }
+        applyWindowDimensionsForSleepState(isPetSleeping || isPetUnconscious);
 
         if (windowManager != null) {
             if (invasionBannerContainer != null) {

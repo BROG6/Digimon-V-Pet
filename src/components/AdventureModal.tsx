@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AttackElement,
   AdventureBattleResult,
+  AdventureFoodKind,
   AdventureWave,
   AdventureZone,
   BattleFighter,
@@ -70,8 +71,13 @@ import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { preloadBattleVfxSheets } from '../data/vfxSpriteCatalog';
 import {
+  PixelBananaIcon,
   PixelBerryIcon,
+  PixelBroccoliIcon,
+  PixelCarrotIcon,
+  PixelFishIcon,
   PixelMeatIcon,
+  PixelMelonIcon,
   PixelMushroomIcon,
   PixelRecoveryDiskIcon,
   PixelRelicIcon,
@@ -228,6 +234,101 @@ const BIOME_SCENES: Record<string, BiomeStyleConfig> = {
   },
 };
 
+const ADVENTURE_FOOD_META: Record<
+  AdventureFoodKind,
+  { label: string; colorClass: string }
+> = {
+  mushroom: { label: 'Digi-Mushroom', colorClass: 'text-amber-300' },
+  berry: { label: 'Digi-Berry', colorClass: 'text-rose-300' },
+  carrot: { label: 'Digi-Carrot', colorClass: 'text-orange-300' },
+  broccoli: { label: 'Digi-Broccoli', colorClass: 'text-emerald-300' },
+  banana: { label: 'Digi-Banana', colorClass: 'text-yellow-300' },
+  melon: { label: 'Digi-Melon', colorClass: 'text-lime-300' },
+  fish: { label: 'Digi-Fish', colorClass: 'text-cyan-300' },
+};
+
+function renderAdventureFoodIcon(kind: AdventureFoodKind, className = 'w-5 h-5') {
+  switch (kind) {
+    case 'fish':
+      return <PixelFishIcon className={className} />;
+    case 'banana':
+      return <PixelBananaIcon className={className} />;
+    case 'melon':
+      return <PixelMelonIcon className={className} />;
+    case 'carrot':
+      return <PixelCarrotIcon className={className} />;
+    case 'broccoli':
+      return <PixelBroccoliIcon className={className} />;
+    case 'mushroom':
+      return <PixelMushroomIcon className={className} />;
+    case 'berry':
+    default:
+      return <PixelBerryIcon className={className} />;
+  }
+}
+
+const ZONE_HILL_PALETTES: Record<
+  string,
+  { far: string; mid: string; fore: string; ridge: string; phase: number; amp: number }
+> = {
+  'emerald-jungle': { far: 'rgba(6, 78, 59, 0.55)', mid: 'rgba(5, 46, 22, 0.78)', fore: 'rgba(63, 41, 18, 0.88)', ridge: 'rgba(52, 211, 153, 0.55)', phase: 0.4, amp: 11 },
+  'net-ocean': { far: 'rgba(7, 89, 133, 0.48)', mid: 'rgba(12, 74, 110, 0.72)', fore: 'rgba(8, 47, 73, 0.90)', ridge: 'rgba(56, 189, 248, 0.62)', phase: 1.5, amp: 10 },
+  'frost-tundra': { far: 'rgba(51, 65, 85, 0.55)', mid: 'rgba(30, 58, 138, 0.65)', fore: 'rgba(15, 23, 42, 0.90)', ridge: 'rgba(186, 230, 253, 0.70)', phase: 2.3, amp: 13 },
+  'tempest-spire': { far: 'rgba(67, 56, 202, 0.45)', mid: 'rgba(49, 46, 129, 0.72)', fore: 'rgba(30, 27, 75, 0.90)', ridge: 'rgba(196, 181, 253, 0.65)', phase: 3.1, amp: 14 },
+  'pyro-caldera': { far: 'rgba(124, 45, 18, 0.55)', mid: 'rgba(69, 10, 10, 0.78)', fore: 'rgba(28, 25, 23, 0.92)', ridge: 'rgba(251, 146, 60, 0.62)', phase: 0.9, amp: 13 },
+  'cyber-factory': { far: 'rgba(30, 41, 59, 0.58)', mid: 'rgba(15, 23, 42, 0.80)', fore: 'rgba(9, 16, 28, 0.94)', ridge: 'rgba(34, 211, 238, 0.58)', phase: 2.0, amp: 8 },
+  'dark-citadel': { far: 'rgba(88, 28, 135, 0.52)', mid: 'rgba(59, 7, 100, 0.76)', fore: 'rgba(17, 7, 29, 0.94)', ridge: 'rgba(232, 121, 249, 0.55)', phase: 4.2, amp: 12 },
+};
+
+/** Returns ground height offset in px (positive = down valley, negative = up hill). */
+function getTrailElevationOffset(progressPct: number, screenXFrac: number, zoneId: string): number {
+  const pal = ZONE_HILL_PALETTES[zoneId] || ZONE_HILL_PALETTES['emerald-jungle'];
+  const worldT = progressPct * 0.085 + screenXFrac * 4.4 + pal.phase;
+  const wave = Math.sin(worldT) * pal.amp + Math.sin(worldT * 0.52 + 1.1) * (pal.amp * 0.45);
+  return Math.round(wave);
+}
+
+function buildHillSvgPath(
+  progressPct: number,
+  speedMult: number,
+  baseY: number,
+  amp: number,
+  phase: number,
+  freq: number
+): string {
+  const pts: string[] = [`M 0 100`];
+  const steps = 28;
+  for (let i = 0; i <= steps; i++) {
+    const xPct = (i / steps) * 100;
+    const xFrac = i / steps;
+    const t = progressPct * 0.085 * speedMult + xFrac * freq + phase;
+    const y = baseY + Math.sin(t) * amp + Math.sin(t * 0.52 + 1.1) * (amp * 0.45);
+    pts.push(`L ${xPct.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  pts.push(`L 100 100 Z`);
+  return pts.join(' ');
+}
+
+function buildHillRidgePath(
+  progressPct: number,
+  speedMult: number,
+  baseY: number,
+  amp: number,
+  phase: number,
+  freq: number
+): string {
+  const pts: string[] = [];
+  const steps = 28;
+  for (let i = 0; i <= steps; i++) {
+    const xPct = (i / steps) * 100;
+    const xFrac = i / steps;
+    const t = progressPct * 0.085 * speedMult + xFrac * freq + phase;
+    const y = baseY + Math.sin(t) * amp + Math.sin(t * 0.52 + 1.1) * (amp * 0.45);
+    pts.push(`${i === 0 ? 'M' : 'L'} ${xPct.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
 const BiomeBackdropArt: React.FC<{
   zoneId: string;
   timePhase: TimeOfDayPhase;
@@ -344,10 +445,10 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
 
   // Walking expedition state
   const [walkProgress, setWalkProgress] = useState<number>(0);
-  const [walkLoot, setWalkLoot] = useState<('mushroom' | 'berry')[]>([]);
+  const [walkLoot, setWalkLoot] = useState<AdventureFoodKind[]>([]);
   const [walkLootClaimedIndex, setWalkLootClaimedIndex] = useState<number>(0);
   const [walkDiscoveryBanner, setWalkDiscoveryBanner] = useState<string | null>(null);
-  const walkLootRef = useRef<('mushroom' | 'berry')[]>([]);
+  const walkLootRef = useRef<AdventureFoodKind[]>([]);
   const [trailForkEvent, setTrailForkEvent] = useState<TrailForkEvent | null>(null);
   const [forkChoiceResolved, setForkChoiceResolved] = useState<boolean>(false);
   const forkEffectRef = useRef<{
@@ -838,7 +939,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
     sound.playButton();
     triggerHaptic('medium');
 
-    const rolledWalkLoot = rollWalkFoodDiscoveries();
+    const rolledWalkLoot = rollWalkFoodDiscoveries(zone.id);
     walkLootRef.current = rolledWalkLoot;
     const safeWaveId = resolveSpeciesIdForSpriteMode(wave.speciesId, DIGIMON_DATABASE, spriteArtMode);
     const safeWave: AdventureWave =
@@ -945,30 +1046,16 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         }
         const pct = Math.round(nextPct);
 
-        if (pct >= 32 && walkLootRef.current.length >= 1) {
+        if (pct >= 42 && walkLootRef.current.length >= 1) {
           setWalkLootClaimedIndex((prev) => {
             if (prev < 1) {
               sound.playEat();
               triggerHaptic('light');
               const item = walkLootRef.current[0];
               setWalkDiscoveryBanner(
-                item === 'mushroom' ? 'Found +1 Digi-Mushroom on the trail!' : 'Found +1 Digi-Berry on the trail!'
+                `Found +1 ${ADVENTURE_FOOD_META[item]?.label || 'Item'} on the trail!`
               );
               return 1;
-            }
-            return prev;
-          });
-        }
-        if (pct >= 58 && walkLootRef.current.length >= 2) {
-          setWalkLootClaimedIndex((prev) => {
-            if (prev < 2) {
-              sound.playEat();
-              triggerHaptic('light');
-              const item = walkLootRef.current[1];
-              setWalkDiscoveryBanner(
-                item === 'mushroom' ? 'Found another +1 Digi-Mushroom!' : 'Found another +1 Digi-Berry!'
-              );
-              return 2;
             }
             return prev;
           });
@@ -1439,8 +1526,18 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       return;
     }
 
-    const walkMushrooms = walkLootRef.current.filter((f) => f === 'mushroom').length + forkEffectRef.current.extraMushroom;
-    const walkBerries = walkLootRef.current.filter((f) => f === 'berry').length + forkEffectRef.current.extraBerry;
+    const walkCounts: Record<AdventureFoodKind, number> = {
+      mushroom: forkEffectRef.current.extraMushroom,
+      berry: forkEffectRef.current.extraBerry,
+      carrot: 0,
+      broccoli: 0,
+      banana: 0,
+      melon: 0,
+      fish: 0,
+    };
+    for (const f of walkLootRef.current) {
+      walkCounts[f] = (walkCounts[f] || 0) + 1;
+    }
     const forkBonusBits = forkEffectRef.current.bonusBits;
 
     const triggerAdventureKoSequence = (
@@ -1523,8 +1620,8 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       const supplyCacheBonusMeat = isBossWave && isFirstClearOfWave && !selectedZone.firstClearRelicId ? 3 : 0;
       const supplyCacheBonusVit = isBossWave && isFirstClearOfWave && !selectedZone.firstClearRelicId ? 2 : 0;
 
-      // Random food drops: Mushroom & Berry any tier; Prime Sirloin STRICTLY Ultimate/Mega only
-      const battleFood = rollBattleFoodDrops(activeWave.stageLabel);
+      // Sparse biome-themed food drops (e.g. fish in water zones); Prime Sirloin strictly Ultimate/Mega only
+      const battleFood = rollBattleFoodDrops(activeWave.stageLabel, selectedZone.id);
       const enemySpecies = DIGIMON_DATABASE[opponentFighter.speciesId] || DIGIMON_DATABASE[activeWave.speciesId];
       const statYield = computeBattleStatYield({
         enemySpecies,
@@ -1545,8 +1642,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         ),
         meatGained: activeWave.meatDrop + supplyCacheBonusMeat,
         vitaminsGained: activeWave.vitaminDrop + supplyCacheBonusVit,
-        mushroomGained: walkMushrooms + battleFood.mushroom,
-        berryGained: walkBerries + battleFood.berry,
+        mushroomGained: walkCounts.mushroom + battleFood.mushroom,
+        berryGained: walkCounts.berry + battleFood.berry,
+        carrotGained: walkCounts.carrot + battleFood.carrot,
+        broccoliGained: walkCounts.broccoli + battleFood.broccoli,
+        bananaGained: walkCounts.banana + battleFood.banana,
+        melonGained: walkCounts.melon + battleFood.melon,
+        fishGained: walkCounts.fish + battleFood.fish,
         sirloinGained: battleFood.sirloin,
         walkFoodFound: walkLootRef.current,
         unlockedRelicId,
@@ -1582,8 +1684,13 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
         bitsGained: 15 + forkBonusBits,
         meatGained: 0,
         vitaminsGained: 0,
-        mushroomGained: walkMushrooms,
-        berryGained: walkBerries,
+        mushroomGained: walkCounts.mushroom,
+        berryGained: walkCounts.berry,
+        carrotGained: walkCounts.carrot,
+        broccoliGained: walkCounts.broccoli,
+        bananaGained: walkCounts.banana,
+        melonGained: walkCounts.melon,
+        fishGained: walkCounts.fish,
         sirloinGained: 0,
         walkFoodFound: walkLootRef.current,
         meatUsed,
@@ -3144,53 +3251,85 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   </div>
                 )}
 
-                {/* Walking Actors along the ground trail */}
-                <div className="relative z-10 h-32 w-full flex items-end justify-between px-4 sm:px-10 pb-3">
-                  {/* Player walking smoothly in place over scrolling parallax terrain */}
-                  <div className="flex flex-col items-center">
-                    <DigimonSprite species={species} action="walk" facing="right" scale={0.95} auraId={getActivePartnerAura(pet)} />
-                  </div>
-
-                  {/* Trail food pickup on the path before reaching enemy */}
-                  {walkLoot.length > 0 && walkProgress < 68 && (
-                    <div
-                      className={`mb-2 flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-950/80 border border-amber-400/50 transition-all duration-300 ${
-                        walkLootClaimedIndex > 0 ? 'opacity-40 -translate-y-4 scale-90' : 'animate-bounce'
-                      }`}
+                {/* Layered Rolling Hills Parallax Terrain for Depth */}
+                {(() => {
+                  const pal = ZONE_HILL_PALETTES[selectedZone.id] || ZONE_HILL_PALETTES['emerald-jungle'];
+                  const farPath = buildHillSvgPath(walkProgress, 0.35, 62, pal.amp * 0.55, pal.phase + 0.8, 3.2);
+                  const midPath = buildHillSvgPath(walkProgress, 0.65, 71, pal.amp * 0.7, pal.phase + 2.1, 3.8);
+                  const forePath = buildHillSvgPath(walkProgress, 1.0, 81, pal.amp * 0.48, pal.phase, 4.4);
+                  const foreRidge = buildHillRidgePath(walkProgress, 1.0, 81, pal.amp * 0.48, pal.phase, 4.4);
+                  return (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
                     >
-                      {walkLoot[0] === 'mushroom' ? (
-                        <PixelMushroomIcon className="w-6 h-6" />
-                      ) : (
-                        <PixelBerryIcon className="w-6 h-6" />
-                      )}
-                    </div>
-                  )}
+                      <path d={farPath} fill={pal.far} />
+                      <path d={midPath} fill={pal.mid} />
+                      <path d={forePath} fill={pal.fore} />
+                      <path d={foreRidge} fill="none" stroke={pal.ridge} strokeWidth="0.9" opacity="0.85" />
+                    </svg>
+                  );
+                })()}
 
-                  {/* Incoming enemy slides smoothly onto the trail from ~55% onwards */}
-                  {(() => {
-                    const oppSpecies = DIGIMON_DATABASE[activeWave.speciesId];
-                    const showEnemy = walkProgress >= 55 && Boolean(oppSpecies);
-                    return (
-                      <AnimatePresence>
-                        {showEnemy && oppSpecies && (
-                          <motion.div
-                            key={`walk-enemy-${oppSpecies.id}`}
-                            initial={prefersReducedMotion ? false : { opacity: 0, x: 42, scale: 0.94 }}
-                            animate={{ opacity: 1, x: 0, scale: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
-                            className="flex flex-col items-center"
-                          >
-                            <span className="mb-1 px-2 py-0.5 rounded bg-rose-950/90 border border-rose-500/50 font-pixel text-[8px] text-rose-200">
-                              {oppSpecies.name} AHEAD!
-                            </span>
-                            <DigimonSprite species={oppSpecies} action="idle" facing="left" scale={0.95} />
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    );
-                  })()}
-                </div>
+                {/* Walking Actors riding the rolling hill elevation */}
+                {(() => {
+                  const playerElev = getTrailElevationOffset(walkProgress, 0.16, selectedZone.id);
+                  const lootElev = getTrailElevationOffset(walkProgress, 0.5, selectedZone.id);
+                  const enemyElev = getTrailElevationOffset(walkProgress, 0.84, selectedZone.id);
+                  const oppSpecies = DIGIMON_DATABASE[activeWave.speciesId];
+                  const showEnemy = walkProgress >= 55 && Boolean(oppSpecies);
+                  return (
+                    <div className="relative z-10 h-36 w-full flex items-end justify-between px-4 sm:px-10 pb-3">
+                      {/* Player walking smoothly along rolling hills */}
+                      <div
+                        className="flex flex-col items-center transition-transform duration-100 ease-linear"
+                        style={{ transform: `translateY(${playerElev}px)` }}
+                      >
+                        <DigimonSprite species={species} action="walk" facing="right" scale={0.95} auraId={getActivePartnerAura(pet)} />
+                        <div className="w-10 h-2 -mt-1 rounded-full bg-black/45 blur-[1px]" />
+                      </div>
+
+                      {/* Rare biome-themed trail pickup riding the hill contour */}
+                      {walkLoot.length > 0 && walkProgress < 70 && (
+                        <div
+                          style={{ transform: `translateY(${lootElev + (walkLootClaimedIndex > 0 ? -16 : 0)}px)` }}
+                          className={`mb-2 flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-950/85 border border-amber-400/55 shadow-lg transition-all duration-300 ${
+                            walkLootClaimedIndex > 0 ? 'opacity-35 scale-90' : 'animate-bounce'
+                          }`}
+                        >
+                          {renderAdventureFoodIcon(walkLoot[0], 'w-6 h-6')}
+                        </div>
+                      )}
+
+                      {/* Incoming enemy slides smoothly onto the rolling trail from ~55% onwards */}
+                      <div
+                        className="transition-transform duration-100 ease-linear"
+                        style={{ transform: `translateY(${enemyElev}px)` }}
+                      >
+                        <AnimatePresence>
+                          {showEnemy && oppSpecies && (
+                            <motion.div
+                              key={`walk-enemy-${oppSpecies.id}`}
+                              initial={prefersReducedMotion ? false : { opacity: 0, x: 42, scale: 0.94 }}
+                              animate={{ opacity: 1, x: 0, scale: 1 }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+                              className="flex flex-col items-center"
+                            >
+                              <span className="mb-1 px-2 py-0.5 rounded bg-rose-950/90 border border-rose-500/50 font-pixel text-[8px] text-rose-200">
+                                {oppSpecies.name} AHEAD!
+                              </span>
+                              <DigimonSprite species={oppSpecies} action="idle" facing="left" scale={0.95} />
+                              <div className="w-10 h-2 -mt-1 rounded-full bg-black/45 blur-[1px]" />
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Progress Bar & Skip Button */}
@@ -3205,13 +3344,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                     {walkLootClaimedIndex > 0 && (
                       <span className="text-emerald-300 font-semibold flex items-center gap-1">
                         Picked up{' '}
-                        {walkLoot.slice(0, walkLootClaimedIndex).map((item, idx) =>
-                          item === 'mushroom' ? (
-                            <PixelMushroomIcon key={idx} className="w-4 h-4 inline" />
-                          ) : (
-                            <PixelBerryIcon key={idx} className="w-4 h-4 inline" />
-                          )
-                        )}
+                        {walkLoot.slice(0, walkLootClaimedIndex).map((item, idx) => (
+                          <span key={idx} className="inline-flex">
+                            {renderAdventureFoodIcon(item, 'w-4 h-4')}
+                          </span>
+                        ))}
                       </span>
                     )}
                   </div>
@@ -3857,23 +3994,26 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   </div>
                 </div>
 
-                {(lastResult.mushroomGained ?? 0) > 0 && (
-                  <div>
-                    <div className="text-xs text-slate-400">Digi-Mushroom</div>
-                    <div className="font-chakra font-bold text-lg text-amber-300 flex items-center gap-1.5">
-                      <PixelMushroomIcon className="w-5 h-5" /> +{lastResult.mushroomGained}
+                {(
+                  [
+                    ['mushroom', lastResult.mushroomGained ?? 0],
+                    ['berry', lastResult.berryGained ?? 0],
+                    ['carrot', lastResult.carrotGained ?? 0],
+                    ['broccoli', lastResult.broccoliGained ?? 0],
+                    ['banana', lastResult.bananaGained ?? 0],
+                    ['melon', lastResult.melonGained ?? 0],
+                    ['fish', lastResult.fishGained ?? 0],
+                  ] as [AdventureFoodKind, number][]
+                )
+                  .filter(([, amt]) => amt > 0)
+                  .map(([kind, amt]) => (
+                    <div key={`win-food-${kind}`}>
+                      <div className="text-xs text-slate-400">{ADVENTURE_FOOD_META[kind].label}</div>
+                      <div className={`font-chakra font-bold text-lg flex items-center gap-1.5 ${ADVENTURE_FOOD_META[kind].colorClass}`}>
+                        {renderAdventureFoodIcon(kind, 'w-5 h-5')} +{amt}
+                      </div>
                     </div>
-                  </div>
-                )}
-
-                {(lastResult.berryGained ?? 0) > 0 && (
-                  <div>
-                    <div className="text-xs text-slate-400">Digi-Berry</div>
-                    <div className="font-chakra font-bold text-lg text-rose-300 flex items-center gap-1.5">
-                      <PixelBerryIcon className="w-5 h-5" /> +{lastResult.berryGained}
-                    </div>
-                  </div>
-                )}
+                  ))}
 
                 {(lastResult.sirloinGained ?? 0) > 0 && (
                   <div>
@@ -4010,22 +4150,26 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
                   <div className="text-xs text-slate-400">Bits</div>
                   <div className="font-bold text-amber-300">+{lastResult.bitsGained}</div>
                 </div>
-                {(lastResult.mushroomGained ?? 0) > 0 && (
-                  <div>
-                    <div className="text-xs text-slate-400">Trail Mushroom</div>
-                    <div className="font-bold text-amber-300 flex items-center justify-center gap-1">
-                      <PixelMushroomIcon className="w-4 h-4" /> +{lastResult.mushroomGained}
+                {(
+                  [
+                    ['mushroom', lastResult.mushroomGained ?? 0],
+                    ['berry', lastResult.berryGained ?? 0],
+                    ['carrot', lastResult.carrotGained ?? 0],
+                    ['broccoli', lastResult.broccoliGained ?? 0],
+                    ['banana', lastResult.bananaGained ?? 0],
+                    ['melon', lastResult.melonGained ?? 0],
+                    ['fish', lastResult.fishGained ?? 0],
+                  ] as [AdventureFoodKind, number][]
+                )
+                  .filter(([, amt]) => amt > 0)
+                  .map(([kind, amt]) => (
+                    <div key={`loss-food-${kind}`}>
+                      <div className="text-xs text-slate-400">Trail {ADVENTURE_FOOD_META[kind].label}</div>
+                      <div className={`font-bold flex items-center justify-center gap-1 ${ADVENTURE_FOOD_META[kind].colorClass}`}>
+                        {renderAdventureFoodIcon(kind, 'w-4 h-4')} +{amt}
+                      </div>
                     </div>
-                  </div>
-                )}
-                {(lastResult.berryGained ?? 0) > 0 && (
-                  <div>
-                    <div className="text-xs text-slate-400">Trail Berry</div>
-                    <div className="font-bold text-rose-300 flex items-center justify-center gap-1">
-                      <PixelBerryIcon className="w-4 h-4" /> +{lastResult.berryGained}
-                    </div>
-                  </div>
-                )}
+                  ))}
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-3">

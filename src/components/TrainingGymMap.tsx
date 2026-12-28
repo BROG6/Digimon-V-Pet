@@ -56,9 +56,18 @@ const STATION_MAP_LAYOUT: Record<TrainingStatKey, NodeCoord> = {
     badgeClass: 'bg-rose-500/25 text-rose-200 border-rose-400/50',
     pathColor: '#fb7185',
   },
-  speed: {
+  defense: {
     x: 18,
     y: 79,
+    shortLabel: 'DEF',
+    ringClass: 'border-sky-400/50 bg-sky-950/75 hover:border-sky-300',
+    activeRingClass: 'border-sky-300 bg-sky-900/90 shadow-[0_0_16px_rgba(56,189,248,0.55)]',
+    badgeClass: 'bg-sky-500/25 text-sky-200 border-sky-400/50',
+    pathColor: '#38bdf8',
+  },
+  speed: {
+    x: 50,
+    y: 84,
     shortLabel: 'SPD',
     ringClass: 'border-amber-400/50 bg-amber-950/75 hover:border-amber-300',
     activeRingClass: 'border-amber-300 bg-amber-900/90 shadow-[0_0_16px_rgba(251,191,36,0.55)]',
@@ -66,22 +75,13 @@ const STATION_MAP_LAYOUT: Record<TrainingStatKey, NodeCoord> = {
     pathColor: '#fbbf24',
   },
   brains: {
-    x: 50,
-    y: 84,
+    x: 82,
+    y: 79,
     shortLabel: 'BRN',
     ringClass: 'border-violet-400/50 bg-violet-950/75 hover:border-violet-300',
     activeRingClass: 'border-violet-300 bg-violet-900/90 shadow-[0_0_16px_rgba(167,139,250,0.55)]',
     badgeClass: 'bg-violet-500/25 text-violet-200 border-violet-400/50',
     pathColor: '#a78bfa',
-  },
-  defense: {
-    x: 82,
-    y: 79,
-    shortLabel: 'DEF',
-    ringClass: 'border-sky-400/50 bg-sky-950/75 hover:border-sky-300',
-    activeRingClass: 'border-sky-300 bg-sky-900/90 shadow-[0_0_16px_rgba(56,189,248,0.55)]',
-    badgeClass: 'bg-sky-500/25 text-sky-200 border-sky-400/50',
-    pathColor: '#38bdf8',
   },
 };
 

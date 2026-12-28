@@ -939,6 +939,15 @@ export interface AdventureZone {
   waves: AdventureWave[];
 }
 
+export type AdventureFoodKind =
+  | 'mushroom'
+  | 'berry'
+  | 'carrot'
+  | 'broccoli'
+  | 'banana'
+  | 'melon'
+  | 'fish';
+
 export interface AdventureBattleResult {
   zoneId: string;
   waveNumber: number;
@@ -951,8 +960,13 @@ export interface AdventureBattleResult {
   sirloinGained?: number;
   mushroomGained?: number;
   berryGained?: number;
+  carrotGained?: number;
+  broccoliGained?: number;
+  bananaGained?: number;
+  melonGained?: number;
+  fishGained?: number;
   vitaminsGained: number;
-  walkFoodFound?: ('mushroom' | 'berry')[];
+  walkFoodFound?: AdventureFoodKind[];
   unlockedRelicId?: SpecialItemId;
   meatUsed: number;
   vitaminsUsed: number;

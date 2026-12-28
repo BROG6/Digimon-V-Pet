@@ -60,6 +60,7 @@ import {
   getRecoveryStockCount,
 } from '../utils/carePacing';
 import { DigimonSprite } from './DigimonSprite';
+import { ColosseumArenaMap, ColosseumArenaModeId } from './ColosseumArenaMap';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { preloadBattleVfxSheets } from '../data/vfxSpriteCatalog';
@@ -4993,117 +4994,37 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
             {lobbyTab === 'offline' && (
               <div className="space-y-2.5">
-            {/* ALL SOLO ARENA MODES — compact grid visible without scrolling */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={persistentCurrentHp <= 0 || !hasEnoughEnergy}
-                onClick={() => handleStartQuickMatch()}
-                className={`col-span-2 p-2.5 bg-gradient-to-r from-indigo-950/90 via-slate-950/90 to-slate-900 border border-indigo-500/45 rounded-xl transition-all flex items-center justify-between gap-2.5 text-left ${
-                  persistentCurrentHp <= 0 || !hasEnoughEnergy ? 'opacity-55 cursor-not-allowed' : 'hover:border-indigo-400 cursor-pointer'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center shrink-0">
-                    <Swords className="w-4 h-4 text-indigo-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-sm leading-tight">Arena Battle</h5>
-                    <p className="text-slate-300 text-[11px] truncate leading-tight mt-0.5">
-                      Rival match · {BATTLE_ENERGY_COST} EN{mutatorEnabled ? ` · +${activeMutator.bonusBitsPct}% Bits` : ''}
-                    </p>
-                  </div>
-                </div>
-                <span className="min-h-[34px] px-3 py-1 bg-indigo-500/25 border border-indigo-400/50 text-indigo-100 font-chakra text-xs font-bold rounded-lg shrink-0 flex items-center justify-center">
-                  {persistentCurrentHp <= 0 ? '0 HP' : !hasEnoughEnergy ? 'Low EN' : 'Fight'}
-                </span>
-              </button>
-
-              {onOpenAdventure && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    onOpenAdventure();
-                  }}
-                  className="p-2.5 bg-gradient-to-br from-emerald-950/90 to-slate-900 border border-emerald-500/40 hover:border-emerald-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                    <Compass className="w-4 h-4 text-emerald-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">World Adventure</h5>
-                    <p className="text-emerald-200/80 text-[10px] truncate mt-0.5">7 Biomes · Relics</p>
-                  </div>
-                </button>
-              )}
-
-              {onOpenSpire && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenSpire();
-                  }}
-                  className="p-2.5 bg-gradient-to-br from-purple-950/90 to-slate-900 border border-purple-500/40 hover:border-purple-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-500/40 flex items-center justify-center shrink-0">
-                    <Layers className="w-4 h-4 text-purple-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">Infinity Spire</h5>
-                    <p className="text-purple-200/80 text-[10px] truncate mt-0.5">
-                      Endless · Best F{pet.companionSystems?.spireRecord?.bestFloor || 0}
-                    </p>
-                  </div>
-                </button>
-              )}
-
-              {onOpenGrandPrix && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenGrandPrix();
-                  }}
-                  className="p-2.5 bg-gradient-to-br from-amber-950/90 to-slate-900 border border-amber-500/40 hover:border-amber-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-                    <Award className="w-4 h-4 text-amber-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">Grand Prix</h5>
-                    <p className="text-amber-200/80 text-[10px] truncate mt-0.5">
-                      4-Round · {pet.companionSystems?.grandPrixTitlesWon || 0} Titles
-                    </p>
-                  </div>
-                </button>
-              )}
-
-              {onOpenTrials && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playButton();
-                    onClose();
-                    onOpenTrials();
-                  }}
-                  className="p-2.5 bg-gradient-to-br from-rose-950/90 to-slate-900 border border-rose-500/40 hover:border-rose-400 rounded-xl cursor-pointer transition-all flex items-center gap-2 text-left min-h-[60px]"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0">
-                    <Flame className="w-4 h-4 text-rose-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-chakra font-bold text-white text-xs sm:text-sm leading-tight truncate">Elemental Trials</h5>
-                    <p className="text-rose-200/80 text-[10px] truncate mt-0.5">
-                      Handicaps · {pet.companionSystems?.trialsCleared || 0} Cleared
-                    </p>
-                  </div>
-                </button>
-              )}
-            </div>
+            {/* Interactive Colosseum Arena Map (matching Training Gym Map style) */}
+            <ColosseumArenaMap
+              species={species}
+              partnerName={pet.nickname?.trim() || species?.name || 'Partner'}
+              canStartQuickMatch={persistentCurrentHp > 0 && hasEnoughEnergy}
+              quickMatchStatusLabel={persistentCurrentHp <= 0 ? '0 HP' : !hasEnoughEnergy ? 'Low EN' : undefined}
+              bonusBitsPct={mutatorEnabled ? activeMutator.bonusBitsPct : 0}
+              spireBestFloor={pet.companionSystems?.spireRecord?.bestFloor || 0}
+              grandPrixTitles={pet.companionSystems?.grandPrixTitlesWon || 0}
+              trialsCleared={pet.companionSystems?.trialsCleared || 0}
+              hasAdventure={Boolean(onOpenAdventure)}
+              hasSpire={Boolean(onOpenSpire)}
+              hasGrandPrix={Boolean(onOpenGrandPrix)}
+              hasTrials={Boolean(onOpenTrials)}
+              onSelectMode={(modeId: ColosseumArenaModeId) => {
+                if (modeId === 'quick') {
+                  handleStartQuickMatch();
+                } else if (modeId === 'adventure' && onOpenAdventure) {
+                  onOpenAdventure();
+                } else if (modeId === 'spire' && onOpenSpire) {
+                  onClose();
+                  onOpenSpire();
+                } else if (modeId === 'grandPrix' && onOpenGrandPrix) {
+                  onClose();
+                  onOpenGrandPrix();
+                } else if (modeId === 'trials' && onOpenTrials) {
+                  onClose();
+                  onOpenTrials();
+                }
+              }}
+            />
 
             {/* Unified Compact Battle Modifiers (Daily Mutator + High-Stakes Directives + X-Overclock) */}
             {(() => {

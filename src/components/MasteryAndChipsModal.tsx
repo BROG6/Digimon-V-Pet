@@ -1235,7 +1235,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                             >
                               {hasCrest || unlocked
                                 ? node.shortEffect
-                                : 'Discover the matching Crest relic to reveal'}
+                                : `Clear ${node.adventureZoneName} Wave 6 to reveal`}
                             </div>
                             {(hasCrest || unlocked) && (
                               <p className="text-[11px] font-chakra text-slate-300 leading-snug">
@@ -1253,7 +1253,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                         ) : !hasCrest ? (
                           <div className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 font-chakra font-bold text-xs flex items-center justify-center gap-1.5">
                             <Lock className="w-3.5 h-3.5 shrink-0" />
-                            <span>Find Relic Crest First</span>
+                            <span>Clear {node.adventureZoneName}</span>
                           </div>
                         ) : (
                           <button

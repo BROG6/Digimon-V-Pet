@@ -439,7 +439,7 @@ public class FloatingPetService extends Service {
     private boolean foregroundActive = false;
 
     // Wild Digimon Invasion & Boss Rift state (mirrors FloatingOverlay.tsx cadence)
-    private static final long INVASION_WARMUP_MS = 16_000L;
+    private static final long INVASION_WARMUP_MS = 45_000L;
     private static final long INVASION_CHECK_INTERVAL_MS = 26_000L;
     private static final long INVASION_COOLDOWN_MS = 65_000L;
     private static final float INVASION_CHANCE = 0.22f;

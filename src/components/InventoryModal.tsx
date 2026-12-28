@@ -750,11 +750,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
               {/* All Armor Crest Relics Vault */}
               <div className="space-y-2.5">
                 {allRelics.map((relic) => {
-                  const isOwned = ownedRelics.includes(relic.id);
+                  const dropZone = ADVENTURE_ZONES.find((z) => z.firstClearRelicId === relic.id);
+                  const isOwned =
+                    ownedRelics.includes(relic.id) ||
+                    Boolean(dropZone && (pet.adventureClearedWave?.[dropZone.id] ?? 0) >= 6);
                   const isEquipped = pet.equippedSpecialItem === relic.id;
                   const eggInfo = DIGI_EGGS.find((e) => e.id === relic.eggId);
                   const matchesCurrentEgg = relic.eggId === pet.eggId;
-                  const dropZone = ADVENTURE_ZONES.find((z) => z.firstClearRelicId === relic.id);
                   const temperLvl = getRelicTemperLevel(pet, relic.id);
                   const nextCost =
                     temperLvl < MAX_RELIC_TEMPER_LEVEL ? getRelicTemperCost(temperLvl) : null;

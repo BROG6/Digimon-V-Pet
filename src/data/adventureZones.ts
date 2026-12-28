@@ -370,7 +370,8 @@ export const ADVENTURE_ZONES: AdventureZone[] = [
     backdropClass: 'from-sky-950 via-blue-950 to-slate-950',
     groundClass: 'from-cyan-900/50 to-slate-950',
     accentHex: '#0ea5e9',
-    firstClearBonusText: 'Boss First Clear: Deep Sea Supply Cache (+3 Meat, +3 Vit, +200 Bits)',
+    firstClearRelicId: 'reliability_crest',
+    firstClearBonusText: 'Boss First Clear: Crest of Reliability + Deep Sea Supply Cache',
     waves: [
       {
         waveNumber: 1,

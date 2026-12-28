@@ -729,7 +729,10 @@ export default function App() {
     rewardBits: number;
     rewardShards: number;
     rewardCores: number;
+    expiresAt: number;
   } | null>(null);
+  const [bossInvasionSecsLeft, setBossInvasionSecsLeft] = useState<number>(30);
+  const appOpenedAtRef = useRef<number>(Date.now());
   const [isMemoriesOpen, setIsMemoriesOpen] = useState<boolean>(false);
   const [activeMemoryPreview, setActiveMemoryPreview] = useState<DigiMemoryEntry | null>(null);
   const [isDataDashOpen, setIsDataDashOpen] = useState<boolean>(false);
@@ -5502,21 +5505,44 @@ export default function App() {
     handleOpenBattleMenu('colosseum');
   };
 
-  // Ambient random Boss Invasion encounters (no manual menu / scan)
+  // Auto-dismiss home-screen Boss Invasion banner after 30 seconds
+  useEffect(() => {
+    if (!bossInvasionAlert) return;
+    const updateCountdown = () => {
+      const remMs = bossInvasionAlert.expiresAt - Date.now();
+      if (remMs <= 0) {
+        setBossInvasionAlert(null);
+        setBossInvasionSecsLeft(0);
+      } else {
+        setBossInvasionSecsLeft(Math.ceil(remMs / 1000));
+      }
+    };
+    updateCountdown();
+    const timerId = window.setInterval(updateCountdown, 500);
+    return () => window.clearInterval(timerId);
+  }, [bossInvasionAlert]);
+
+  // Ambient random Boss Invasion encounters (never immediately on app open; 30s limited window)
   useEffect(() => {
     const STORAGE_KEY = 'digipet_next_boss_invasion_at';
+    const INVASION_STARTUP_GRACE_MS = 120_000; // Wait at least 2 min after app open
+    const INVASION_BANNER_DURATION_MS = 30_000; // Show for 30s max
     const rollNextInvasionAt = (fromMs: number) =>
       fromMs + (4 + Math.random() * 8) * 60 * 1000; // random 4–12 min cooldown
 
     try {
+      const nowInit = Date.now();
       const stored = Number(localStorage.getItem(STORAGE_KEY) || '0');
-      if (!stored || !Number.isFinite(stored) || stored < Date.now()) {
-        localStorage.setItem(STORAGE_KEY, String(rollNextInvasionAt(Date.now())));
+      if (!stored || !Number.isFinite(stored) || stored < nowInit + INVASION_STARTUP_GRACE_MS) {
+        localStorage.setItem(STORAGE_KEY, String(rollNextInvasionAt(nowInit)));
       }
     } catch {}
 
     const id = window.setInterval(() => {
       if (bossInvasionAlert) return;
+      const now = Date.now();
+      if (now - appOpenedAtRef.current < INVASION_STARTUP_GRACE_MS) return;
+
       const p = petRef.current;
       if (
         !p ||
@@ -5546,7 +5572,6 @@ export default function App() {
         return;
       }
 
-      const now = Date.now();
       let nextAt = 0;
       try {
         nextAt = Number(localStorage.getItem(STORAGE_KEY) || '0');
@@ -5565,6 +5590,7 @@ export default function App() {
           virusOutbreak: outbreak,
         },
       }));
+      setBossInvasionSecsLeft(Math.round(INVASION_BANNER_DURATION_MS / 1000));
       setBossInvasionAlert({
         bossName: bossSp?.name || 'Rogue Boss',
         bossSpeciesId: outbreak.bossSpeciesId,
@@ -5572,6 +5598,7 @@ export default function App() {
         rewardBits: outbreak.rewardBits,
         rewardShards: outbreak.rewardShards,
         rewardCores: outbreak.rewardCores,
+        expiresAt: now + INVASION_BANNER_DURATION_MS,
       });
       try {
         localStorage.setItem(STORAGE_KEY, String(rollNextInvasionAt(now)));
@@ -7484,7 +7511,7 @@ export default function App() {
       <header
         className={`sticky top-0 z-40 border-b ${
           isColosseumOpen || isAdventureOpen || oledModeEnabled ? '' : 'backdrop-blur-md'
-        } px-3.5 py-2 flex items-center justify-end gap-2 android-safe-top-bar transition-all duration-700 ${
+        } px-3 py-2 flex items-center justify-between gap-2 android-safe-top-bar transition-all duration-700 ${
           oledModeEnabled
             ? 'border-zinc-900 bg-black'
             : isNightMode
@@ -7493,6 +7520,71 @@ export default function App() {
         }`}
         style={extraTopPad > 0 ? { paddingTop: `calc(max(calc(env(safe-area-inset-top, 0px) + 0.5rem), 2.75rem) + ${extraTopPad}px)` } : undefined}
       >
+        {/* Left: Compact Evolution Stage + Weather Icon + 2D/HD Toggle */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={`text-[8px] font-pixel px-1.5 py-1 rounded-lg border shrink-0 leading-none ${
+              pet.isDead
+                ? 'text-rose-300 bg-rose-950/70 border-rose-700'
+                : isFreePlayActive
+                ? 'text-cyan-300 bg-cyan-950/70 border-cyan-500/60'
+                : pet.evolutionLocked
+                ? 'text-slate-300 bg-slate-800 border-slate-600'
+                : 'text-amber-300 bg-amber-950/60 border-amber-500/45'
+            }`}
+          >
+            {pet.isDead
+              ? 'R.I.P.'
+              : pet.stage === 'egg'
+              ? 'DIGITAMA'
+              : isFreePlayActive
+              ? `FREE · ${currentSpecies?.stage.toUpperCase()}`
+              : currentSpecies?.stage.toUpperCase()}
+          </span>
+
+          {(() => {
+            const wSpec = getRoomWeatherSpec(pet.roomWeather);
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  showNotification(`${wSpec.icon} ${wSpec.label}: ${wSpec.trainingEffectLabel}`);
+                }}
+                className={`px-1.5 py-1 rounded-lg border text-xs leading-none shrink-0 cursor-pointer flex items-center justify-center ${wSpec.badgeClasses}`}
+                title={`${wSpec.label} Weather — ${wSpec.trainingEffectLabel}`}
+                aria-label={`${wSpec.label} weather`}
+              >
+                <span>{wSpec.icon}</span>
+              </button>
+            );
+          })()}
+
+          <button
+            type="button"
+            onClick={() => {
+              const nextMode = spriteArtMode === '2d' ? 'hd' : '2d';
+              setSpriteArtMode(nextMode);
+              sound.playButton();
+              triggerHaptic('light');
+              showNotification(
+                nextMode === '2d'
+                  ? 'Switched to Classic 2D sprite mode'
+                  : 'Switched to HD sprite mode'
+              );
+            }}
+            className={`px-1.5 py-1 rounded-lg border font-pixel text-[8px] font-bold leading-none shrink-0 cursor-pointer transition-colors ${
+              spriteArtMode === '2d'
+                ? 'bg-cyan-950/90 border-cyan-400/70 text-cyan-200 hover:bg-cyan-900'
+                : 'bg-emerald-950/90 border-emerald-400/70 text-emerald-200 hover:bg-emerald-900'
+            }`}
+            title={spriteArtMode === '2d' ? 'Switch to HD sprites' : 'Switch to Classic 2D sprites'}
+            aria-label={spriteArtMode === '2d' ? 'Switch to HD sprites' : 'Switch to Classic 2D sprites'}
+          >
+            {spriteArtMode === '2d' ? 'HD' : '2D'}
+          </button>
+        </div>
+
         {/* Right: Quick Mobile Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
           {/* Consolidated Persistent Float / Display Over Other Apps Toggle */}
@@ -7826,11 +7918,14 @@ export default function App() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.96 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="mx-3 mb-2 p-3 rounded-2xl bg-gradient-to-r from-rose-950/95 via-slate-950/95 to-rose-950/90 border border-rose-500/75 shadow-xl shadow-rose-950/50 flex flex-wrap items-center justify-between gap-2.5"
+              className="mx-3 mb-2 p-3 rounded-2xl bg-gradient-to-r from-rose-950/95 via-slate-950/95 to-rose-950/90 border border-rose-500/75 shadow-xl shadow-rose-950/50 relative overflow-hidden flex flex-wrap items-center justify-between gap-2.5"
             >
               <div className="min-w-0 flex-1">
-                <div className="font-pixel text-[8px] text-rose-300 tracking-wide">
-                  {bossInvasionAlert.tierLabel} · BOSS INVASION
+                <div className="font-pixel text-[8px] text-rose-300 tracking-wide flex items-center gap-2">
+                  <span>{bossInvasionAlert.tierLabel} · BOSS INVASION</span>
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-amber-200 tabular-nums">
+                    {bossInvasionSecsLeft}s
+                  </span>
                 </div>
                 <div className="font-chakra font-bold text-white text-sm truncate mt-0.5">
                   {bossInvasionAlert.bossName} breached the Digital Gate!
@@ -7865,6 +7960,13 @@ export default function App() {
                   <Swords className="w-3.5 h-3.5" />
                   <span>Defend</span>
                 </button>
+              </div>
+              {/* 30s expiration progress bar */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-rose-950/80">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-[width] duration-500 ease-linear"
+                  style={{ width: `${Math.max(0, Math.min(100, (bossInvasionSecsLeft / 30) * 100))}%` }}
+                />
               </div>
             </motion.div>
           )}

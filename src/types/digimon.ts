@@ -32,6 +32,7 @@ export type SpecialItemId =
   | 'courage_crest'
   | 'love_crest'
   | 'knowledge_crest'
+  | 'reliability_crest'
   | 'hope_crest'
   | 'light_crest'
   | 'destiny_egg';
@@ -591,6 +592,7 @@ export interface OverclockState {
 export type CrestMasteryNodeId =
   | 'hope_second_wind'
   | 'knowledge_mp_flow'
+  | 'reliability_tide'
   | 'courage_overdrive'
   | 'reliability_bastion'
   | 'friendship_tag_link'

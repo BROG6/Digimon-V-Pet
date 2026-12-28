@@ -1490,7 +1490,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         !floatVisitor &&
         !floatBallRef.current &&
         !floatTossedFoodRef.current &&
-        sinceOpenMs >= 16000 &&
+        sinceOpenMs >= 45000 &&
         sinceLastInvasionMs >= 65000 &&
         roll < 0.22
       ) {

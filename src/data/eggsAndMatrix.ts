@@ -61,6 +61,16 @@ export const SPECIAL_ITEMS: Record<SpecialItemId, SpecialItemInfo> = {
     armorSpeciesId: 'nefertimon',
     description: 'Equippable Relic for Egg 08 (Mystic Feline). Triggers Armor Digivolution into Nefertimon at Rookie stage!',
   },
+  reliability_crest: {
+    id: 'reliability_crest',
+    name: 'Crest of Reliability (Deep Sea Relic)',
+    shortName: 'Reliability Crest',
+    icon: '🌊',
+    price: 75,
+    eggId: 'egg-reliability',
+    armorSpeciesId: '',
+    description: 'Deep Sea Relic from Abyssal Net Ocean (Egg 06). Unlocks the Tide of Reliability permanent perk in the Crest Tree!',
+  },
   destiny_egg: {
     id: 'destiny_egg',
     name: 'Digi-Egg of Destiny / Miracles',

@@ -135,6 +135,8 @@ export interface CrestMasteryNodeSpec {
   name: string;
   crestLabel: string;
   requiredRelicId: SpecialItemId;
+  adventureZoneId: string;
+  adventureZoneName: string;
   shortEffect: string;
   description: string;
   coreCost: number;
@@ -146,23 +148,12 @@ export interface CrestMasteryNodeSpec {
 
 export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
   {
-    id: 'courage_overdrive',
-    name: 'Flame of Courage',
-    crestLabel: 'Courage',
-    requiredRelicId: 'courage_crest',
-    shortEffect: '+15% Overdrive DMG · +18% Charge Rate',
-    description: 'Supercharges Crest Overdrive strikes and accelerates gauge buildup in combat.',
-    coreCost: 3,
-    shardCost: 18,
-    bitCost: 3500,
-    accentClass: 'text-orange-300',
-    borderClass: 'border-orange-500/45 bg-orange-950/20',
-  },
-  {
     id: 'knowledge_mp_flow',
     name: 'Circuit of Knowledge',
     crestLabel: 'Knowledge',
     requiredRelicId: 'knowledge_crest',
+    adventureZoneId: 'emerald-jungle',
+    adventureZoneName: 'Emerald File Jungle',
     shortEffect: '-15% Technique & Signature MP Cost',
     description: 'Refines data conduits so every special move and signature attack costs 15% less MP.',
     coreCost: 3,
@@ -172,10 +163,72 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     borderClass: 'border-violet-500/45 bg-violet-950/20',
   },
   {
+    id: 'reliability_tide',
+    name: 'Tide of Reliability',
+    crestLabel: 'Reliability',
+    requiredRelicId: 'reliability_crest',
+    adventureZoneId: 'net-ocean',
+    adventureZoneName: 'Abyssal Net Ocean',
+    shortEffect: '+15% Status Resist · +8% Post-Battle HP',
+    description: 'Steadies your partner with deep-sea calm, resisting ailments and recovering 8% HP after battles.',
+    coreCost: 3,
+    shardCost: 16,
+    bitCost: 3200,
+    accentClass: 'text-cyan-300',
+    borderClass: 'border-cyan-500/45 bg-cyan-950/20',
+  },
+  {
+    id: 'hope_second_wind',
+    name: 'Miracle of Hope',
+    crestLabel: 'Hope',
+    requiredRelicId: 'hope_crest',
+    adventureZoneId: 'frost-tundra',
+    adventureZoneName: 'Frostfang Tundra',
+    shortEffect: 'Survive lethal hit once/battle at 20% HP',
+    description: 'Once per battle, endures a fatal blow at 20% Max HP and surges with +1 ATK stage.',
+    coreCost: 6,
+    shardCost: 32,
+    bitCost: 7500,
+    accentClass: 'text-amber-300',
+    borderClass: 'border-amber-400/55 bg-amber-950/25',
+  },
+  {
+    id: 'friendship_tag_link',
+    name: 'Bond of Love',
+    crestLabel: 'Love',
+    requiredRelicId: 'love_crest',
+    adventureZoneId: 'tempest-spire',
+    adventureZoneName: 'Tempest Sky Spire',
+    shortEffect: '+8% Base SPD · +20% Tag Assist Power',
+    description: 'Deepens backup synchronization for faster initiative and harder Tag Assist strikes.',
+    coreCost: 3,
+    shardCost: 16,
+    bitCost: 3400,
+    accentClass: 'text-pink-300',
+    borderClass: 'border-pink-500/45 bg-pink-950/20',
+  },
+  {
+    id: 'courage_overdrive',
+    name: 'Flame of Courage',
+    crestLabel: 'Courage',
+    requiredRelicId: 'courage_crest',
+    adventureZoneId: 'pyro-caldera',
+    adventureZoneName: 'Pyro Dragon Caldera',
+    shortEffect: '+15% Overdrive DMG · +18% Charge Rate',
+    description: 'Supercharges Crest Overdrive strikes and accelerates gauge buildup in combat.',
+    coreCost: 3,
+    shardCost: 18,
+    bitCost: 3500,
+    accentClass: 'text-orange-300',
+    borderClass: 'border-orange-500/45 bg-orange-950/20',
+  },
+  {
     id: 'reliability_bastion',
     name: 'Bastion of Destiny',
     crestLabel: 'Destiny',
     requiredRelicId: 'destiny_egg',
+    adventureZoneId: 'cyber-factory',
+    adventureZoneName: 'Chrome Cyber Factory',
     shortEffect: '+10% Base DEF · +30% Shield Guard',
     description: 'Reinforces Chrome armor and empowers Guard & Defend shields against heavy blows.',
     coreCost: 3,
@@ -185,53 +238,38 @@ export const CREST_MASTERY_NODES: CrestMasteryNodeSpec[] = [
     borderClass: 'border-sky-500/45 bg-sky-950/20',
   },
   {
-    id: 'friendship_tag_link',
-    name: 'Bond of Love',
-    crestLabel: 'Love',
-    requiredRelicId: 'love_crest',
-    shortEffect: '+8% Base SPD · +20% Tag Assist Power',
-    description: 'Deepens backup synchronization for faster initiative and harder Tag Assist strikes.',
-    coreCost: 3,
-    shardCost: 16,
-    bitCost: 3400,
-    accentClass: 'text-cyan-300',
-    borderClass: 'border-cyan-500/45 bg-cyan-950/20',
-  },
-  {
     id: 'light_renewal',
     name: 'Prism of Light',
     crestLabel: 'Light',
     requiredRelicId: 'light_crest',
+    adventureZoneId: 'dark-citadel',
+    adventureZoneName: 'Dark Area Citadel',
     shortEffect: '+25% Status Resist · +6% Post-Battle HP',
     description: 'Purifies digital toxins, resisting Burn/Poison and restoring 6% HP after battles.',
     coreCost: 4,
     shardCost: 22,
     bitCost: 4500,
-    accentClass: 'text-pink-300',
-    borderClass: 'border-pink-500/45 bg-pink-950/20',
-  },
-  {
-    id: 'hope_second_wind',
-    name: 'Miracle of Hope',
-    crestLabel: 'Hope',
-    requiredRelicId: 'hope_crest',
-    shortEffect: 'Survive lethal hit once/battle at 20% HP',
-    description: 'Once per battle, endures a fatal blow at 20% Max HP and surges with +1 ATK stage.',
-    coreCost: 6,
-    shardCost: 32,
-    bitCost: 7500,
-    accentClass: 'text-amber-300',
-    borderClass: 'border-amber-400/55 bg-amber-950/25',
+    accentClass: 'text-fuchsia-300',
+    borderClass: 'border-fuchsia-500/45 bg-fuchsia-950/20',
   },
 ];
 
 export function hasRequiredCrestForNode(pet: PetState, node: CrestMasteryNodeSpec): boolean {
   const owned = pet.ownedSpecialItems || [];
-  return owned.includes(node.requiredRelicId);
+  if (owned.includes(node.requiredRelicId)) return true;
+  if (node.adventureZoneId && (pet.adventureClearedWave?.[node.adventureZoneId] ?? 0) >= 6) {
+    return true;
+  }
+  return false;
 }
 
 export function getUnlockedCrestNodes(pet: PetState): CrestMasteryNodeId[] {
-  return pet.companionSystems?.crestMasteryNodes || [];
+  const raw = pet.companionSystems?.crestMasteryNodes || [];
+  if (raw.length === 0) return [];
+  const validNodeIds = new Set(
+    CREST_MASTERY_NODES.filter((node) => hasRequiredCrestForNode(pet, node)).map((n) => n.id)
+  );
+  return raw.filter((id) => validNodeIds.has(id));
 }
 
 export function canUnlockCrestNode(pet: PetState, nodeId: CrestMasteryNodeId): boolean {
@@ -294,8 +332,8 @@ export function getCrestMasteryBonuses(pet: PetState): CrestMasteryBonuses {
     guardPowerMult: set.has('reliability_bastion') ? 1.3 : 1,
     spdMult: set.has('friendship_tag_link') ? 1.08 : 1,
     assistPowerMult: set.has('friendship_tag_link') ? 1.2 : 1,
-    statusResistPct: set.has('light_renewal') ? 25 : 0,
-    postBattleHealPct: set.has('light_renewal') ? 0.06 : 0,
+    statusResistPct: (set.has('light_renewal') ? 25 : 0) + (set.has('reliability_tide') ? 15 : 0),
+    postBattleHealPct: (set.has('light_renewal') ? 0.06 : 0) + (set.has('reliability_tide') ? 0.08 : 0),
     hasSecondWind: set.has('hope_second_wind'),
   };
 }

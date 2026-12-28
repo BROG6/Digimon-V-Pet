@@ -992,6 +992,35 @@ const RELIC_GRIDS: Record<SpecialItemId, { grid: string[]; palette: Record<strin
       '................',
     ],
   },
+  reliability_crest: {
+    label: 'Crest of Reliability Relic',
+    palette: {
+      K: '#082f49',
+      W: '#e0f2fe',
+      C: '#38bdf8',
+      B: '#0284c7',
+      D: '#0369a1',
+      Y: '#fde047',
+    },
+    grid: [
+      '......KKKK......',
+      '....KKWWWWKK....',
+      '...KWWCCCCWWK...',
+      '..KWCBBBBBBCWK..',
+      '..KCBWCCCCWBCK..',
+      '..KCBCCCCCCBCK..',
+      '.KCBBCCYYCCBBCK.',
+      '.KDBBCCYYCCBBDK.',
+      '.KDDCCCYYCCCDDK.',
+      '.KDDDCCYYCCDDDK.',
+      '..KDDDDYYDDDDK..',
+      '..KWWDDDDDDWWK..',
+      '...KKDDDDDDKK...',
+      '....KKDDDDKK....',
+      '......KKKK......',
+      '................',
+    ],
+  },
 };
 
 export const PixelRelicIcon: React.FC<{

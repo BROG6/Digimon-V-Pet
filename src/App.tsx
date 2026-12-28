@@ -740,7 +740,7 @@ export default function App() {
   const [pendingSparLegendId, setPendingSparLegendId] = useState<string | null>(null);
   const [pendingOutbreakBattle, setPendingOutbreakBattle] = useState<boolean>(false);
   const [isMasteryModalOpen, setIsMasteryModalOpen] = useState<boolean>(false);
-  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'lab' | 'mods' | 'crest' | 'mastery'>('chips');
+  const [masteryInitialTab, setMasteryInitialTab] = useState<'chips' | 'lab' | 'mods' | 'crest'>('chips');
   const [isDigestOpen, setIsDigestOpen] = useState<boolean>(false);
   const [isSpireOpen, setIsSpireOpen] = useState<boolean>(false);
   const [isGrandPrixOpen, setIsGrandPrixOpen] = useState<boolean>(false);
@@ -2646,8 +2646,8 @@ export default function App() {
         .catch(() => {});
     }
     if (target === 'adventure') {
-      setIsColosseumOpen(false);
       setIsAdventureOpen(true);
+      window.setTimeout(() => setIsColosseumOpen(false), 160);
     } else {
       setIsColosseumOpen(true);
     }
@@ -7438,7 +7438,7 @@ export default function App() {
       <header
         className={`sticky top-0 z-40 border-b ${
           isColosseumOpen || isAdventureOpen || oledModeEnabled ? '' : 'backdrop-blur-md'
-        } px-3.5 py-2 flex items-center justify-between gap-2 android-safe-top-bar transition-all duration-700 ${
+        } px-3.5 py-2 flex items-center justify-end gap-2 android-safe-top-bar transition-all duration-700 ${
           oledModeEnabled
             ? 'border-zinc-900 bg-black'
             : isNightMode
@@ -7447,52 +7447,6 @@ export default function App() {
         }`}
         style={extraTopPad > 0 ? { paddingTop: `calc(max(calc(env(safe-area-inset-top, 0px) + 0.5rem), 2.75rem) + ${extraTopPad}px)` } : undefined}
       >
-        {/* Left: Crest Badge + Name + Stage + Quick Vitals */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shadow-md border border-white/25 shrink-0 hud-crest-pulse"
-            style={{ backgroundColor: currentEgg.crestColor }}
-            title={currentEgg.crestName}
-          >
-            📟
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h1 className="font-chakra font-bold text-sm tracking-wide text-white truncate">
-                {pet.stage === 'egg'
-                  ? pet.nickname?.trim() || 'Digitama'
-                  : pet.nickname?.trim() || currentSpecies?.name || 'Digimon'}
-              </h1>
-              <span className={`text-[8px] font-pixel px-1.5 py-0.5 rounded-full border shrink-0 ${
-                pet.isDead
-                  ? 'text-rose-300 bg-rose-950/70 border-rose-700'
-                  : isFreePlayActive
-                  ? 'text-cyan-300 bg-cyan-950/70 border-cyan-500/60'
-                  : pet.evolutionLocked
-                  ? 'text-slate-300 bg-slate-800 border-slate-600'
-                  : 'text-amber-400 bg-amber-950/60 border-amber-900'
-              }`}>
-                {pet.isDead
-                  ? 'R.I.P.'
-                  : pet.stage === 'egg'
-                  ? 'DIGITAMA'
-                  : isFreePlayActive
-                  ? `FREE · ${currentSpecies?.stage.toUpperCase()}`
-                  : currentSpecies?.stage.toUpperCase()}
-              </span>
-            </div>
-            <div className="text-[10px] text-slate-400 flex items-center gap-1.5 truncate">
-              <span className="text-orange-300 font-pixel text-[9px] inline-flex items-center gap-1">
-                <PixelMeatIcon className="w-3.5 h-3.5" /> {pet.bigMeatStock}
-              </span>
-              <span>•</span>
-              <span className="text-purple-300 font-pixel text-[9px] inline-flex items-center gap-1">
-                <PixelVitaminIcon className="w-3.5 h-3.5" /> {pet.vitaminStock}
-              </span>
-            </div>
-          </div>
-        </div>
-
         {/* Right: Quick Mobile Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
           {/* Consolidated Persistent Float / Display Over Other Apps Toggle */}
@@ -8467,12 +8421,7 @@ export default function App() {
                         className="relative p-3 min-h-[48px] bg-slate-800 hover:bg-violet-950/60 border border-violet-500/40 rounded-2xl flex items-center gap-2.5 text-violet-300 cursor-pointer"
                       >
                         <Layers className="w-5 h-5 text-violet-400 shrink-0" />
-                        <span className="truncate">CHIPS &amp; MASTERY</span>
-                        {readyMasteryCount > 0 && (
-                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
-                            {readyMasteryCount}
-                          </span>
-                        )}
+                        <span className="truncate">CHIP LAB &amp; MODS</span>
                       </button>
 
                       <button
@@ -8526,11 +8475,18 @@ export default function App() {
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <Award className="w-5 h-5 text-yellow-400 shrink-0" />
-                          <span className="truncate">TAMER RANK</span>
+                          <span className="truncate">TAMER RANK &amp; TROPHIES</span>
                         </div>
-                        <span className="font-pixel text-[9px] text-yellow-200/80 shrink-0">
-                          Rank {tamerRank.rank}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {readyMasteryCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                              {readyMasteryCount}
+                            </span>
+                          )}
+                          <span className="font-pixel text-[9px] text-yellow-200/80">
+                            Rank {tamerRank.rank}
+                          </span>
+                        </div>
                       </button>
                     </div>
                   </section>
@@ -8950,16 +8906,16 @@ export default function App() {
         onRaidComplete={handleRaidComplete}
         onOpenMemoryCard={handleOpenMemoryCard}
         onOpenSpire={() => {
-          setIsColosseumOpen(false);
           setIsSpireOpen(true);
+          window.setTimeout(() => setIsColosseumOpen(false), 160);
         }}
         onOpenGrandPrix={() => {
-          setIsColosseumOpen(false);
           setIsGrandPrixOpen(true);
+          window.setTimeout(() => setIsColosseumOpen(false), 160);
         }}
         onOpenTrials={() => {
-          setIsColosseumOpen(false);
           setIsTrialsOpen(true);
+          window.setTimeout(() => setIsColosseumOpen(false), 160);
         }}
         initialSparLegendId={pendingSparLegendId}
         onConsumeInitialSparLegend={() => setPendingSparLegendId(null)}
@@ -9060,11 +9016,10 @@ export default function App() {
         isOpen={isMasteryModalOpen}
         onClose={() => setIsMasteryModalOpen(false)}
         pet={pet}
+        species={currentSpecies}
         initialTab={masteryInitialTab}
         onBuyChip={handleBuyChip}
         onToggleEquipChip={handleToggleEquipChip}
-        onEquipTitle={handleEquipTitle}
-        onClaimChallenge={handleClaimMasteryChallenge}
         onCraftChip={handleCraftChip}
         onCraftSkillScroll={handleCraftSkillScroll}
         onDismantleForShards={handleDismantleForShards}
@@ -9168,6 +9123,13 @@ export default function App() {
         onOpenShop={() => setIsShopOpen(true)}
         onOpenRoom={handleOpenRoom}
         onOpenAdventure={() => handleOpenBattleMenu('adventure')}
+        onEquipTitle={handleEquipTitle}
+        onClaimChallenge={handleClaimMasteryChallenge}
+        warpMilestones={warpMilestones}
+        battleStreak={battleStreak}
+        trainingStreakCount={trainingStreak.count}
+        stampState={stampState}
+        favoritesDiscovery={favoritesDiscovery}
       />
 
       <InventoryModal

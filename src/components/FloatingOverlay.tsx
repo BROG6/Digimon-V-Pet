@@ -1499,7 +1499,7 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
         const playerMaxHp = Math.max(40, Math.round(playerEffective.maxHp * combatBonuses.hpMult));
         const startHp = Math.min(playerMaxHp, getEffectivePetCurrentHp(pet, playerEffective.maxHp));
         if (startHp > 0) {
-          const isBossRift = Math.random() < 0.22;
+          const isBossRift = Math.random() < 0.05;
           let match = pickColosseumCpuOpponent(pet.stage, pet.currentSpeciesId, DIGIMON_DATABASE);
           if (match.species.stage === 'egg') {
             match = pickColosseumCpuOpponent('rookie', pet.currentSpeciesId, DIGIMON_DATABASE);

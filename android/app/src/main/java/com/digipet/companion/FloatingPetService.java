@@ -443,7 +443,7 @@ public class FloatingPetService extends Service {
     private static final long INVASION_CHECK_INTERVAL_MS = 26_000L;
     private static final long INVASION_COOLDOWN_MS = 65_000L;
     private static final float INVASION_CHANCE = 0.22f;
-    private static final float BOSS_RIFT_CHANCE = 0.22f;
+    private static final float BOSS_RIFT_CHANCE = 0.05f;
     private static final long INVASION_TURN_MS = 1250L;
 
     private int invPlayerMaxHp = 100;

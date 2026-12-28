@@ -1180,26 +1180,26 @@ export function applyEvolutionToPetState(
 
   const EVOLUTION_STAGE_BONUS: Record<
     DigimonStage,
-    { hp: number; mp: number; atk: number; def: number; spd: number; brains: number; trainedMult: number }
+    { hp: number; mp: number; atk: number; def: number; spd: number; brains: number; totalPct: number }
   > = {
-    egg: { hp: 0, mp: 0, atk: 0, def: 0, spd: 0, brains: 0, trainedMult: 0 },
-    fresh: { hp: 10, mp: 6, atk: 3, def: 3, spd: 3, brains: 2, trainedMult: 0 },
-    'in-training': { hp: 20, mp: 12, atk: 6, def: 6, spd: 6, brains: 5, trainedMult: 0.04 },
-    rookie: { hp: 48, mp: 26, atk: 14, def: 13, spd: 13, brains: 10, trainedMult: 0.08 },
-    champion: { hp: 130, mp: 60, atk: 34, def: 30, spd: 30, brains: 24, trainedMult: 0.12 },
-    ultimate: { hp: 260, mp: 110, atk: 64, def: 56, spd: 54, brains: 46, trainedMult: 0.18 },
-    mega: { hp: 520, mp: 200, atk: 125, def: 110, spd: 95, brains: 88, trainedMult: 0.28 },
+    egg: { hp: 0, mp: 0, atk: 0, def: 0, spd: 0, brains: 0, totalPct: 0 },
+    fresh: { hp: 10, mp: 6, atk: 3, def: 3, spd: 3, brains: 2, totalPct: 0.03 },
+    'in-training': { hp: 20, mp: 12, atk: 6, def: 6, spd: 6, brains: 5, totalPct: 0.05 },
+    rookie: { hp: 48, mp: 26, atk: 14, def: 13, spd: 13, brains: 10, totalPct: 0.08 },
+    champion: { hp: 130, mp: 60, atk: 34, def: 30, spd: 30, brains: 24, totalPct: 0.12 },
+    ultimate: { hp: 260, mp: 110, atk: 64, def: 56, spd: 54, brains: 46, totalPct: 0.16 },
+    mega: { hp: 520, mp: 200, atk: 125, def: 110, spd: 95, brains: 88, totalPct: 0.22 },
   };
   const evoBonus = EVOLUTION_STAGE_BONUS[target.stage] || EVOLUTION_STAGE_BONUS.fresh;
-  const trainedFactor = 1 + evoBonus.trainedMult;
+  const totalFactor = 1 + evoBonus.totalPct;
 
   const nextBattleStats = {
-    maxHp: targetBase.maxHp + Math.round(trainedBonus.maxHp * trainedFactor) + evoBonus.hp,
-    maxMp: targetBase.maxMp + Math.round(trainedBonus.maxMp * trainedFactor) + evoBonus.mp,
-    offense: targetBase.offense + Math.round(trainedBonus.offense * trainedFactor) + evoBonus.atk,
-    defense: targetBase.defense + Math.round(trainedBonus.defense * trainedFactor) + evoBonus.def,
-    speed: targetBase.speed + Math.round(trainedBonus.speed * trainedFactor) + evoBonus.spd,
-    brains: targetBase.brains + Math.round(trainedBonus.brains * trainedFactor) + evoBonus.brains,
+    maxHp: Math.round(Math.max(prevEffective.maxHp, targetBase.maxHp + trainedBonus.maxHp) * totalFactor) + evoBonus.hp,
+    maxMp: Math.round(Math.max(prevEffective.maxMp, targetBase.maxMp + trainedBonus.maxMp) * totalFactor) + evoBonus.mp,
+    offense: Math.round(Math.max(prevEffective.offense, targetBase.offense + trainedBonus.offense) * totalFactor) + evoBonus.atk,
+    defense: Math.round(Math.max(prevEffective.defense, targetBase.defense + trainedBonus.defense) * totalFactor) + evoBonus.def,
+    speed: Math.round(Math.max(prevEffective.speed, targetBase.speed + trainedBonus.speed) * totalFactor) + evoBonus.spd,
+    brains: Math.round(Math.max(prevEffective.brains, targetBase.brains + trainedBonus.brains) * totalFactor) + evoBonus.brains,
   };
 
   const maxHpGain = Math.max(0, nextBattleStats.maxHp - prevEffective.maxHp);

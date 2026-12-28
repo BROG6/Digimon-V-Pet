@@ -81,7 +81,7 @@ interface StatsModalProps {
   onOpenColosseum?: () => void;
   onOpenDigidex?: () => void;
   onOpenTamerRank?: () => void;
-  onOpenMasteryChips?: (tab?: 'chips' | 'lab' | 'mods' | 'crest' | 'mastery') => void;
+  onOpenMasteryChips?: (tab?: 'chips' | 'lab' | 'mods' | 'crest') => void;
   onEquipSpecialItem?: (itemId: SpecialItemId | null) => void;
   onTemperSpecialItem?: (itemId: SpecialItemId) => void;
   onToggleEquipAttack?: (moveId: string) => void;
@@ -462,13 +462,13 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                {onOpenMasteryChips && (
+                {onOpenTamerRank && (
                   <button
                     type="button"
                     onClick={() => {
                       sound.playButton();
                       onClose();
-                      onOpenMasteryChips('mastery');
+                      onOpenTamerRank();
                     }}
                     className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-cyan-400/40 text-cyan-300 font-pixel text-[9px] cursor-pointer shrink-0"
                   >

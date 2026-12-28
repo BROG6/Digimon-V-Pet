@@ -5014,13 +5014,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
                 } else if (modeId === 'adventure' && onOpenAdventure) {
                   onOpenAdventure();
                 } else if (modeId === 'spire' && onOpenSpire) {
-                  onClose();
                   onOpenSpire();
                 } else if (modeId === 'grandPrix' && onOpenGrandPrix) {
-                  onClose();
                   onOpenGrandPrix();
                 } else if (modeId === 'trials' && onOpenTrials) {
-                  onClose();
                   onOpenTrials();
                 }
               }}

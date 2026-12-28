@@ -59,7 +59,7 @@ export interface WarpDigivolvePlan {
  * - Low bond (<80): locked
  * - Bond >=80 & bar >=35%: +1 stage along default line
  * - Bond >=200 & bar >=65%: +2 stages along default line
- * - Very high bond (>=350) & bar >=90%: Full Warp all the way to Mega!
+ * - Very high bond (>=350) & full bar (100%): Full Warp all the way to Mega!
  */
 export function computeWarpDigivolvePlan(
   currentSpeciesId: string,
@@ -104,7 +104,7 @@ export function computeWarpDigivolvePlan(
   }
 
   let stepsUp = 0;
-  if (bondScore >= WARP_MEGA_BOND && barPct >= 85) {
+  if (bondScore >= WARP_MEGA_BOND && barPct >= 100) {
     stepsUp = chain.length; // All the way to Mega (end of default line)
   } else if (bondScore >= WARP_PLUS2_BOND && barPct >= 60) {
     stepsUp = Math.min(2, chain.length);

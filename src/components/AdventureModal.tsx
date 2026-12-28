@@ -2735,7 +2735,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/95 android-safe-modal"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/95 android-safe-modal"
         >
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}

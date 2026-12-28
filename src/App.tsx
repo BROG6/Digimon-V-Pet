@@ -834,6 +834,7 @@ export default function App() {
   const prevOpenIdsRef = useRef<string[]>(openScreenIds);
   const backStackRef = useRef<string[]>([]);
   const isRestoringBackRef = useRef<boolean>(false);
+  const colosseumSubTimerRef = useRef<number | null>(null);
 
   const screenSettersRef = useRef<Record<string, React.Dispatch<React.SetStateAction<boolean>>>>({
     extras: setIsExtrasOpen,
@@ -907,7 +908,53 @@ export default function App() {
     }
   }, [openScreenIdsKey]);
 
+  const openColosseumSubMode = useCallback(
+    (target: 'adventure' | 'spire' | 'grandPrix' | 'trials') => {
+      if (colosseumSubTimerRef.current !== null) {
+        window.clearTimeout(colosseumSubTimerRef.current);
+        colosseumSubTimerRef.current = null;
+      }
+      const fromColosseum = openScreenIdsRef.current.includes('colosseum');
+      if (fromColosseum) {
+        if (backStackRef.current[backStackRef.current.length - 1] !== 'colosseum') {
+          backStackRef.current.push('colosseum');
+          if (backStackRef.current.length > 12) {
+            backStackRef.current = backStackRef.current.slice(-12);
+          }
+        }
+      }
+      if (target === 'adventure') {
+        setIsAdventureOpen(true);
+      } else if (target === 'spire') {
+        setIsSpireOpen(true);
+      } else if (target === 'grandPrix') {
+        setIsGrandPrixOpen(true);
+      } else if (target === 'trials') {
+        setIsTrialsOpen(true);
+      }
+      if (fromColosseum) {
+        colosseumSubTimerRef.current = window.setTimeout(() => {
+          colosseumSubTimerRef.current = null;
+          setIsColosseumOpen(false);
+        }, 260);
+      }
+    },
+    []
+  );
+
   const handleModalBack = useCallback((closeCurrent?: () => void) => {
+    // If a Colosseum -> sub-mode handoff timer is still pending, cancel it so
+    // Colosseum stays open underneath instead of vanishing after Back.
+    if (colosseumSubTimerRef.current !== null) {
+      window.clearTimeout(colosseumSubTimerRef.current);
+      colosseumSubTimerRef.current = null;
+      if (
+        openScreenIdsRef.current.includes('colosseum') &&
+        backStackRef.current[backStackRef.current.length - 1] === 'colosseum'
+      ) {
+        backStackRef.current.pop();
+      }
+    }
     // If another modal is already open underneath, just close the topmost one.
     if (openScreenIdsRef.current.length > 1) {
       closeCurrent?.();
@@ -2646,8 +2693,7 @@ export default function App() {
         .catch(() => {});
     }
     if (target === 'adventure') {
-      setIsAdventureOpen(true);
-      window.setTimeout(() => setIsColosseumOpen(false), 160);
+      openColosseumSubMode('adventure');
     } else {
       setIsColosseumOpen(true);
     }
@@ -8905,18 +8951,9 @@ export default function App() {
         onSelectAssistPartner={handleSelectAssistPartner}
         onRaidComplete={handleRaidComplete}
         onOpenMemoryCard={handleOpenMemoryCard}
-        onOpenSpire={() => {
-          setIsSpireOpen(true);
-          window.setTimeout(() => setIsColosseumOpen(false), 160);
-        }}
-        onOpenGrandPrix={() => {
-          setIsGrandPrixOpen(true);
-          window.setTimeout(() => setIsColosseumOpen(false), 160);
-        }}
-        onOpenTrials={() => {
-          setIsTrialsOpen(true);
-          window.setTimeout(() => setIsColosseumOpen(false), 160);
-        }}
+        onOpenSpire={() => openColosseumSubMode('spire')}
+        onOpenGrandPrix={() => openColosseumSubMode('grandPrix')}
+        onOpenTrials={() => openColosseumSubMode('trials')}
         initialSparLegendId={pendingSparLegendId}
         onConsumeInitialSparLegend={() => setPendingSparLegendId(null)}
         initialOutbreakMode={pendingOutbreakBattle}

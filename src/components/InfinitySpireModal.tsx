@@ -1064,7 +1064,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950 p-3 sm:p-4 overflow-y-auto">
       <div className="w-full max-w-3xl bg-slate-900 border border-purple-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[94vh] overflow-y-auto space-y-4">
         <div className="flex items-start justify-between gap-2.5">
           <button

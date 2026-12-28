@@ -2731,11 +2731,11 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
       {isOpen && (
         <motion.div
           key="adventure-modal-backdrop"
-          initial={{ opacity: 0 }}
+          initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/95 android-safe-modal"
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950 android-safe-modal"
         >
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}

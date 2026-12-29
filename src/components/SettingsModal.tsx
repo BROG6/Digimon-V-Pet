@@ -651,6 +651,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     );
                   })}
                 </div>
+                {onPinSceneJukebox && pet && (() => {
+                  const activeScene = getActiveLcdThemeSpec(pet);
+                  const pinned = sceneJukeboxPins?.[activeScene.id] ?? '';
+                  return (
+                    <div className="space-y-1.5 pt-2 border-t border-indigo-500/20">
+                      <div className="text-[11px] font-chakra font-bold text-slate-300">
+                        Pin Track to {activeScene.name}
+                      </div>
+                      <select
+                        value={pinned || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          onPinSceneJukebox(activeScene.id, val ? (val as JukeboxTrackId) : null);
+                          sound.playButton();
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-chakra text-slate-100 focus:outline-none focus:border-cyan-400"
+                      >
+                        <option value="">No pinned track</option>
+                        {JUKEBOX_TRACKS.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </section>
@@ -975,10 +1002,84 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              {onSelectBezelVariant && (
-                <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-                  <div className="flex items-center justify-between text-[11px] font-chakra font-bold text-slate-300">
-                    <span>Digivice Bezel Frame</span>
+              {styleSubTab === 'shells' && (onSelectBezelVariant || (screenPrefs && onChangeScreenPrefs)) && (
+                <div className="space-y-3 pt-2 border-t border-slate-800/80">
+                  {onSelectBezelVariant && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-chakra font-bold text-slate-300">
+                        Digivice Bezel Frame
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {BEZEL_VARIANT_SPECS.map((bz) => {
+                          const active = bezelVariant === bz.id;
+                          return (
+                            <button
+                              key={bz.id}
+                              type="button"
+                              onClick={() => {
+                                sound.playButton();
+                                onSelectBezelVariant(bz.id);
+                              }}
+                              className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                                active
+                                  ? 'bg-slate-800 border-cyan-400 text-white'
+                                  : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-300'
+                              }`}
+                            >
+                              <div className="text-[10.5px] font-chakra font-bold flex items-center justify-between gap-1">
+                                <span className="truncate">{bz.name}</span>
+                                {active && <Check className="w-3 h-3 text-cyan-300 shrink-0" />}
+                              </div>
+                              <div className="text-[9px] font-chakra text-slate-400 leading-tight mt-0.5">
+                                {bz.description}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {screenPrefs && onChangeScreenPrefs && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-chakra font-bold text-slate-300">
+                        Shell Finish / Patina
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: 'glossy', label: 'Glossy' },
+                            { id: 'scratched', label: 'Scratched' },
+                            { id: 'brushed', label: 'Brushed Metal' },
+                            { id: 'clear-smoke', label: 'Clear Smoke' },
+                          ] as Array<{ id: ShellFinishMode; label: string }>
+                        ).map((fin) => (
+                          <button
+                            key={fin.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              onChangeScreenPrefs({ ...screenPrefs, shellFinish: fin.id });
+                            }}
+                            className={`px-2.5 py-1 rounded-lg border text-[10px] font-chakra font-bold cursor-pointer ${
+                              screenPrefs.shellFinish === fin.id
+                                ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {fin.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {styleSubTab === 'lcd' && (onToggleLcdAmbience || (screenPrefs && onChangeScreenPrefs)) && (
+                <div className="space-y-2.5 pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-chakra font-bold text-slate-300">
+                    <span>LCD Screen Effects &amp; Season</span>
                     {onToggleLcdAmbience && (
                       <button
                         type="button"
@@ -986,7 +1087,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           sound.playButton();
                           onToggleLcdAmbience();
                         }}
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                        className={`px-2 py-0.5 rounded-lg border text-[10px] font-chakra font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                           lcdAmbienceEnabled
                             ? 'bg-emerald-900/60 border-emerald-400/70 text-emerald-200'
                             : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
@@ -998,165 +1099,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {BEZEL_VARIANT_SPECS.map((bz) => {
-                      const active = bezelVariant === bz.id;
-                      return (
-                        <button
-                          key={bz.id}
-                          type="button"
-                          onClick={() => {
-                            sound.playButton();
-                            onSelectBezelVariant(bz.id);
-                          }}
-                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                            active
-                              ? 'bg-slate-800 border-cyan-400 text-white'
-                              : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-300'
-                          }`}
-                        >
-                          <div className="text-[10.5px] font-chakra font-bold flex items-center justify-between gap-1">
-                            <span className="truncate">{bz.name}</span>
-                            {active && <Check className="w-3 h-3 text-cyan-300 shrink-0" />}
-                          </div>
-                          <div className="text-[9px] font-chakra text-slate-400 leading-tight mt-0.5">
-                            {bz.description}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {screenPrefs && onChangeScreenPrefs && (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        {[
+                          { key: 'lcdGrid' as const, label: 'Pixel Grid' },
+                          { key: 'warmBacklight' as const, label: 'Warm Light' },
+                          { key: 'clockMode' as const, label: 'Clock Mode' },
+                          { key: 'lcdGhosting' as const, label: 'Ghosting' },
+                          { key: 'bootChime' as const, label: 'Boot Chime' },
+                        ].map((opt) => {
+                          const active = screenPrefs[opt.key];
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={() => {
+                                sound.playButton();
+                                onChangeScreenPrefs({ ...screenPrefs, [opt.key]: !active });
+                              }}
+                              className={`py-1.5 px-2 rounded-lg border text-[10px] font-chakra font-bold cursor-pointer transition-colors ${
+                                active
+                                  ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+                                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {opt.label} {active ? 'ON' : 'OFF'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(['auto', 'none', 'spring', 'summer', 'autumn', 'winter'] as SeasonalOverlayMode[]).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              onChangeScreenPrefs({ ...screenPrefs, seasonalOverlay: mode });
+                            }}
+                            className={`px-2 py-0.5 rounded-lg border text-[10px] font-chakra font-bold capitalize cursor-pointer ${
+                              screenPrefs.seasonalOverlay === mode
+                                ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {mode}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
-
-              {screenPrefs && onChangeScreenPrefs && (
-                <div className="space-y-2 pt-2 border-t border-slate-800/80">
-                  <div className="text-[11px] font-chakra font-bold text-slate-300">
-                    Handheld Screen Modes &amp; Seasonal Overlay
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {[
-                      { key: 'lcdGrid' as const, label: 'Pixel Grid' },
-                      { key: 'warmBacklight' as const, label: 'Warm Light' },
-                      { key: 'clockMode' as const, label: 'Clock Mode' },
-                      { key: 'lcdGhosting' as const, label: 'Ghosting' },
-                      { key: 'bootChime' as const, label: 'Boot Chime' },
-                    ].map((opt) => {
-                      const active = screenPrefs[opt.key];
-                      return (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          onClick={() => {
-                            sound.playButton();
-                            onChangeScreenPrefs({ ...screenPrefs, [opt.key]: !active });
-                          }}
-                          className={`py-1.5 px-2 rounded-lg border text-[10px] font-chakra font-bold cursor-pointer transition-colors ${
-                            active
-                              ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                              : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          {opt.label} {active ? 'ON' : 'OFF'}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-[10.5px] font-chakra font-bold text-slate-300">
-                      Shell Finish / Patina
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {(
-                        [
-                          { id: 'glossy', label: 'Glossy' },
-                          { id: 'scratched', label: 'Scratched' },
-                          { id: 'brushed', label: 'Brushed Metal' },
-                          { id: 'clear-smoke', label: 'Clear Smoke' },
-                        ] as Array<{ id: ShellFinishMode; label: string }>
-                      ).map((fin) => (
-                        <button
-                          key={fin.id}
-                          type="button"
-                          onClick={() => {
-                            sound.playButton();
-                            onChangeScreenPrefs({ ...screenPrefs, shellFinish: fin.id });
-                          }}
-                          className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold cursor-pointer ${
-                            screenPrefs.shellFinish === fin.id
-                              ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {fin.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {(['auto', 'none', 'spring', 'summer', 'autumn', 'winter'] as SeasonalOverlayMode[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          sound.playButton();
-                          onChangeScreenPrefs({ ...screenPrefs, seasonalOverlay: mode });
-                        }}
-                        className={`px-2 py-0.5 rounded-full border text-[10px] font-chakra font-bold capitalize cursor-pointer ${
-                          screenPrefs.seasonalOverlay === mode
-                            ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="rounded-lg bg-slate-950/75 border border-slate-800 p-2.5 space-y-1 text-[10.5px] font-chakra text-slate-300">
-                    <div className="font-bold text-cyan-300">Computer Controls (Main Digivice)</div>
-                    <div>
-                      <span className="text-white font-bold">Button A (Select):</span> Z, →, or ↓
-                    </div>
-                    <div>
-                      <span className="text-white font-bold">Button B (Confirm):</span> X, Enter, or Space (hold briefly to peek Bond &amp; Evolution)
-                    </div>
-                    <div>
-                      <span className="text-white font-bold">Button C (Cancel):</span> C, Esc, or Backspace
-                    </div>
-                    <div className="text-amber-300/90">
-                      Secret combo: Press <span className="font-bold">A + C</span> together (Z + C) to quickly toggle mute.
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {onPinSceneJukebox && pet && (() => {
-                const activeScene = getActiveLcdThemeSpec(pet);
-                const pinned = sceneJukeboxPins?.[activeScene.id] ?? '';
-                return (
-                  <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
-                    <div className="text-[11px] font-chakra font-bold text-slate-300">
-                      Pin Jukebox Track to {activeScene.name}
-                    </div>
-                    <select
-                      value={pinned || ''}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        onPinSceneJukebox(activeScene.id, val ? (val as JukeboxTrackId) : null);
-                        sound.playButton();
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-chakra text-slate-100 focus:outline-none focus:border-cyan-400"
-                    >
-                      <option value="">No pinned track</option>
-                      {JUKEBOX_TRACKS.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                );
-              })()}
 
               {styleSubTab === 'lcd' && onSelectLcdTheme && (() => {
                 const classicThemes = LCD_THEME_SPECS.filter((l) => l.category === 'classic');
@@ -1703,6 +1698,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {hasUpdateAvailable ? 'NEW' : 'OPEN'}
               </span>
             </button>
+
+            {/* Keyboard Shortcuts Reference */}
+            <div className="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-1 text-[11px] font-chakra text-slate-300">
+              <div className="font-bold text-cyan-300">Computer Controls (Main Digivice)</div>
+              <div>
+                <span className="text-white font-bold">Button A (Select):</span> Z, →, or ↓
+              </div>
+              <div>
+                <span className="text-white font-bold">Button B (Confirm):</span> X, Enter, or Space (hold to peek Bond &amp; Evolution)
+              </div>
+              <div>
+                <span className="text-white font-bold">Button C (Cancel):</span> C, Esc, or Backspace ·{' '}
+                <span className="text-amber-300/90 font-semibold">Z + C toggles mute</span>
+              </div>
+            </div>
           </section>
           )}
         </div>

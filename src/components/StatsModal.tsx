@@ -470,22 +470,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       onClose();
                       onOpenTamerRank();
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-cyan-400/40 text-cyan-300 font-pixel text-[9px] cursor-pointer shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-amber-400/45 text-amber-300 font-pixel text-[9px] cursor-pointer shrink-0 whitespace-nowrap"
                   >
-                    TITLES »
-                  </button>
-                )}
-                {onOpenTamerRank && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playButton();
-                      onClose();
-                      onOpenTamerRank();
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-amber-400/40 text-amber-300 font-pixel text-[9px] cursor-pointer shrink-0"
-                  >
-                    VIEW RANKS »
+                    RANKS &amp; TITLES »
                   </button>
                 )}
               </div>

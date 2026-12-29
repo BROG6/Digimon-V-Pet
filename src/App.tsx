@@ -8421,101 +8421,96 @@ export default function App() {
                 {(moreSheetCategory === 'all' || moreSheetCategory === 'battle') && (
                   <section className="space-y-2">
                     <h4 className="px-1 font-pixel text-[9px] tracking-wider text-emerald-300/90 uppercase flex items-center justify-between">
-                      <span>Training Mini-Games &amp; Farm</span>
+                      <span>Arcade &amp; Farm</span>
                       <span className="text-[10px] font-chakra font-normal text-slate-500 normal-case">
-                        Drills · Runs · Farm
+                        7 Mini-Games · Expeditions
                       </span>
                     </h4>
-                    <div className="grid grid-cols-2 gap-2 text-xs font-chakra font-bold">
-                      <button
-                        onClick={() => {
-                          setIsMoreSheetOpen(false);
-                          handleOpenFoodGame();
-                        }}
-                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
-                      >
-                        <PixelMeatIcon className="w-5 h-5 shrink-0" />
-                        <span className="truncate">MEAT CATCH</span>
-                      </button>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 text-[11px] font-chakra font-bold">
+                      {[
+                        {
+                          label: 'Meat Catch',
+                          reward: '+Hunger',
+                          borderCls: 'border-amber-500/40 hover:bg-amber-950/60 text-amber-300',
+                          icon: <PixelMeatIcon className="w-5 h-5 shrink-0" />,
+                          onClick: handleOpenFoodGame,
+                        },
+                        {
+                          label: 'Sparring',
+                          reward: '+OFF',
+                          borderCls: 'border-cyan-500/40 hover:bg-cyan-950/60 text-cyan-300',
+                          icon: <Dumbbell className="w-4.5 h-4.5 text-cyan-400 shrink-0" />,
+                          onClick: handleOpenSparringGame,
+                        },
+                        {
+                          label: 'Data Dash',
+                          reward: '+SPD',
+                          borderCls: 'border-sky-500/40 hover:bg-sky-950/60 text-sky-300',
+                          icon: <Sparkles className="w-4.5 h-4.5 text-sky-400 shrink-0" />,
+                          onClick: handleOpenDataDash,
+                        },
+                        {
+                          label: 'Rhythm',
+                          reward: '+BRN',
+                          borderCls: 'border-fuchsia-500/40 hover:bg-fuchsia-950/60 text-fuchsia-300',
+                          icon: <Radio className="w-4.5 h-4.5 text-fuchsia-400 shrink-0" />,
+                          onClick: handleOpenRhythmBlitz,
+                        },
+                        {
+                          label: 'Firewall',
+                          reward: '+DEF',
+                          borderCls: 'border-rose-500/40 hover:bg-rose-950/60 text-rose-300',
+                          icon: <ShieldAlert className="w-4.5 h-4.5 text-rose-400 shrink-0" />,
+                          onClick: handleOpenFirewallBreaker,
+                        },
+                        {
+                          label: 'Fishing',
+                          reward: '+Fish',
+                          borderCls: 'border-cyan-500/40 hover:bg-cyan-950/60 text-cyan-300',
+                          icon: <Anchor className="w-4.5 h-4.5 text-cyan-400 shrink-0" />,
+                          onClick: handleOpenFishingGame,
+                        },
+                        {
+                          label: 'Ruins Dig',
+                          reward: '+Shards',
+                          borderCls: 'border-amber-500/40 hover:bg-amber-950/60 text-amber-300',
+                          icon: <Radar className="w-4.5 h-4.5 text-amber-400 shrink-0" />,
+                          onClick: handleOpenExcavation,
+                        },
+                      ].map((game) => (
+                        <button
+                          key={game.label}
+                          type="button"
+                          onClick={() => {
+                            setIsMoreSheetOpen(false);
+                            game.onClick();
+                          }}
+                          className={`p-2 min-h-[60px] bg-slate-800/90 border rounded-xl flex flex-col items-center justify-center gap-0.5 text-center transition-colors active:scale-95 cursor-pointer ${game.borderCls}`}
+                        >
+                          {game.icon}
+                          <span className="leading-tight truncate w-full">{game.label}</span>
+                          <span className="text-[9px] font-normal text-slate-400 leading-none">
+                            {game.reward}
+                          </span>
+                        </button>
+                      ))}
 
                       <button
-                        onClick={() => {
-                          setIsMoreSheetOpen(false);
-                          handleOpenSparringGame();
-                        }}
-                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
-                      >
-                        <Dumbbell className="w-5 h-5 text-cyan-400 shrink-0" />
-                        <span className="truncate">REFLEX SPARRING</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setIsMoreSheetOpen(false);
-                          handleOpenDataDash();
-                        }}
-                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-sky-950/60 border border-sky-500/40 rounded-2xl flex items-center gap-2.5 text-sky-300 cursor-pointer"
-                      >
-                        <Sparkles className="w-5 h-5 text-sky-400 shrink-0" />
-                        <span className="truncate">DATA DASH</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setIsMoreSheetOpen(false);
-                          handleOpenRhythmBlitz();
-                        }}
-                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-fuchsia-950/60 border border-fuchsia-500/40 rounded-2xl flex items-center gap-2.5 text-fuchsia-300 cursor-pointer"
-                      >
-                        <Radio className="w-5 h-5 text-fuchsia-400 shrink-0" />
-                        <span className="truncate">RHYTHM BLITZ</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setIsMoreSheetOpen(false);
-                          handleOpenFirewallBreaker();
-                        }}
-                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-rose-950/60 border border-rose-500/40 rounded-2xl flex items-center gap-2.5 text-rose-300 cursor-pointer"
-                      >
-                        <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
-                        <span className="truncate">FIREWALL</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setIsMoreSheetOpen(false);
-                          handleOpenFishingGame();
-                        }}
-                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-300 cursor-pointer"
-                      >
-                        <Anchor className="w-5 h-5 text-cyan-400 shrink-0" />
-                        <span className="truncate">LAKE FISHING</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setIsMoreSheetOpen(false);
-                          handleOpenExcavation();
-                        }}
-                        className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
-                      >
-                        <Radar className="w-5 h-5 text-amber-400 shrink-0" />
-                        <span className="truncate">ANCIENT RUINS EXCAVATION</span>
-                      </button>
-
-                      <button
+                        type="button"
                         onClick={() => {
                           sound.playButton();
                           setIsMoreSheetOpen(false);
                           setIsDigiFarmOpen(true);
                         }}
-                        className="col-span-2 relative p-3 min-h-[48px] bg-slate-800 hover:bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center gap-2.5 text-emerald-300 cursor-pointer"
+                        className="relative col-span-2 sm:col-span-1 p-2 min-h-[60px] bg-emerald-950/55 hover:bg-emerald-900/65 border border-emerald-500/50 rounded-xl flex flex-col items-center justify-center gap-0.5 text-emerald-200 transition-colors active:scale-95 cursor-pointer"
                       >
-                        <Sprout className="w-5 h-5 text-emerald-400 shrink-0" />
-                        <span className="truncate">DIGI-FARM</span>
+                        <Sprout className="w-4.5 h-4.5 text-emerald-400 shrink-0" />
+                        <span className="leading-tight">Digi-Farm</span>
+                        <span className="text-[9px] font-normal text-emerald-300/80 leading-none">
+                          {readyFarmCount > 0 ? `${readyFarmCount} ready` : 'Expeditions'}
+                        </span>
                         {readyFarmCount > 0 && (
-                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-emerald-400 text-slate-950 font-pixel text-[8px] font-bold">
+                          <span className="absolute top-1 right-1 px-1 py-0.5 rounded bg-emerald-400 text-slate-950 font-pixel text-[7px] leading-none font-bold">
                             {readyFarmCount}
                           </span>
                         )}
@@ -8617,24 +8612,35 @@ export default function App() {
                         onClick={() => {
                           sound.playButton();
                           setIsMoreSheetOpen(false);
+                          setIsExtrasOpen(true);
+                        }}
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-indigo-950/60 border border-indigo-500/40 rounded-2xl flex items-center gap-2.5 text-indigo-300 cursor-pointer"
+                      >
+                        <Sparkles className="w-5 h-5 text-indigo-400 shrink-0" />
+                        <span className="truncate">FIELD KIT</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          sound.playButton();
+                          setIsMoreSheetOpen(false);
                           setIsTamerRankOpen(true);
                         }}
-                        className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-yellow-950/60 border border-yellow-500/40 rounded-2xl flex items-center justify-between gap-2.5 text-yellow-300 cursor-pointer"
+                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-yellow-950/60 border border-yellow-500/40 rounded-2xl flex items-center justify-between gap-2 text-yellow-300 cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
                           <Award className="w-5 h-5 text-yellow-400 shrink-0" />
-                          <span className="truncate">TAMER RANK &amp; TROPHIES</span>
+                          <span className="truncate">RANK &amp; TROPHIES</span>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {readyMasteryCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
-                              {readyMasteryCount}
-                            </span>
-                          )}
-                          <span className="font-pixel text-[9px] text-yellow-200/80">
-                            Rank {tamerRank.rank}
+                        {readyMasteryCount > 0 ? (
+                          <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold shrink-0">
+                            {readyMasteryCount}
                           </span>
-                        </div>
+                        ) : (
+                          <span className="font-pixel text-[8px] text-yellow-200/80 shrink-0">
+                            R{tamerRank.rank}
+                          </span>
+                        )}
                       </button>
                     </div>
                   </section>
@@ -8790,67 +8796,13 @@ export default function App() {
                       <button
                         onClick={() => {
                           sound.playButton();
-                          handleCycleDayNight();
-                        }}
-                        className={`p-3 min-h-[48px] border rounded-2xl flex items-center gap-2.5 cursor-pointer transition-colors ${
-                          isNightMode
-                            ? 'bg-indigo-950/75 hover:bg-indigo-900/80 border-indigo-500/50 text-indigo-200'
-                            : 'bg-slate-800 hover:bg-amber-950/40 border-amber-500/40 text-amber-200'
-                        }`}
-                      >
-                        {isNightMode ? (
-                          <Moon className="w-5 h-5 text-indigo-300 shrink-0" />
-                        ) : (
-                          <Sun className="w-5 h-5 text-amber-300 shrink-0" />
-                        )}
-                        <span className="truncate text-xs">
-                          {dayNightPref === 'auto'
-                            ? `CYCLE: AUTO (${isNightMode ? 'NIGHT' : 'DAY'})`
-                            : dayNightPref === 'night'
-                            ? 'CYCLE: NIGHT MODE'
-                            : 'CYCLE: DAY MODE'}
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          sound.playButton();
-                          setIsMoreSheetOpen(false);
-                          setIsOledBlackoutOpen(true);
-                        }}
-                        className="p-3 min-h-[48px] bg-black hover:bg-zinc-950 border border-zinc-700 rounded-2xl flex items-center gap-2.5 text-zinc-200 cursor-pointer transition-colors"
-                      >
-                        <EyeOff className="w-5 h-5 text-zinc-400 shrink-0" />
-                        <span className="truncate text-xs">OLED BLACK SCREEN</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          sound.playButton();
                           setIsMoreSheetOpen(false);
                           setIsSettingsOpen(true);
                         }}
                         className="p-3 min-h-[48px] bg-slate-800 hover:bg-cyan-950/60 border border-cyan-500/40 rounded-2xl flex items-center gap-2.5 text-cyan-200 cursor-pointer"
                       >
                         <Settings className="w-5 h-5 text-cyan-400 shrink-0" />
-                        <span className="truncate">SETTINGS &amp; SFX</span>
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          sound.playButton();
-                          setIsMoreSheetOpen(false);
-                          setIsUpdateModalOpen(true);
-                        }}
-                        className="p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
-                      >
-                        <Download className="w-5 h-5 text-amber-400 shrink-0" />
-                        <span className="truncate">AUTO UPDATER</span>
-                        {Capacitor.isNativePlatform() && hasUpdateAvailable && (
-                          <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
-                            UPDATE
-                          </span>
-                        )}
+                        <span className="truncate">SETTINGS &amp; STYLE</span>
                       </button>
 
                       <button
@@ -8864,6 +8816,25 @@ export default function App() {
                         <RotateCcw className="w-5 h-5 text-rose-400 shrink-0" />
                         <span className="truncate">RESET / HATCH</span>
                       </button>
+
+                      {Capacitor.isNativePlatform() && (
+                        <button
+                          onClick={() => {
+                            sound.playButton();
+                            setIsMoreSheetOpen(false);
+                            setIsUpdateModalOpen(true);
+                          }}
+                          className="col-span-2 p-3 min-h-[48px] bg-slate-800 hover:bg-amber-950/60 border border-amber-500/40 rounded-2xl flex items-center gap-2.5 text-amber-300 cursor-pointer"
+                        >
+                          <Download className="w-5 h-5 text-amber-400 shrink-0" />
+                          <span className="truncate">APP UPDATES</span>
+                          {hasUpdateAvailable && (
+                            <span className="ml-auto px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold">
+                              UPDATE
+                            </span>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </section>
                 )}
@@ -9579,6 +9550,7 @@ export default function App() {
         pedometerBusy={pedometerBusy}
         pedometerStatus={pedometerStatus}
         onTogglePedometer={handleTogglePedometer}
+        onOpenTamerRank={() => setIsTamerRankOpen(true)}
       />
 
       <SoundTestModal

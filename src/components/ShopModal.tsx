@@ -69,6 +69,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onBuyBlackMarket,
 }) => {
   const goBack = useModalBack();
+  const [shopTab, setShopTab] = useState<'deals' | 'food' | 'care' | 'gear'>('deals');
   const [capsuleState, setCapsuleState] = useState<'idle' | 'shaking' | 'revealed'>('idle');
   const [lastCapsuleReward, setLastCapsuleReward] = useState<CapsuleRewardResult | null>(null);
   const capsuleTimerRef = useRef<number | null>(null);
@@ -362,15 +363,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   OWNED: x{(item as { ownedStock: number }).ownedStock}
                 </span>
               )}
-              {item.minTamerRank > 1 && (
+              {item.minTamerRank > 1 && isRankUnlocked && (
                 <span
-                  className={`font-pixel text-[8px] px-1.5 py-0.5 rounded border inline-flex items-center gap-1 ${
-                    isRankUnlocked
-                      ? `${rankTier.bgClass} ${rankTier.borderClass} ${rankTier.accentClass}`
-                      : 'bg-slate-900 border-slate-700 text-slate-400'
-                  }`}
+                  className={`font-pixel text-[8px] px-1.5 py-0.5 rounded border inline-flex items-center gap-1 ${rankTier.bgClass} ${rankTier.borderClass} ${rankTier.accentClass}`}
                 >
-                  {!isRankUnlocked && <Lock className="w-2.5 h-2.5" />}
                   <span>RANK {item.minTamerRank}</span>
                 </span>
               )}
@@ -529,9 +525,52 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
         </div>
 
+        {/* Bazaar Aisle Tabs */}
+        <div
+          role="tablist"
+          aria-label="Shop aisles"
+          className="grid grid-cols-4 gap-1 p-1 mt-2 rounded-xl bg-slate-950 border border-slate-800 shrink-0"
+        >
+          {(
+            [
+              { id: 'deals', label: 'Deals' },
+              { id: 'food', label: 'Food' },
+              { id: 'care', label: 'Care' },
+              { id: 'gear', label: 'Rank & Chips' },
+            ] as const
+          ).map((aisle) => {
+            const active = shopTab === aisle.id;
+            return (
+              <button
+                key={aisle.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  sound.playButton();
+                  setShopTab(aisle.id);
+                }}
+                className={`min-h-[36px] px-1.5 py-1 rounded-lg font-chakra font-bold text-[11px] sm:text-xs transition-colors cursor-pointer whitespace-nowrap truncate ${
+                  active
+                    ? aisle.id === 'deals'
+                      ? 'bg-fuchsia-500 text-slate-950'
+                      : aisle.id === 'food'
+                      ? 'bg-amber-400 text-slate-950'
+                      : aisle.id === 'care'
+                      ? 'bg-emerald-400 text-slate-950'
+                      : 'bg-cyan-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-900'
+                }`}
+              >
+                {aisle.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Catalog Items */}
         <div className="overflow-y-auto space-y-4 py-3 pr-1 flex-1">
-          {onOpenMysteryCapsule && (
+          {shopTab === 'deals' && onOpenMysteryCapsule && (
             <div className="p-3.5 rounded-2xl bg-gradient-to-br from-fuchsia-950/60 via-slate-950/90 to-indigo-950/60 border border-fuchsia-500/45 space-y-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -609,7 +648,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
           )}
 
-          {onBuyBlackMarket && (() => {
+          {shopTab === 'deals' && onBuyBlackMarket && (() => {
             const { offers } = getDailyBlackMarketOffers();
             const purchasedIds = getPurchasedBlackMarketOfferIds(pet);
             return (
@@ -676,33 +715,39 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             );
           })()}
 
-          <div className="space-y-2.5">
-            <div className="font-pixel text-[9px] text-amber-300 px-1 pt-1 border-t border-slate-800/80 flex items-center gap-1.5">
-              <span>🍖</span>
-              <span>FOOD</span>
+          {shopTab === 'food' && (
+            <div className="space-y-2.5">
+              <div className="font-pixel text-[9px] text-amber-300 px-1 flex items-center gap-1.5">
+                <span>🍖</span>
+                <span>FOOD</span>
+              </div>
+              {foodItems.map(renderCatalogCard)}
             </div>
-            {foodItems.map(renderCatalogCard)}
-          </div>
+          )}
 
-          <div className="space-y-2.5">
-            <div className="font-pixel text-[9px] text-emerald-300 px-1 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5">
-                <HeartPulse className="w-3.5 h-3.5" />
-                <span>HEALING ITEMS</span>
-              </span>
+          {shopTab === 'care' && (
+            <div className="space-y-2.5">
+              <div className="font-pixel text-[9px] text-emerald-300 px-1 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <HeartPulse className="w-3.5 h-3.5" />
+                  <span>HEALING &amp; RECOVERY</span>
+                </span>
+              </div>
+              {healingCareItems.map(renderCatalogCard)}
             </div>
-            {healingCareItems.map(renderCatalogCard)}
-          </div>
+          )}
 
-          <div className="space-y-2.5">
-            <div className="font-pixel text-[9px] text-amber-300 px-1 pt-2 border-t border-slate-800/80 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>TAMER RANK EXCLUSIVES</span>
+          {shopTab === 'gear' && (
+            <div className="space-y-2.5">
+              <div className="font-pixel text-[9px] text-amber-300 px-1 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>TAMER RANK EXCLUSIVES</span>
+              </div>
+              {rankExclusiveItems.map(renderCatalogCard)}
             </div>
-            {rankExclusiveItems.map(renderCatalogCard)}
-          </div>
+          )}
 
-          {onBuyChip && (
+          {shopTab === 'gear' && onBuyChip && (
             <div className="space-y-2.5">
               <div className="font-pixel text-[9px] text-cyan-300 px-1 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5">

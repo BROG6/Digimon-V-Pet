@@ -57,7 +57,7 @@ import type { PedometerStatus } from '../utils/nativeOverlay';
 type PostcardFrameId = 'classic' | 'gold-crest' | 'cyber-grid' | 'sunset';
 type PostcardStickerId = 'crest' | 'flame' | 'heart' | 'star' | 'digivice';
 
-export type ExtrasTabId = 'map' | 'steps' | 'stamps' | 'snap' | 'diary' | 'trophies';
+export type ExtrasTabId = 'map' | 'steps' | 'stamps' | 'snap' | 'diary';
 
 interface DigiviceExtrasModalProps {
   isOpen: boolean;
@@ -81,6 +81,7 @@ interface DigiviceExtrasModalProps {
   pedometerBusy?: boolean;
   pedometerStatus?: PedometerStatus | null;
   onTogglePedometer?: (nextEnabled: boolean) => void;
+  onOpenTamerRank?: () => void;
 }
 
 export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
@@ -105,6 +106,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
   pedometerBusy = false,
   pedometerStatus = null,
   onTogglePedometer,
+  onOpenTamerRank,
 }) => {
   const goBack = useModalBack();
   const [tab, setTab] = useState<ExtrasTabId>(initialTab);
@@ -399,14 +401,9 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
     { id: 'stamps', label: 'Stamps', icon: <Star className="w-3.5 h-3.5" /> },
     { id: 'snap', label: 'Snap', icon: <Camera className="w-3.5 h-3.5" /> },
     { id: 'diary', label: 'Diary', icon: <BookOpen className="w-3.5 h-3.5" /> },
-    { id: 'trophies', label: 'Trophies', icon: <Trophy className="w-3.5 h-3.5" /> },
   ];
 
   const forecast = getTomorrowForecast();
-  const miniGameMedalsCount = LCD_THEME_SPECS.filter((l) => hasMiniGameMedalForTheme(l, pet)).length;
-  const activeFavs = getSpeciesFavorites(pet.currentSpeciesId);
-  const discoveredFavFood = Boolean(favoritesDiscovery?.foods.includes(pet.currentSpeciesId));
-  const discoveredFavScene = Boolean(favoritesDiscovery?.scenes.includes(pet.currentSpeciesId));
 
   return (
     <AnimatePresence>
@@ -451,7 +448,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
             </div>
 
             {/* Tabs */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-2 bg-slate-950/50 border-b border-slate-800">
+            <div className="grid grid-cols-5 gap-1 p-2 bg-slate-950/50 border-b border-slate-800">
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -949,91 +946,27 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
                 </div>
               )}
 
-              {tab === 'trophies' && (
-                <div className="space-y-3">
-                  <div className="text-xs font-chakra text-slate-300">
-                    Earned ribbons, medals, and favorite discoveries for <span className="text-white font-bold">{partnerName}</span>.
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {[
-                      {
-                        label: 'Mini-Game Medals',
-                        detail: `${miniGameMedalsCount} biome medals earned`,
-                        unlocked: miniGameMedalsCount > 0,
-                      },
-                      {
-                        label: 'Gold Crest Master',
-                        detail: warpMilestones?.goldCrestUnlocked
-                          ? '3+ Mega Warps unlocked!'
-                          : `${warpMilestones?.megaWarps ?? 0}/${WARP_MEGA_BADGE_TARGET} Mega Warps`,
-                        unlocked: Boolean(warpMilestones?.goldCrestUnlocked),
-                      },
-                      {
-                        label: 'Hot Streak Champ',
-                        detail: `${trainingStreakCount} consecutive training days`,
-                        unlocked: trainingStreakCount >= 3,
-                      },
-                      {
-                        label: '7-Day Stamp Star',
-                        detail: `${stampState.stamps}/7 stamps on current card`,
-                        unlocked: stampState.stamps >= 7,
-                      },
-                      {
-                        label: 'Walk-In Rival Champ',
-                        detail: `${battleStreak?.rivalWins ?? 0} rival duel wins`,
-                        unlocked: (battleStreak?.rivalWins ?? 0) >= 1,
-                      },
-                      {
-                        label: 'Win Streak Contender',
-                        detail: `Best ${battleStreak?.bestStreak ?? 0} • ${getWinStreakTitle(battleStreak?.currentStreak ?? 0)}`,
-                        unlocked: (battleStreak?.bestStreak ?? 0) >= 3,
-                      },
-                      {
-                        label: 'Favorite Snack Found',
-                        detail: discoveredFavFood
-                          ? `Loves ${activeFavs.food.toUpperCase()}!`
-                          : 'Try feeding different foods',
-                        unlocked: discoveredFavFood,
-                      },
-                      {
-                        label: 'Favorite Scene Found',
-                        detail: discoveredFavScene
-                          ? `Feels at home in ${LCD_THEME_SPECS.find((l) => l.id === activeFavs.sceneId)?.name || activeFavs.sceneId}`
-                          : 'Travel scenes to discover it',
-                        unlocked: discoveredFavScene,
-                      },
-                    ].map((r) => (
-                      <div
-                        key={r.label}
-                        className={`rounded-xl border p-2.5 flex items-start gap-2.5 ${
-                          r.unlocked
-                            ? 'bg-amber-950/25 border-amber-400/55 text-amber-100'
-                            : 'bg-slate-950/70 border-slate-800 text-slate-400 opacity-75'
-                        }`}
-                      >
-                        <div
-                          className={`p-1.5 rounded-lg border shrink-0 ${
-                            r.unlocked
-                              ? 'bg-amber-400/20 border-amber-400/60 text-amber-300'
-                              : 'bg-slate-900 border-slate-800 text-slate-500'
-                          }`}
-                        >
-                          {r.unlocked ? <Award className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-chakra font-bold text-xs truncate">
-                            {r.label}
-                          </div>
-                          <div className="text-[10.5px] font-chakra text-slate-300 leading-snug">
-                            {r.detail}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
+
+            {onOpenTamerRank && (
+              <div className="px-4 py-2.5 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-chakra text-slate-400">
+                  All trophies &amp; medals live in Tamer Rank
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    onClose();
+                    onOpenTamerRank();
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/45 text-amber-300 font-chakra font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>Trophy Hall »</span>
+                </button>
+              </div>
+            )}
           </motion.div>
         </motion.div>
       )}

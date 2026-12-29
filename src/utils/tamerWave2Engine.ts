@@ -604,14 +604,39 @@ export const EXCAVATION_ENERGY_COST = 12;
 export function completeExcavationRunOnPet(
   pet: PetState,
   result: AncientExcavationResult,
-  now: number = Date.now()
-): { nextPet: PetState; finalBitsGain: number } {
+  now: number = Date.now(),
+  opts?: { practiceRun?: boolean; rewardScale?: number }
+): { nextPet: PetState; finalBitsGain: number; scaledShards: number; scaledCores: number } {
+  const prevRec = pet.companionSystems?.excavationRecord;
+  if (opts?.practiceRun) {
+    const nextPet: PetState = {
+      ...pet,
+      companionSystems: {
+        ...(pet.companionSystems || {}),
+        excavationRecord: {
+          runsCompleted: (prevRec?.runsCompleted ?? 0) + 1,
+          bestScore: Math.max(prevRec?.bestScore ?? 0, result.score),
+          cachesFound: (prevRec?.cachesFound ?? 0) + result.cachesFound,
+          rareRelicsFound: (prevRec?.rareRelicsFound ?? 0) + result.rareRelicsFound,
+        },
+      },
+    };
+    return { nextPet, finalBitsGain: 0, scaledShards: 0, scaledCores: 0 };
+  }
+
+  const scale = opts?.rewardScale ?? 1;
+  const scaleAmt = (n: number, cap?: number) => {
+    if (n <= 0) return 0;
+    const v = Math.max(1, Math.round(n * scale));
+    return cap !== undefined ? Math.min(cap, v) : v;
+  };
   const jukebox = getActiveJukeboxBuffs(pet);
   const perks = getAccountTitleAndDigidexPerks(pet);
   const finalBitsGain = Math.round(
-    result.bitsGain * jukebox.minigameBitsMult * perks.minigameBitsMult
+    result.bitsGain * scale * jukebox.minigameBitsMult * perks.minigameBitsMult
   );
-  const prevRec = pet.companionSystems?.excavationRecord;
+  const scaledShards = scaleAmt(result.shardsGain);
+  const scaledCores = result.coresGain > 0 ? Math.min(1, result.coresGain) : 0;
   const entryBitCost = result.usedEnergy ? 0 : EXCAVATION_BIT_COST;
   const entryEnergyCost = result.usedEnergy ? EXCAVATION_ENERGY_COST : 0;
 
@@ -620,19 +645,19 @@ export function completeExcavationRunOnPet(
     digiBits: Math.max(0, pet.digiBits - entryBitCost) + finalBitsGain,
     energy: Math.max(0, pet.energy - entryEnergyCost),
     lastEnergyRegenAt: pet.energy >= 100 ? now : (pet.lastEnergyRegenAt ?? now),
-    vitaminStock: (pet.vitaminStock ?? 0) + result.vitaminsGain,
-    sirloinStock: (pet.sirloinStock ?? 0) + result.sirloinGain,
-    mushroomStock: (pet.mushroomStock ?? 0) + result.mushroomGain,
-    berryStock: (pet.berryStock ?? 0) + result.berryGain,
-    bigMeatStock: (pet.bigMeatStock ?? 0) + result.meatGain,
-    recoverySmallStock: (pet.recoverySmallStock ?? 0) + result.recoverySmallGain,
-    recoveryMediumStock: (pet.recoveryMediumStock ?? 0) + result.recoveryMediumGain,
-    happiness: Math.min(100, pet.happiness + 8),
+    vitaminStock: (pet.vitaminStock ?? 0) + scaleAmt(result.vitaminsGain, 1),
+    sirloinStock: (pet.sirloinStock ?? 0) + scaleAmt(result.sirloinGain, 1),
+    mushroomStock: (pet.mushroomStock ?? 0) + scaleAmt(result.mushroomGain, 1),
+    berryStock: (pet.berryStock ?? 0) + scaleAmt(result.berryGain, 1),
+    bigMeatStock: (pet.bigMeatStock ?? 0) + scaleAmt(result.meatGain, 1),
+    recoverySmallStock: (pet.recoverySmallStock ?? 0) + scaleAmt(result.recoverySmallGain, 1),
+    recoveryMediumStock: (pet.recoveryMediumStock ?? 0) + scaleAmt(result.recoveryMediumGain, 1),
+    happiness: Math.min(100, pet.happiness + 6),
     dailyBounties: advanceDailyBountyState(pet.dailyBounties, 'train_sessions', 1, now),
     companionSystems: {
       ...(pet.companionSystems || {}),
-      dataShards: (pet.companionSystems?.dataShards ?? 0) + result.shardsGain,
-      bossCores: (pet.companionSystems?.bossCores ?? 0) + result.coresGain,
+      dataShards: (pet.companionSystems?.dataShards ?? 0) + scaledShards,
+      bossCores: (pet.companionSystems?.bossCores ?? 0) + scaledCores,
       excavationRecord: {
         runsCompleted: (prevRec?.runsCompleted ?? 0) + 1,
         bestScore: Math.max(prevRec?.bestScore ?? 0, result.score),
@@ -642,7 +667,7 @@ export function completeExcavationRunOnPet(
     },
   };
 
-  return { nextPet, finalBitsGain };
+  return { nextPet, finalBitsGain, scaledShards, scaledCores };
 }
 
 // ============================================================================

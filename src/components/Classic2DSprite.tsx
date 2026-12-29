@@ -162,7 +162,13 @@ export const Classic2DSpriteView: React.FC<Classic2DSpriteProps> = ({
         className="relative flex items-end justify-center w-full h-full"
         style={{ transformOrigin: 'bottom center' }}
       >
-        {!lcdMode && <PartnerAuraLayer auraId={auraId} isOverclocked={isOverclocked} />}
+        {!lcdMode && (
+          <PartnerAuraLayer
+            auraId={auraId}
+            isOverclocked={isOverclocked}
+            lowPose={activePose === 'sleeping' || activePose === 'faint' || activePose === 'sitting'}
+          />
+        )}
         {extraOverlay}
         {kind === 'sheet' ? (
           <div

@@ -43,6 +43,7 @@ import {
   getCraftMaterials,
 } from '../utils/digiChipsAndMastery';
 import { computeTamerRankProgress } from '../utils/tamerRank';
+import { PixelChipIcon } from './PixelItemIcons';
 import { sound } from '../utils/audio';
 import {
   SKILL_SCROLLS,
@@ -430,14 +431,19 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                             </div>
                           ) : spec ? (
                             <>
-                              <div className="space-y-0.5">
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className={`font-chakra font-bold text-xs truncate ${spec.accentClass}`}>
-                                    {spec.name}
-                                  </span>
+                              <div className="flex items-start gap-2">
+                                <div className="w-8 h-8 rounded-lg bg-slate-950/90 border border-slate-700/80 flex items-center justify-center shrink-0">
+                                  <PixelChipIcon category={spec.category} className="w-6 h-6" />
                                 </div>
-                                <div className="text-[11px] font-chakra text-slate-200 leading-tight">
-                                  {spec.shortEffect}
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className={`font-chakra font-bold text-xs truncate ${spec.accentClass}`}>
+                                      {spec.name}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] font-chakra text-slate-200 leading-tight">
+                                    {spec.shortEffect}
+                                  </div>
                                 </div>
                               </div>
                               <button
@@ -510,16 +516,21 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                       </span>
                     </div>
 
-                    <div>
-                      <h4 className={`font-chakra font-bold text-sm ${chip.accentClass}`}>
-                        {chip.name}
-                      </h4>
-                      <div className="text-xs font-chakra font-semibold text-white mt-0.5">
-                        {chip.shortEffect}
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
+                        <PixelChipIcon category={chip.category} className="w-7 h-7" />
                       </div>
-                      <p className="text-[11px] font-chakra text-slate-400 mt-1 leading-relaxed">
-                        {chip.description}
-                      </p>
+                      <div className="min-w-0">
+                        <h4 className={`font-chakra font-bold text-sm ${chip.accentClass}`}>
+                          {chip.name}
+                        </h4>
+                        <div className="text-xs font-chakra font-semibold text-white mt-0.5">
+                          {chip.shortEffect}
+                        </div>
+                        <p className="text-[11px] font-chakra text-slate-400 mt-1 leading-relaxed">
+                          {chip.description}
+                        </p>
+                      </div>
                     </div>
 
                     {isOwned ? (
@@ -692,15 +703,22 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
                           <span className="text-cyan-300">MK.II FUSION</span>
                           <span className="text-slate-400">{chip.category.toUpperCase()}</span>
                         </div>
-                        <h4 className={`font-chakra font-bold text-sm ${chip.accentClass}`}>
-                          {chip.name}
-                        </h4>
-                        <div className="text-xs font-chakra font-semibold text-white">
-                          {chip.shortEffect}
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
+                            <PixelChipIcon category={chip.category} className="w-7 h-7" />
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className={`font-chakra font-bold text-sm ${chip.accentClass}`}>
+                              {chip.name}
+                            </h4>
+                            <div className="text-xs font-chakra font-semibold text-white">
+                              {chip.shortEffect}
+                            </div>
+                            <p className="text-[11px] font-chakra text-slate-400 leading-relaxed">
+                              {chip.description}
+                            </p>
+                          </div>
                         </div>
-                        <p className="text-[11px] font-chakra text-slate-400 leading-relaxed">
-                          {chip.description}
-                        </p>
 
                         <div className="pt-1.5 grid grid-cols-2 gap-1.5 text-[11px] font-chakra tabular-nums">
                           <div className={hasBase ? 'text-emerald-300' : 'text-rose-300'}>

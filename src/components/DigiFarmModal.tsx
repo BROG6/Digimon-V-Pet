@@ -15,6 +15,7 @@ import {
 } from './PixelFurnitureIcons';
 import {
   DIGI_FARM_MISSIONS,
+  computeEarlyRecallPreview,
   getAvailableFarmSlots,
   getEligibleFarmPartners,
   getStageYieldMultiplier,
@@ -242,14 +243,14 @@ interface DepartingWalkState {
 }
 
 const SLOT_POSITIONS_2: Array<{ leftPct: number; bottomPct: number }> = [
-  { leftPct: 30, bottomPct: 24 },
-  { leftPct: 58, bottomPct: 21 },
+  { leftPct: 28, bottomPct: 23 },
+  { leftPct: 72, bottomPct: 21 },
 ];
 
 const SLOT_POSITIONS_3: Array<{ leftPct: number; bottomPct: number }> = [
-  { leftPct: 22, bottomPct: 24 },
-  { leftPct: 45, bottomPct: 27 },
-  { leftPct: 67, bottomPct: 21 },
+  { leftPct: 18, bottomPct: 23 },
+  { leftPct: 50, bottomPct: 26 },
+  { leftPct: 82, bottomPct: 21 },
 ];
 
 export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
@@ -268,6 +269,7 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number>(0);
   const [selectedMissionId, setSelectedMissionId] = useState<DigiFarmMissionId>('forage_run');
   const [stagedPartnerBySlot, setStagedPartnerBySlot] = useState<Record<number, string>>({});
+  const [confirmRecallSlot, setConfirmRecallSlot] = useState<number | null>(null);
   const [departingBySlot, setDepartingBySlot] = useState<Record<number, DepartingWalkState>>({});
   const departTimersRef = useRef<Record<number, number>>({});
 
@@ -1010,11 +1012,11 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                         />
                       </div>
                       <span
-                        className={`mt-1 px-1.5 py-0.5 rounded bg-slate-950/85 font-chakra font-bold text-[10px] leading-none whitespace-nowrap border ${
-                          isSelected ? 'border-cyan-300 text-cyan-200' : 'border-slate-700 text-slate-200'
+                        className={`mt-1 px-1.5 py-0.5 rounded bg-slate-950/90 font-chakra font-bold text-[10px] leading-none max-w-[92px] truncate border ${
+                          isSelected ? 'border-cyan-300 text-cyan-200' : 'border-cyan-500/45 text-slate-200'
                         }`}
                       >
-                        {partnerSp?.name || activeSlot.speciesId} · Away
+                        {partnerSp?.name || activeSlot.speciesId}
                       </span>
                     </button>
                   );
@@ -1082,8 +1084,10 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
               })}
             </div>
 
-            {/* Spot Selector Tabs (quick single-line control matching pasture spots) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {/* Spot Selector Tabs (non-scrolling grid so every name is immediately readable) */}
+            <div
+              className={`grid gap-1.5 ${totalSlots >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}
+            >
               {Array.from({ length: totalSlots }).map((_, idx) => {
                 const slot = activeSlots.find((s) => s.slotIndex === idx);
                 const isSelected = selectedSlotIndex === idx;
@@ -1093,12 +1097,16 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                   ? DIGIMON_DATABASE[stagedPartnerBySlot[idx]]?.name || 'Ready'
                   : 'Empty';
                 const isReady = slot ? now >= slot.endsAt : false;
+                const statusLabel = isReady ? 'Ready' : slot ? 'Away' : 'Idle';
                 return (
                   <button
                     key={`spot-tab-${idx}`}
                     type="button"
-                    onClick={() => handleSelectSlot(idx)}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-chakra font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    onClick={() => {
+                      setConfirmRecallSlot(null);
+                      handleSelectSlot(idx);
+                    }}
+                    className={`min-h-[48px] px-2 py-1.5 rounded-xl border text-left flex flex-col justify-center gap-0.5 min-w-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                       isSelected
                         ? isReady
                           ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100'
@@ -1106,10 +1114,26 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                         : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
                     }`}
                   >
-                    <span>Spot {idx + 1}</span>
-                    <span aria-hidden="true" className="text-slate-600">·</span>
-                    <span className={isReady ? 'text-emerald-300 font-bold' : ''}>
-                      {isReady ? `${spName} (Ready)` : slot ? `${spName} (Away)` : spName}
+                    <div className="flex items-center justify-between gap-1 text-[10px] font-chakra leading-none">
+                      <span className="text-slate-400 font-semibold">Spot {idx + 1}</span>
+                      <span
+                        className={`font-bold ${
+                          isReady
+                            ? 'text-emerald-300'
+                            : slot
+                            ? 'text-cyan-300'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-xs font-chakra font-bold leading-tight truncate w-full ${
+                        isReady ? 'text-emerald-200' : isSelected ? 'text-white' : 'text-slate-200'
+                      }`}
+                    >
+                      {spName}
                     </span>
                   </button>
                 );
@@ -1175,7 +1199,9 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                           type="button"
                           onClick={() => {
                             sound.playButton();
-                            onRecallExpedition(selectedSlotIndex);
+                            setConfirmRecallSlot((cur) =>
+                              cur === selectedSlotIndex ? null : selectedSlotIndex
+                            );
                           }}
                           className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-rose-950/75 border border-slate-700 hover:border-rose-500/50 text-slate-300 hover:text-rose-200 font-chakra font-semibold text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                         >
@@ -1184,6 +1210,46 @@ export const DigiFarmModal: React.FC<DigiFarmModalProps> = ({
                         </button>
                       )}
                     </div>
+
+                    {!ready && confirmRecallSlot === selectedSlotIndex && (() => {
+                      const preview = computeEarlyRecallPreview(selectedActiveSlot, now);
+                      return (
+                        <div className="p-3 rounded-xl bg-rose-950/45 border border-rose-500/50 space-y-2.5">
+                          <div className="space-y-1 font-chakra">
+                            <div className="text-xs font-bold text-rose-200">
+                              Recall {partnerSp?.name || 'partner'} early?
+                            </div>
+                            <p className="text-[11px] text-rose-100/85 leading-relaxed">
+                              Ending this expedition early forfeits ~{preview.forfeitedPct}% of progress, plus all bonus Cores, Disks, Food, and Scrolls. You will only salvage:{' '}
+                              <strong className="text-amber-200">{preview.summaryText}</strong>.
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 justify-end">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playButton();
+                                setConfirmRecallSlot(null);
+                              }}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-chakra font-semibold text-xs cursor-pointer"
+                            >
+                              Keep Exploring
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playAlert();
+                                setConfirmRecallSlot(null);
+                                onRecallExpedition(selectedSlotIndex);
+                              }}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-chakra font-bold text-xs cursor-pointer"
+                            >
+                              Confirm Recall
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     <div className="space-y-1.5 tabular-nums font-chakra">
                       <div className="flex items-center justify-between text-xs">

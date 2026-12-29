@@ -310,8 +310,15 @@ import {
   claimFarmExpedition,
   dispatchFarmExpedition,
   isSpeciesOnDigiFarm,
-  recallFarmExpedition,
+  recallFarmExpeditionWithLoss,
 } from './utils/digiFarm';
+import {
+  DailyMiniGameId,
+  getClaimedMiniGamesToday,
+  hasClaimedMiniGameToday,
+  markMiniGameClaimedToday,
+  scaleMiniGameReward,
+} from './utils/dailyMiniGameLimits';
 import { appendDigiMemory } from './utils/digiMemories';
 import {
   applyGlobalRaidDamageTransaction,
@@ -972,6 +979,22 @@ export default function App() {
       closeCurrent?.();
     }
   }, []);
+
+  useEffect(() => {
+    const win = window as Window & { __digipetHandleBackButton?: () => boolean };
+    win.__digipetHandleBackButton = () => {
+      const openIds = openScreenIdsRef.current;
+      if (openIds.length === 0) return false;
+      const topId = openIds[openIds.length - 1];
+      const setter = screenSettersRef.current[topId];
+      if (!setter) return false;
+      handleModalBack(() => setter(false));
+      return true;
+    };
+    return () => {
+      delete win.__digipetHandleBackButton;
+    };
+  }, [handleModalBack]);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
@@ -3951,33 +3974,42 @@ export default function App() {
 
   const handleSparringComplete = (result: ReflexSparringResult) => {
     const now = Date.now();
+    if (hasClaimedMiniGameToday('sparring', now)) {
+      sound.playSuccess();
+      showNotification(`⚡ Sparring practice run complete! (Combo x${result.bestCombo}) — daily reward already claimed.`);
+      return;
+    }
+    markMiniGameClaimedToday('sparring', now);
     const initJuke = getActiveJukeboxBuffs(petRef.current);
     const initPerks = getAccountTitleAndDigidexPerks(petRef.current);
-    const displaySpd = Math.max(1, Math.round(result.speedGain * initJuke.trainingMult * initPerks.trainingMult));
-    const displayOff = Math.max(1, Math.round(result.offenseGain * initJuke.trainingMult * initPerks.trainingMult));
-    const displayBits = Math.round(result.bitsEarned * initJuke.minigameBitsMult * initPerks.minigameBitsMult);
+    const rawSpd = scaleMiniGameReward(result.speedGain, 0.55);
+    const rawOff = scaleMiniGameReward(result.offenseGain, 0.55);
+    const rawBits = scaleMiniGameReward(result.bitsEarned, 0.5);
+    const displaySpd = Math.max(1, Math.round(rawSpd * initJuke.trainingMult * initPerks.trainingMult));
+    const displayOff = Math.max(1, Math.round(rawOff * initJuke.trainingMult * initPerks.trainingMult));
+    const displayBits = Math.round(rawBits * initJuke.minigameBitsMult * initPerks.minigameBitsMult);
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const base = getEffectiveBattleStats(prev, speciesObj);
       const jukebox = getActiveJukeboxBuffs(prev);
       const perks = getAccountTitleAndDigidexPerks(prev);
       const trainMult = jukebox.trainingMult * perks.trainingMult;
-      const bitsGain = Math.round(result.bitsEarned * jukebox.minigameBitsMult * perks.minigameBitsMult);
+      const bitsGain = Math.round(rawBits * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const nextStats = {
         ...base,
-        speed: base.speed + Math.max(1, Math.round(result.speedGain * trainMult)),
-        offense: base.offense + Math.max(1, Math.round(result.offenseGain * trainMult)),
+        speed: base.speed + Math.max(1, Math.round(rawSpd * trainMult)),
+        offense: base.offense + Math.max(1, Math.round(rawOff * trainMult)),
       };
       const sparPet: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
-        effort: Math.min(10, (prev.effort ?? 0) + result.effortGain),
+        effort: Math.min(10, (prev.effort ?? 0) + Math.min(1, result.effortGain)),
         energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
-        happiness: Math.min(100, prev.happiness + result.happinessGain),
+        happiness: Math.min(100, prev.happiness + scaleMiniGameReward(result.happinessGain, 0.6)),
         digiBits: prev.digiBits + bitsGain,
-        dpPoints: prev.dpPoints + Math.max(4, Math.round(result.score / 25)),
+        dpPoints: prev.dpPoints + Math.max(2, Math.round(result.score / 50)),
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
@@ -3989,17 +4021,28 @@ export default function App() {
       ).nextPet;
     });
     showNotification(
-      `⚡ Reflex Sparring Complete! +${displaySpd} SPD, +${displayOff} OFF, +${displayBits} Bits (Combo x${result.bestCombo})`
+      `⚡ Reflex Sparring Complete! +${displaySpd} SPD, +${displayOff} OFF, +${displayBits} Bits (Daily reward claimed)`
     );
   };
 
   const handleDataDashComplete = (result: DataDashResult) => {
     const now = Date.now();
+    if (hasClaimedMiniGameToday('dataDash', now)) {
+      setPet((prev) => applyMasteryDelta(prev, { dataDashScore: result.score }));
+      sound.playSuccess();
+      showNotification(`💨 Data Dash practice run! Score ${result.score} — daily reward already claimed.`);
+      return;
+    }
+    markMiniGameClaimedToday('dataDash', now);
     const initJuke = getActiveJukeboxBuffs(petRef.current);
     const initPerks = getAccountTitleAndDigidexPerks(petRef.current);
-    const displaySpd = Math.max(1, Math.round(result.speedGain * initJuke.trainingMult * initPerks.trainingMult));
-    const displayOff = Math.max(1, Math.round(result.offenseGain * initJuke.trainingMult * initPerks.trainingMult));
-    const displayBits = Math.round(result.bitsEarned * initJuke.minigameBitsMult * initPerks.minigameBitsMult);
+    const rawSpd = scaleMiniGameReward(result.speedGain, 0.55);
+    const rawOff = scaleMiniGameReward(result.offenseGain, 0.55);
+    const rawBits = scaleMiniGameReward(result.bitsEarned, 0.5);
+    const rawExp = scaleMiniGameReward(result.battleExpGain, 0.55);
+    const displaySpd = Math.max(1, Math.round(rawSpd * initJuke.trainingMult * initPerks.trainingMult));
+    const displayOff = Math.max(1, Math.round(rawOff * initJuke.trainingMult * initPerks.trainingMult));
+    const displayBits = Math.round(rawBits * initJuke.minigameBitsMult * initPerks.minigameBitsMult);
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const base = getEffectiveBattleStats(prev, speciesObj);
@@ -4007,30 +4050,30 @@ export default function App() {
       const jukebox = getActiveJukeboxBuffs(prev);
       const perks = getAccountTitleAndDigidexPerks(prev);
       const trainMult = jukebox.trainingMult * perks.trainingMult;
-      const bitsGain = Math.round(result.bitsEarned * jukebox.minigameBitsMult * perks.minigameBitsMult);
+      const bitsGain = Math.round(rawBits * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const nextStats = {
         ...base,
-        speed: base.speed + Math.max(1, Math.round(result.speedGain * trainMult)),
-        offense: base.offense + Math.max(1, Math.round(result.offenseGain * trainMult)),
+        speed: base.speed + Math.max(1, Math.round(rawSpd * trainMult)),
+        offense: base.offense + Math.max(1, Math.round(rawOff * trainMult)),
       };
       const updated: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
-        effort: Math.min(10, (prev.effort ?? 0) + result.effortGain),
+        effort: Math.min(10, (prev.effort ?? 0) + Math.min(1, result.effortGain)),
         energy: Math.max(0, prev.energy - TRAINING_ENERGY_COST),
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         digiBits: prev.digiBits + bitsGain,
         battleExp:
           (prev.battleExp ?? 0) +
           Math.round(
-            result.battleExpGain *
+            rawExp *
               getLegacyBonusExpMult(prev) *
               hwMods.expMult *
               jukebox.battleExpMult *
               perks.battleExpMult
           ),
-        dpPoints: prev.dpPoints + Math.max(4, Math.round(result.score / 30)),
+        dpPoints: prev.dpPoints + Math.max(2, Math.round(result.score / 55)),
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
@@ -4043,26 +4086,38 @@ export default function App() {
     sound.playVictory();
     triggerHaptic('success');
     showNotification(
-      `💨 Data Dash Complete! Score ${result.score} · +${displaySpd} SPD, +${displayOff} OFF, +${displayBits} Bits!`
+      `💨 Data Dash Complete! Score ${result.score} · +${displaySpd} SPD, +${displayOff} OFF, +${displayBits} Bits! (Daily reward claimed)`
     );
   };
 
   const handleRhythmBlitzComplete = (result: RhythmBlitzResult) => {
     const now = Date.now();
+    if (hasClaimedMiniGameToday('rhythm', now)) {
+      setPet((prev) => applyMasteryDelta(prev, { rhythmBlitzScore: result.score }));
+      sound.playSuccess();
+      showNotification(`🎵 Rhythm Blitz practice run! Score ${result.score} — daily reward already claimed.`);
+      return;
+    }
+    markMiniGameClaimedToday('rhythm', now);
     const hwNow = getHardwareModBonuses(petRef.current);
     const jukeNow = getActiveJukeboxBuffs(petRef.current);
     const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
+    const rawBrains = scaleMiniGameReward(result.brainsGain, 0.55);
+    const rawSpeed = scaleMiniGameReward(result.spdGain, 0.55);
+    const rawBits = scaleMiniGameReward(result.bitsGain, 0.5);
+    const rawExp = scaleMiniGameReward(result.expGain, 0.55);
+    const scaledShards = scaleMiniGameReward(result.shardsGained, 0.5, 2);
     const displayBrains = Math.max(
       1,
-      Math.round(result.brainsGain * hwNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult)
+      Math.round(rawBrains * hwNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult)
     );
     const displaySpeed = Math.max(
       1,
-      Math.round(result.spdGain * hwNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult)
+      Math.round(rawSpeed * hwNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult)
     );
-    const displayBits = Math.round(result.bitsGain * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
-    const effortGain = result.rankLabel === 'S' ? 2 : 1;
-    const happinessGain = result.rankLabel === 'S' ? 12 : result.rankLabel === 'A' ? 9 : 6;
+    const displayBits = Math.round(rawBits * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
+    const effortGain = 1;
+    const happinessGain = result.rankLabel === 'S' ? 8 : result.rankLabel === 'A' ? 6 : 4;
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
       const base = getEffectiveBattleStats(prev, speciesObj);
@@ -4070,11 +4125,11 @@ export default function App() {
       const jukebox = getActiveJukeboxBuffs(prev);
       const perks = getAccountTitleAndDigidexPerks(prev);
       const trainMult = hwMods.trainingMult * jukebox.trainingMult * perks.trainingMult;
-      const brainsGain = Math.max(1, Math.round(result.brainsGain * trainMult));
-      const speedGain = Math.max(1, Math.round(result.spdGain * trainMult));
-      const bitsGain = Math.round(result.bitsGain * jukebox.minigameBitsMult * perks.minigameBitsMult);
+      const brainsGain = Math.max(1, Math.round(rawBrains * trainMult));
+      const speedGain = Math.max(1, Math.round(rawSpeed * trainMult));
+      const bitsGain = Math.round(rawBits * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const expGain = Math.round(
-        result.expGain *
+        rawExp *
           getLegacyBonusExpMult(prev) *
           hwMods.expMult *
           jukebox.battleExpMult *
@@ -4095,12 +4150,12 @@ export default function App() {
         happiness: Math.min(100, prev.happiness + happinessGain),
         digiBits: prev.digiBits + bitsGain,
         battleExp: (prev.battleExp ?? 0) + expGain,
-        dpPoints: prev.dpPoints + Math.max(5, Math.round(result.score / 28)),
+        dpPoints: prev.dpPoints + Math.max(2, Math.round(result.score / 55)),
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
         companionSystems: {
           ...(prev.companionSystems || {}),
-          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.shardsGained,
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + scaledShards,
         },
       };
       const afterMastery = applyMasteryDelta(
@@ -4112,23 +4167,35 @@ export default function App() {
     sound.playVictory();
     triggerHaptic('success');
     showNotification(
-      `🎵 Rhythm Blitz Score ${result.score}! +${displayBrains} BRN, +${displaySpeed} SPD, +${displayBits} Bits${result.shardsGained > 0 ? `, +${result.shardsGained} Shards` : ''}!`
+      `🎵 Rhythm Blitz Score ${result.score}! +${displayBrains} BRN, +${displaySpeed} SPD, +${displayBits} Bits${scaledShards > 0 ? `, +${scaledShards} Shards` : ''}! (Daily reward claimed)`
     );
   };
 
   const handleFirewallBreakerComplete = (result: FirewallBreakerResult) => {
     const now = Date.now();
+    if (hasClaimedMiniGameToday('firewall', now)) {
+      setPet((prev) => applyMasteryDelta(prev, { firewallScore: result.score }));
+      sound.playSuccess();
+      showNotification(`🛡️ Firewall practice run! (${result.boardsCleared} cleared) — daily reward already claimed.`);
+      return;
+    }
+    markMiniGameClaimedToday('firewall', now);
     const hwNow = getHardwareModBonuses(petRef.current);
     const quirkNow = getQuirkCombatAndCareBonuses(petRef.current);
     const jukeNow = getActiveJukeboxBuffs(petRef.current);
     const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
+    const rawBrains = scaleMiniGameReward(result.brainsGain, 0.55);
+    const rawDefense = scaleMiniGameReward(result.defenseGain, 0.55);
+    const rawBits = scaleMiniGameReward(result.bitsGain, 0.5);
+    const rawExp = scaleMiniGameReward(result.expGain, 0.55);
+    const scaledShards = scaleMiniGameReward(result.shardsGained, 0.5, 2);
     const trainScale =
       hwNow.trainingMult * quirkNow.trainingMult * jukeNow.trainingMult * perksNow.trainingMult;
-    const displayBrains = Math.max(1, Math.round(result.brainsGain * trainScale));
-    const displayDefense = Math.max(1, Math.round(result.defenseGain * trainScale));
-    const displayBits = Math.round(result.bitsGain * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
-    const effortGain = result.rankLabel === 'S' ? 2 : 1;
-    const happinessGain = result.rankLabel === 'S' ? 12 : result.rankLabel === 'A' ? 9 : 6;
+    const displayBrains = Math.max(1, Math.round(rawBrains * trainScale));
+    const displayDefense = Math.max(1, Math.round(rawDefense * trainScale));
+    const displayBits = Math.round(rawBits * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
+    const effortGain = 1;
+    const happinessGain = result.rankLabel === 'S' ? 8 : result.rankLabel === 'A' ? 6 : 4;
 
     setPet((prev) => {
       const speciesObj = DIGIMON_DATABASE[prev.currentSpeciesId];
@@ -4139,11 +4206,11 @@ export default function App() {
       const perks = getAccountTitleAndDigidexPerks(prev);
       const mult =
         hwMods.trainingMult * quirkBonuses.trainingMult * jukebox.trainingMult * perks.trainingMult;
-      const brainsGain = Math.max(1, Math.round(result.brainsGain * mult));
-      const defenseGain = Math.max(1, Math.round(result.defenseGain * mult));
-      const bitsGain = Math.round(result.bitsGain * jukebox.minigameBitsMult * perks.minigameBitsMult);
+      const brainsGain = Math.max(1, Math.round(rawBrains * mult));
+      const defenseGain = Math.max(1, Math.round(rawDefense * mult));
+      const bitsGain = Math.round(rawBits * jukebox.minigameBitsMult * perks.minigameBitsMult);
       const expGain = Math.round(
-        result.expGain *
+        rawExp *
           getLegacyBonusExpMult(prev) *
           hwMods.expMult *
           jukebox.battleExpMult *
@@ -4164,12 +4231,12 @@ export default function App() {
         happiness: Math.min(100, prev.happiness + happinessGain),
         digiBits: prev.digiBits + bitsGain,
         battleExp: (prev.battleExp ?? 0) + expGain,
-        dpPoints: prev.dpPoints + Math.max(5, Math.round(result.score / 28)),
+        dpPoints: prev.dpPoints + Math.max(2, Math.round(result.score / 55)),
         battleStats: nextStats,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
         companionSystems: {
           ...(prev.companionSystems || {}),
-          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.shardsGained,
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + scaledShards,
         },
       };
       updated = bumpRaisingHabit(updated, 'trainingDrills', 1);
@@ -4182,33 +4249,65 @@ export default function App() {
     sound.playVictory();
     triggerHaptic('success');
     showNotification(
-      `🛡️ Firewall Breaker (${result.boardsCleared} Cleared)! +${displayBrains} BRN, +${displayDefense} DEF, +${displayBits} Bits${result.shardsGained > 0 ? `, +${result.shardsGained} Shards` : ''}!`
+      `🛡️ Firewall Breaker (${result.boardsCleared} Cleared)! +${displayBrains} BRN, +${displayDefense} DEF, +${displayBits} Bits${scaledShards > 0 ? `, +${scaledShards} Shards` : ''}! (Daily reward claimed)`
     );
   };
 
   const handleFishingComplete = (result: DigitalFishingResult) => {
     const now = Date.now();
+    if (hasClaimedMiniGameToday('fishing', now)) {
+      setPet((prev) => {
+        const prevRec = prev.companionSystems?.fishingRecord;
+        return {
+          ...prev,
+          companionSystems: {
+            ...(prev.companionSystems || {}),
+            fishingRecord: {
+              bestScore: Math.max(prevRec?.bestScore ?? 0, result.score),
+              totalCatches: (prevRec?.totalCatches ?? 0) + result.catches,
+              rareCatches: (prevRec?.rareCatches ?? 0) + result.rareCatches,
+              unlockedSecretBento: Boolean(
+                prevRec?.unlockedSecretBento || result.unlockedSecretBento
+              ),
+              lastFishedAt: now,
+            },
+          },
+        };
+      });
+      sound.playSuccess();
+      showNotification(`🎣 Digital Lake practice run (${result.score} pts) — daily reward already claimed.`);
+      return;
+    }
+    markMiniGameClaimedToday('fishing', now);
     const jukeNow = getActiveJukeboxBuffs(petRef.current);
     const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
-    const displayBits = Math.round(result.bitsGain * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
+    const rawBits = scaleMiniGameReward(result.bitsGain, 0.5);
+    const fishGain = scaleMiniGameReward(result.fishGain ?? 0, 0.6, 2);
+    const meatGain = scaleMiniGameReward(result.meatGain, 0.5, 1);
+    const sirloinGain = scaleMiniGameReward(result.sirloinGain, 0.5, 1);
+    const mushroomGain = scaleMiniGameReward(result.mushroomGain, 0.5, 1);
+    const berryGain = scaleMiniGameReward(result.berryGain, 0.5, 1);
+    const shardsGain = scaleMiniGameReward(result.shardsGain, 0.5, 2);
+    const coresGain = result.coresGain > 0 ? 1 : 0;
+    const displayBits = Math.round(rawBits * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
     setPet((prev) => {
       const prevRec = prev.companionSystems?.fishingRecord;
       const jukebox = getActiveJukeboxBuffs(prev);
       const perks = getAccountTitleAndDigidexPerks(prev);
-      const bitsGain = Math.round(result.bitsGain * jukebox.minigameBitsMult * perks.minigameBitsMult);
+      const bitsGain = Math.round(rawBits * jukebox.minigameBitsMult * perks.minigameBitsMult);
       return {
         ...prev,
         digiBits: prev.digiBits + bitsGain,
-        sirloinStock: (prev.sirloinStock ?? 0) + result.sirloinGain,
-        bigMeatStock: prev.bigMeatStock + result.meatGain,
-        mushroomStock: (prev.mushroomStock ?? 0) + result.mushroomGain,
-        berryStock: (prev.berryStock ?? 0) + result.berryGain,
-        fishStock: (prev.fishStock ?? 0) + (result.fishGain ?? 0),
-        happiness: Math.min(100, prev.happiness + 6),
+        sirloinStock: (prev.sirloinStock ?? 0) + sirloinGain,
+        bigMeatStock: prev.bigMeatStock + meatGain,
+        mushroomStock: (prev.mushroomStock ?? 0) + mushroomGain,
+        berryStock: (prev.berryStock ?? 0) + berryGain,
+        fishStock: (prev.fishStock ?? 0) + fishGain,
+        happiness: Math.min(100, prev.happiness + 4),
         companionSystems: {
           ...(prev.companionSystems || {}),
-          dataShards: (prev.companionSystems?.dataShards ?? 0) + result.shardsGain,
-          bossCores: (prev.companionSystems?.bossCores ?? 0) + result.coresGain,
+          dataShards: (prev.companionSystems?.dataShards ?? 0) + shardsGain,
+          bossCores: (prev.companionSystems?.bossCores ?? 0) + coresGain,
           fishingRecord: {
             bestScore: Math.max(prevRec?.bestScore ?? 0, result.score),
             totalCatches: (prevRec?.totalCatches ?? 0) + result.catches,
@@ -4221,7 +4320,7 @@ export default function App() {
         },
       };
     });
-    if (result.coresGain > 0 || result.unlockedSecretBento) {
+    if (coresGain > 0 || result.unlockedSecretBento) {
       sound.playVictory();
       triggerHaptic('success');
       triggerCelebrationBurst(['#22d3ee', '#fbbf24', '#f43f5e', '#ffffff']);
@@ -4231,10 +4330,10 @@ export default function App() {
     }
     showNotification(
       `🎣 Digital Lake (${result.score} pts): +${displayBits} Bits${
-        (result.fishGain ?? 0) > 0 ? `, +${result.fishGain} Digi-Fish` : ''
-      }${result.shardsGain > 0 ? `, +${result.shardsGain} Shards` : ''}${
-        result.coresGain > 0 ? `, +${result.coresGain} Boss Core!` : ''
-      }${result.unlockedSecretBento ? ' · Unlocked Lakefront Sushi Platter!' : ''}`
+        fishGain > 0 ? `, +${fishGain} Digi-Fish` : ''
+      }${shardsGain > 0 ? `, +${shardsGain} Shards` : ''}${
+        coresGain > 0 ? `, +${coresGain} Boss Core!` : ''
+      }${result.unlockedSecretBento ? ' · Unlocked Lakefront Sushi Platter!' : ''} (Daily reward claimed)`
     );
   };
 
@@ -4265,27 +4364,36 @@ export default function App() {
 
   const handleFoodGameComplete = (_score: number, meatEarned: number, vitaminsEarned: number, coinsEarned: number) => {
     const now = Date.now();
+    if (hasClaimedMiniGameToday('food', now)) {
+      sound.playSuccess();
+      showNotification('🍖 Meat Catch practice run complete — daily reward already claimed.');
+      return;
+    }
+    markMiniGameClaimedToday('food', now);
     const jukeNow = getActiveJukeboxBuffs(petRef.current);
     const perksNow = getAccountTitleAndDigidexPerks(petRef.current);
-    const displayCoins = Math.round(coinsEarned * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
+    const scaledMeat = scaleMiniGameReward(meatEarned, 0.5, 2);
+    const scaledVit = scaleMiniGameReward(vitaminsEarned, 0.5, 1);
+    const scaledCoins = scaleMiniGameReward(coinsEarned, 0.5);
+    const displayCoins = Math.round(scaledCoins * jukeNow.minigameBitsMult * perksNow.minigameBitsMult);
     setPet((prev) => {
       const jukebox = getActiveJukeboxBuffs(prev);
       const perks = getAccountTitleAndDigidexPerks(prev);
-      const bitsGain = Math.round(coinsEarned * jukebox.minigameBitsMult * perks.minigameBitsMult);
+      const bitsGain = Math.round(scaledCoins * jukebox.minigameBitsMult * perks.minigameBitsMult);
       return {
         ...prev,
-        bigMeatStock: prev.bigMeatStock + meatEarned,
-        vitaminStock: prev.vitaminStock + vitaminsEarned,
+        bigMeatStock: prev.bigMeatStock + scaledMeat,
+        vitaminStock: prev.vitaminStock + scaledVit,
         digiBits: prev.digiBits + bitsGain,
-        hunger: Math.min(100, prev.hunger + 30),
-        happiness: Math.min(100, prev.happiness + 20),
+        hunger: Math.min(100, prev.hunger + 15),
+        happiness: Math.min(100, prev.happiness + 10),
         stageTrainingCount: (prev.stageTrainingCount ?? 0) + 1,
-        effort: Math.min(10, (prev.effort ?? 0) + 2),
+        effort: Math.min(10, (prev.effort ?? 0) + 1),
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
     });
-    const vitText = vitaminsEarned > 0 ? `, +${vitaminsEarned} Vitamin${vitaminsEarned === 1 ? '' : 's'} 💊` : '';
-    showNotification(`Feast Over! +2 Effort, +${meatEarned} Big Meat 🍖${vitText} & +${displayCoins} Bits 🪙!`);
+    const vitText = scaledVit > 0 ? `, +${scaledVit} Vitamin${scaledVit === 1 ? '' : 's'} 💊` : '';
+    showNotification(`Feast Over! +1 Effort, +${scaledMeat} Big Meat 🍖${vitText} & +${displayCoins} Bits 🪙! (Daily reward claimed)`);
   };
 
   const triggerRankUpCelebration = (newRank: number, newTitle: string) => {
@@ -5682,8 +5790,12 @@ export default function App() {
   };
 
   const handleRecallFarm = (slotIndex: number) => {
-    setPet((prev) => recallFarmExpedition(prev, slotIndex));
-    showNotification('Recalled Digi-Farm partner early.');
+    const res = recallFarmExpeditionWithLoss(petRef.current, slotIndex, Date.now());
+    if (!res) return;
+    setPet(res.nextPet);
+    showNotification(
+      `Recalled ${res.partnerName} early (lost most expedition loot · salvaged: ${res.preview.summaryText}).`
+    );
   };
 
   const handleSelectAssistPartner = (speciesId: string | null) => {
@@ -6982,9 +7094,16 @@ export default function App() {
 
   const handleExcavationComplete = (result: AncientExcavationResult) => {
     const now = Date.now();
-    const preview = completeExcavationRunOnPet(petRef.current, result, now);
+    if (hasClaimedMiniGameToday('excavation', now)) {
+      setPet((prev) => completeExcavationRunOnPet(prev, result, now, { practiceRun: true }).nextPet);
+      sound.playSuccess();
+      showNotification(`⛏️ Ancient Ruins practice run (${result.score} pts) — daily reward already claimed.`);
+      return;
+    }
+    markMiniGameClaimedToday('excavation', now);
+    const preview = completeExcavationRunOnPet(petRef.current, result, now, { rewardScale: 0.55 });
     setPet((prev) => {
-      const { nextPet } = completeExcavationRunOnPet(prev, result, now);
+      const { nextPet } = completeExcavationRunOnPet(prev, result, now, { rewardScale: 0.55 });
       return advancePartnerWish(
         bumpRaisingHabit(nextPet, 'trainingDrills', 1),
         'train_stat',
@@ -6992,7 +7111,7 @@ export default function App() {
         now
       ).nextPet;
     });
-    if (result.coresGain > 0 || result.rareRelicsFound > 0) {
+    if (preview.scaledCores > 0 || result.rareRelicsFound > 0) {
       sound.playVictory();
       triggerHaptic('success');
       triggerCelebrationBurst(['#fbbf24', '#f97316', '#22d3ee', '#ffffff']);
@@ -7002,10 +7121,10 @@ export default function App() {
     }
     showNotification(
       `⛏️ Ancient Ruins (${result.score} pts): +${preview.finalBitsGain} Bits${
-        result.shardsGain > 0 ? `, +${result.shardsGain} Shards` : ''
-      }${result.coresGain > 0 ? `, +${result.coresGain} Boss Core!` : ''}${
+        preview.scaledShards > 0 ? `, +${preview.scaledShards} Shards` : ''
+      }${preview.scaledCores > 0 ? `, +${preview.scaledCores} Boss Core!` : ''}${
         result.rareRelicsFound > 0 ? ` · ${result.rareRelicsFound} Rare Vault${result.rareRelicsFound === 1 ? '' : 's'}!` : ''
-      }`
+      } (Daily reward claimed)`
     );
   };
 
@@ -8427,73 +8546,91 @@ export default function App() {
                       </span>
                     </h4>
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 text-[11px] font-chakra font-bold">
-                      {[
-                        {
-                          label: 'Meat Catch',
-                          reward: '+Hunger',
-                          borderCls: 'border-amber-500/40 hover:bg-amber-950/60 text-amber-300',
-                          icon: <PixelMeatIcon className="w-5 h-5 shrink-0" />,
-                          onClick: handleOpenFoodGame,
-                        },
-                        {
-                          label: 'Sparring',
-                          reward: '+OFF',
-                          borderCls: 'border-cyan-500/40 hover:bg-cyan-950/60 text-cyan-300',
-                          icon: <Dumbbell className="w-4.5 h-4.5 text-cyan-400 shrink-0" />,
-                          onClick: handleOpenSparringGame,
-                        },
-                        {
-                          label: 'Data Dash',
-                          reward: '+SPD',
-                          borderCls: 'border-sky-500/40 hover:bg-sky-950/60 text-sky-300',
-                          icon: <Sparkles className="w-4.5 h-4.5 text-sky-400 shrink-0" />,
-                          onClick: handleOpenDataDash,
-                        },
-                        {
-                          label: 'Rhythm',
-                          reward: '+BRN',
-                          borderCls: 'border-fuchsia-500/40 hover:bg-fuchsia-950/60 text-fuchsia-300',
-                          icon: <Radio className="w-4.5 h-4.5 text-fuchsia-400 shrink-0" />,
-                          onClick: handleOpenRhythmBlitz,
-                        },
-                        {
-                          label: 'Firewall',
-                          reward: '+DEF',
-                          borderCls: 'border-rose-500/40 hover:bg-rose-950/60 text-rose-300',
-                          icon: <ShieldAlert className="w-4.5 h-4.5 text-rose-400 shrink-0" />,
-                          onClick: handleOpenFirewallBreaker,
-                        },
-                        {
-                          label: 'Fishing',
-                          reward: '+Fish',
-                          borderCls: 'border-cyan-500/40 hover:bg-cyan-950/60 text-cyan-300',
-                          icon: <Anchor className="w-4.5 h-4.5 text-cyan-400 shrink-0" />,
-                          onClick: handleOpenFishingGame,
-                        },
-                        {
-                          label: 'Ruins Dig',
-                          reward: '+Shards',
-                          borderCls: 'border-amber-500/40 hover:bg-amber-950/60 text-amber-300',
-                          icon: <Radar className="w-4.5 h-4.5 text-amber-400 shrink-0" />,
-                          onClick: handleOpenExcavation,
-                        },
-                      ].map((game) => (
-                        <button
-                          key={game.label}
-                          type="button"
-                          onClick={() => {
-                            setIsMoreSheetOpen(false);
-                            game.onClick();
-                          }}
-                          className={`p-2 min-h-[60px] bg-slate-800/90 border rounded-xl flex flex-col items-center justify-center gap-0.5 text-center transition-colors active:scale-95 cursor-pointer ${game.borderCls}`}
-                        >
-                          {game.icon}
-                          <span className="leading-tight truncate w-full">{game.label}</span>
-                          <span className="text-[9px] font-normal text-slate-400 leading-none">
-                            {game.reward}
-                          </span>
-                        </button>
-                      ))}
+                      {(
+                        [
+                          {
+                            id: 'food' as DailyMiniGameId,
+                            label: 'Meat Catch',
+                            reward: '+Hunger',
+                            borderCls: 'border-amber-500/40 hover:bg-amber-950/60 text-amber-300',
+                            icon: <PixelMeatIcon className="w-5 h-5 shrink-0" />,
+                            onClick: handleOpenFoodGame,
+                          },
+                          {
+                            id: 'sparring' as DailyMiniGameId,
+                            label: 'Sparring',
+                            reward: '+OFF',
+                            borderCls: 'border-cyan-500/40 hover:bg-cyan-950/60 text-cyan-300',
+                            icon: <Dumbbell className="w-4.5 h-4.5 text-cyan-400 shrink-0" />,
+                            onClick: handleOpenSparringGame,
+                          },
+                          {
+                            id: 'dataDash' as DailyMiniGameId,
+                            label: 'Data Dash',
+                            reward: '+SPD',
+                            borderCls: 'border-sky-500/40 hover:bg-sky-950/60 text-sky-300',
+                            icon: <Sparkles className="w-4.5 h-4.5 text-sky-400 shrink-0" />,
+                            onClick: handleOpenDataDash,
+                          },
+                          {
+                            id: 'rhythm' as DailyMiniGameId,
+                            label: 'Rhythm',
+                            reward: '+BRN',
+                            borderCls: 'border-fuchsia-500/40 hover:bg-fuchsia-950/60 text-fuchsia-300',
+                            icon: <Radio className="w-4.5 h-4.5 text-fuchsia-400 shrink-0" />,
+                            onClick: handleOpenRhythmBlitz,
+                          },
+                          {
+                            id: 'firewall' as DailyMiniGameId,
+                            label: 'Firewall',
+                            reward: '+DEF',
+                            borderCls: 'border-rose-500/40 hover:bg-rose-950/60 text-rose-300',
+                            icon: <ShieldAlert className="w-4.5 h-4.5 text-rose-400 shrink-0" />,
+                            onClick: handleOpenFirewallBreaker,
+                          },
+                          {
+                            id: 'fishing' as DailyMiniGameId,
+                            label: 'Fishing',
+                            reward: '+Fish',
+                            borderCls: 'border-cyan-500/40 hover:bg-cyan-950/60 text-cyan-300',
+                            icon: <Anchor className="w-4.5 h-4.5 text-cyan-400 shrink-0" />,
+                            onClick: handleOpenFishingGame,
+                          },
+                          {
+                            id: 'excavation' as DailyMiniGameId,
+                            label: 'Ruins Dig',
+                            reward: '+Shards',
+                            borderCls: 'border-amber-500/40 hover:bg-amber-950/60 text-amber-300',
+                            icon: <Radar className="w-4.5 h-4.5 text-amber-400 shrink-0" />,
+                            onClick: handleOpenExcavation,
+                          },
+                        ] as const
+                      ).map((game) => {
+                        const claimed = getClaimedMiniGamesToday()[game.id];
+                        return (
+                          <button
+                            key={game.label}
+                            type="button"
+                            onClick={() => {
+                              setIsMoreSheetOpen(false);
+                              game.onClick();
+                            }}
+                            className={`relative p-2 min-h-[60px] bg-slate-800/90 border rounded-xl flex flex-col items-center justify-center gap-0.5 text-center transition-colors active:scale-95 cursor-pointer ${
+                              claimed ? 'opacity-70 border-slate-700 text-slate-300' : game.borderCls
+                            }`}
+                          >
+                            {game.icon}
+                            <span className="leading-tight truncate w-full">{game.label}</span>
+                            <span
+                              className={`text-[9px] font-normal leading-none ${
+                                claimed ? 'text-emerald-400/90 font-semibold' : 'text-slate-400'
+                              }`}
+                            >
+                              {claimed ? 'Claimed' : game.reward}
+                            </span>
+                          </button>
+                        );
+                      })}
 
                       <button
                         type="button"

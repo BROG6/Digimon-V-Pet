@@ -1874,7 +1874,13 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                     }}
                   />
                 )}
-                {!lcdMode && <PartnerAuraLayer auraId={auraId} isOverclocked={isOverclocked} />}
+                {!lcdMode && (
+                  <PartnerAuraLayer
+                    auraId={auraId}
+                    isOverclocked={isOverclocked}
+                    lowPose={activePose === 'sleeping' || activePose === 'faint' || activePose === 'sitting'}
+                  />
+                )}
                 <div className={`relative w-full h-full ${spriteInteractionCss}`}>
                   <PixelSpriteFrame
                     sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
@@ -2012,7 +2018,13 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
                   }}
                 />
               )}
-              {!lcdMode && <PartnerAuraLayer auraId={auraId} isOverclocked={isOverclocked} />}
+              {!lcdMode && (
+                <PartnerAuraLayer
+                  auraId={auraId}
+                  isOverclocked={isOverclocked}
+                  lowPose={activePose === 'sleeping' || activePose === 'faint' || activePose === 'sitting'}
+                />
+              )}
               <div className={`relative w-full h-full ${legacyInteractionCss}`}>
                 <PixelSpriteFrame
                   sheetSrc={currentFrame.sheetPath || newConfig.sheetPath}
@@ -2083,7 +2095,13 @@ export const DigimonSprite: React.FC<DigimonSpriteProps> = ({
             : ''
         }`}
       >
-        {!lcdMode && <PartnerAuraLayer auraId={auraId} isOverclocked={isOverclocked} />}
+        {!lcdMode && (
+          <PartnerAuraLayer
+            auraId={auraId}
+            isOverclocked={isOverclocked}
+            lowPose={activePose === 'sleeping' || activePose === 'faint' || activePose === 'sitting'}
+          />
+        )}
         <svg viewBox="0 0 110 100" className="relative w-20 h-20 overflow-visible pixel-art">
           <ellipse cx="55" cy="56" rx="24" ry="22" fill={fallbackColor} stroke="#0f172a" strokeWidth="3.5" />
           <ellipse cx="55" cy="62" rx="14" ry="12" fill="#fef08a" stroke="#0f172a" strokeWidth="2" />

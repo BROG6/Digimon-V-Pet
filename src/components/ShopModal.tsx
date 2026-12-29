@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useModalBack } from './ModalBackContext';
-import { ArrowLeft, Award, Check, Clock, HeartPulse, Layers, Lock, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Award, Check, Clock, HeartPulse, Layers, Lock, X } from 'lucide-react';
 import { CapsuleRewardResult, DigiChipId, PetState, ShopItemId } from '../types/digimon';
 import { DIGIMON_DATABASE } from '../data/digidex';
 import { SHOP_DIGI_CHIPS } from '../utils/digiChipsAndMastery';
@@ -21,6 +21,7 @@ import {
   PixelBerryIcon,
   PixelBroccoliIcon,
   PixelCarrotIcon,
+  PixelChipIcon,
   PixelFishIcon,
   PixelMeatIcon,
   PixelMelonIcon,
@@ -124,36 +125,91 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const currentHp = getEffectivePetCurrentHp(pet, maxHp);
   const hpPct = maxHp > 0 ? Math.round((currentHp / maxHp) * 100) : 100;
 
-  const foodItems: ShopCatalogItem[] = [
-    {
-      id: 'meat',
-      name: 'Big Meat',
-      category: 'Food',
-      description: 'Classic Digital Monster meat. Satisfies +25 hunger and adds +2g healthy weight.',
-      price: 175,
-      rewardText: '+1 Big Meat',
-      icon: <PixelMeatIcon className="w-8 h-8" />,
-      minTamerRank: 1,
-    },
-    {
-      id: 'meat_bundle',
-      name: 'Meat Pack (x5)',
-      category: 'Food',
-      description: 'Bulk butcher box of 5 Big Meats for growing Digimon! Saves 100 Bits.',
-      price: 775,
-      rewardText: '+5 Big Meats',
-      icon: (
-        <div className="relative flex items-center justify-center">
-          <PixelMeatIcon className="w-8 h-8" />
-          <span className="absolute -bottom-1 -right-1.5 text-[8px] font-pixel bg-amber-500 text-slate-950 px-1 rounded font-bold">
-            x5
-          </span>
-        </div>
-      ),
-      discountBadge: 'SAVE 100',
-      minTamerRank: 1,
-    },
-  ];
+  const foodItems: ShopCatalogItem[] = (
+    [
+      {
+        id: 'meat',
+        name: 'Big Meat',
+        category: 'Food',
+        description: 'Classic Digital Monster meat. Satisfies +25 hunger and adds +2g healthy weight.',
+        price: 175,
+        rewardText: '+1 Big Meat',
+        icon: <PixelMeatIcon className="w-8 h-8" />,
+        minTamerRank: 1,
+      },
+      {
+        id: 'meat_bundle',
+        name: 'Meat Pack (x5)',
+        category: 'Food',
+        description: 'Bulk butcher box of 5 Big Meats for growing Digimon! Saves 100 Bits.',
+        price: 775,
+        rewardText: '+5 Big Meats',
+        icon: (
+          <div className="relative flex items-center justify-center">
+            <PixelMeatIcon className="w-8 h-8" />
+            <span className="absolute -bottom-1 -right-1.5 text-[8px] font-pixel bg-amber-500 text-slate-950 px-1 rounded font-bold">
+              x5
+            </span>
+          </div>
+        ),
+        discountBadge: 'SAVE 100',
+        minTamerRank: 1,
+      },
+      {
+        id: 'fresh_fish',
+        name: 'Fresh Digi-Fish',
+        category: 'Food',
+        description: 'Sparkling lake fish (+30 Hunger, +10 Energy, +18 Happiness, +2g Weight). Also caught in Digital Lake Fishing!',
+        price: 260,
+        rewardText: '+1 Digi-Fish',
+        icon: <PixelFishIcon className="w-8 h-8" />,
+        minTamerRank: 1,
+      },
+      {
+        id: 'produce_crate',
+        name: 'Garden Produce Crate',
+        category: 'Food',
+        description: 'Fresh harvest bundle with veggies & fruit: 2 Carrots, 2 Broccoli, 2 Bananas, and 2 juicy Melon slices!',
+        price: 680,
+        rewardText: '+2 Each Veggie & Fruit',
+        icon: (
+          <div className="grid grid-cols-2 gap-0.5">
+            <PixelCarrotIcon className="w-4 h-4" />
+            <PixelBroccoliIcon className="w-4 h-4" />
+            <PixelBananaIcon className="w-4 h-4" />
+            <PixelMelonIcon className="w-4 h-4" />
+          </div>
+        ),
+        discountBadge: 'HARVEST PACK',
+        minTamerRank: 1,
+      },
+      {
+        id: 'sirloin',
+        name: 'Prime Sirloin',
+        category: 'Food',
+        description: 'Double Meat deluxe steak (+50 Hunger, +4g Weight, +20 Happiness). Also drops from Ultimates & Megas!',
+        price: 1200,
+        rewardText: '+1 Prime Sirloin (2x Meat)',
+        icon: <PixelSirloinIcon className="w-8 h-8" />,
+        minTamerRank: 2,
+      },
+      {
+        id: 'forage_basket',
+        name: 'Trail Ration Crate',
+        category: 'Food',
+        description: 'Explorer bundle containing 2 Digi-Mushrooms & 2 sweet Digi-Berries for quick Energy & Mood.',
+        price: 1900,
+        rewardText: '+2 Mushrooms & +2 Berries',
+        icon: (
+          <div className="flex items-center -space-x-1">
+            <PixelMushroomIcon className="w-6 h-6" />
+            <PixelBerryIcon className="w-6 h-6" />
+          </div>
+        ),
+        minTamerRank: 2,
+      },
+    ] as ShopCatalogItem[]
+  ).filter((item) => rankProgress.rank >= item.minTamerRank);
 
   const recoveryItems: (ShopCatalogItem & { ownedStock: number })[] = HEAL_ITEM_ORDER.map((tier) => {
     const spec = HEAL_ITEM_SPECS[tier];
@@ -173,136 +229,82 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     };
   });
 
-  const healingCareItems: ShopCatalogItem[] = [
-    {
-      id: 'medicine',
-      name: 'Digital Antivirus',
-      category: 'Healing Items',
-      description: 'Emergency antidote formula to cure virus infections and sickness instantly.',
-      price: 375,
-      rewardText: 'Cures sickness + cleans viruses',
-      icon: '🩹',
-      minTamerRank: 1,
-    },
-    {
-      id: 'vitamin',
-      name: 'Digi-Vitamin',
-      category: 'Healing Items',
-      description: 'Light supplement. Builds Strength, restores +5 Energy, and cures sickness (overusing makes your partner sick!).',
-      price: 300,
-      rewardText: '+1 Vitamin',
-      icon: <PixelVitaminIcon className="w-7 h-7" />,
-      minTamerRank: 1,
-    },
-    {
-      id: 'vitamin_bundle',
-      name: 'Vitamin Pack (x5)',
-      category: 'Healing Items',
-      description: 'Training pack with 5 capsules (+5 Energy each). Pace doses — too many at once causes tummy sickness!',
-      price: 1325,
-      rewardText: '+5 Vitamins',
-      icon: (
-        <div className="relative flex items-center justify-center">
-          <PixelVitaminIcon className="w-7 h-7" />
-          <span className="absolute -bottom-1 -right-1.5 text-[8px] font-pixel bg-purple-400 text-slate-950 px-1 rounded font-bold">
-            x5
-          </span>
-        </div>
-      ),
-      discountBadge: 'VALUE PACK',
-      minTamerRank: 1,
-    },
-    {
-      id: 'fresh_fish',
-      name: 'Fresh Digi-Fish',
-      category: 'Food',
-      description: 'Sparkling lake fish (+30 Hunger, +10 Energy, +18 Happiness, +2g Weight). Also caught in Digital Lake Fishing!',
-      price: 260,
-      rewardText: '+1 Digi-Fish',
-      icon: <PixelFishIcon className="w-8 h-8" />,
-      minTamerRank: 1,
-    },
-    {
-      id: 'produce_crate',
-      name: 'Garden Produce Crate',
-      category: 'Food',
-      description: 'Fresh harvest bundle with veggies & fruit: 2 Carrots, 2 Broccoli, 2 Bananas, and 2 juicy Melon slices!',
-      price: 680,
-      rewardText: '+2 Each Veggie & Fruit',
-      icon: (
-        <div className="grid grid-cols-2 gap-0.5">
-          <PixelCarrotIcon className="w-4 h-4" />
-          <PixelBroccoliIcon className="w-4 h-4" />
-          <PixelBananaIcon className="w-4 h-4" />
-          <PixelMelonIcon className="w-4 h-4" />
-        </div>
-      ),
-      discountBadge: 'HARVEST PACK',
-      minTamerRank: 1,
-    },
-    ...recoveryItems,
-  ];
-
-  const rankExclusiveItems: ShopCatalogItem[] = [
-    {
-      id: 'sirloin',
-      name: 'Prime Sirloin',
-      category: 'Rank 2 Exclusive',
-      description: 'Double Meat deluxe steak (+50 Hunger, +4g Weight, +20 Happiness). Also drops from Ultimates & Megas!',
-      price: 1200,
-      rewardText: '+1 Prime Sirloin (2x Meat)',
-      icon: <PixelSirloinIcon className="w-8 h-8" />,
-      minTamerRank: 2,
-    },
-    {
-      id: 'forage_basket',
-      name: 'Trail Ration Crate',
-      category: 'Rank 2 Exclusive',
-      description: 'Explorer bundle containing 2 Digi-Mushrooms & 2 sweet Digi-Berries for quick Energy & Mood.',
-      price: 1900,
-      rewardText: '+2 Mushrooms & +2 Berries',
-      icon: (
-        <div className="flex items-center -space-x-1">
-          <PixelMushroomIcon className="w-6 h-6" />
-          <PixelBerryIcon className="w-6 h-6" />
-        </div>
-      ),
-      minTamerRank: 2,
-    },
-    {
-      id: 'training_chip',
-      name: 'Gym Mastery Chip',
-      category: 'Rank 3 Exclusive',
-      description: 'Instant combat data upload for your active partner. Permanently sharpens RPG battle stats.',
-      price: 6250,
-      rewardText: 'Instant: +6 OFF/DEF, +4 SPD/BRN, +2 Effort, +25 Battle EXP',
-      icon: '💾',
-      minTamerRank: 3,
-      requiresAlivePartner: true,
-    },
-    {
-      id: 'miracle_elixir',
-      name: 'Royal Miracle Elixir',
-      category: 'Rank 4 Exclusive',
-      description: 'Golden recovery tonic that fully restores Battle HP, Hunger & Energy, cures sickness, and boosts DP.',
-      price: 8750,
-      rewardText: 'Instant: 100% Battle HP, Hunger & Energy, Cure, +30 Happy, +15 DP',
-      icon: '⚗️',
-      minTamerRank: 4,
-      requiresAlivePartner: true,
-    },
-    {
-      id: 'sovereign_core',
-      name: 'Sovereign Data Core',
-      category: 'Rank 5 Exclusive',
-      description: 'Mythic battle kernel crafted for Master Tamers. Dramatically empowers all RPG combat attributes.',
-      price: 17000,
-      rewardText: 'Instant: +12 All RPG Stats, +15 STR, +30 DP, +100 Battle EXP',
-      icon: '💠',
-      minTamerRank: 5,
-      requiresAlivePartner: true,
-    },
-  ];
+  const healingCareItems: ShopCatalogItem[] = (
+    [
+      {
+        id: 'medicine',
+        name: 'Digital Antivirus',
+        category: 'Healing Items',
+        description: 'Emergency antidote formula to cure virus infections and sickness instantly.',
+        price: 375,
+        rewardText: 'Cures sickness + cleans viruses',
+        icon: '🩹',
+        minTamerRank: 1,
+      },
+      {
+        id: 'vitamin',
+        name: 'Digi-Vitamin',
+        category: 'Healing Items',
+        description: 'Light supplement. Builds Strength, restores +5 Energy, and cures sickness (overusing makes your partner sick!).',
+        price: 300,
+        rewardText: '+1 Vitamin',
+        icon: <PixelVitaminIcon className="w-7 h-7" />,
+        minTamerRank: 1,
+      },
+      {
+        id: 'vitamin_bundle',
+        name: 'Vitamin Pack (x5)',
+        category: 'Healing Items',
+        description: 'Training pack with 5 capsules (+5 Energy each). Pace doses — too many at once causes tummy sickness!',
+        price: 1325,
+        rewardText: '+5 Vitamins',
+        icon: (
+          <div className="relative flex items-center justify-center">
+            <PixelVitaminIcon className="w-7 h-7" />
+            <span className="absolute -bottom-1 -right-1.5 text-[8px] font-pixel bg-purple-400 text-slate-950 px-1 rounded font-bold">
+              x5
+            </span>
+          </div>
+        ),
+        discountBadge: 'VALUE PACK',
+        minTamerRank: 1,
+      },
+      ...recoveryItems,
+      {
+        id: 'training_chip',
+        name: 'Gym Mastery Chip',
+        category: 'Care & Boosts',
+        description: 'Instant combat data upload for your active partner. Permanently sharpens RPG battle stats.',
+        price: 6250,
+        rewardText: 'Instant: +6 OFF/DEF, +4 SPD/BRN, +2 Effort, +25 Battle EXP',
+        icon: <PixelChipIcon category="Utility" className="w-8 h-8" />,
+        minTamerRank: 3,
+        requiresAlivePartner: true,
+      },
+      {
+        id: 'miracle_elixir',
+        name: 'Royal Miracle Elixir',
+        category: 'Healing Items',
+        description: 'Golden recovery tonic that fully restores Battle HP, Hunger & Energy, cures sickness, and boosts DP.',
+        price: 8750,
+        rewardText: 'Instant: 100% Battle HP, Hunger & Energy, Cure, +30 Happy, +15 DP',
+        icon: '⚗️',
+        minTamerRank: 4,
+        requiresAlivePartner: true,
+      },
+      {
+        id: 'sovereign_core',
+        name: 'Sovereign Data Core',
+        category: 'Care & Boosts',
+        description: 'Mythic battle kernel crafted for Master Tamers. Dramatically empowers all RPG combat attributes.',
+        price: 17000,
+        rewardText: 'Instant: +12 All RPG Stats, +15 STR, +30 DP, +100 Battle EXP',
+        icon: '💠',
+        minTamerRank: 5,
+        requiresAlivePartner: true,
+      },
+    ] as ShopCatalogItem[]
+  ).filter((item) => rankProgress.rank >= item.minTamerRank);
 
   const handlePurchase = (item: ShopCatalogItem) => {
     const rankUnlocked = rankProgress.rank >= item.minTamerRank;
@@ -536,7 +538,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               { id: 'deals', label: 'Deals' },
               { id: 'food', label: 'Food' },
               { id: 'care', label: 'Care' },
-              { id: 'gear', label: 'Rank & Chips' },
+              { id: 'gear', label: 'Chips' },
             ] as const
           ).map((aisle) => {
             const active = shopTab === aisle.id;
@@ -739,17 +741,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {shopTab === 'gear' && (
             <div className="space-y-2.5">
-              <div className="font-pixel text-[9px] text-amber-300 px-1 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>TAMER RANK EXCLUSIVES</span>
-              </div>
-              {rankExclusiveItems.map(renderCatalogCard)}
-            </div>
-          )}
-
-          {shopTab === 'gear' && onBuyChip && (
-            <div className="space-y-2.5">
-              <div className="font-pixel text-[9px] text-cyan-300 px-1 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+              <div className="font-pixel text-[9px] text-cyan-300 px-1 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5" />
                   <span>TACTICAL DIGI-CHIPS</span>
@@ -768,7 +760,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </button>
                 )}
               </div>
-              {SHOP_DIGI_CHIPS.map((chip) => {
+              {!onBuyChip ? (
+                <p className="text-xs font-chakra text-slate-400 px-1">
+                  Open the Chip Lab to fabricate and slot Digi-Chips.
+                </p>
+              ) : SHOP_DIGI_CHIPS.map((chip) => {
                 const owned = (pet.companionSystems?.ownedChips || []).includes(chip.id);
                 const equipped = (pet.companionSystems?.equippedChips || []).includes(chip.id);
                 const rankLocked = rankProgress.rank < chip.minTamerRank;
@@ -778,15 +774,19 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     key={chip.id}
                     className="p-3 rounded-2xl bg-slate-800/65 border border-slate-700/80 flex items-center justify-between gap-3"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-base">⚡</span>
-                        <span className="font-chakra font-bold text-sm text-white truncate">{chip.name}</span>
-                        <span className="text-[10px] font-chakra text-cyan-300 font-semibold">
-                          Rank {chip.minTamerRank}+ · {chip.category}
-                        </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-slate-950/90 border border-slate-700/80 flex items-center justify-center shrink-0">
+                        <PixelChipIcon category={chip.category} className="w-7 h-7" />
                       </div>
-                      <p className="text-xs font-chakra text-slate-300 mt-0.5">{chip.shortEffect}</p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-chakra font-bold text-sm text-white truncate">{chip.name}</span>
+                          <span className="text-[10px] font-chakra text-cyan-300 font-semibold">
+                            Rank {chip.minTamerRank}+ · {chip.category}
+                          </span>
+                        </div>
+                        <p className="text-xs font-chakra text-slate-300 mt-0.5">{chip.shortEffect}</p>
+                      </div>
                     </div>
                     {owned ? (
                       <span

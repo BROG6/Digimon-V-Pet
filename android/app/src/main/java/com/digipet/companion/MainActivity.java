@@ -13,14 +13,18 @@ import android.os.Looper;
 import android.util.Base64;
 import android.webkit.DownloadListener;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private OnBackPressedCallback digipetBackCallback;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // In Capacitor, register custom plugins before super.onCreate to ensure registration
@@ -109,6 +113,38 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+        digipetBackCallback = new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null || getBridge().getWebView() == null) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                    return;
+                }
+                final WebView webView = getBridge().getWebView();
+                webView.evaluateJavascript(
+                    "(function(){try{return window.__digipetHandleBackButton?window.__digipetHandleBackButton():false;}catch(e){return false;}})()",
+                    new ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String value) {
+                            if ("true".equals(value)) {
+                                return;
+                            }
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    digipetBackCallback.setEnabled(false);
+                                    getOnBackPressedDispatcher().onBackPressed();
+                                    digipetBackCallback.setEnabled(true);
+                                }
+                            });
+                        }
+                    }
+                );
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, digipetBackCallback);
         handleAuthDeepLink(getIntent());
     }
 

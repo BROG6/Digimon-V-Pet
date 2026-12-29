@@ -35,8 +35,8 @@ export const DIGI_FARM_MISSIONS: DigiFarmMissionSpec[] = [
     id: 'forage_run',
     title: 'Forage Run',
     subtitle: 'Gather wild food, Data Shards & Bits near File Island outskirts.',
-    durationMs: 30 * 60 * 1000,
-    durationLabel: '30 min',
+    durationMs: 2 * 60 * 60 * 1000,
+    durationLabel: '2 hours',
     minBits: 75,
     maxBits: 115,
     lootPreview: 'Guaranteed: 75–115 Bits, Food, +1–2 Shards · Rare chance: Scroll (~1.5%)',
@@ -47,8 +47,8 @@ export const DIGI_FARM_MISSIONS: DigiFarmMissionSpec[] = [
     id: 'ruins_patrol',
     title: 'Data Ruins Patrol',
     subtitle: 'Explore ancient vaults for combat supplies, Shards & Sirloin.',
-    durationMs: 2 * 60 * 60 * 1000,
-    durationLabel: '2 hours',
+    durationMs: 8 * 60 * 60 * 1000,
+    durationLabel: '8 hours',
     minBits: 175,
     maxBits: 265,
     lootPreview: 'Guaranteed: 175–265 Bits, +2–4 Shards, Sirloin · Chance: Disk, Core, Scroll (~4%)',
@@ -59,8 +59,8 @@ export const DIGI_FARM_MISSIONS: DigiFarmMissionSpec[] = [
     id: 'dark_area_rift',
     title: 'Dark Area Rift',
     subtitle: 'Brave twisted sectors for Boss Cores & forgotten Skill Scrolls.',
-    durationMs: 4 * 60 * 60 * 1000,
-    durationLabel: '4 hours',
+    durationMs: 16 * 60 * 60 * 1000,
+    durationLabel: '16 hours',
     minBits: 260,
     maxBits: 390,
     lootPreview: 'Guaranteed: 260–390 Bits, +4–7 Shards · Chance: Core, Disk, Scroll (~8%)',
@@ -71,8 +71,8 @@ export const DIGI_FARM_MISSIONS: DigiFarmMissionSpec[] = [
     id: 'sovereign_recon',
     title: 'Sovereign Recon',
     subtitle: 'Deep-sector scout mission for Boss Cores, Disks & Skill Scrolls.',
-    durationMs: 6 * 60 * 60 * 1000,
-    durationLabel: '6 hours',
+    durationMs: 24 * 60 * 60 * 1000,
+    durationLabel: '24 hours',
     minBits: 380,
     maxBits: 540,
     lootPreview: 'Guaranteed: 380–540 Bits, +6–9 Shards, +1 Core · Chance: Disk, Scroll (~12%)',
@@ -214,6 +214,78 @@ export function recallFarmExpedition(pet: PetState, slotIndex: number): PetState
       ...(pet.companionSystems || {}),
       farmExpeditions: remaining,
     },
+  };
+}
+
+export interface EarlyRecallPreview {
+  progressPct: number;
+  bitsKept: number;
+  shardsKept: number;
+  forfeitedPct: number;
+  summaryText: string;
+}
+
+export function computeEarlyRecallPreview(
+  slot: DigiFarmExpeditionSlot,
+  now: number = Date.now()
+): EarlyRecallPreview {
+  const mission =
+    DIGI_FARM_MISSIONS.find((m) => m.id === slot.missionId) || DIGI_FARM_MISSIONS[0];
+  const sp = DIGIMON_DATABASE[slot.speciesId];
+  const stageMult = sp ? getStageYieldMultiplier(sp.stage) : 1.0;
+
+  const progressRatio = Math.min(
+    1,
+    Math.max(0, (now - slot.startedAt) / Math.max(1, slot.durationMs))
+  );
+  const progressPct = Math.round(progressRatio * 100);
+  // Early recall salvages only 25% of elapsed progress (~75%+ loss) and forfeits cores/scrolls/disks.
+  const salvageRatio = progressRatio * 0.25;
+  const avgBits = ((mission.minBits + mission.maxBits) / 2) * stageMult;
+  const bitsKept = progressRatio >= 0.1 ? Math.max(5, Math.floor(avgBits * salvageRatio)) : 0;
+  const shardsKept =
+    progressRatio >= 0.55 && (mission.id === 'dark_area_rift' || mission.id === 'sovereign_recon')
+      ? 1
+      : 0;
+
+  const parts: string[] = [];
+  if (bitsKept > 0) parts.push(`+${bitsKept} Bits`);
+  if (shardsKept > 0) parts.push(`+${shardsKept} Shard`);
+  const summaryText = parts.length > 0 ? parts.join(' · ') : 'No loot salvaged yet';
+
+  return {
+    progressPct,
+    bitsKept,
+    shardsKept,
+    forfeitedPct: 75,
+    summaryText,
+  };
+}
+
+export function recallFarmExpeditionWithLoss(
+  pet: PetState,
+  slotIndex: number,
+  now: number = Date.now()
+): { nextPet: PetState; preview: EarlyRecallPreview; partnerName: string } | null {
+  const slots = pet.companionSystems?.farmExpeditions || [];
+  const slot = slots.find((s) => s.slotIndex === slotIndex);
+  if (!slot) return null;
+  const preview = computeEarlyRecallPreview(slot, now);
+  const sp = DIGIMON_DATABASE[slot.speciesId];
+  const remaining = slots.filter((s) => s.slotIndex !== slotIndex);
+  const nextPet: PetState = {
+    ...pet,
+    digiBits: (pet.digiBits ?? 0) + preview.bitsKept,
+    companionSystems: {
+      ...(pet.companionSystems || {}),
+      dataShards: (pet.companionSystems?.dataShards ?? 0) + preview.shardsKept,
+      farmExpeditions: remaining,
+    },
+  };
+  return {
+    nextPet,
+    preview,
+    partnerName: sp?.name || 'Partner',
   };
 }
 

@@ -29,7 +29,7 @@ import {
   getSpeciesElementType,
 } from '../data/battleTechniques';
 import { DigimonSprite } from './DigimonSprite';
-import { PixelRelicIcon } from './PixelItemIcons';
+import { PixelChipIcon, PixelRelicIcon } from './PixelItemIcons';
 import {
   X,
   Activity,
@@ -820,7 +820,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                         key={chip.id}
                         className="px-2.5 py-1 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-xs font-chakra text-emerald-200 flex items-center gap-1.5"
                       >
-                        <span>⚡</span>
+                        <PixelChipIcon category={chip.category} className="w-4 h-4 shrink-0" />
                         <span className="font-bold">{chip.name}</span>
                       </span>
                     );

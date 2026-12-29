@@ -1170,3 +1170,86 @@ export const PixelRecoveryDiskIcon: React.FC<{
     />
   );
 };
+
+const DIGI_CHIP_GRID: string[] = [
+  '....G..G..G..G..',
+  '...KKKKKKKKKKK..',
+  '..KBBBBBBBBBBBK.',
+  '.GKBMLLLLLLMBKG.',
+  '..KBMHDDDDHMBK..',
+  '.GKBMDCCCCDMBKG.',
+  '..KBMDCHHCDMBK..',
+  '.GKBMDCCCCDMBKG.',
+  '..KBMHDDDDHMBK..',
+  '.GKBMSSSSSSMBKG.',
+  '..KBBBBBBBBBBBK.',
+  '...KKKKKKKKKKK..',
+  '....G..G..G..G..',
+];
+
+const CHIP_ICON_PALETTES: Record<
+  'offense' | 'defense' | 'utility',
+  { label: string; palette: Record<string, string> }
+> = {
+  offense: {
+    label: 'Offense Digi-Chip',
+    palette: {
+      K: '#1f0b0e',
+      G: '#fbbf24',
+      B: '#9f1239',
+      M: '#f43f5e',
+      L: '#fda4af',
+      H: '#fef08a',
+      D: '#7f1d1d',
+      C: '#fb923c',
+      S: '#e11d48',
+    },
+  },
+  defense: {
+    label: 'Defense Digi-Chip',
+    palette: {
+      K: '#081726',
+      G: '#fbbf24',
+      B: '#075985',
+      M: '#38bdf8',
+      L: '#bae6fd',
+      H: '#e0f2fe',
+      D: '#0c4a6e',
+      C: '#0ea5e9',
+      S: '#0284c7',
+    },
+  },
+  utility: {
+    label: 'Utility Digi-Chip',
+    palette: {
+      K: '#051f16',
+      G: '#fbbf24',
+      B: '#065f46',
+      M: '#34d399',
+      L: '#a7f3d0',
+      H: '#fef08a',
+      D: '#064e3b',
+      C: '#10b981',
+      S: '#059669',
+    },
+  },
+};
+
+export const PixelChipIcon: React.FC<{
+  category: 'Offense' | 'Defense' | 'Utility' | 'offense' | 'defense' | 'utility';
+  className?: string;
+  size?: number;
+}> = ({ category, className = 'w-6 h-6', size }) => {
+  const key = category.toLowerCase() as 'offense' | 'defense' | 'utility';
+  const spec = CHIP_ICON_PALETTES[key] || CHIP_ICON_PALETTES.utility;
+  return (
+    <PixelGridIcon
+      grid={DIGI_CHIP_GRID}
+      palette={spec.palette}
+      className={className}
+      size={size}
+      label={spec.label}
+    />
+  );
+};
+

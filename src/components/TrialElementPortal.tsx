@@ -83,6 +83,15 @@ export const PORTAL_THEMES: Record<TrialElementId, ElementalPortalTheme> = {
   },
 };
 
+const TRIAL_PORTAL_IMAGES: Record<TrialElementId, { src: string; alt: string }> = {
+  fire: { src: '/assets/backgrounds/trials/portal-fire.jpg', alt: 'Solar Forge elemental portal' },
+  ice: { src: '/assets/backgrounds/trials/portal-ice.jpg', alt: 'Absolute Zero elemental portal' },
+  air: { src: '/assets/backgrounds/trials/portal-air.jpg', alt: 'Tempest Spire elemental portal' },
+  nature: { src: '/assets/backgrounds/trials/portal-nature.jpg', alt: 'Verdant Titan elemental portal' },
+  holy: { src: '/assets/backgrounds/trials/portal-holy.jpg', alt: 'Seraphic Sanctum elemental portal' },
+  dark: { src: '/assets/backgrounds/trials/portal-dark.jpg', alt: 'Dark Area Abyss elemental portal' },
+};
+
 interface ElementalPortalCardProps {
   elementId: TrialElementId;
   title: string;
@@ -90,7 +99,7 @@ interface ElementalPortalCardProps {
   onClick: () => void;
 }
 
-/** Crisp pixel-art elemental portal with its element leaking out & swirling around the ring */
+/** Crisp HD 32-bit pixel-art elemental portal card with animated leaking motes */
 export const ElementalPortalCard: React.FC<ElementalPortalCardProps> = ({
   elementId,
   title,
@@ -98,6 +107,7 @@ export const ElementalPortalCard: React.FC<ElementalPortalCardProps> = ({
   onClick,
 }) => {
   const theme = PORTAL_THEMES[elementId];
+  const portalImg = TRIAL_PORTAL_IMAGES[elementId];
   const shortTitle = title.replace(' Trial', '');
 
   return (
@@ -106,10 +116,10 @@ export const ElementalPortalCard: React.FC<ElementalPortalCardProps> = ({
       onClick={onClick}
       whileTap={{ scale: 0.96 }}
       whileHover={{ y: -2 }}
-      className={`relative group rounded-2xl p-2.5 sm:p-3 border transition-all cursor-pointer overflow-hidden flex flex-col items-center justify-between text-center min-h-[132px] sm:min-h-[144px] ${
+      className={`relative group rounded-2xl p-2.5 border transition-all cursor-pointer overflow-hidden flex flex-col justify-between text-left aspect-[4/3] min-h-[128px] sm:min-h-[146px] bg-slate-950 ${
         selected
-          ? 'bg-slate-900/95 border-white/60 shadow-lg'
-          : 'bg-slate-950/85 border-slate-800 hover:border-slate-600'
+          ? 'border-white/75 shadow-lg'
+          : 'border-slate-700/80 hover:border-slate-400/80'
       }`}
       style={
         selected
@@ -117,191 +127,77 @@ export const ElementalPortalCard: React.FC<ElementalPortalCardProps> = ({
           : undefined
       }
     >
-      {/* Ambient spilled elemental glow on the chamber floor */}
-      <div
-        className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-[90%] h-8 rounded-full blur-md pointer-events-none transition-opacity ${
-          selected ? 'opacity-90' : 'opacity-45 group-hover:opacity-75'
+      {/* Full-bleed HD pixel-art portal gateway */}
+      <img
+        src={portalImg.src}
+        alt={portalImg.alt}
+        referrerPolicy="no-referrer"
+        draggable={false}
+        className={`absolute inset-0 w-full h-full object-cover object-center select-none [image-rendering:pixelated] transition-all duration-300 ${
+          selected
+            ? 'scale-[1.06] brightness-110 contrast-[1.06] saturate-[1.12]'
+            : 'brightness-[0.86] group-hover:brightness-100 group-hover:scale-[1.04]'
         }`}
-        style={{ backgroundColor: theme.floorGlow }}
       />
 
-      {/* Active indicator pill */}
-      <div className="w-full flex items-center justify-between text-[7px] font-pixel relative z-10 mb-0.5">
-        <span className={theme.accentText}>{theme.label}</span>
-        {selected && (
-          <span
-            className="px-1 py-0.5 rounded bg-white/15 text-white leading-none"
-          >
-            OPEN
-          </span>
-        )}
-      </div>
+      {/* Subtle scanline texture matching the arena stages */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 opacity-[0.12] pointer-events-none"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(2,6,23,0.85) 3px)',
+        }}
+      />
 
-      {/* Pixel-art Portal + Leaking Element Effects */}
-      <div className="relative w-[78px] h-[72px] flex items-center justify-center z-10">
-        <motion.svg
-          viewBox="0 0 64 58"
-          className="w-full h-full overflow-visible"
-          shapeRendering="crispEdges"
-          animate={selected ? { scale: [1, 1.05, 1] } : { scale: 1 }}
-          transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut' }}
-        >
-          {/* Stone pedestal base */}
-          <rect x="14" y="49" width="36" height="5" fill="#334155" />
-          <rect x="18" y="47" width="28" height="3" fill="#475569" />
+      {/* Top/bottom readability scrim leaving the glowing vortex center unobstructed */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(2,6,23,0.68) 0%, rgba(2,6,23,0.06) 28%, rgba(2,6,23,0.04) 68%, rgba(2,6,23,0.82) 100%)',
+        }}
+      />
 
-          {/* Jagged digital corona ring */}
-          <rect x="20" y="5" width="24" height="4" fill={theme.inner} />
-          <rect x="14" y="9" width="36" height="4" fill={theme.spark} />
-          <rect x="10" y="13" width="44" height="24" fill={theme.mid} />
-          <rect x="8" y="17" width="48" height="16" fill={theme.inner} />
-          <rect x="14" y="37" width="36" height="4" fill={theme.mid} />
-          <rect x="20" y="41" width="24" height="4" fill={theme.rim} />
+      {/* Active portal inner rim shimmer */}
+      {selected && (
+        <motion.div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none rounded-2xl"
+          animate={{ opacity: [0.35, 0.8, 0.35] }}
+          transition={{ duration: 2.0, repeat: Infinity, ease: 'easeInOut' }}
+          style={{
+            boxShadow: `inset 0 0 22px ${theme.glow}`,
+          }}
+        />
+      )}
 
-          {/* Jagged rim spikes */}
-          <rect x="30" y="1" width="4" height="4" fill={theme.core} />
-          <rect x="4" y="23" width="4" height="4" fill={theme.spark} />
-          <rect x="56" y="23" width="4" height="4" fill={theme.spark} />
-          <rect x="11" y="7" width="3" height="3" fill={theme.core} />
-          <rect x="50" y="7" width="3" height="3" fill={theme.core} />
-          <rect x="9" y="38" width="4" height="3" fill={theme.inner} />
-          <rect x="51" y="38" width="4" height="3" fill={theme.inner} />
-
-          {/* Inner swirling vortex */}
-          <rect x="16" y="13" width="32" height="24" fill={theme.rim} />
-          <rect x="18" y="15" width="28" height="20" fill={theme.mid} />
-          <rect x="20" y="17" width="24" height="16" fill={theme.inner} />
-          <rect x="24" y="20" width="16" height="10" fill={theme.core} />
-          {/* Circuit rings inside portal */}
-          <rect x="18" y="24" width="6" height="1" fill={theme.core} opacity="0.8" />
-          <rect x="40" y="24" width="6" height="1" fill={theme.core} opacity="0.8" />
-          <rect x="31" y="14" width="2" height="4" fill={theme.core} opacity="0.75" />
-          <rect x="31" y="32" width="2" height="4" fill={theme.core} opacity="0.75" />
-
-          {/* Element-specific leaking / surrounding pixel art */}
-          {elementId === 'fire' && (
-            <g>
-              {/* Flickering flame tongues leaking out top & sides */}
-              <rect x="18" y="2" width="4" height="6" fill="#f97316" />
-              <rect x="19" y="0" width="2" height="3" fill="#fef08a" />
-              <rect x="42" y="1" width="4" height="7" fill="#ea580c" />
-              <rect x="43" y="-1" width="2" height="3" fill="#fde047" />
-              {/* Dripping magma onto pedestal */}
-              <rect x="20" y="42" width="4" height="7" fill="#ea580c" />
-              <rect x="21" y="46" width="2" height="4" fill="#fde047" />
-              <rect x="40" y="42" width="4" height="6" fill="#f97316" />
-              <rect x="12" y="51" width="12" height="2" fill="#f97316" opacity="0.8" />
-              <rect x="38" y="51" width="14" height="2" fill="#fb923c" opacity="0.8" />
-            </g>
-          )}
-
-          {elementId === 'ice' && (
-            <g>
-              {/* Sharp pixel icicles hanging off & frost crystals sprouting */}
-              <rect x="14" y="39" width="3" height="9" fill="#cffafe" />
-              <rect x="15" y="48" width="1" height="3" fill="#ffffff" />
-              <rect x="25" y="41" width="3" height="7" fill="#67e8f9" />
-              <rect x="44" y="38" width="3" height="10" fill="#cffafe" />
-              <rect x="45" y="48" width="1" height="3" fill="#ffffff" />
-              {/* Crystal horns at rim */}
-              <rect x="6" y="11" width="5" height="3" fill="#a5f3fc" />
-              <rect x="4" y="9" width="3" height="3" fill="#ffffff" />
-              <rect x="53" y="11" width="5" height="3" fill="#a5f3fc" />
-              <rect x="57" y="9" width="3" height="3" fill="#ffffff" />
-              {/* Frost creeping on pedestal */}
-              <rect x="10" y="49" width="14" height="3" fill="#a5f3fc" opacity="0.75" />
-              <rect x="40" y="49" width="14" height="3" fill="#a5f3fc" opacity="0.75" />
-            </g>
-          )}
-
-          {elementId === 'air' && (
-            <g>
-              {/* Jagged lightning bolts arcing off the ring */}
-              <polygon points="8,10 14,15 10,17 15,24 9,19 12,16" fill="#fef08a" />
-              <polygon points="56,12 50,18 54,20 49,28 56,21 52,19" fill="#fef08a" />
-              {/* Horizontal wind streaks */}
-              <rect x="1" y="31" width="9" height="2" fill="#bae6fd" />
-              <rect x="54" y="16" width="9" height="2" fill="#bae6fd" />
-              <rect x="50" y="36" width="11" height="2" fill="#7dd3fc" />
-            </g>
-          )}
-
-          {elementId === 'nature' && (
-            <g>
-              {/* Creeping emerald vines wrapping outside the portal */}
-              <rect x="10" y="12" width="4" height="10" fill="#15803d" />
-              <rect x="7" y="15" width="4" height="4" fill="#4ade80" />
-              <rect x="8" y="30" width="5" height="12" fill="#166534" />
-              <rect x="5" y="34" width="4" height="3" fill="#86efac" />
-              <rect x="50" y="14" width="4" height="14" fill="#15803d" />
-              <rect x="54" y="18" width="4" height="4" fill="#4ade80" />
-              <rect x="48" y="35" width="5" height="11" fill="#166534" />
-              {/* Tiny blossoms / sprouts on floor */}
-              <rect x="12" y="46" width="3" height="3" fill="#4ade80" />
-              <rect x="13" y="45" width="2" height="2" fill="#facc15" />
-              <rect x="49" y="46" width="3" height="3" fill="#4ade80" />
-              <rect x="49" y="45" width="2" height="2" fill="#f472b6" />
-            </g>
-          )}
-
-          {elementId === 'holy' && (
-            <g>
-              {/* Sunburst rays radiating out from the sanctum ring */}
-              <rect x="31" y="-2" width="2" height="6" fill="#fef08a" />
-              <rect x="13" y="2" width="3" height="5" fill="#fde047" />
-              <rect x="48" y="2" width="3" height="5" fill="#fde047" />
-              <rect x="2" y="15" width="5" height="2" fill="#fef9c3" />
-              <rect x="57" y="15" width="5" height="2" fill="#fef9c3" />
-              <rect x="2" y="32" width="5" height="2" fill="#fde047" />
-              <rect x="57" y="32" width="5" height="2" fill="#fde047" />
-              {/* Floating halo diamond sparkles */}
-              <rect x="18" y="43" width="3" height="3" fill="#fef08a" />
-              <rect x="43" y="43" width="3" height="3" fill="#fef08a" />
-            </g>
-          )}
-
-          {elementId === 'dark' && (
-            <g>
-              {/* Shadowy abyss tendrils leaking outward */}
-              <rect x="4" y="14" width="6" height="3" fill="#581c87" />
-              <rect x="1" y="12" width="4" height="3" fill="#3b0764" />
-              <rect x="54" y="16" width="6" height="3" fill="#581c87" />
-              <rect x="59" y="14" width="4" height="3" fill="#3b0764" />
-              {/* Floating corrupted data squares */}
-              <rect x="6" y="33" width="4" height="4" fill="#c084fc" />
-              <rect x="54" y="31" width="4" height="4" fill="#f472b6" />
-              <rect x="21" y="2" width="3" height="3" fill="#7e22ce" />
-              <rect x="42" y="1" width="3" height="3" fill="#f472b6" />
-              {/* Dark ooze pool at base */}
-              <rect x="10" y="49" width="44" height="4" fill="#581c87" opacity="0.85" />
-            </g>
-          )}
-        </motion.svg>
-
-        {/* Animated leaking elemental particles around the portal */}
+      {/* Animated leaking elemental particles drifting out of the archway */}
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
         {[
-          { left: '6%', top: '65%', dy: -16, delay: 0 },
-          { left: '84%', top: '58%', dy: -18, delay: 0.45 },
-          { left: '48%', top: '12%', dy: -12, delay: 0.85 },
+          { left: '24%', top: '62%', dy: -22, delay: 0 },
+          { left: '74%', top: '56%', dy: -24, delay: 0.5 },
+          { left: '49%', top: '34%', dy: -16, delay: 0.95 },
         ].map((p, idx) => (
           <motion.span
             key={idx}
-            className="absolute block w-1.5 h-1.5 pointer-events-none"
+            className="absolute block w-1.5 h-1.5"
             style={{
               left: p.left,
               top: p.top,
               backgroundColor: theme.spark,
-              boxShadow: `0 0 6px ${theme.spark}`,
+              boxShadow: `0 0 8px ${theme.spark}`,
             }}
             animate={
               elementId === 'ice'
-                ? { y: [0, 14, 0], opacity: [0.3, 1, 0.3] }
+                ? { y: [0, 20, 0], opacity: [0.25, 0.95, 0.25] }
                 : elementId === 'air'
-                ? { x: [0, idx % 2 === 0 ? -5 : 5, 0], opacity: [0.2, 1, 0.2] }
-                : { y: [0, p.dy, 0], opacity: [0.25, 1, 0.25] }
+                ? { x: [0, idx % 2 === 0 ? -10 : 10, 0], opacity: [0.15, 0.95, 0.15] }
+                : { y: [0, p.dy, 0], opacity: [0.2, 0.95, 0.2] }
             }
             transition={{
-              duration: selected ? 1.55 : 2.5,
+              duration: selected ? 1.7 : 2.6,
               delay: p.delay,
               repeat: Infinity,
               ease: 'easeInOut',
@@ -310,11 +206,143 @@ export const ElementalPortalCard: React.FC<ElementalPortalCardProps> = ({
         ))}
       </div>
 
+      {/* Top element tag & open indicator */}
+      <div className="w-full flex items-center justify-between text-[7px] font-pixel relative z-10">
+        <span className={`${theme.accentText} drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]`}>
+          {theme.label}
+        </span>
+        {selected && (
+          <span
+            className="px-1.5 py-0.5 rounded bg-slate-950/75 border border-white/35 text-white leading-none"
+          >
+            OPEN
+          </span>
+        )}
+      </div>
+
       {/* Portal Name */}
-      <div className="relative z-10 w-full mt-1">
-        <div className="font-chakra font-bold text-xs text-white truncate">{shortTitle}</div>
+      <div className="relative z-10 w-full text-center">
+        <div className="font-chakra font-bold text-xs sm:text-[13px] text-white truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]">
+          {shortTitle}
+        </div>
       </div>
     </motion.button>
+  );
+};
+
+const TRIAL_ARENA_IMAGES: Record<TrialElementId, { src: string; alt: string; fallback: string; scrimTop: string; scrimBottom: string }> = {
+  fire: {
+    src: '/assets/backgrounds/trials/fire.jpg',
+    alt: 'Solar Forge volcanic caldera arena',
+    fallback: 'linear-gradient(180deg, #1b0708 0%, #4d1210 55%, #140807 100%)',
+    scrimTop: 'rgba(20, 6, 6, 0.62)',
+    scrimBottom: 'rgba(15, 5, 5, 0.72)',
+  },
+  ice: {
+    src: '/assets/backgrounds/trials/ice.jpg',
+    alt: 'Absolute Zero glacial sanctuary arena',
+    fallback: 'linear-gradient(180deg, #071326 0%, #0c2d48 55%, #082032 100%)',
+    scrimTop: 'rgba(4, 14, 30, 0.66)',
+    scrimBottom: 'rgba(6, 18, 34, 0.74)',
+  },
+  air: {
+    src: '/assets/backgrounds/trials/air.jpg',
+    alt: 'Tempest Spire floating sky-island arena',
+    fallback: 'linear-gradient(180deg, #0a1026 0%, #172554 55%, #0f172a 100%)',
+    scrimTop: 'rgba(5, 10, 28, 0.62)',
+    scrimBottom: 'rgba(8, 13, 28, 0.72)',
+  },
+  nature: {
+    src: '/assets/backgrounds/trials/nature.jpg',
+    alt: 'Verdant Titan ancient sanctuary forest arena',
+    fallback: 'linear-gradient(180deg, #041913 0%, #064e3b 55%, #052e16 100%)',
+    scrimTop: 'rgba(3, 18, 12, 0.64)',
+    scrimBottom: 'rgba(4, 16, 12, 0.74)',
+  },
+  holy: {
+    src: '/assets/backgrounds/trials/holy.jpg',
+    alt: 'Seraphic Sanctum heavenly marble temple arena',
+    fallback: 'linear-gradient(180deg, #17204a 0%, #4b3d6b 55%, #2b2116 100%)',
+    scrimTop: 'rgba(15, 14, 30, 0.72)',
+    scrimBottom: 'rgba(15, 12, 24, 0.78)',
+  },
+  dark: {
+    src: '/assets/backgrounds/trials/dark.jpg',
+    alt: 'Dark Area Abyss void arena',
+    fallback: 'linear-gradient(180deg, #090312 0%, #1e0734 55%, #0c0416 100%)',
+    scrimTop: 'rgba(8, 3, 18, 0.62)',
+    scrimBottom: 'rgba(8, 3, 18, 0.74)',
+  },
+};
+
+interface TrialArenaBackdropProps {
+  elementId: TrialElementId;
+  waveNumber?: number;
+  subtle?: boolean;
+}
+
+/**
+ * Crisp HD 32-bit pixel-art arena backdrop tailored to each Elemental Trial realm,
+ * styled to match the Digivice stage backgrounds with scanlines and readability scrims.
+ */
+export const TrialArenaBackdrop: React.FC<TrialArenaBackdropProps> = ({
+  elementId,
+  waveNumber = 1,
+  subtle = false,
+}) => {
+  const isBossWave = waveNumber >= 3;
+  const arena = TRIAL_ARENA_IMAGES[elementId];
+  const theme = PORTAL_THEMES[elementId];
+
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute inset-0 pointer-events-none overflow-hidden select-none"
+      style={{ background: arena.fallback }}
+    >
+      <img
+        src={arena.src}
+        alt={arena.alt}
+        referrerPolicy="no-referrer"
+        draggable={false}
+        className={`w-full h-full object-cover object-bottom select-none [image-rendering:pixelated] transition-all duration-500 ${
+          subtle
+            ? 'opacity-85 brightness-[0.82]'
+            : isBossWave
+            ? 'opacity-100 contrast-[1.06] saturate-[1.12] brightness-[0.96]'
+            : 'opacity-100'
+        }`}
+      />
+
+      {/* Subtle CRT scanline texture matching PixelStageBackdrop */}
+      <div
+        className="absolute inset-0 opacity-[0.12]"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(2,6,23,0.85) 3px)',
+        }}
+      />
+
+      {/* Top/bottom readability vignette so fighter HP bars & combat log stay crisp on bright realms */}
+      {!subtle && (
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(180deg, ${arena.scrimTop} 0%, rgba(2,6,23,0.16) 28%, rgba(2,6,23,0.04) 64%, ${arena.scrimBottom} 100%)`,
+          }}
+        />
+      )}
+
+      {/* Boss-wave elemental edge aura */}
+      {!subtle && isBossWave && (
+        <div
+          className="absolute inset-0"
+          style={{
+            boxShadow: `inset 0 0 44px ${theme.glow}`,
+          }}
+        />
+      )}
+    </div>
   );
 };
 
@@ -322,34 +350,50 @@ interface ElementalAmbientParticlesProps {
   elementId: TrialElementId;
 }
 
-/** Subtle floating elemental leak particles for the Trials combat arena background */
+/** Element-tailored floating particles for the Trials combat arena */
 export const ElementalAmbientParticles: React.FC<ElementalAmbientParticlesProps> = ({ elementId }) => {
   const theme = PORTAL_THEMES[elementId];
+  const points = [
+    { left: '8%', top: '28%', delay: 0, size: 5 },
+    { left: '20%', top: '76%', delay: 0.4, size: 6 },
+    { left: '36%', top: '20%', delay: 0.9, size: 4 },
+    { left: '52%', top: '68%', delay: 0.2, size: 5 },
+    { left: '68%', top: '34%', delay: 1.2, size: 6 },
+    { left: '82%', top: '74%', delay: 0.6, size: 5 },
+    { left: '92%', top: '30%', delay: 1.5, size: 4 },
+  ];
+
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden">
-      {[
-        { left: '10%', top: '26%', delay: 0 },
-        { left: '24%', top: '72%', delay: 0.6 },
-        { left: '46%', top: '18%', delay: 1.1 },
-        { left: '64%', top: '66%', delay: 0.3 },
-        { left: '80%', top: '34%', delay: 1.4 },
-        { left: '92%', top: '62%', delay: 0.9 },
-      ].map((pt, i) => (
+      {points.map((pt, i) => (
         <motion.span
           key={i}
-          className="absolute block w-1.5 h-1.5"
+          className="absolute block"
           style={{
             left: pt.left,
             top: pt.top,
+            width: elementId === 'air' ? pt.size * 2.6 : pt.size,
+            height: elementId === 'air' ? 2 : pt.size,
             backgroundColor: theme.spark,
             boxShadow: `0 0 8px ${theme.glow}`,
           }}
           animate={
             elementId === 'ice'
-              ? { y: [0, 26, 0], opacity: [0.2, 0.85, 0.2] }
-              : { y: [0, -22, 0], opacity: [0.2, 0.9, 0.2] }
+              ? { y: [0, 34, 0], x: [0, i % 2 === 0 ? 8 : -8, 0], opacity: [0.25, 0.95, 0.25] }
+              : elementId === 'air'
+              ? { x: [0, -28, 0], opacity: [0, 0.85, 0] }
+              : elementId === 'nature'
+              ? { y: [0, -18, 0], x: [0, i % 2 === 0 ? 10 : -10, 0], opacity: [0.2, 0.85, 0.2] }
+              : elementId === 'dark'
+              ? { y: [0, -24, 0], scale: [1, 1.35, 1], opacity: [0.2, 0.9, 0.2] }
+              : { y: [0, -28, 0], opacity: [0.25, 0.95, 0.25] }
           }
-          transition={{ duration: 3.1 + (i % 3) * 0.6, delay: pt.delay, repeat: Infinity, ease: 'easeInOut' }}
+          transition={{
+            duration: elementId === 'air' ? 1.8 + (i % 3) * 0.4 : 2.8 + (i % 3) * 0.65,
+            delay: pt.delay,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
         />
       ))}
     </div>

@@ -20,7 +20,7 @@ import { NEW_DIGIMON_SPRITES } from './newDigimonSprites';
 import { getPersonalityProfile, personalizeQuoteForPlayer } from './digimonPersonality';
 import { getGridRowRatios, getSavedOverlayScale, GridLayoutPresetId, isFlyingSpecies } from './petOverlayEngine';
 import { OverlayLaunchParams } from './nativeOverlay';
-import { getEffectivePetCurrentHp, getStageHungerHeartMs, getStagePoopIntervalMs, isWithinSleepWindow } from './carePacing';
+import { getEffectivePetCurrentHp, getNextWakeTimestampMs, getStageHungerHeartMs, getStagePoopIntervalMs, isWithinSleepWindow } from './carePacing';
 import { resolveSpeakEndpointCandidates, resolveTalkEndpointCandidates } from './appUpdater';
 import {
   computeVocalPlaybackTuning,
@@ -1661,6 +1661,7 @@ export function buildNativeOverlayPayload(params: {
     evolvedMessage: evolvedMessage || '',
     nextEvoTriggerMsStr,
     nextEvoPayloadJson,
+    sleepWakeAtMsStr: String(getNextWakeTimestampMs(pet, nowMs)),
     enterFromEdge: Boolean(enterFromEdge),
     enterFromLeft: enterFromLeft !== false,
     playerMaxHp,

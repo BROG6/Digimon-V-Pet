@@ -336,6 +336,7 @@ public class FloatingPetService extends Service {
     private long poopIntervalMs = 3600000L;
     private long lastPoopAtMs = 0L;
     private boolean isPetSleeping = false;
+    private long sleepWakeAtMs = 0L;
     private String currentSpeciesName = "Digimon";
     private String currentSpeciesId = "agumon";
     private String currentAttribute = "Free";
@@ -1362,6 +1363,7 @@ public class FloatingPetService extends Service {
         }
         if (intent.hasExtra("nextEvoTriggerMsStr")) ed.putString("savedNextEvoTriggerMsStr", intent.getStringExtra("nextEvoTriggerMsStr"));
         if (intent.hasExtra("nextEvoPayloadJson")) ed.putString("savedNextEvoPayloadJson", intent.getStringExtra("nextEvoPayloadJson"));
+        if (intent.hasExtra("sleepWakeAtMsStr")) ed.putString("savedSleepWakeAtMsStr", intent.getStringExtra("sleepWakeAtMsStr"));
         if (intent.hasExtra("playerMaxHp")) ed.putInt("savedInvPlayerMaxHp", intent.getIntExtra("playerMaxHp", 0));
         if (intent.hasExtra("playerHp")) ed.putInt("savedInvPlayerHp", intent.getIntExtra("playerHp", 0));
         if (intent.hasExtra("playerOffense")) ed.putInt("savedInvPlayerOffense", intent.getIntExtra("playerOffense", 0));
@@ -1588,6 +1590,12 @@ public class FloatingPetService extends Service {
                 nextEvoTriggerMs = 0L;
             }
             nextEvoPayloadJson = syncPrefs.getString("savedNextEvoPayloadJson", "");
+            String savedWake = syncPrefs.getString("savedSleepWakeAtMsStr", "0");
+            try {
+                sleepWakeAtMs = savedWake != null && !savedWake.isEmpty() ? Long.parseLong(savedWake) : 0L;
+            } catch (Exception ignored) {
+                sleepWakeAtMs = 0L;
+            }
             String savedRatios = syncPrefs.getString("savedGridRowRatiosJson", "");
             if (savedRatios != null && !savedRatios.isEmpty()) {
                 try {
@@ -1666,6 +1674,23 @@ public class FloatingPetService extends Service {
         }
         isFlyingPet = intent.getBooleanExtra("isFlying", false);
         isPetSleeping = intent.getBooleanExtra("isSleeping", false);
+        String wakeStr = intent.getStringExtra("sleepWakeAtMsStr");
+        if (wakeStr != null && !wakeStr.isEmpty()) {
+            try {
+                sleepWakeAtMs = Long.parseLong(wakeStr);
+            } catch (Exception ignored) {
+                sleepWakeAtMs = 0L;
+            }
+        } else if (!isPetSleeping) {
+            sleepWakeAtMs = 0L;
+        } else {
+            String savedWake = syncPrefs.getString("savedSleepWakeAtMsStr", "0");
+            try {
+                sleepWakeAtMs = savedWake != null && !savedWake.isEmpty() ? Long.parseLong(savedWake) : 0L;
+            } catch (Exception ignored) {
+                sleepWakeAtMs = 0L;
+            }
+        }
         isPetFrozen = intent.getBooleanExtra("isFrozen", syncPrefs.getBoolean("isPetFrozen", false));
         String incStage = intent.getStringExtra("stage");
         if (incStage != null && !incStage.isEmpty()) {
@@ -5220,7 +5245,40 @@ public class FloatingPetService extends Service {
         syncPoopWindowsToCount(petPoopCount > lastSyncedPoopCount);
     }
 
+    private void performNativeMorningWake(long nowMs) {
+        isPetSleeping = false;
+        sleepWakeAtMs = 0L;
+        lastHungerDropAtMs = nowMs;
+        lastPoopAtMs = nowMs;
+        getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
+            .edit()
+            .putBoolean("savedIsSleeping", false)
+            .putString("savedSleepWakeAtMsStr", "0")
+            .putLong("lastHungerDropAtMs", nowMs)
+            .putLong("lastPoopAtMs", nowMs)
+            .apply();
+        applyWindowDimensionsForSleepState(isPetUnconscious);
+        if (isFlyingPet) {
+            petState = PetState.FLYING;
+            pickNextFlyWaypoint();
+        } else {
+            snapGroundedToNearestRow();
+            petState = PetState.IDLE;
+            stateUntilMs = nowMs + 2600L;
+        }
+        updateHudStatsText();
+        refreshNeedsBubbleState();
+        if (isRunning && floatingView != null && offScreenPhase != OffScreenPhase.HIDDEN) {
+            syncVisualState("idle", facingRight, "", "Good morning! ☀️");
+        }
+    }
+
     private void advanceOverlayHungerClock(long nowMs) {
+        if (isPetSleeping && !isPetFrozen && !"egg".equals(petStage) && !"fresh".equals(petStage)
+            && sleepWakeAtMs > 0L && nowMs >= sleepWakeAtMs) {
+            performNativeMorningWake(nowMs);
+            return;
+        }
         if (isPetFrozen || isPetSleeping || "egg".equals(petStage)) {
             boolean touched = false;
             SharedPreferences.Editor ed = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE).edit();

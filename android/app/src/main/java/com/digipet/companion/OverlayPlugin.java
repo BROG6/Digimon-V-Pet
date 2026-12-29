@@ -305,6 +305,7 @@ public class OverlayPlugin extends Plugin {
         String evolvedMessage = call.getString("evolvedMessage", "");
         String nextEvoTriggerMsStr = call.getString("nextEvoTriggerMsStr", "0");
         String nextEvoPayloadJson = call.getString("nextEvoPayloadJson", "");
+        String sleepWakeAtMsStr = call.getString("sleepWakeAtMsStr", "0");
         String speciesId = call.getString("speciesId", "");
         String attribute = call.getString("attribute", "Free");
         String speciesType = call.getString("speciesType", "Digital Monster");
@@ -618,6 +619,7 @@ public class OverlayPlugin extends Plugin {
         serviceIntent.putExtra("evolvedMessage", evolvedMessage != null ? evolvedMessage : "");
         serviceIntent.putExtra("nextEvoTriggerMsStr", nextEvoTriggerMsStr != null ? nextEvoTriggerMsStr : "0");
         serviceIntent.putExtra("nextEvoPayloadJson", nextEvoPayloadJson != null ? nextEvoPayloadJson : "");
+        serviceIntent.putExtra("sleepWakeAtMsStr", sleepWakeAtMsStr != null ? sleepWakeAtMsStr : "0");
         serviceIntent.putExtra("enterFromEdge", enterFromEdge);
         serviceIntent.putExtra("enterFromLeft", enterFromLeft);
         if (hasOverlayScale) {
@@ -1181,6 +1183,7 @@ public class OverlayPlugin extends Plugin {
         long poop3AtMs = readLongOption(call, "poop3AtMs", 0L);
         long poopFullAtMs = readLongOption(call, "poopFullAtMs", 0L);
         long bedtimeAtMs = readLongOption(call, "bedtimeAtMs", 0L);
+        long wakeUpAtMs = readLongOption(call, "wakeUpAtMs", 0L);
         int nextPoopCount = Math.max(1, Math.min(4, readIntOption(call, "nextPoopCount", 1)));
 
         scheduleOrCancelAlarm(
@@ -1248,6 +1251,15 @@ public class OverlayPlugin extends Plugin {
             "🌙 Bedtime Alert: " + petName,
             petName + " is sleepy! Turn the lights off within 10 minutes to avoid a Care Mistake."
         );
+        scheduleOrCancelAlarm(
+            ctx,
+            am,
+            3008,
+            2006,
+            wakeUpAtMs,
+            "☀️ Good Morning: " + petName,
+            petName + " woke up refreshed at 7:00 AM!"
+        );
 
         JSObject ret = new JSObject();
         ret.put("success", true);
@@ -1270,6 +1282,7 @@ public class OverlayPlugin extends Plugin {
             am.cancel(createCareAlarmPendingIntent(ctx, 3005, 2005, "", ""));
             am.cancel(createCareAlarmPendingIntent(ctx, 3006, 2002, "", ""));
             am.cancel(createCareAlarmPendingIntent(ctx, 3007, 2002, "", ""));
+            am.cancel(createCareAlarmPendingIntent(ctx, 3008, 2006, "", ""));
         }
         JSObject ret = new JSObject();
         ret.put("success", true);

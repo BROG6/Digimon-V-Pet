@@ -142,7 +142,8 @@ export async function syncBackgroundCareAlarms(params: {
       schedule.poop2AtMs > 0 ||
       schedule.poop3AtMs > 0 ||
       schedule.poopFullAtMs > 0 ||
-      schedule.bedtimeAtMs > 0);
+      schedule.bedtimeAtMs > 0 ||
+      (schedule.wakeUpAtMs ?? 0) > 0);
 
   if (Capacitor.isNativePlatform()) {
     try {
@@ -159,6 +160,7 @@ export async function syncBackgroundCareAlarms(params: {
           poop3AtMs: String(schedule.poop3AtMs || 0),
           poopFullAtMs: String(schedule.poopFullAtMs || 0),
           bedtimeAtMs: String(schedule.bedtimeAtMs || 0),
+          wakeUpAtMs: String(schedule.wakeUpAtMs || 0),
         });
       }
     } catch {}
@@ -235,5 +237,12 @@ export async function syncBackgroundCareAlarms(params: {
     title: `🌙 Bedtime Alert: ${petName}`,
     body: `${petName} is sleepy! Turn the lights off within 10 minutes to avoid a Care Mistake.`,
     tag: 'digipet-bedtime',
+  });
+
+  queueWebAlarm(schedule.wakeUpAtMs || 0, {
+    id: 2006,
+    title: `☀️ Good Morning: ${petName}`,
+    body: `${petName} woke up refreshed at 7:00 AM!`,
+    tag: 'digipet-wakeup',
   });
 }

@@ -5115,7 +5115,7 @@ export default function App() {
       sirloin: 1200,
       forage_basket: 1900,
       fresh_fish: 260,
-      produce_crate: 680,
+      produce_crate: 1360,
       training_chip: 6250,
       miracle_elixir: 8750,
       sovereign_core: 17000,

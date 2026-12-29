@@ -170,7 +170,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         name: 'Garden Produce Crate',
         category: 'Food',
         description: 'Fresh harvest bundle with veggies & fruit: 2 Carrots, 2 Broccoli, 2 Bananas, and 2 juicy Melon slices!',
-        price: 680,
+        price: 1360,
         rewardText: '+2 Each Veggie & Fruit',
         icon: (
           <div className="grid grid-cols-2 gap-0.5">

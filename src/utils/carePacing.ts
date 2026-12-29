@@ -283,6 +283,33 @@ export function getNextBedtimeTimestampMs(
   return target.getTime();
 }
 
+/**
+ * Returns the wall-clock timestamp for the next 7:00 AM wake-up while a fixed-bedtime
+ * Digimon is asleep overnight (returns 0 for awake pets, eggs, Cold Mode, Baby I, or daytime naps).
+ */
+export function getNextWakeTimestampMs(
+  pet: PetState,
+  nowMs: number = Date.now()
+): number {
+  if (pet.stage === 'egg' || pet.isDead || pet.isFrozen || !pet.lightsOff) return 0;
+  if (getStageBedtimeHour(pet.stage, pet.hatchTrait) === null) return 0;
+  const napTarget =
+    typeof pet.companionSystems?.napTargetEnergy === 'number' &&
+    pet.companionSystems.napTargetEnergy > 0
+      ? pet.companionSystems.napTargetEnergy
+      : null;
+  const d = new Date(nowMs);
+  const canStayAsleep = isWithinEarlyOrSleepWindow(pet.stage, d, pet.hatchTrait);
+  if (napTarget !== null && !canStayAsleep) return 0;
+  if (!canStayAsleep) return nowMs;
+  const target = new Date(d);
+  target.setHours(WAKE_UP_HOUR, 0, 0, 0);
+  if (target.getTime() <= nowMs) {
+    target.setDate(target.getDate() + 1);
+  }
+  return target.getTime();
+}
+
 export interface CareStepEvents {
   hungerBecameLow: boolean;
   hungerBecameEmpty: boolean;
@@ -769,17 +796,18 @@ export interface FutureCareAlertSchedule {
   poop3AtMs: number;
   poopFullAtMs: number;
   bedtimeAtMs: number;
+  wakeUpAtMs?: number;
 }
 
 /**
  * Computes exact future wall-clock timestamps when Hunger <= 25%, Hunger == 0%,
- * each remaining Poop pile (1..4), 4/4 Poop Sickness, and stage Bedtime will occur.
+ * each remaining Poop pile (1..4), 4/4 Poop Sickness, stage Bedtime, and 7:00 AM wake-up will occur.
  */
 export function computeFutureCareAlertSchedule(
   pet: PetState,
   nowMs: number = Date.now()
 ): FutureCareAlertSchedule {
-  if (pet.stage === 'egg' || pet.isDead || pet.lightsOff || pet.isFrozen) {
+  if (pet.stage === 'egg' || pet.isDead || pet.isFrozen) {
     return {
       hungryAtMs: 0,
       starvingAtMs: 0,
@@ -789,6 +817,22 @@ export function computeFutureCareAlertSchedule(
       poop3AtMs: 0,
       poopFullAtMs: 0,
       bedtimeAtMs: 0,
+      wakeUpAtMs: 0,
+    };
+  }
+
+  if (pet.lightsOff) {
+    const rawWake = getNextWakeTimestampMs(pet, nowMs);
+    return {
+      hungryAtMs: 0,
+      starvingAtMs: 0,
+      nextPoopAtMs: 0,
+      nextPoopCount: pet.poopCount,
+      poop2AtMs: 0,
+      poop3AtMs: 0,
+      poopFullAtMs: 0,
+      bedtimeAtMs: 0,
+      wakeUpAtMs: rawWake > nowMs + 5_000 ? rawWake : 0,
     };
   }
 
@@ -842,6 +886,7 @@ export function computeFutureCareAlertSchedule(
     poop3AtMs,
     poopFullAtMs,
     bedtimeAtMs,
+    wakeUpAtMs: 0,
   };
 }
 

@@ -56,6 +56,7 @@ export interface OverlayLaunchParams {
   evolvedMessage?: string;
   nextEvoTriggerMsStr?: string;
   nextEvoPayloadJson?: string;
+  sleepWakeAtMsStr?: string;
   speciesId?: string;
   attribute?: string;
   speciesType?: string;
@@ -161,6 +162,7 @@ export interface OverlayPluginInterface {
     poop3AtMs?: string;
     poopFullAtMs: string;
     bedtimeAtMs?: string;
+    wakeUpAtMs?: string;
   }): Promise<{ success: boolean }>;
   cancelCareNotifications(): Promise<{ success: boolean }>;
   setSoundMuted(options: { muted: boolean }): Promise<{ success: boolean }>;

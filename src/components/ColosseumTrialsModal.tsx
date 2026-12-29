@@ -72,6 +72,7 @@ import {
   ElementalAmbientParticles,
   ElementalPortalCard,
   PORTAL_THEMES,
+  TrialArenaBackdrop,
 } from './TrialElementPortal';
 
 export type TrialElementId = 'fire' | 'ice' | 'air' | 'nature' | 'holy' | 'dark';
@@ -1355,7 +1356,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950 p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-3xl bg-slate-900 border border-rose-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[94vh] overflow-y-auto space-y-4">
+      <div className={`w-full max-w-3xl bg-slate-900 border ${phase === 'lobby' ? 'border-rose-500/45' : activeSpec.borderClass} rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[94vh] overflow-y-auto space-y-4 transition-colors`}>
         {/* Header */}
         <div className="flex items-start justify-between gap-2.5">
           <button
@@ -1448,20 +1449,25 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
 
               {/* Attuned Partner Preview & Launch Bar */}
               <div
-                className={`relative z-10 p-3 rounded-xl bg-gradient-to-br ${activeSpec.gradient} border ${activeSpec.borderClass} flex flex-col sm:flex-row items-center justify-between gap-3`}
+                className={`relative z-10 p-3 rounded-xl border ${activeSpec.borderClass} flex flex-col sm:flex-row items-center justify-between gap-3 overflow-hidden`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <TrialArenaBackdrop elementId={selectedElementId} subtle />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-slate-950/55 pointer-events-none"
+                />
+                <div className="relative z-10 flex items-center gap-3 min-w-0">
                   <div className="w-16 h-16 rounded-xl bg-slate-950/80 border border-white/15 flex items-center justify-center shrink-0">
                     <DigimonSprite species={species} action="idle" scale={1.4} auraId={getActivePartnerAura(pet)} />
                   </div>
                   <div className="min-w-0">
-                    <div className="font-chakra font-bold text-white text-sm sm:text-base truncate">
+                    <div className="font-chakra font-bold text-white text-sm sm:text-base truncate drop-shadow">
                       {activeSpec.title}
                     </div>
-                    <p className="text-[11px] font-chakra text-slate-300 line-clamp-2">
+                    <p className="text-[11px] font-chakra text-slate-200 line-clamp-2 drop-shadow">
                       {activeSpec.subtitle}
                     </p>
-                    <p className="text-[10px] font-chakra text-slate-400 tabular-nums mt-0.5">
+                    <p className="text-[10px] font-chakra text-slate-300 tabular-nums mt-0.5 drop-shadow">
                       HP {currentPersistentHp}/{partnerMaxHp} · Cleared: <strong className="text-amber-300">{trialsCleared}</strong>
                       {bestTrialMult > 0 ? ` · Best: ${bestTrialMult.toFixed(2)}x` : ''}
                     </p>
@@ -1576,60 +1582,77 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
               </button>
             </div>
 
-            <div className={`relative p-4 rounded-2xl bg-gradient-to-b ${activeSpec.gradient} border ${activeSpec.borderClass} min-h-[230px] flex flex-col justify-between overflow-hidden`}>
+            <div className={`relative p-3.5 sm:p-4 rounded-2xl bg-slate-950 border ${activeSpec.borderClass} min-h-[272px] sm:min-h-[304px] flex flex-col justify-between overflow-hidden shadow-inner`}>
+              <TrialArenaBackdrop elementId={selectedElementId} waveNumber={waveNumber} />
               <ElementalAmbientParticles elementId={selectedElementId} />
               <BattleAttackVfx activeVfx={activeVfx} />
 
-              <div className="grid grid-cols-2 gap-4 items-center relative z-10">
-                <div className="space-y-2">
-                  <div className="text-xs font-chakra">
-                    <div className="font-bold text-white truncate">{playerFighter.name}</div>
-                    <div className="text-slate-300 tabular-nums text-[11px]">
-                      HP {playerFighter.currentHp}/{playerFighter.maxHp} · MP {playerFighter.mp || 0}/{playerFighter.maxMp || 100} · SP {playerFighter.sp}%
+              <div className="grid grid-cols-2 gap-4 items-end relative z-10 flex-1">
+                <div className="flex flex-col justify-between h-full gap-2">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-chakra drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                      <div className="font-bold text-white truncate">{playerFighter.name}</div>
+                      <div className="text-slate-100 tabular-nums text-[11px]">
+                        HP {playerFighter.currentHp}/{playerFighter.maxHp} · MP {playerFighter.mp || 0}/{playerFighter.maxMp || 100} · SP {playerFighter.sp}%
+                      </div>
+                    </div>
+                    <div className="h-2.5 rounded-full bg-slate-950/90 overflow-hidden border border-slate-700/90 shadow">
+                      <div
+                        className="h-full bg-emerald-400 transition-all"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, (playerFighter.currentHp / playerFighter.maxHp) * 100))}%`,
+                        }}
+                      />
                     </div>
                   </div>
-                  <div className="h-2.5 rounded-full bg-slate-900/90 overflow-hidden border border-slate-700">
+                  <div className="relative flex justify-center pt-10 sm:pt-14 pb-1">
                     <div
-                      className="h-full bg-emerald-400 transition-all"
-                      style={{
-                        width: `${Math.max(0, Math.min(100, (playerFighter.currentHp / playerFighter.maxHp) * 100))}%`,
-                      }}
+                      aria-hidden="true"
+                      className="absolute bottom-0 w-20 h-3.5 rounded-full bg-slate-950/65 blur-[1px]"
                     />
-                  </div>
-                  <div className="flex justify-center pt-2">
-                    <DigimonSprite species={species} action={playerAnim} scale={1.6} auraId={getActivePartnerAura(pet)} />
+                    <div className="relative z-10">
+                      <DigimonSprite species={species} action={playerAnim} scale={1.6} auraId={getActivePartnerAura(pet)} />
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-2 text-right">
-                  <div className="text-xs font-chakra">
-                    <div className="font-bold text-rose-200 truncate">{oppFighter.name}</div>
-                    <div className="text-slate-300 tabular-nums text-[11px]">
-                      HP {oppFighter.currentHp}/{oppFighter.maxHp} · {oppFighter.stage.toUpperCase()}
+                <div className="flex flex-col justify-between h-full gap-2 text-right">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-chakra drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                      <div className="font-bold text-rose-200 truncate">{oppFighter.name}</div>
+                      <div className="text-slate-100 tabular-nums text-[11px]">
+                        HP {oppFighter.currentHp}/{oppFighter.maxHp} · {oppFighter.stage.toUpperCase()}
+                      </div>
+                    </div>
+                    <div className="h-2.5 rounded-full bg-slate-950/90 overflow-hidden border border-slate-700/90 shadow">
+                      <div
+                        className="h-full bg-rose-500 transition-all"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, (oppFighter.currentHp / oppFighter.maxHp) * 100))}%`,
+                        }}
+                      />
                     </div>
                   </div>
-                  <div className="h-2.5 rounded-full bg-slate-900/90 overflow-hidden border border-slate-700">
+                  <div className="relative flex justify-center pt-10 sm:pt-14 pb-1">
                     <div
-                      className="h-full bg-rose-500 transition-all"
-                      style={{
-                        width: `${Math.max(0, Math.min(100, (oppFighter.currentHp / oppFighter.maxHp) * 100))}%`,
-                      }}
+                      aria-hidden="true"
+                      className="absolute bottom-0 w-20 h-3.5 rounded-full bg-slate-950/65 blur-[1px]"
                     />
-                  </div>
-                  <div className="flex justify-center pt-2">
-                    <DigimonSprite
-                      species={DIGIMON_DATABASE[oppFighter.speciesId]}
-                      action={oppAnim}
-                      facing="left"
-                      scale={1.6}
-                    />
+                    <div className="relative z-10">
+                      <DigimonSprite
+                        species={DIGIMON_DATABASE[oppFighter.speciesId]}
+                        action={oppAnim}
+                        facing="left"
+                        scale={1.6}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="mt-3 pt-2 border-t border-slate-800/80 text-[11px] font-chakra text-slate-300 space-y-0.5 relative z-10">
+              <div className="mt-3 px-2.5 py-2 rounded-xl bg-slate-950/75 border border-white/10 text-[11px] font-chakra text-slate-200 space-y-0.5 relative z-10 backdrop-blur-[1px]">
                 {combatLogs.slice(0, 2).map((line, i) => (
-                  <div key={i} className={i === 0 ? 'text-white font-semibold' : 'text-slate-400'}>
+                  <div key={i} className={i === 0 ? 'text-white font-semibold' : 'text-slate-300'}>
                     {line}
                   </div>
                 ))}
@@ -1743,8 +1766,11 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
 
         {/* SUMMARY */}
         {phase === 'summary' && (
-          <div className="p-5 rounded-2xl bg-slate-950 border border-rose-500/40 text-center space-y-4">
-            <div className="inline-flex p-3 rounded-2xl bg-rose-500/15 border border-rose-400/40">
+          <div className={`relative p-5 rounded-2xl bg-slate-950 border ${activeSpec.borderClass} text-center space-y-4 overflow-hidden`}>
+            <TrialArenaBackdrop elementId={selectedElementId} subtle />
+            <div aria-hidden="true" className="absolute inset-0 bg-slate-950/70 pointer-events-none" />
+            <div className="relative z-10 space-y-4">
+            <div className="inline-flex p-3 rounded-2xl bg-slate-900/85 border border-white/15">
               {trialWon ? (
                 <Trophy className="w-8 h-8 text-amber-300" />
               ) : (
@@ -1797,6 +1823,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
             >
               Return to Colosseum
             </button>
+            </div>
           </div>
         )}
       </div>

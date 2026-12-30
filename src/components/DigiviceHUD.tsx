@@ -66,6 +66,18 @@ import {
   getLcdDepthZIndex,
   pickLcdRoamTarget,
 } from '../utils/lcdDepth';
+import {
+  DIGIVICE_MODEL_COLORWAYS,
+  DIGIVICE_MODEL_SPECS,
+  getActiveModelColorway,
+  type DigiviceModelId,
+} from '../utils/digiviceModels';
+import {
+  PendulumShell,
+  Adventure1999Shell,
+  D3Shell,
+  DPowerShell,
+} from './DigiviceModelShells';
 
 interface DigiviceHUDProps {
   pet: PetState;
@@ -94,6 +106,7 @@ interface DigiviceHUDProps {
   isNightTime?: boolean;
   isFloatingActive?: boolean;
   isTrainingOpen?: boolean;
+  isMenuOpen?: boolean;
   holdHidden?: boolean;
   exitAction?: {
     type: 'float' | 'training';
@@ -117,6 +130,10 @@ interface DigiviceHUDProps {
   onSelectShellTheme?: (shellId: string) => void;
   onSelectLcdTheme?: (lcdId: string) => void;
   bezelVariant?: DigiviceBezelVariant;
+  deviceModel?: DigiviceModelId;
+  deviceModelColors?: Partial<Record<Exclude<DigiviceModelId, 'brick'>, string>>;
+  onSelectDeviceModel?: (modelId: DigiviceModelId) => void;
+  onSelectDeviceModelColor?: (modelId: Exclude<DigiviceModelId, 'brick'>, colorId: string) => void;
   dayNightPref?: 'auto' | 'day' | 'night';
   onOpenCustomization?: () => void;
   onOpenExtras?: () => void;
@@ -561,6 +578,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   isNightTime = false,
   isFloatingActive = false,
   isTrainingOpen = false,
+  isMenuOpen = false,
   holdHidden = false,
   exitAction = null,
   onExitActionComplete,
@@ -573,6 +591,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   onSelectShellTheme,
   onSelectLcdTheme,
   bezelVariant = 'brick',
+  deviceModel = 'brick',
+  deviceModelColors,
+  onSelectDeviceModel,
+  onSelectDeviceModelColor,
   dayNightPref = 'auto',
   onOpenCustomization,
   onOpenExtras,
@@ -585,6 +607,21 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   bootFlashNonce = 0,
   onMorningDream,
 }) => {
+  const isMenuOpenRef = useRef<boolean>(isMenuOpen);
+  isMenuOpenRef.current = isMenuOpen;
+  const prevIsMenuOpenRef = useRef<boolean>(isMenuOpen);
+  const lastLcdSpokeAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    const wasOpen = prevIsMenuOpenRef.current;
+    prevIsMenuOpenRef.current = isMenuOpen;
+    if (!wasOpen && isMenuOpen) {
+      if (digimonVoice.isSpeaking() && Date.now() - lastLcdSpokeAtRef.current < 8500) {
+        digimonVoice.stopSpeaking();
+      }
+    }
+  }, [isMenuOpen]);
+
   const [shellIndex, setShellIndex] = useState<number>(() => {
     const activeId = getActiveShellThemeId(pet);
     const idx = SHELL_STYLES.findIndex((s) => s.id === activeId);
@@ -592,6 +629,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   });
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
   const [activeSubMenu, setActiveSubMenu] = useState<'screen' | 'stats' | 'food' | 'lights' | 'heal'>('screen');
+  const [isModelMenuOpen, setIsModelMenuOpen] = useState<boolean>(true);
+  const [pendulumShakes, setPendulumShakes] = useState<number>(0);
+  const [showPendulumShakeBadge, setShowPendulumShakeBadge] = useState<boolean>(false);
+  const shakeBadgeTimerRef = useRef<number | null>(null);
   const [selectedFood, setSelectedFood] = useState<FoodKind>(() => pet.lastFedFood || 'meat');
   const [statsPage, setStatsPage] = useState<number>(0);
   const [isCharmMenuOpen, setIsCharmMenuOpen] = useState<boolean>(false);
@@ -865,9 +906,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       !pet.isSleeping &&
       !pet.lightsOff &&
       !isHiddenOnFloat &&
+      !isMenuOpenRef.current &&
       (opts?.forceVoice || !digimonVoice.isSpeaking())
     ) {
       const profile = resolveDigimonVoiceProfile(pet.currentSpeciesId, pet.stage, species);
+      lastLcdSpokeAtRef.current = Date.now();
       digimonVoice.speak(text, profile);
     }
   };
@@ -909,20 +952,49 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     }
   }, [pet.poopCount]);
 
-  // PROPORTIONAL UNIFORM SCALING (Preserves authentic 1997 brick aspect ratio until hitting edges)
-  const BASE_WIDTH = 400;
-  const BASE_HEIGHT = 256;
+  // PROPORTIONAL UNIFORM SCALING (Preserves authentic aspect ratio for each hardware model)
+  const isBrickModel = deviceModel === 'brick';
+  const activeModelSpec =
+    DIGIVICE_MODEL_SPECS.find((m) => m.id === deviceModel) || DIGIVICE_MODEL_SPECS[0];
+  const activeMenuStyle = activeModelSpec.menuStyle;
+  const activeModelColorway =
+    deviceModel !== 'brick'
+      ? getActiveModelColorway(deviceModel, deviceModelColors?.[deviceModel])
+      : null;
+  const BASE_WIDTH = activeModelSpec.baseWidth;
+  const BASE_HEIGHT = activeModelSpec.baseHeight;
   const containerRef = useRef<HTMLDivElement>(null);
   const [hudScale, setHudScale] = useState<number>(1);
+
+  useEffect(() => {
+    setActiveSubMenu('screen');
+    setIsModelMenuOpen(activeMenuStyle !== 'list-strip');
+  }, [deviceModel, activeMenuStyle]);
+
+  useEffect(() => {
+    return () => {
+      if (shakeBadgeTimerRef.current) window.clearTimeout(shakeBadgeTimerRef.current);
+    };
+  }, []);
+
+  const triggerPendulumShake = () => {
+    setPendulumShakes((prev) => (prev + 1) % 100);
+    setShowPendulumShakeBadge(true);
+    if (shakeBadgeTimerRef.current) window.clearTimeout(shakeBadgeTimerRef.current);
+    shakeBadgeTimerRef.current = window.setTimeout(() => {
+      setShowPendulumShakeBadge(false);
+    }, 1800);
+  };
 
   useEffect(() => {
     const updateScale = () => {
       const containerW = containerRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : BASE_WIDTH);
       const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
-      const availH = Math.max(210, winH - 375);
+      const availH = Math.max(210, winH - (isBrickModel ? 375 : 340));
       const scaleByW = containerW / BASE_WIDTH;
       const scaleByH = availH / BASE_HEIGHT;
-      const nextScale = Math.max(0.75, Math.min(scaleByW, scaleByH));
+      const minScale = isBrickModel ? 0.75 : 0.62;
+      const nextScale = Math.max(minScale, Math.min(scaleByW, scaleByH));
       setHudScale(Number(nextScale.toFixed(4)));
     };
 
@@ -937,7 +1009,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       window.removeEventListener('resize', updateScale);
       ro?.disconnect();
     };
-  }, []);
+  }, [BASE_WIDTH, BASE_HEIGHT, isBrickModel]);
 
   // Active shell theme
   const currentShell = SHELL_STYLES[shellIndex];
@@ -1264,13 +1336,25 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     return () => clearInterval(moveInterval);
   }, [activeLcdId, isHiddenOnFloat, pet.isDead, pet.isFrozen, pet.stage, isHatchingEgg, pet.isSleeping, pet.lightsOff, pet.isSick, activeSubMenu, monX, monY]);
 
-  // Button A: Cycle selection forward
+  // Button A: Cycle selection forward (adapts per Digivice menu style)
   const handleNextMenu = () => {
     if (isExitingAway) return;
     triggerHwBtnPulse('A');
     sound.playHardwareButton('select');
     if (activeSubMenu === 'stats') {
       setStatsPage((prev) => (prev + 1) % 3);
+      return;
+    }
+    if (activeMenuStyle === 'pendulum-dials' && activeSubMenu === 'screen') {
+      triggerPendulumShake();
+    }
+    if (
+      (activeMenuStyle === 'banner-scroll' ||
+        activeMenuStyle === 'list-strip' ||
+        activeMenuStyle === 'carousel-wheel') &&
+      !isModelMenuOpen
+    ) {
+      setIsModelMenuOpen(true);
       return;
     }
     const nextIdx = (selectedMenuIdx + 1) % menuItems.length;
@@ -1282,17 +1366,37 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     if (isExitingAway) return;
     triggerHwBtnPulse('B');
     sound.playHardwareButton('confirm');
+    if (activeMenuStyle === 'pendulum-dials' && activeSubMenu === 'screen') {
+      triggerPendulumShake();
+    }
+    if (
+      (activeMenuStyle === 'banner-scroll' ||
+        activeMenuStyle === 'list-strip' ||
+        activeMenuStyle === 'carousel-wheel') &&
+      !isModelMenuOpen &&
+      activeSubMenu === 'screen'
+    ) {
+      setIsModelMenuOpen(true);
+      return;
+    }
     const item = menuItems[selectedMenuIdx];
     handleIconClick(selectedMenuIdx, item.id, true);
   };
 
-  // Button C: Cancel / Back to main LCD screen
+  // Button C: Cancel / Back to main LCD screen (or hide overlay menu)
   const handleCancel = () => {
     if (isExitingAway) return;
     triggerHwBtnPulse('C');
     sound.playHardwareButton('cancel');
     if (activeSubMenu !== 'screen') {
       setActiveSubMenu('screen');
+    } else if (
+      (activeMenuStyle === 'banner-scroll' ||
+        activeMenuStyle === 'list-strip' ||
+        activeMenuStyle === 'carousel-wheel') &&
+      isModelMenuOpen
+    ) {
+      setIsModelMenuOpen(false);
     } else {
       setSelectedMenuIdx(0);
     }
@@ -1492,7 +1596,19 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
 
   // Welcome-back check-in if returning after > 2 hours away, or when roomWeather changes
   useEffect(() => {
-    if (pet.isDead || pet.isFrozen || pet.stage === 'egg' || pet.isSleeping || pet.lightsOff || isHiddenOnFloat) {
+    if (
+      pet.isDead ||
+      pet.isFrozen ||
+      pet.stage === 'egg' ||
+      pet.isSleeping ||
+      pet.lightsOff ||
+      isHiddenOnFloat ||
+      isMenuOpen
+    ) {
+      // Keep weather ref synced silently while a menu/battle is open so closing it doesn't replay stale lines
+      if (roomWeather) {
+        lastCheckInWeatherRef.current = roomWeather;
+      }
       return;
     }
     if (!didWelcomeBackRef.current) {
@@ -1509,6 +1625,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           reason: 'welcome_back',
         });
         const timer = window.setTimeout(() => {
+          if (isMenuOpenRef.current) return;
           triggerLcdMicroMood('purr', 1800);
           showLcdSpeech(welcome, 3800, { voice: true });
           if (!canAutoSpeakLcd()) sound.playChirp();
@@ -1533,7 +1650,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       lastCheckInWeatherRef.current = roomWeather;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomWeather, pet.isDead, pet.isFrozen, pet.stage, pet.isSleeping, pet.lightsOff, isHiddenOnFloat]);
+  }, [roomWeather, pet.isDead, pet.isFrozen, pet.stage, pet.isSleeping, pet.lightsOff, isHiddenOnFloat, isMenuOpen]);
 
   // Speak heartfelt apology line once per session when evolution is locked
   useEffect(() => {
@@ -1545,6 +1662,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       pet.isSleeping ||
       pet.lightsOff ||
       isHiddenOnFloat ||
+      isMenuOpen ||
       activeSubMenu !== 'screen'
     ) {
       return;
@@ -1553,7 +1671,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     if (didSpeakEvoLockedKeyRef.current === key) return;
     didSpeakEvoLockedKeyRef.current = key;
     const timer = window.setTimeout(() => {
-      if (lcdSpeechRef.current) return;
+      if (lcdSpeechRef.current || isMenuOpenRef.current) return;
       triggerLcdMicroMood('shiver', 2200);
       showLcdSpeech(getEvoLockedSpeech(), 6500, { voice: true });
     }, 1200);
@@ -1569,6 +1687,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     pet.isSleeping,
     pet.lightsOff,
     isHiddenOnFloat,
+    isMenuOpen,
     activeSubMenu,
   ]);
 
@@ -1576,6 +1695,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   useEffect(() => {
     if (
       isHiddenOnFloat ||
+      isMenuOpen ||
       isExitingAway ||
       pet.isDead ||
       pet.isFrozen ||
@@ -1588,7 +1708,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     }
 
     const habitTimer = window.setInterval(() => {
-      if (isActionLockedRef.current || isMovingRef.current || gestureRef.current.active) return;
+      if (isMenuOpenRef.current || isActionLockedRef.current || isMovingRef.current || gestureRef.current.active) return;
 
       const roll = Math.random();
       if (roll < 0.48) {
@@ -1639,6 +1759,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isHiddenOnFloat,
+    isMenuOpen,
     isExitingAway,
     pet.isDead,
     pet.isFrozen,
@@ -1659,6 +1780,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   useEffect(() => {
     if (
       isHiddenOnFloat ||
+      isMenuOpen ||
       isExitingAway ||
       pet.isDead ||
       pet.isFrozen ||
@@ -1949,38 +2071,90 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   return (
     <div ref={containerRef} className="w-full flex flex-col items-center justify-center py-1 sm:py-2 px-0 select-none">
       
+      {/* DIGIVICE HARDWARE MODEL SWITCHER & REAL-LIFE COLORWAYS */}
+      {onSelectDeviceModel && (
+        <div className="flex items-center justify-center gap-1 mt-1 mb-1.5 px-2">
+          {DIGIVICE_MODEL_SPECS.map((m) => {
+            const active = deviceModel === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  onSelectDeviceModel(m.id);
+                }}
+                title={`${m.name} (${m.era}) — ${m.description}`}
+                className={`px-2 py-0.5 rounded-full font-pixel text-[8px] border transition-all cursor-pointer ${
+                  active
+                    ? 'bg-amber-400/20 border-amber-300 text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.35)]'
+                    : 'bg-slate-900/70 border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-500'
+                }`}
+              >
+                {m.shortName}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* AUTHENTIC DIGIVICE TOY COLORWAYS SELECTOR */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1 mb-2.5 px-2">
-        {SHELL_STYLES.map((shell, idx) => {
-          const unlocked = isShellThemeUnlocked(shell.id, pet);
-          const spec = DIGIVICE_SHELL_SPECS.find((s) => s.id === shell.id);
-          return (
-            <button
-              key={shell.id}
-              onClick={() => {
-                if (!unlocked) {
-                  sound.playAlert();
-                  onOpenCustomization?.();
-                  return;
-                }
-                sound.playButton();
-                setShellIndex(idx);
-                onSelectShellTheme?.(shell.id);
-              }}
-              title={unlocked ? shell.name : `Locked: ${spec?.unlockHint || 'Prestige Shell'}`}
-              style={{ backgroundColor: shell.colorHex }}
-              className={`relative w-4 h-4 rounded-full border-2 transition-transform cursor-pointer shadow-sm flex items-center justify-center ${
-                shellIndex === idx
-                  ? 'scale-125 border-white ring-2 ring-amber-400'
-                  : unlocked
-                  ? 'border-black/50 opacity-75 hover:opacity-100 hover:scale-110'
-                  : 'border-slate-700 opacity-45 hover:opacity-75'
-              }`}
-            >
-              {!unlocked && <Lock className="w-2 h-2 text-white drop-shadow" />}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-0.5 mb-2.5 px-2">
+        {isBrickModel ? (
+          SHELL_STYLES.map((shell, idx) => {
+            const unlocked = isShellThemeUnlocked(shell.id, pet);
+            const spec = DIGIVICE_SHELL_SPECS.find((s) => s.id === shell.id);
+            return (
+              <button
+                key={shell.id}
+                onClick={() => {
+                  if (!unlocked) {
+                    sound.playAlert();
+                    onOpenCustomization?.();
+                    return;
+                  }
+                  sound.playButton();
+                  setShellIndex(idx);
+                  onSelectShellTheme?.(shell.id);
+                }}
+                title={unlocked ? shell.name : `Locked: ${spec?.unlockHint || 'Prestige Shell'}`}
+                style={{ backgroundColor: shell.colorHex }}
+                className={`relative w-4 h-4 rounded-full border-2 transition-transform cursor-pointer shadow-sm flex items-center justify-center ${
+                  shellIndex === idx
+                    ? 'scale-125 border-white ring-2 ring-amber-400'
+                    : unlocked
+                    ? 'border-black/50 opacity-75 hover:opacity-100 hover:scale-110'
+                    : 'border-slate-700 opacity-45 hover:opacity-75'
+                }`}
+              >
+                {!unlocked && <Lock className="w-2 h-2 text-white drop-shadow" />}
+              </button>
+            );
+          })
+        ) : (
+          DIGIVICE_MODEL_COLORWAYS[deviceModel].map((cw) => {
+            const isSelected = activeModelColorway?.id === cw.id;
+            return (
+              <button
+                key={cw.id}
+                type="button"
+                onClick={() => {
+                  sound.playButton();
+                  onSelectDeviceModelColor?.(deviceModel, cw.id);
+                }}
+                title={cw.name}
+                style={{
+                  background: `linear-gradient(135deg, ${cw.previewPrimary} 52%, ${cw.previewSecondary} 52%)`,
+                }}
+                className={`relative w-4.5 h-4.5 rounded-full border-2 transition-transform cursor-pointer shadow-sm ${
+                  isSelected
+                    ? 'scale-125 border-white ring-2 ring-amber-400'
+                    : 'border-black/50 opacity-80 hover:opacity-100 hover:scale-110'
+                }`}
+              />
+            );
+          })
+        )}
         {onSelectLcdTheme && (() => {
           const unlockedLcds = LCD_THEME_SPECS.filter((l) => isLcdThemeUnlocked(l.id, pet));
           const activeLcdNow = getActiveLcdThemeSpec(pet);
@@ -2086,7 +2260,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           width: `${Math.round(BASE_WIDTH * hudScale)}px`,
           height: `${Math.round(BASE_HEIGHT * hudScale)}px`,
           marginTop: `${Math.round(10 * hudScale)}px`,
-          marginBottom: `${Math.round(46 * hudScale)}px`,
+          marginBottom: `${Math.round((isBrickModel ? 46 : 14) * hudScale)}px`,
         }}
       >
       <div
@@ -2100,72 +2274,120 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       >
         
         {/* Top authentic 1997 battle-link connector prongs & molded plastic tab */}
-        <div className="absolute -top-3.5 left-[34%] -translate-x-1/2 flex items-end gap-2.5 pointer-events-none z-20">
-          {/* Left metallic battle contact blade */}
-          <div className="relative w-3 h-2.5 rounded-t-[2px] bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] border border-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_-1px_3px_rgba(0,0,0,0.4)]">
-            <span className="absolute inset-y-0.5 left-[2px] w-[1px] bg-white/75" />
+        {isBrickModel && (
+          <div className="absolute -top-3.5 left-[34%] -translate-x-1/2 flex items-end gap-2.5 pointer-events-none z-20">
+            {/* Left metallic battle contact blade */}
+            <div className="relative w-3 h-2.5 rounded-t-[2px] bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] border border-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_-1px_3px_rgba(0,0,0,0.4)]">
+              <span className="absolute inset-y-0.5 left-[2px] w-[1px] bg-white/75" />
+            </div>
+            {/* Central molded plastic separator lug matching shell colorway */}
+            <div
+              className="w-6 h-3.5 rounded-t-[3px] border border-black/65 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.28),0_-2px_4px_rgba(0,0,0,0.45)] flex items-center justify-center"
+              style={{ backgroundColor: currentShell.colorHex }}
+            >
+              <span className="w-3 h-[1.5px] bg-black/35 rounded-full" />
+            </div>
+            {/* Right metallic battle contact blade */}
+            <div className="relative w-3 h-2.5 rounded-t-[2px] bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] border border-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_-1px_3px_rgba(0,0,0,0.4)]">
+              <span className="absolute inset-y-0.5 left-[2px] w-[1px] bg-white/75" />
+            </div>
           </div>
-          {/* Central molded plastic separator lug matching shell colorway */}
-          <div
-            className="w-6 h-3.5 rounded-t-[3px] border border-black/65 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.28),0_-2px_4px_rgba(0,0,0,0.45)] flex items-center justify-center"
-            style={{ backgroundColor: currentShell.colorHex }}
-          >
-            <span className="w-3 h-[1.5px] bg-black/35 rounded-full" />
-          </div>
-          {/* Right metallic battle contact blade */}
-          <div className="relative w-3 h-2.5 rounded-t-[2px] bg-gradient-to-b from-[#f1f5f9] via-[#94a3b8] to-[#475569] border border-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_-1px_3px_rgba(0,0,0,0.4)]">
-            <span className="absolute inset-y-0.5 left-[2px] w-[1px] bg-white/75" />
-          </div>
-        </div>
+        )}
 
-        {/* Master Brick Casing with Soft Rounded Box Silhouette (Reference-Matched, Zero Text) */}
+        {/* Master Hardware Casing (Brick vs Sculpted 1999 / D-3 / D-Power) */}
         <motion.div
           animate={
-            hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET'
-              ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] }
-              : { y: 0, scale: 1 }
+            isBrickModel
+              ? hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET'
+                ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] }
+                : { y: 0, scale: 1 }
+              : undefined
           }
           transition={{ duration: 0.16, ease: 'easeOut' }}
-          className={`relative w-[400px] h-[256px] rounded-[15px] ${currentShell.bg} border-[3px] ${currentShell.border} p-3.5 shadow-[0_28px_56px_rgba(0,0,0,0.86),0_6px_0_rgba(0,0,0,0.48),inset_0_3px_4px_rgba(255,255,255,0.34),inset_0_-6px_10px_rgba(0,0,0,0.58)] flex items-center justify-between overflow-hidden`}
+          className={
+            isBrickModel
+              ? `relative w-[400px] h-[256px] rounded-[15px] ${currentShell.bg} border-[3px] ${currentShell.border} p-3.5 shadow-[0_28px_56px_rgba(0,0,0,0.86),0_6px_0_rgba(0,0,0,0.48),inset_0_3px_4px_rgba(255,255,255,0.34),inset_0_-6px_10px_rgba(0,0,0,0.58)] flex items-center justify-between overflow-hidden`
+              : 'relative w-full h-full'
+          }
         >
-          {/* Deeply sculpted cracked stone masonry & weathered mortar washes */}
-          <CrackedBrickShellSvg isLightShell={currentShell.id === 'bone-white'} />
+          {/* Sculpted Digivice Shell Body (behind the single live LCD screen) */}
+          {!isBrickModel && activeModelColorway && (() => {
+            const shellProps = {
+              colorway: activeModelColorway,
+              canEvolve,
+              hwBtnPulse,
+              lcdScreen: null,
+              onNextMenu: handleNextMenu,
+              onStartHoldB: startHoldBPeek,
+              onEndHoldB: () => {
+                const wasPeek = holdBTriggeredRef.current;
+                cancelHoldBPeek();
+                holdBTriggeredRef.current = false;
+                if (wasPeek) return;
+                handleSelectMenu();
+              },
+              onCancelHoldB: cancelHoldBPeek,
+              onCancel: handleCancel,
+              onReset: () => {
+                triggerHwBtnPulse('RESET');
+                sound.playHardwareButton('reset');
+                if (onResetEgg) {
+                  onResetEgg();
+                } else {
+                  handleCancel();
+                }
+              },
+            };
+            if (deviceModel === 'pendulum') return <PendulumShell {...shellProps} />;
+            if (deviceModel === 'adventure-1999') return <Adventure1999Shell {...shellProps} />;
+            if (deviceModel === 'd3') return <D3Shell {...shellProps} />;
+            if (deviceModel === 'd-power') return <DPowerShell {...shellProps} />;
+            return null;
+          })()}
 
-          {/* Shell Finish / Patina Overlay */}
-          {screenPrefs?.shellFinish === 'scratched' && (
-            <div
-              className="absolute inset-0 pointer-events-none z-[1] opacity-40"
-              style={{
-                backgroundImage:
-                  'linear-gradient(128deg, transparent 22%, rgba(255,255,255,0.28) 22.4%, transparent 23%), linear-gradient(32deg, transparent 62%, rgba(255,255,255,0.2) 62.3%, transparent 62.9%), linear-gradient(155deg, transparent 46%, rgba(0,0,0,0.32) 46.3%, transparent 46.9%), linear-gradient(12deg, transparent 78%, rgba(255,255,255,0.22) 78.3%, transparent 78.8%)',
-              }}
-            />
-          )}
-          {screenPrefs?.shellFinish === 'brushed' && (
-            <div
-              className="absolute inset-0 pointer-events-none z-[1] opacity-30 mix-blend-overlay"
-              style={{
-                backgroundImage:
-                  'repeating-linear-gradient(0deg, rgba(255,255,255,0.35) 0px, rgba(255,255,255,0.35) 1px, transparent 1px, transparent 3px), linear-gradient(135deg, rgba(255,255,255,0.25), transparent 50%, rgba(0,0,0,0.25))',
-              }}
-            />
-          )}
-          {screenPrefs?.shellFinish === 'clear-smoke' && (
-            <div
-              className="absolute inset-0 pointer-events-none z-[1] opacity-55"
-              style={{
-                backgroundImage:
-                  'radial-gradient(circle at 28% 22%, rgba(148,163,184,0.38), rgba(15,23,42,0.52) 62%, rgba(2,6,23,0.72) 100%)',
-                boxShadow: 'inset 0 0 18px rgba(15,23,42,0.75)',
-              }}
-            />
+          {isBrickModel && (
+            <>
+              {/* Deeply sculpted cracked stone masonry & weathered mortar washes */}
+              <CrackedBrickShellSvg isLightShell={currentShell.id === 'bone-white'} />
+
+              {/* Shell Finish / Patina Overlay */}
+              {screenPrefs?.shellFinish === 'scratched' && (
+                <div
+                  className="absolute inset-0 pointer-events-none z-[1] opacity-40"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(128deg, transparent 22%, rgba(255,255,255,0.28) 22.4%, transparent 23%), linear-gradient(32deg, transparent 62%, rgba(255,255,255,0.2) 62.3%, transparent 62.9%), linear-gradient(155deg, transparent 46%, rgba(0,0,0,0.32) 46.3%, transparent 46.9%), linear-gradient(12deg, transparent 78%, rgba(255,255,255,0.22) 78.3%, transparent 78.8%)',
+                  }}
+                />
+              )}
+              {screenPrefs?.shellFinish === 'brushed' && (
+                <div
+                  className="absolute inset-0 pointer-events-none z-[1] opacity-30 mix-blend-overlay"
+                  style={{
+                    backgroundImage:
+                      'repeating-linear-gradient(0deg, rgba(255,255,255,0.35) 0px, rgba(255,255,255,0.35) 1px, transparent 1px, transparent 3px), linear-gradient(135deg, rgba(255,255,255,0.25), transparent 50%, rgba(0,0,0,0.25))',
+                  }}
+                />
+              )}
+              {screenPrefs?.shellFinish === 'clear-smoke' && (
+                <div
+                  className="absolute inset-0 pointer-events-none z-[1] opacity-55"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(circle at 28% 22%, rgba(148,163,184,0.38), rgba(15,23,42,0.52) 62%, rgba(2,6,23,0.72) 100%)',
+                    boxShadow: 'inset 0 0 18px rgba(15,23,42,0.75)',
+                  }}
+                />
+              )}
+            </>
           )}
 
           {/* LEFT CHASSIS: BRUSHED METAL SCREEN CAGE & EXPANDED LCD SCREEN */}
-          <div className="relative z-10 w-[266px] h-[220px] flex items-center justify-center shrink-0">
+          <div className={isBrickModel ? 'relative z-10 w-[266px] h-[220px] flex items-center justify-center shrink-0' : 'contents'}>
             
             {/* BEZEL FRAME VARIANT */}
-            {bezelVariant === 'color-brick-white' ? (
+            {isBrickModel && (
+            bezelVariant === 'color-brick-white' ? (
               <>
                 <div className="absolute top-0 left-0 right-4 h-3.5 bg-gradient-to-b from-[#ffffff] via-[#f1f5f9] to-[#cbd5e1] border border-[#94a3b8] shadow-md z-30 flex justify-around">
                   <div className="w-3 h-5 bg-gradient-to-b from-[#f8fafc] to-[#cbd5e1] border border-[#94a3b8] shadow-sm -mt-0.5" />
@@ -2268,6 +2490,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   </div>
                 </div>
               </>
+            )
             )}
 
             {/* THE LCD SCREEN WINDOW (FULL-COLOR DIGITAL WORLD LANDSCAPE) */}
@@ -2278,10 +2501,35 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
               const iconToneClass = useLightLcdText
                 ? 'text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] hover:bg-black/25'
                 : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.65)] hover:bg-white/30';
+              const layout = activeModelSpec.screenLayout;
+              const sculptedLcdStyle = layout
+                ? {
+                    left: layout.centerX,
+                    top: layout.centerY,
+                    width: layout.logicalWidth,
+                    height: layout.logicalHeight,
+                    transform: `translate(-50%, -50%) scale(${layout.scale})`,
+                  }
+                : undefined;
+              const lcdRoundingClass = isBrickModel
+                ? 'top-3 bottom-3 left-3 right-7 rounded-lg'
+                : layout?.roundedClass || 'rounded-md';
+              const ageHours = Math.floor(Math.max(0, Date.now() - pet.birthTimestamp) / 3600000);
+              const stepDisplay = Math.min(
+                99999,
+                (pet.battlesTotal || 0) * 120 +
+                  (pet.trainingCount || 0) * 85 +
+                  ageHours * 60 +
+                  pendulumShakes * 10
+              );
+              const hpPct = Math.max(0, Math.min(100, Math.round((currentHp / Math.max(1, rpgStats.maxHp)) * 100)));
+              const prevMenuIdx = (selectedMenuIdx - 1 + menuItems.length) % menuItems.length;
+              const nextMenuIdx = (selectedMenuIdx + 1) % menuItems.length;
               return (
             <div 
               onPointerDown={handleLcdSceneTap}
-              className={`absolute top-3 bottom-3 left-3 right-7 rounded-lg border-2 border-[#090d16] p-1.5 sm:p-2 overflow-hidden flex flex-col justify-between shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] z-20 transition-colors duration-700 ${
+              style={sculptedLcdStyle}
+              className={`absolute ${lcdRoundingClass} border-2 border-[#090d16] p-1.5 sm:p-2 overflow-hidden flex flex-col justify-between shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] z-20 transition-colors duration-700 ${
                 activeSubMenu === 'screen' && canInteractWithLcdPet ? 'cursor-pointer' : ''
               } ${
                 isLightsOff
@@ -2854,32 +3102,105 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 );
               })()}
 
-              {/* TOP 4 LCD STATUS ICONS */}
-              <div className="relative z-20 flex justify-between items-center px-1 pt-0.5">
-                {menuItems.slice(0, 4).map((item, idx) => {
-                  const isSelected = selectedMenuIdx === idx;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => handleIconClick(idx, item.id)}
-                      className={`w-7 h-7 rounded flex flex-col items-center justify-center transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#0f172a] text-amber-300 font-bold scale-110 border border-amber-300 shadow-md ring-1 ring-amber-400'
-                          : iconToneClass
-                      }`}
-                      title={item.label}
-                    >
-                      {item.icon}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* TOP MODEL-AUTHENTIC LCD BAR */}
+              {activeMenuStyle === 'matrix-8' && (
+                <div className="relative z-20 flex justify-between items-center px-1 pt-0.5">
+                  {menuItems.slice(0, 4).map((item, idx) => {
+                    const isSelected = selectedMenuIdx === idx;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => handleIconClick(idx, item.id)}
+                        className={`w-7 h-7 rounded flex flex-col items-center justify-center transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#0f172a] text-amber-300 font-bold scale-110 border border-amber-300 shadow-md ring-1 ring-amber-400'
+                            : iconToneClass
+                        }`}
+                        title={item.label}
+                      >
+                        {item.icon}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeMenuStyle === 'pendulum-dials' && (
+                <div className="relative z-20 flex justify-between items-center px-0.5 pt-0.5">
+                  {menuItems.slice(0, 4).map((item, idx) => {
+                    const isSelected = selectedMenuIdx === idx;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          triggerPendulumShake();
+                          handleIconClick(idx, item.id);
+                        }}
+                        className={`w-6.5 h-6.5 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#0f172a] text-amber-300 border-amber-300 scale-110 shadow-md ring-1 ring-amber-400'
+                            : useLightLcdText
+                            ? 'bg-black/35 border-white/40 text-white/90 hover:bg-black/55'
+                            : 'bg-white/40 border-slate-900/45 text-[#0f172a] hover:bg-white/70'
+                        }`}
+                        title={item.label}
+                      >
+                        {item.icon}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeMenuStyle === 'banner-scroll' && (
+                <div className={`relative z-20 flex items-center justify-between px-1.5 py-0.5 rounded-sm text-[7px] font-pixel font-bold tracking-tight ${
+                  useLightLcdText
+                    ? 'bg-black/45 text-sky-100 border border-white/15'
+                    : 'bg-slate-900/15 text-[#0f172a] border border-slate-900/20'
+                }`}>
+                  <span className="truncate uppercase">
+                    {pet.isDead ? 'R.I.P.' : pet.stage === 'egg' ? 'DIGITAMA' : pet.nickname?.trim() || species?.name || 'DIGIMON'}
+                  </span>
+                  <span className="shrink-0 flex items-center gap-1">
+                    <span>{stepDisplay.toLocaleString()}</span>
+                    <span className="opacity-70">STP</span>
+                  </span>
+                </div>
+              )}
+
+              {activeMenuStyle === 'list-strip' && (
+                <div className="relative z-20 flex items-center justify-between px-1.5 py-0.5 rounded-sm bg-[#090d16]/85 border border-cyan-400/35 text-[6.5px] font-pixel text-cyan-200 tracking-wide">
+                  <span className="font-bold">D-3</span>
+                  <span className="truncate px-1 text-white/90 uppercase">
+                    {pet.isDead ? 'MEMORIAL' : pet.stage === 'egg' ? 'EGG' : pet.nickname?.trim() || species?.name || 'PARTNER'}
+                  </span>
+                  <span className="text-amber-300 shrink-0">{clockLabel}</span>
+                </div>
+              )}
+
+              {activeMenuStyle === 'carousel-wheel' && (
+                <div className="relative z-20 flex items-center justify-between px-1.5 py-0.5 rounded-full bg-[#090d16]/82 border border-white/20 text-[6.5px] font-pixel text-white">
+                  <span className="text-sky-300 font-bold">DP</span>
+                  <div className="flex items-center gap-1 flex-1 mx-1.5">
+                    <div className="h-1.5 flex-1 rounded-full bg-white/20 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${hpPct <= 35 ? 'bg-rose-400' : 'bg-emerald-400'}`}
+                        style={{ width: `${hpPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[6px] tabular-nums">{hpPct}%</span>
+                  </div>
+                  <span className="text-amber-300 shrink-0">CARD</span>
+                </div>
+              )}
 
               {/* LCD VIEW: MAIN SPRITE MOVING FREELY ACROSS DIGITAL WORLD */}
               {activeSubMenu === 'screen' && (
                 <div className="relative flex-1 w-full overflow-hidden flex flex-col justify-between py-0.5 z-10">
                   
-                  {/* Top LCD Telemetry Row (matching Bandai 25th photo) */}
+                  {/* Top LCD Telemetry Row (Brick shows classic header; sculpted models use their own top chrome) */}
+                  {activeMenuStyle === 'matrix-8' && (
                   <div className={`relative z-20 flex justify-between items-center gap-1 px-1 text-[7.5px] sm:text-[8px] font-pixel font-bold select-none ${
                     useLightLcdText
                       ? 'text-sky-50 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
@@ -2904,6 +3225,55 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       )}
                     </span>
                   </div>
+                  )}
+
+                  {/* Pendulum Shake Micro-Counter Badge */}
+                  {activeMenuStyle === 'pendulum-dials' && showPendulumShakeBadge && (
+                    <motion.div
+                      initial={{ scale: 0.85, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="absolute top-0.5 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded-full bg-orange-500 text-slate-950 border border-slate-950 font-pixel text-[6.5px] font-bold shadow whitespace-nowrap pointer-events-none"
+                    >
+                      SHAKE {pendulumShakes}
+                    </motion.div>
+                  )}
+
+                  {/* D-3 Link System Scrolling 3-Row Pop-Up Command List */}
+                  {activeMenuStyle === 'list-strip' && isModelMenuOpen && (
+                    <div
+                      onPointerDown={(e) => e.stopPropagation()}
+                      className="absolute left-1/2 -translate-x-1/2 bottom-1 w-[86%] z-30 rounded-md bg-[#090d16]/90 border border-cyan-400/60 shadow-xl p-1 flex flex-col gap-0.5"
+                    >
+                      {[prevMenuIdx, selectedMenuIdx, nextMenuIdx].map((mIdx, row) => {
+                        const mItem = menuItems[mIdx];
+                        const isMid = row === 1;
+                        return (
+                          <button
+                            key={`${mItem.id}-${row}`}
+                            type="button"
+                            onClick={() => {
+                              if (isMid) {
+                                handleIconClick(mIdx, mItem.id);
+                              } else {
+                                sound.playHardwareButton('select');
+                                setSelectedMenuIdx(mIdx);
+                              }
+                            }}
+                            className={`w-full flex items-center gap-1.5 px-1.5 py-0.5 rounded font-pixel text-[7px] transition-all cursor-pointer ${
+                              isMid
+                                ? 'bg-cyan-400/25 text-amber-200 border border-cyan-300/70 font-bold'
+                                : 'text-slate-300/80 hover:text-white opacity-75'
+                            }`}
+                          >
+                            <span className="w-2 text-[6px]">{isMid ? '▶' : ''}</span>
+                            <span className="scale-75 shrink-0">{mItem.icon}</span>
+                            <span className="truncate">{mItem.label.split(' / ')[0]}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Fridge Cold Mode Badge inside LCD */}
                   {pet.isFrozen && (
@@ -3317,27 +3687,187 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 </div>
               )}
 
-              {/* BOTTOM 4 LCD STATUS ICONS */}
-              <div className="relative z-20 flex justify-between items-center px-1 pb-0.5">
-                {menuItems.slice(4).map((item, idx) => {
-                  const actualIdx = idx + 4;
-                  const isSelected = selectedMenuIdx === actualIdx;
-                  return (
+              {/* BOTTOM MODEL-AUTHENTIC LCD MENU BAR */}
+              {activeMenuStyle === 'matrix-8' && (
+                <div className="relative z-20 flex justify-between items-center px-1 pb-0.5">
+                  {menuItems.slice(4).map((item, idx) => {
+                    const actualIdx = idx + 4;
+                    const isSelected = selectedMenuIdx === actualIdx;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => handleIconClick(actualIdx, item.id)}
+                        className={`w-7 h-7 rounded flex flex-col items-center justify-center transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#0f172a] text-amber-300 font-bold scale-110 border border-amber-300 shadow-md ring-1 ring-amber-400'
+                            : iconToneClass
+                        }`}
+                        title={item.label}
+                      >
+                        {item.icon}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeMenuStyle === 'pendulum-dials' && (
+                <div className="relative z-20 flex justify-between items-center px-0.5 pb-0.5">
+                  {menuItems.slice(4).map((item, idx) => {
+                    const actualIdx = idx + 4;
+                    const isSelected = selectedMenuIdx === actualIdx;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          triggerPendulumShake();
+                          handleIconClick(actualIdx, item.id);
+                        }}
+                        className={`w-6.5 h-6.5 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#0f172a] text-amber-300 border-amber-300 scale-110 shadow-md ring-1 ring-amber-400'
+                            : useLightLcdText
+                            ? 'bg-black/35 border-white/40 text-white/90 hover:bg-black/55'
+                            : 'bg-white/40 border-slate-900/45 text-[#0f172a] hover:bg-white/70'
+                        }`}
+                        title={item.label}
+                      >
+                        {item.icon}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeMenuStyle === 'banner-scroll' && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="relative z-20 flex items-center justify-between gap-1 px-1 pb-0.5"
+                >
+                  {isModelMenuOpen ? (
+                    <div className="w-full flex items-center justify-between rounded bg-[#090d16]/88 border border-amber-300/60 px-1 py-0.5 shadow-md">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playHardwareButton('select');
+                          setSelectedMenuIdx(prevMenuIdx);
+                        }}
+                        className="px-1 text-[8px] font-pixel text-amber-200 hover:text-white cursor-pointer"
+                        aria-label="Previous command"
+                      >
+                        ◀
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleIconClick(selectedMenuIdx, menuItems[selectedMenuIdx].id)}
+                        className="flex items-center gap-1 text-[7.5px] font-pixel font-bold text-amber-300 hover:text-white cursor-pointer truncate"
+                      >
+                        <span className="scale-90 shrink-0">{menuItems[selectedMenuIdx].icon}</span>
+                        <span className="truncate">{menuItems[selectedMenuIdx].label.split(' / ')[0]}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playHardwareButton('select');
+                          setSelectedMenuIdx(nextMenuIdx);
+                        }}
+                        className="px-1 text-[8px] font-pixel text-amber-200 hover:text-white cursor-pointer"
+                        aria-label="Next command"
+                      >
+                        ▶
+                      </button>
+                    </div>
+                  ) : (
                     <button
-                      key={item.id}
-                      onClick={() => handleIconClick(actualIdx, item.id)}
-                      className={`w-7 h-7 rounded flex flex-col items-center justify-center transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#0f172a] text-amber-300 font-bold scale-110 border border-amber-300 shadow-md ring-1 ring-amber-400'
-                          : iconToneClass
-                      }`}
-                      title={item.label}
+                      type="button"
+                      onClick={() => {
+                        sound.playHardwareButton('select');
+                        setIsModelMenuOpen(true);
+                      }}
+                      className="mx-auto px-2.5 py-0.5 rounded-full bg-[#090d16]/75 border border-white/25 font-pixel text-[6.5px] text-white/90 cursor-pointer hover:bg-[#090d16]/90"
                     >
-                      {item.icon}
+                      [A] COMMAND
                     </button>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
+              )}
+
+              {activeMenuStyle === 'list-strip' && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="relative z-20 flex items-center justify-center pb-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playHardwareButton('select');
+                      setIsModelMenuOpen((prev) => !prev);
+                    }}
+                    className={`px-2.5 py-0.5 rounded-full font-pixel text-[6.5px] border transition-all cursor-pointer ${
+                      isModelMenuOpen
+                        ? 'bg-cyan-500/30 border-cyan-300 text-cyan-100'
+                        : 'bg-[#090d16]/78 border-white/25 text-white/90 hover:border-cyan-300/70'
+                    }`}
+                  >
+                    {isModelMenuOpen ? '[C] CLOSE LIST' : '[A] MENU LIST'}
+                  </button>
+                </div>
+              )}
+
+              {activeMenuStyle === 'carousel-wheel' && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="relative z-20 flex items-center justify-center pb-0.5"
+                >
+                  {isModelMenuOpen ? (
+                    <div className="w-full flex items-center justify-between gap-1 px-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playHardwareButton('select');
+                          setSelectedMenuIdx(prevMenuIdx);
+                        }}
+                        className="w-6 h-6 rounded-full bg-[#090d16]/55 border border-white/25 text-white/65 flex items-center justify-center scale-90 hover:opacity-100 cursor-pointer"
+                        title={menuItems[prevMenuIdx].label}
+                      >
+                        <span className="scale-75">{menuItems[prevMenuIdx].icon}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleIconClick(selectedMenuIdx, menuItems[selectedMenuIdx].id)}
+                        className="flex-1 flex items-center justify-center gap-1 px-2 py-0.5 rounded-full bg-[#090d16]/90 border-2 border-amber-300 text-amber-300 font-pixel text-[6.5px] font-bold shadow-md cursor-pointer"
+                        title={menuItems[selectedMenuIdx].label}
+                      >
+                        <span className="scale-85 shrink-0">{menuItems[selectedMenuIdx].icon}</span>
+                        <span className="truncate">{menuItems[selectedMenuIdx].label.split(' / ')[0]}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playHardwareButton('select');
+                          setSelectedMenuIdx(nextMenuIdx);
+                        }}
+                        className="w-6 h-6 rounded-full bg-[#090d16]/55 border border-white/25 text-white/65 flex items-center justify-center scale-90 hover:opacity-100 cursor-pointer"
+                        title={menuItems[nextMenuIdx].label}
+                      >
+                        <span className="scale-75">{menuItems[nextMenuIdx].icon}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playHardwareButton('select');
+                        setIsModelMenuOpen(true);
+                      }}
+                      className="px-2.5 py-0.5 rounded-full bg-[#090d16]/78 border border-sky-300/45 font-pixel text-[6.5px] text-sky-200 cursor-pointer"
+                    >
+                      [A] WHEEL
+                    </button>
+                  )}
+                </div>
+              )}
 
             </div>
               );
@@ -3346,6 +3876,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
           </div>
 
           {/* RIGHT CHASSIS: MOLDED CIRCULAR WELLS & 3 BLANK DOMED BUTTONS (Exact Reference Layout) */}
+          {isBrickModel && (
           <div className="relative z-10 shrink-0 flex flex-col items-center justify-center gap-3.5 h-[220px] pl-1 pr-2">
 
             {/* BUTTON A: Select (blank smooth domed cap) */}
@@ -3501,10 +4032,12 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             </div>
 
           </div>
+          )}
 
         </motion.div>
 
         {/* BOTTOM-RIGHT MOLDED CORNER EYELET LUG & AUTHENTIC CHROME KEYCHAIN + DANGLING CHARM */}
+        {isBrickModel && (
         <div className="absolute -bottom-20 right-2 z-30 flex flex-col items-center pointer-events-auto">
           {isCharmMenuOpen && (
             <div
@@ -3599,6 +4132,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             </div>
           </motion.div>
         </div>
+        )}
 
       </div>
       </div>

@@ -66,6 +66,12 @@ import {
   type DigiviceBezelVariant,
 } from '../utils/lcdAmbience';
 import {
+  DIGIVICE_MODEL_COLORWAYS,
+  DIGIVICE_MODEL_SPECS,
+  getActiveModelColorway,
+  type DigiviceModelId,
+} from '../utils/digiviceModels';
+import {
   formatBirthdayLabel,
   getDaysUntilBirthday,
   isTamerBirthdayToday,
@@ -115,6 +121,10 @@ interface SettingsModalProps {
   onSelectLcdTheme?: (lcdId: string) => void;
   bezelVariant?: DigiviceBezelVariant;
   onSelectBezelVariant?: (variant: DigiviceBezelVariant) => void;
+  deviceModel?: DigiviceModelId;
+  deviceModelColors?: Partial<Record<Exclude<DigiviceModelId, 'brick'>, string>>;
+  onSelectDeviceModel?: (model: DigiviceModelId) => void;
+  onSelectDeviceModelColor?: (model: Exclude<DigiviceModelId, 'brick'>, colorId: string) => void;
   lcdAmbienceEnabled?: boolean;
   onToggleLcdAmbience?: () => void;
   onSelectAura?: (auraId: PartnerAuraId) => void;
@@ -176,6 +186,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectLcdTheme,
   bezelVariant = 'brick',
   onSelectBezelVariant,
+  deviceModel = 'brick',
+  deviceModelColors,
+  onSelectDeviceModel,
+  onSelectDeviceModelColor,
   lcdAmbienceEnabled = false,
   onToggleLcdAmbience,
   onSelectAura,
@@ -944,7 +958,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
 
-              {styleSubTab === 'shells' && onSelectShellTheme && (
+              {styleSubTab === 'shells' && onSelectDeviceModel && (
+                <div className="space-y-2 pb-2.5 border-b border-slate-800/80">
+                  <div className="text-[11px] font-chakra font-bold text-slate-300">
+                    Digivice Hardware Model
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {DIGIVICE_MODEL_SPECS.map((m) => {
+                      const active = deviceModel === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playButton();
+                            onSelectDeviceModel(m.id);
+                          }}
+                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            active
+                              ? 'bg-slate-800 border-amber-400 text-white'
+                              : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <div className="text-[11px] font-chakra font-bold flex items-center justify-between gap-1">
+                            <span className="truncate">{m.name}</span>
+                            {active && <Check className="w-3 h-3 text-amber-300 shrink-0" />}
+                          </div>
+                          <div className="text-[9px] font-chakra text-slate-400 leading-tight mt-0.5">
+                            {m.era} · {m.description}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {deviceModel !== 'brick' && onSelectDeviceModelColor && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-chakra font-bold text-slate-300">
+                        Real-Life Color Variations ({DIGIVICE_MODEL_COLORWAYS[deviceModel].length})
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {DIGIVICE_MODEL_COLORWAYS[deviceModel].map((cw) => {
+                          const activeCw = getActiveModelColorway(
+                            deviceModel,
+                            deviceModelColors?.[deviceModel]
+                          );
+                          const active = activeCw.id === cw.id;
+                          return (
+                            <button
+                              key={cw.id}
+                              type="button"
+                              onClick={() => {
+                                sound.playButton();
+                                onSelectDeviceModelColor(deviceModel, cw.id);
+                              }}
+                              className={`p-2 rounded-xl border text-left transition-all flex items-center gap-2 cursor-pointer ${
+                                active
+                                  ? 'bg-slate-800 border-amber-400 text-white'
+                                  : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 text-slate-200'
+                              }`}
+                            >
+                              <span
+                                className="w-4 h-4 rounded-full border border-white/50 shrink-0 flex items-center justify-center overflow-hidden"
+                                style={{
+                                  background: `linear-gradient(135deg, ${cw.previewPrimary} 50%, ${cw.previewSecondary} 50%)`,
+                                }}
+                              >
+                                {active && <Check className="w-2.5 h-2.5 text-white drop-shadow" />}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-chakra font-bold truncate">
+                                  {cw.shortName}
+                                </div>
+                                <div className="text-[9px] font-chakra text-slate-400 truncate">
+                                  {cw.name}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {styleSubTab === 'shells' && deviceModel === 'brick' && onSelectShellTheme && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-chakra font-bold text-slate-300">
                     Hardware Shells ({DIGIVICE_SHELL_SPECS.filter((s) => isShellThemeUnlocked(s.id, pet)).length}/
@@ -1002,7 +1101,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              {styleSubTab === 'shells' && (onSelectBezelVariant || (screenPrefs && onChangeScreenPrefs)) && (
+              {styleSubTab === 'shells' && deviceModel === 'brick' && (onSelectBezelVariant || (screenPrefs && onChangeScreenPrefs)) && (
                 <div className="space-y-3 pt-2 border-t border-slate-800/80">
                   {onSelectBezelVariant && (
                     <div className="space-y-1.5">

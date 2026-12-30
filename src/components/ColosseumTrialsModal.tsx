@@ -32,9 +32,11 @@ import {
   classifyAttackVisual,
   getBaseBattleStatsForSpecies,
   getBasicAttackVisual,
+  getBattleMpGain,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
   getOpponentTechniquesForSpecies,
+  getScaledMoveMpCost,
   getSpeciesElementType,
   mapMoveTypeToElement,
 } from '../data/battleTechniques';
@@ -53,6 +55,7 @@ import {
   HEAL_ITEM_SPECS,
   HealItemTier,
   getEffectivePetCurrentHp,
+  getEffectivePetCurrentMp,
   getHealAmountForTier,
   getRecoveryStockCount,
 } from '../utils/carePacing';
@@ -64,6 +67,11 @@ import {
 } from '../utils/digiFarm';
 import { SKILL_SCROLL_MAP, rollRandomSkillScrollId } from '../utils/techniqueMastery';
 import { sound, triggerHaptic } from '../utils/audio';
+import {
+  digimonVoice,
+  playDigimonBattleCry,
+  prewarmDigimonBattleCries,
+} from '../utils/digimonVoice';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
@@ -94,6 +102,7 @@ export interface TrialFinishResult {
   assistUses: number;
   moveUsageCounts: Record<string, number>;
   remainingHp: number;
+  remainingMp?: number;
   maxHp: number;
   bossSpeciesId: string;
   bossName: string;
@@ -297,6 +306,31 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
     type: 'strike' | 'signature' | 'technique' | 'shield';
     move?: BattleMove;
   } | null>(null);
+  const pendingEnemyAttackRef = useRef<{
+    curPlayer: BattleFighter;
+    curOpp: BattleFighter;
+    nextOppHp: number;
+    nextOppStatus: CombatStatusState;
+    curPStatus: CombatStatusState;
+    isSig: boolean;
+    tech?: BattleMove;
+    moveName: string;
+    movePower: number;
+    moveEl: AttackElement;
+    oppSpObj?: DigimonSpecies;
+    guardMult: number;
+    clearedSoFar: number;
+    bitsSoFar: number;
+    expSoFar: number;
+    shardsSoFar: number;
+    coresSoFar: number;
+    pHits: number;
+    aUses: number;
+    usedMiracle: boolean;
+    curBossName: string;
+    curBossSpeciesId: string;
+  } | null>(null);
+  const wasOpenRef = useRef<boolean>(isOpen);
   const moveUsageCountsRef = useRef<Record<string, number>>({});
   const vfxIdRef = useRef<number>(1);
   const timingIdRef = useRef<number>(1);
@@ -341,11 +375,17 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
   const bestTrialMult = pet.companionSystems?.bestTrialMult ?? 0;
 
   useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isOpen;
     if (!isOpen) {
+      if (wasOpen) {
+        digimonVoice.stopSpeaking();
+      }
       setPhase('lobby');
       setTimingEvent(null);
       setActiveVfx(null);
       pendingActionRef.current = null;
+      pendingEnemyAttackRef.current = null;
     }
   }, [isOpen]);
 
@@ -376,6 +416,11 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
           ? Math.max(1, Math.min(maxHp, getEffectivePetCurrentHp(pet, base.maxHp)))
           : Math.max(1, Math.min(maxHp, carryHp));
 
+      const pMp =
+        carryMp === null
+          ? Math.max(0, Math.min(maxMp, getEffectivePetCurrentMp(pet, base.maxMp)))
+          : Math.max(0, Math.min(maxMp, carryMp));
+
       const pFighter: BattleFighter = {
         id: 'trial-player',
         name: pet.nickname?.trim() || species.name,
@@ -385,7 +430,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
         element: getSpeciesElementType(species),
         currentHp: pHp,
         maxHp,
-        mp: carryMp === null ? maxMp : Math.max(0, Math.min(maxMp, carryMp)),
+        mp: pMp,
         maxMp,
         sp: carrySp,
         atk: Math.round(base.offense * combatBonuses.atkMult * (glassCannon ? 1.22 : 1.0)),
@@ -439,6 +484,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
       }
 
       waveCompleteRef.current = false;
+      pendingEnemyAttackRef.current = null;
       setBossName(oFighter.name);
       setBossSpeciesId(oppSp.id);
       setPlayerFighter(pFighter);
@@ -451,6 +497,20 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
       setCombatLogs([
         `Wave ${targetWave}/3 (${spec.title}): ${oFighter.name} enters the arena!`,
       ]);
+      prewarmDigimonBattleCries({
+        speciesId: species.id,
+        stage: pet.stage,
+        species,
+        moveName: species.signatureMove.name,
+        equippedMoveNames: (pFighter.equippedMoves || []).map((m) => m.name),
+        basicAttackName: 'Strike',
+        opponent: {
+          speciesId: oppSp.id,
+          stage: oppSp.stage,
+          species: oppSp,
+          moveName: oppSp.signatureMove.name,
+        },
+      });
     },
     [pet, species, combatBonuses]
   );
@@ -465,6 +525,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
       cores: number;
       scrollId?: string;
       remHp: number;
+      remMp?: number;
       maxHp: number;
       bName: string;
       bSpeciesId: string;
@@ -488,6 +549,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
           assistUses: payload.aUses,
           moveUsageCounts: { ...moveUsageCountsRef.current },
           remainingHp: payload.remHp,
+          remainingMp: payload.remMp ?? playerFighter?.mp,
           maxHp: payload.maxHp,
           bossSpeciesId: payload.bSpeciesId,
           bossName: payload.bName,
@@ -496,7 +558,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
       }
       setPhase('summary');
     },
-    [onCompleteTrial, selectedElementId, selectedModifiers, activeMultiplier, species]
+    [onCompleteTrial, selectedElementId, selectedModifiers, activeMultiplier, species, playerFighter?.mp]
   );
 
   const handleStartTrial = () => {
@@ -530,6 +592,164 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
     );
     setPhase('combat');
   };
+
+  const executeEnemyAttack = useCallback(
+    (
+      payload: NonNullable<typeof pendingEnemyAttackRef.current>,
+      activeGuardQuality?: 'perfect' | 'good' | 'miss'
+    ) => {
+      const {
+        curPlayer,
+        curOpp,
+        nextOppHp,
+        nextOppStatus,
+        curPStatus,
+        isSig,
+        tech,
+        moveName,
+        movePower,
+        moveEl,
+        oppSpObj,
+        guardMult,
+        clearedSoFar,
+        bitsSoFar,
+        expSoFar,
+        shardsSoFar,
+        coresSoFar,
+        pHits,
+        aUses,
+        usedMiracle,
+        curBossName,
+        curBossSpeciesId,
+      } = payload;
+
+      const activeGuardMult =
+        activeGuardQuality === 'perfect'
+          ? 0.65
+          : activeGuardQuality === 'good'
+          ? 0.82
+          : 1.0;
+      const bonusMp =
+        activeGuardQuality === 'perfect'
+          ? getBattleMpGain('perfectGuard', curPlayer.stage, 6)
+          : activeGuardQuality === 'good'
+          ? getBattleMpGain('goodGuard', curPlayer.stage, 3)
+          : 0;
+      const bonusSp = activeGuardQuality === 'perfect' ? 8 : activeGuardQuality === 'good' ? 4 : 0;
+
+      setOppAnim('attack_melee');
+      playDigimonBattleCry({
+        speciesId: curOpp.speciesId,
+        stage: curOpp.stage,
+        species: oppSpObj,
+        kind: isSig || Boolean(tech) ? 'cast' : 'lunge',
+        moveName,
+        isSignatureOrSpecial: isSig || Boolean(tech),
+        actor: 'opponent',
+      });
+      setActiveVfx({
+        id: vfxIdRef.current++,
+        attacker: 'opponent',
+        attackerSpeciesId: curOpp.speciesId,
+        spec: isSig
+          ? classifyAttackVisual(curOpp.signatureMove, oppSpObj)
+          : tech
+          ? classifyAttackVisual(tech, oppSpObj)
+          : getBasicAttackVisual(moveEl, oppSpObj),
+        moveName,
+      });
+
+      const res = resolveTacticalAttack({
+        attacker: { ...curOpp, currentHp: nextOppHp },
+        defender: curPlayer,
+        attackerStatus: nextOppStatus,
+        defenderStatus: curPStatus,
+        movePower,
+        moveElement: moveEl,
+        isSignature: isSig,
+        isTechnique: Boolean(tech),
+        tacticalEffect: isSig
+          ? inferSignatureTacticalEffect(curOpp.signatureMove.type)
+          : tech?.tacticalEffect,
+      });
+
+      const rawDmg = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult * activeGuardMult));
+      let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
+      let miracleTriggered = false;
+      if (finalPlayerHp <= 0 && combatBonuses.miracleSurvive && !usedMiracle) {
+        finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
+        miracleTriggered = true;
+        setMiracleUsedThisWave(true);
+      }
+
+      const oppUpdated: BattleFighter = {
+        ...curOpp,
+        currentHp: Math.min(curOpp.maxHp, nextOppHp + res.drainHeal),
+        mp: tech
+          ? Math.max(0, (curOpp.mp || 0) - getScaledMoveMpCost(tech, curOpp.maxMp))
+          : curOpp.mp,
+        sp: isSig ? 0 : Math.min(100, curOpp.sp + 20),
+      };
+
+      setOppFighter(oppUpdated);
+      setOppStatus(res.nextAttackerStatus);
+      setPlayerStatus({ ...res.nextDefenderStatus, defending: false });
+      setPlayerFighter({
+        ...curPlayer,
+        currentHp: finalPlayerHp,
+        mp: Math.min(curPlayer.maxMp || 100, (curPlayer.mp || 0) + bonusMp),
+        sp: Math.min(100, curPlayer.sp + bonusSp),
+      });
+
+      const guardNote =
+        activeGuardQuality === 'perfect'
+          ? ' [PERFECT GUARD!]'
+          : activeGuardQuality === 'good'
+          ? ' [GUARDED]'
+          : '';
+
+      if (res.dodged) {
+        setCombatLogs((prev) => [`${curPlayer.name} dodged ${moveName}!`, ...prev].slice(0, 6));
+      } else {
+        sound.playPunch();
+        triggerHaptic(activeGuardQuality === 'perfect' ? 'light' : 'medium');
+        setCombatLogs((prev) =>
+          [
+            `${curOpp.name} used ${moveName} for ${rawDmg} DMG!${guardNote}${
+              miracleTriggered ? ' Miracle Reboot saved you!' : ''
+            }`,
+            ...prev,
+          ].slice(0, 6)
+        );
+      }
+
+      window.setTimeout(() => {
+        setOppAnim('idle');
+        setActiveVfx(null);
+        setTimingEvent(null);
+        if (finalPlayerHp <= 0) {
+          sound.playAlert();
+          finalizeTrial({
+            won: false,
+            cleared: clearedSoFar,
+            bits: bitsSoFar,
+            exp: expSoFar,
+            shards: shardsSoFar,
+            cores: coresSoFar,
+            remHp: 0,
+            maxHp: curPlayer.maxHp,
+            bName: curBossName,
+            bSpeciesId: curBossSpeciesId,
+            pHits,
+            aUses,
+          });
+        } else {
+          setTurnBusy(false);
+        }
+      }, 420);
+    },
+    [combatBonuses.miracleSurvive, finalizeTrial]
+  );
 
   const runEnemyTurn = useCallback(
     (
@@ -681,99 +901,46 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
           ? tech.element
           : curOpp.element || 'neutral';
 
-        setOppAnim('attack_melee');
-        setActiveVfx({
-          id: vfxIdRef.current++,
-          attacker: 'opponent',
-          attackerSpeciesId: curOpp.speciesId,
-          spec: isSig
-            ? classifyAttackVisual(curOpp.signatureMove, oppSpObj)
-            : tech
-            ? classifyAttackVisual(tech, oppSpObj)
-            : getBasicAttackVisual(moveEl, oppSpObj),
+        const attackPayload: NonNullable<typeof pendingEnemyAttackRef.current> = {
+          curPlayer,
+          curOpp,
+          nextOppHp,
+          nextOppStatus,
+          curPStatus,
+          isSig,
+          tech,
           moveName,
-        });
-
-        const res = resolveTacticalAttack({
-          attacker: { ...curOpp, currentHp: nextOppHp },
-          defender: curPlayer,
-          attackerStatus: nextOppStatus,
-          defenderStatus: curPStatus,
           movePower,
-          moveElement: moveEl,
-          isSignature: isSig,
-          isTechnique: Boolean(tech),
-          tacticalEffect: isSig
-            ? inferSignatureTacticalEffect(curOpp.signatureMove.type)
-            : tech?.tacticalEffect,
-        });
-
-        const rawDmg = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult));
-        let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
-        let miracleTriggered = false;
-        if (finalPlayerHp <= 0 && combatBonuses.miracleSurvive && !usedMiracle) {
-          finalPlayerHp = 1;
-          miracleTriggered = true;
-          setMiracleUsedThisWave(true);
-        }
-
-        const oppUpdated: BattleFighter = {
-          ...curOpp,
-          currentHp: Math.min(curOpp.maxHp, nextOppHp + res.drainHeal),
-          mp: tech ? Math.max(0, (curOpp.mp || 0) - tech.mpCost) : curOpp.mp,
-          sp: isSig ? 0 : Math.min(100, curOpp.sp + 20),
+          moveEl,
+          oppSpObj,
+          guardMult,
+          clearedSoFar,
+          bitsSoFar,
+          expSoFar,
+          shardsSoFar,
+          coresSoFar,
+          pHits,
+          aUses,
+          usedMiracle,
+          curBossName,
+          curBossSpeciesId,
         };
 
-        setOppFighter(oppUpdated);
-        setOppStatus(res.nextAttackerStatus);
-        setPlayerStatus({ ...res.nextDefenderStatus, defending: false });
-        setPlayerFighter({ ...curPlayer, currentHp: finalPlayerHp });
-
-        if (res.dodged) {
-          setCombatLogs((prev) => [`${curPlayer.name} dodged ${moveName}!`, ...prev].slice(0, 6));
-        } else {
-          sound.playPunch();
-          triggerHaptic('medium');
-          setCombatLogs((prev) =>
-            [
-              `${curOpp.name} used ${moveName} for ${rawDmg} DMG!${
-                miracleTriggered ? ' Miracle Reboot saved you!' : ''
-              }`,
-              ...prev,
-            ].slice(0, 6)
-          );
-        }
-
-        window.setTimeout(() => {
-          setOppAnim('idle');
-          setActiveVfx(null);
-          if (finalPlayerHp <= 0) {
-            sound.playAlert();
-            finalizeTrial({
-              won: false,
-              cleared: clearedSoFar,
-              bits: bitsSoFar,
-              exp: expSoFar,
-              shards: shardsSoFar,
-              cores: coresSoFar,
-              remHp: 0,
-              maxHp: curPlayer.maxHp,
-              bName: curBossName,
-              bSpeciesId: curBossSpeciesId,
-              pHits,
-              aUses,
-            });
-          } else {
-            setTurnBusy(false);
-          }
-        }, 400);
-      }, 390);
+        pendingEnemyAttackRef.current = attackPayload;
+        setTimingEvent({
+          id: timingIdRef.current++,
+          mode: 'guard',
+          durationMs: 920,
+          label: `INCOMING ${moveName.toUpperCase()} — GUARD NOW!`,
+        });
+        return;
+      }, 360);
     },
     [
       activeMultiplier,
       activeSpec,
       combatBonuses.bitsMult,
-      combatBonuses.miracleSurvive,
+      executeEnemyAttack,
       finalizeTrial,
       hasFoeCharged,
       hasGlassCannon,
@@ -784,6 +951,21 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
 
   const handleTimingResult = useCallback(
     (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => {
+      const pendingEnemy = pendingEnemyAttackRef.current;
+      if (pendingEnemy) {
+        pendingEnemyAttackRef.current = null;
+        let nextPHits = pendingEnemy.pHits;
+        if (quality === 'perfect') {
+          nextPHits += 1;
+          setComboStreak((c) => Math.min(5, c + 1));
+          setPerfectHits((h) => h + 1);
+        } else if (quality === 'miss') {
+          setComboStreak(0);
+        }
+        executeEnemyAttack({ ...pendingEnemy, pHits: nextPHits }, quality);
+        return;
+      }
+
       const pending = pendingActionRef.current;
       pendingActionRef.current = null;
       setTimingEvent(null);
@@ -808,7 +990,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
         const shieldMult =
           (quality === 'perfect' ? 0.5 : quality === 'good' ? 0.72 : 1.0) *
           Math.max(0.5, 1 - combatBonuses.shieldBonusPct);
-        const mpGain = 8 + combatBonuses.shieldMpGain;
+        const mpGain = getBattleMpGain('shield', playerFighter.stage, 8) + combatBonuses.shieldMpGain;
         const nextPlayer: BattleFighter = {
           ...playerFighter,
           mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + mpGain),
@@ -868,6 +1050,15 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
         : 'Strike';
 
       setPlayerAnim('attack_melee');
+      playDigimonBattleCry({
+        speciesId: playerFighter.speciesId,
+        stage: playerFighter.stage,
+        species,
+        kind: isSig || isTech ? 'cast' : 'lunge',
+        moveName,
+        isSignatureOrSpecial: isSig || isTech,
+        actor: 'player',
+      });
       setActiveVfx({
         id: vfxIdRef.current++,
         attacker: 'player',
@@ -933,7 +1124,10 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
         currentHp: nextPlayerHp,
         mp:
           isTech && pending.move
-            ? Math.max(0, (playerFighter.mp || 0) - pending.move.mpCost)
+            ? Math.max(
+                0,
+                (playerFighter.mp || 0) - getScaledMoveMpCost(pending.move, playerFighter.maxMp)
+              )
             : playerFighter.mp,
         sp: isSig ? 0 : Math.min(100, playerFighter.sp + 18 + combatBonuses.strikeSpBonus),
       };
@@ -1057,6 +1251,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
       combatBonuses,
       comboStreak,
       coresEarned,
+      executeEnemyAttack,
       expEarned,
       finalizeTrial,
       hasFoeCharged,
@@ -1088,7 +1283,10 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
       setTurnBusy(true);
       const nextPlayer: BattleFighter = {
         ...playerFighter,
-        mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + 18),
+        mp: Math.min(
+          playerFighter.maxMp || 100,
+          (playerFighter.mp || 0) + getBattleMpGain('charge', playerFighter.stage, 18)
+        ),
         sp: Math.min(100, playerFighter.sp + 34),
       };
       const nextPStatus: CombatStatusState = { ...playerStatus, defending: false, charged: true };
@@ -1235,7 +1433,11 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
       return;
     }
 
-    if (type === 'technique' && move && (playerFighter.mp || 0) < move.mpCost) {
+    if (
+      type === 'technique' &&
+      move &&
+      (playerFighter.mp || 0) < getScaledMoveMpCost(move, playerFighter.maxMp)
+    ) {
       sound.playAlert();
       return;
     }
@@ -1250,7 +1452,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
     setTimingEvent({
       id: timingIdRef.current++,
       mode: type === 'shield' ? 'guard' : 'strike',
-      durationMs: 1200,
+      durationMs: type === 'shield' ? 820 : 780,
       label:
         type === 'shield'
           ? 'Tap anywhere to Guard!'
@@ -1474,24 +1676,46 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={
+                {(() => {
+                  const enterDisabled =
                     !species ||
                     pet.stage === 'egg' ||
                     pet.isDead ||
                     currentPersistentHp <= 0 ||
-                    !hasEnoughEnergy
-                  }
-                  onClick={handleStartTrial}
-                  className="w-full sm:w-auto min-h-[44px] px-5 py-2 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 border border-white/35 text-white font-pixel text-[9px] tracking-wider flex items-center justify-center gap-2 cursor-pointer shrink-0 transition-all active:scale-95"
-                  style={{
-                    boxShadow: `0 0 18px ${PORTAL_THEMES[selectedElementId].glow}`,
-                  }}
-                >
-                  <Swords className="w-4 h-4" />
-                  <span>ENTER PORTAL</span>
-                </button>
+                    !hasEnoughEnergy;
+                  const portalTheme = PORTAL_THEMES[selectedElementId];
+                  return (
+                    <button
+                      type="button"
+                      disabled={enterDisabled}
+                      onClick={handleStartTrial}
+                      className={`relative z-10 w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl font-pixel text-[9px] tracking-wider flex items-center justify-center gap-2 shrink-0 transition-all active:scale-95 border-2 ${
+                        enterDisabled
+                          ? 'bg-slate-900/95 border-slate-500/70 text-slate-300 cursor-not-allowed opacity-90'
+                          : 'text-white cursor-pointer hover:brightness-110'
+                      }`}
+                      style={
+                        enterDisabled
+                          ? undefined
+                          : {
+                              background: `linear-gradient(135deg, ${portalTheme.mid}, ${portalTheme.rim})`,
+                              borderColor: portalTheme.inner,
+                              boxShadow: `0 0 22px ${portalTheme.glow}, inset 0 1px 0 rgba(255,255,255,0.35)`,
+                              textShadow: '0 1px 3px rgba(0,0,0,0.85)',
+                            }
+                      }
+                    >
+                      <Swords className="w-4 h-4 drop-shadow" />
+                      <span>
+                        {currentPersistentHp <= 0
+                          ? 'HEAL FIRST'
+                          : !hasEnoughEnergy
+                          ? `NEED ${BATTLE_ENERGY_COST} EN`
+                          : 'ENTER PORTAL'}
+                      </span>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1664,6 +1888,7 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
                 event={timingEvent}
                 comboStreak={comboStreak}
                 onResult={handleTimingResult}
+                autoMissOnEnd
               />
             )}
 
@@ -1707,17 +1932,20 @@ export const ColosseumTrialsModal: React.FC<ColosseumTrialsModalProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {(playerFighter.equippedMoves || []).map((move) => (
-                <button
-                  key={move.id}
-                  type="button"
-                  disabled={turnBusy || (playerFighter.mp || 0) < move.mpCost}
-                  onClick={() => launchPlayerAction('technique', move)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-xs font-chakra text-white cursor-pointer tabular-nums"
-                >
-                  {move.name} · {move.mpCost} MP
-                </button>
-              ))}
+              {(playerFighter.equippedMoves || []).map((move) => {
+                const scaledMp = getScaledMoveMpCost(move, playerFighter.maxMp);
+                return (
+                  <button
+                    key={move.id}
+                    type="button"
+                    disabled={turnBusy || (playerFighter.mp || 0) < scaledMp}
+                    onClick={() => launchPlayerAction('technique', move)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-xs font-chakra text-white cursor-pointer tabular-nums"
+                  >
+                    {move.name} · {scaledMp} MP
+                  </button>
+                );
+              })}
               {assistSpecies && (
                 <button
                   type="button"

@@ -23,11 +23,13 @@ import {
   classifyAttackVisual,
   getBaseBattleStatsForSpecies,
   getBasicAttackVisual,
+  getBattleMpGain,
   getEffectiveBattleStats,
   getElementDamageMultiplier,
   getEquippedBattleMoves,
   getOpponentTechniquesForSpecies,
   getRangedVolleyVisual,
+  getScaledMoveMpCost,
   getSpeciesElementType,
   mapMoveTypeToElement,
 } from '../data/battleTechniques';
@@ -56,6 +58,7 @@ import {
   HEAL_ITEM_SPECS,
   HealItemTier,
   getEffectivePetCurrentHp,
+  getEffectivePetCurrentMp,
   getHealAmountForTier,
   getRecoveryStockCount,
 } from '../utils/carePacing';
@@ -204,7 +207,8 @@ interface ColosseumBattleProps {
     dpReward: number,
     opponentInfo?: { name: string; speciesId?: string },
     remainingHp?: number,
-    statYield?: Partial<BattleStats>
+    statYield?: Partial<BattleStats>,
+    remainingMp?: number
   ) => void;
   onSyncHp?: (remainingHp: number) => void;
   onUseRecoveryItem?: (tier: HealItemTier, opts?: { inBattle?: boolean }) => boolean;
@@ -888,6 +892,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
     );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
+    const startingMp = Math.min(chipMaxMp, Math.max(0, getEffectivePetCurrentMp(pet, stats.maxMp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
     hopeSecondWindUsedRef.current = false;
@@ -902,7 +907,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: chipMaxMp,
+      mp: startingMp,
       maxMp: chipMaxMp,
       sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
@@ -1035,6 +1040,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
     );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
+    const startingMp = Math.min(chipMaxMp, Math.max(0, getEffectivePetCurrentMp(pet, stats.maxMp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
     return {
@@ -1046,7 +1052,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: chipMaxMp,
+      mp: startingMp,
       maxMp: chipMaxMp,
       sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
@@ -1098,11 +1104,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
 
   const isCpuMutatorActive = battleMode === 'offline_cpu' && mutatorEnabled;
   const sigSpCost = isCpuMutatorActive && activeMutator.id === 'soul_resonance' ? 35 : 50;
-  const getEffectiveMoveMpCost = (move: BattleMove): number => {
+  const getEffectiveMoveMpCost = (move: BattleMove, maxMpOverride?: number): number => {
+    const targetMaxMp = maxMpOverride ?? playerFighter?.maxMp;
+    const scaledBase = getScaledMoveMpCost(move, targetMaxMp);
     const mutCost =
       isCpuMutatorActive && activeMutator.id === 'overclock_surge'
-        ? Math.max(1, Math.round(move.mpCost * 0.7))
-        : move.mpCost;
+        ? Math.max(1, Math.round(scaledBase * 0.7))
+        : scaledBase;
     return getDiscountedMpCost(mutCost, crestTreeBonuses.mpCostMult);
   };
 
@@ -1236,6 +1244,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
     );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
+    const startingMp = Math.min(chipMaxMp, Math.max(0, getEffectivePetCurrentMp(pet, stats.maxMp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
 
@@ -1248,7 +1257,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: chipMaxMp,
+      mp: startingMp,
       maxMp: chipMaxMp,
       sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
@@ -1402,23 +1411,34 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       playerSpecies: species,
     });
     const isOmega = outbreak.tierLabel === 'OMEGA ALERT';
-    const bossHp = Math.max(
-      Math.round(oppStats.maxHp * (isOmega ? 3.2 : 2.6)),
-      Math.round(player.maxHp * (isOmega ? 3.4 : 2.8))
+    const clamp = (val: number, min: number, max: number) =>
+      Math.max(min, Math.min(max, Math.round(val)));
+    // Preserve each boss species' authentic stat profile (e.g. tanky/slow Machinedramon vs fast/sharp Piedmon)
+    // while keeping raids challenging yet fair for natural Megas without requiring Warp Digivolve.
+    const bossHp = clamp(
+      oppStats.maxHp * (isOmega ? 1.95 : 1.65),
+      Math.round(player.maxHp * (isOmega ? 1.55 : 1.35)),
+      Math.round(player.maxHp * (isOmega ? 2.4 : 2.05))
     );
-    const bossAtk = Math.max(
-      Math.round(oppStats.offense * (isOmega ? 1.48 : 1.32)),
-      Math.round(player.atk * (isOmega ? 1.08 : 0.96))
+    const bossAtk = clamp(
+      oppStats.offense * (isOmega ? 1.04 : 0.94),
+      Math.round(player.atk * (isOmega ? 0.72 : 0.68)),
+      Math.round(player.atk * (isOmega ? 1.18 : 1.08))
     );
-    const bossDef = Math.max(
-      Math.round(oppStats.defense * (isOmega ? 1.55 : 1.38)),
-      Math.round(player.def * (isOmega ? 1.15 : 1.02))
+    const bossDef = clamp(
+      oppStats.defense * (isOmega ? 0.98 : 0.92),
+      Math.round(player.def * (isOmega ? 0.7 : 0.65)),
+      Math.round(player.def * (isOmega ? 1.16 : 1.06))
     );
-    const bossSpd = Math.max(
-      Math.round(oppStats.speed * (isOmega ? 1.18 : 1.1)),
-      Math.round(player.spd * (isOmega ? 1.0 : 0.9))
+    const bossSpd = clamp(
+      oppStats.speed * (isOmega ? 0.98 : 0.94),
+      Math.round(player.spd * 0.68),
+      Math.round(player.spd * (isOmega ? 1.18 : 1.08))
     );
-    const bossBrains = Math.max(oppStats.brains, Math.round(player.brains * 1.1));
+    const bossBrains = Math.max(
+      12,
+      Math.round(oppStats.brains * (isOmega ? 1.05 : 1.0))
+    );
     const opponent: BattleFighter = {
       id: 'virus-outbreak-boss',
       name: `${oppSpecies.name} [${outbreak.tierLabel}]`,
@@ -1430,14 +1450,14 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       maxHp: bossHp,
       mp: oppStats.maxMp,
       maxMp: oppStats.maxMp,
-      sp: 35,
+      sp: 30,
       atk: Math.round(bossAtk * directiveMods.enemyAtkMult),
       def: bossDef,
       spd: Math.round(bossSpd * directiveMods.enemySpdMult),
       brains: bossBrains,
       signatureMove: {
         ...oppSpecies.signatureMove,
-        power: Math.round(oppStats.sigPower * (isOmega ? 1.2 : 1.12)),
+        power: Math.round(oppStats.sigPower * (isOmega ? 1.12 : 1.06)),
       },
       equippedMoves: oppStats.equippedMoves,
       isPlayer: false,
@@ -1764,6 +1784,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       Math.round(stats.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus + quirkBonuses.startMpBonus
     );
     const startingHp = Math.min(chipMaxHp, Math.max(1, getEffectivePetCurrentHp(pet, stats.maxHp)));
+    const startingMp = Math.min(chipMaxMp, Math.max(0, getEffectivePetCurrentMp(pet, stats.maxMp)));
     const equippedMoves = getEquippedBattleMoves(pet, species);
     const playerEl = getSpeciesElementType(species);
 
@@ -1776,7 +1797,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       element: playerEl,
       currentHp: startingHp,
       maxHp: chipMaxHp,
-      mp: chipMaxMp,
+      mp: startingMp,
       maxMp: chipMaxMp,
       sp: Math.min(100, quirkBonuses.startSpBonus + relicBonuses.startSpBonus),
       atk: Math.round(stats.offense * chipBonuses.atkMult * quirkBonuses.atkMult * mealBuff.atkMult * overclockBonuses.atkMult),
@@ -2615,12 +2636,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           'text-cyan-300 font-bold'
         );
         if (dot.totalDotDamage > 0) addRaidDamage(dot.totalDotDamage);
+        const oppShieldMp = getBattleMpGain('shield', of.stage, 12);
         setOpponentFighter((prev) =>
           prev
             ? {
                 ...prev,
                 sp: Math.min(100, prev.sp + 10),
-                mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 12),
+                mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + oppShieldMp),
                 currentHp: Math.max(0, Math.min(prev.maxHp, prev.currentHp + oppMutHeal) - dot.totalDotDamage),
               }
             : null
@@ -2628,7 +2650,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setBattleLogs((logs) => [
           {
             id: `opp-${Date.now()}`,
-            text: `${of.name} raised Digi-Shield (-60% incoming DMG, +12 MP${oppMutHeal > 0 ? `, +${oppMutHeal} HP` : ''}).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+            text: `${of.name} raised Digi-Shield (-60% incoming DMG, +${oppShieldMp} MP${oppMutHeal > 0 ? `, +${oppMutHeal} HP` : ''}).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
             type: 'action',
           },
           ...logs,
@@ -2649,12 +2671,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setOpponentEffect('charge');
         showDamagePopup('opponent', 'CHARGED!', 'text-amber-300 font-bold');
         if (dot.totalDotDamage > 0) addRaidDamage(dot.totalDotDamage);
+        const oppChargeMp = getBattleMpGain('charge', of.stage, 18);
         setOpponentFighter((prev) =>
           prev
             ? {
                 ...prev,
                 sp: Math.min(100, prev.sp + 35),
-                mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 18),
+                mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + oppChargeMp),
                 currentHp: Math.max(0, prev.currentHp - dot.totalDotDamage),
               }
             : null
@@ -2662,7 +2685,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         setBattleLogs((logs) => [
           {
             id: `opp-${Date.now()}`,
-            text: `${of.name} gathered Digital Soul (+35 SP, +18 MP & amplified next hit).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
+            text: `${of.name} gathered Digital Soul (+35 SP, +${oppChargeMp} MP & amplified next hit).${dot.logs.length ? ` ${dot.logs.join(' ')}` : ''}`,
             type: 'action',
           },
           ...logs,
@@ -2773,7 +2796,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         if (!prev) return null;
         if (isSignature) return { ...prev, sp: Math.max(0, prev.sp - sigSpCost) };
         if (isTechnique) {
-          const oppMoveCost = getEffectiveMoveMpCost(aiAction.move);
+          const oppMoveCost = getEffectiveMoveMpCost(aiAction.move, prev.maxMp);
           return {
             ...prev,
             mp: Math.max(0, (prev.mp ?? 0) - oppMoveCost),
@@ -2783,7 +2806,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
         return {
           ...prev,
           sp: Math.min(100, prev.sp + 20 + oppMut.extraSpOnAttack),
-          mp: Math.min(prev.maxMp || 100, (prev.mp ?? 0) + 8 + oppMut.extraMpOnStrike),
+          mp: Math.min(
+            prev.maxMp || 100,
+            (prev.mp ?? 0) + getBattleMpGain('strike', prev.stage, 8) + oppMut.extraMpOnStrike
+          ),
         };
       });
 
@@ -2844,7 +2870,10 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           );
 
           const bonusGuardSp = guardQ === 'perfect' ? 8 + Math.min(8, streakStacks * 2) : 0;
-          const bonusGuardMp = guardQ === 'perfect' ? 6 + Math.min(6, streakStacks * 2) : 0;
+          const bonusGuardMp =
+            guardQ === 'perfect'
+              ? getBattleMpGain('perfectGuard', pf.stage, 6) + Math.min(6, streakStacks * 2)
+              : 0;
           const wouldDie = pf.currentHp > 0 && pf.currentHp - finalOppDamage <= 0;
           if (
             wouldDie &&
@@ -3488,7 +3517,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       isResisted: res.typeMult < 1,
     });
 
-    const mpGain = 8 + mutMods.extraMpOnStrike;
+    const mpGain = getBattleMpGain('strike', playerFighter.stage, 8) + mutMods.extraMpOnStrike;
     if (!res.dodged) {
       addCrestResonance(res.typeMult > 1 ? 26 : 18);
     }
@@ -4107,7 +4136,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
       'text-cyan-300 font-bold'
     );
 
-    const shieldMp = 12 + chipBonuses.shieldMpGain;
+    const shieldMp = getBattleMpGain('shield', playerFighter.stage, 12) + chipBonuses.shieldMpGain;
     addCrestResonance(24);
     setPlayerFighter((prev) =>
       prev
@@ -4123,7 +4152,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setBattleLogs((logs) => [
       {
         id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} raised Digi-Shield (-60% incoming DMG, +12 MP${crystalHeal > 0 ? `, +${crystalHeal} HP` : ''}).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
+        text: `${playerFighter.name} raised Digi-Shield (-60% incoming DMG, +${shieldMp} MP${crystalHeal > 0 ? `, +${crystalHeal} HP` : ''}).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -4148,12 +4177,13 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setPlayerEffect('charge');
     showDamagePopup('player', 'CHARGED!', 'text-amber-300 font-bold');
 
+    const chargeMp = getBattleMpGain('charge', playerFighter.stage, 18);
     setPlayerFighter((prev) =>
       prev
         ? {
             ...prev,
             sp: Math.min(100, prev.sp + 35),
-            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + 18),
+            mp: Math.min(prev.maxMp || 100, (prev.mp || 0) + chargeMp),
             currentHp: Math.max(0, prev.currentHp - dotPlayer.totalDotDamage),
           }
         : null
@@ -4162,7 +4192,7 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
     setBattleLogs((logs) => [
       {
         id: `pl-${Date.now()}`,
-        text: `${playerFighter.name} gathered Digital Soul (+35 SP, +18 MP & amplified next strike).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
+        text: `${playerFighter.name} gathered Digital Soul (+35 SP, +${chargeMp} MP & amplified next strike).${dotPlayer.logs.length ? ` ${dotPlayer.logs.join(' ')}` : ''}`,
         type: 'action',
       },
       ...logs,
@@ -4622,7 +4652,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           speciesId: opponentFighter?.speciesId,
         },
         playerFighter ? Math.max(0, playerFighter.currentHp) : undefined,
-        victoryStatYield
+        victoryStatYield,
+        playerFighter ? Math.max(0, playerFighter.mp ?? 0) : undefined
       );
     }
     onRecordCombatStats?.({
@@ -4673,7 +4704,9 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           name: opponentFighter?.name || 'Colosseum Rival',
           speciesId: opponentFighter?.speciesId,
         },
-        playerFighter ? Math.max(0, playerFighter.currentHp) : 0
+        playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
+        undefined,
+        playerFighter ? Math.max(0, playerFighter.mp ?? 0) : undefined
       );
     }
     onRecordCombatStats?.({
@@ -4726,7 +4759,8 @@ export const ColosseumBattle: React.FC<ColosseumBattleProps> = ({
           speciesId: opponentFighter?.speciesId,
         },
         won && playerFighter ? Math.max(0, playerFighter.currentHp) : 0,
-        won ? victoryStatYield : undefined
+        won ? victoryStatYield : undefined,
+        playerFighter ? Math.max(0, playerFighter.mp ?? 0) : undefined
       );
     }
     onRecordCombatStats?.({

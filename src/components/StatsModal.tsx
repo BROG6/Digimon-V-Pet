@@ -23,9 +23,11 @@ import {
   BATTLE_TECHNIQUE_CATALOG,
   MAX_EQUIPPED_ATTACKS,
   TACTICAL_EFFECT_META,
+  checkMoveEquipEligibility,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
   getLearnedTechniqueIds,
+  getScaledMoveMpCost,
   getSpeciesElementType,
 } from '../data/battleTechniques';
 import { DigimonSprite } from './DigimonSprite';
@@ -854,16 +856,18 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                   if (!tech) return null;
                   const isEq = equippedIdSet.has(tech.id);
                   const canEquipMore = equippedMoves.length < maxEquippedAttacks;
+                  const elig = checkMoveEquipEligibility(tech, pet, species);
                   const techMeta = ATTACK_ELEMENT_META[tech.element];
                   const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
                   const uses = getMoveUsageCount(pet, tech.id);
                   const masteryInfo = getMoveMasteryInfo(uses);
                   const scaledMove = applyMasteryToMove(tech, uses);
+                  const scaledMpCost = getScaledMoveMpCost(scaledMove, rpgStats.maxMp);
                   return (
                     <button
                       key={tech.id}
                       type="button"
-                      disabled={!onToggleEquipAttack || (!isEq && !canEquipMore)}
+                      disabled={!onToggleEquipAttack || (!isEq && (!canEquipMore || !elig.canEquip))}
                       onClick={() => {
                         sound.playButton();
                         onToggleEquipAttack?.(tech.id);
@@ -871,6 +875,8 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                       className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-55 ${
                         isEq
                           ? 'bg-amber-950/40 border-amber-400/60 text-white'
+                          : !elig.canEquip
+                          ? 'bg-rose-950/25 border-rose-500/35 text-slate-400'
                           : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-slate-600'
                       }`}
                     >
@@ -887,15 +893,15 @@ export const StatsModal: React.FC<StatsModalProps> = ({
                           )}
                         </div>
                         <div className="text-[10px] font-chakra text-slate-400 tabular-nums">
-                          {techMeta.shortLabel} · {scaledMove.power}P · {scaledMove.mpCost} MP
+                          {techMeta.shortLabel} · {scaledMove.power}P · {scaledMpCost} MP
                           {masteryInfo.nextThreshold ? ` · ${uses}/${masteryInfo.nextThreshold} hits` : ' · Maxed'}
                         </div>
                       </div>
                       {isEq ? (
                         <Check className="w-4 h-4 text-amber-300 shrink-0" />
                       ) : (
-                        <span className="text-[10px] font-chakra text-slate-400 shrink-0">
-                          {canEquipMore ? 'Equip' : 'Full'}
+                        <span className={`text-[10px] font-chakra shrink-0 ${!elig.canEquip ? 'text-rose-300' : 'text-slate-400'}`}>
+                          {!elig.canEquip ? elig.shortReason || 'Locked' : canEquipMore ? 'Equip' : 'Full'}
                         </span>
                       )}
                     </button>

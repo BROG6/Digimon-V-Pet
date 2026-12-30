@@ -44,6 +44,7 @@ import {
   getWeatherCrystalRewardSpec,
   normalizeRoomWeather,
 } from '../utils/roomWeather';
+import { ROOM_DAYTIME_THEMES, getRoomHdBackground } from '../utils/roomBackgrounds';
 import {
   Home,
   X,
@@ -105,45 +106,45 @@ interface RoomFurnitureDisplaySpec {
 
 const ROOM_FURNITURE_DISPLAY: Record<string, RoomFurnitureDisplaySpec> = {
   'meat-grill': {
-    sizeClass: 'w-14 h-14 sm:w-16 sm:h-16',
-    shadowClass: 'w-11 sm:w-13 h-1.5 -mt-0.5 bg-black/40',
+    sizeClass: 'w-18 h-16 sm:w-22 sm:h-20',
+    shadowClass: 'w-14 sm:w-16 h-2 -mt-1 bg-black/45',
   },
   'digivice-pedestal': {
-    sizeClass: 'w-12 h-[52px] sm:w-14 sm:h-[60px]',
-    shadowClass: 'w-10 sm:w-11 h-1.5 -mt-0.5 bg-black/35',
+    sizeClass: 'w-14 h-20 sm:w-16 sm:h-24',
+    shadowClass: 'w-10 sm:w-12 h-2 -mt-1 bg-black/40',
   },
   'colosseum-trophy': {
-    sizeClass: 'w-11 h-10 sm:w-12 sm:h-11',
-    shadowClass: 'w-9 sm:w-10 h-1.5 -mt-0.5 bg-black/35',
+    sizeClass: 'w-14 h-16 sm:w-16 sm:h-18',
+    shadowClass: 'w-10 sm:w-12 h-2 -mt-1 bg-black/40',
   },
   'egg-incubator': {
-    sizeClass: 'w-14 h-11 sm:w-16 sm:h-[52px]',
-    shadowClass: 'w-12 sm:w-14 h-1.5 -mt-0.5 bg-black/35',
+    sizeClass: 'w-16 h-18 sm:w-18 sm:h-22',
+    shadowClass: 'w-12 sm:w-14 h-2 -mt-1 bg-black/40',
   },
   'punching-bag': {
-    sizeClass: 'w-16 h-20 sm:w-[74px] sm:h-[90px]',
-    shadowClass: 'w-12 sm:w-14 h-2 -mt-0.5 bg-black/40',
+    sizeClass: 'w-18 h-24 sm:w-20 sm:h-28',
+    shadowClass: 'w-14 sm:w-16 h-2 -mt-1 bg-black/45',
   },
   'crest-banner': {
-    sizeClass: 'w-13 h-13 sm:w-[60px] sm:h-[60px]',
-    shadowClass: 'w-10 sm:w-12 h-1.5 mt-0.5 bg-black/20',
+    sizeClass: 'w-16 h-18 sm:w-18 sm:h-22',
+    shadowClass: 'w-10 sm:w-12 h-1.5 mt-0.5 bg-black/25',
     isWallDecor: true,
   },
   'knight-statue': {
-    sizeClass: 'w-16 h-[60px] sm:w-[76px] sm:h-[70px]',
-    shadowClass: 'w-14 sm:w-16 h-2 -mt-0.5 bg-black/40',
+    sizeClass: 'w-16 h-24 sm:w-20 sm:h-28',
+    shadowClass: 'w-13 sm:w-16 h-2 -mt-1 bg-black/45',
   },
   'neon-arcade-cab': {
-    sizeClass: 'w-16 h-16 sm:w-[74px] sm:h-[74px]',
-    shadowClass: 'w-14 sm:w-16 h-2 -mt-0.5 bg-black/40',
+    sizeClass: 'w-16 h-22 sm:w-20 sm:h-26',
+    shadowClass: 'w-13 sm:w-16 h-2 -mt-1 bg-black/45',
   },
   'sovereign-throne': {
-    sizeClass: 'w-[72px] h-[60px] sm:w-20 sm:h-[68px]',
-    shadowClass: 'w-16 sm:w-18 h-2 -mt-0.5 bg-black/40',
+    sizeClass: 'w-18 h-22 sm:w-22 sm:h-26',
+    shadowClass: 'w-15 sm:w-18 h-2 -mt-1 bg-black/45',
   },
   'cozy-cushion': {
-    sizeClass: 'w-20 h-12 sm:w-24 sm:h-14',
-    shadowClass: 'w-18 sm:w-22 h-2 -mt-1 bg-black/35',
+    sizeClass: 'w-20 h-16 sm:w-24 sm:h-20',
+    shadowClass: 'w-18 sm:w-22 h-2 -mt-1 bg-black/40',
   },
 };
 
@@ -556,18 +557,40 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
 const RoomThemeStageLayer: React.FC<{
   theme: (typeof ROOM_THEMES)[number];
   className?: string;
-}> = ({ theme, className = '' }) => (
-  <div className={`absolute inset-0 pointer-events-none ${className}`}>
-    {/* Room Sky / Wall Background */}
-    <div className={`absolute inset-0 bg-gradient-to-b ${theme.skyColor} opacity-90`} />
-    {/* Room Floor */}
-    <div
-      className={`absolute bottom-0 left-0 right-0 h-[45%] bg-gradient-to-t ${theme.floorColor} border-t-2 border-black/20 shadow-inner`}
-    />
-    {/* Detailed Theme-Accurate Scenery */}
-    <ThemeBackdropDecor themeId={theme.id} />
-  </div>
-);
+}> = ({ theme, className = '' }) => {
+  const hdBg = getRoomHdBackground(theme.id);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [theme.id]);
+
+  return (
+    <div className={`absolute inset-0 pointer-events-none overflow-hidden ${className}`}>
+      {/* Fallback Gradient Layer */}
+      <div className={`absolute inset-0 bg-gradient-to-b ${theme.skyColor} opacity-95`} />
+      <div
+        className={`absolute bottom-0 left-0 right-0 h-[45%] bg-gradient-to-t ${theme.floorColor} border-t-2 border-black/20 shadow-inner`}
+      />
+
+      {hdBg && !imgFailed ? (
+        <>
+          <img
+            src={hdBg}
+            alt={theme.name}
+            draggable={false}
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover object-bottom select-none"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-black/10" />
+        </>
+      ) : (
+        <ThemeBackdropDecor themeId={theme.id} />
+      )}
+    </div>
+  );
+};
 
 export const DigiRoom: React.FC<DigiRoomProps> = ({
   pet,
@@ -2333,10 +2356,10 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
               />
             )}
 
-            {/* Evening Starlight & Ambient Dimmer Overlay */}
-            {(isNightTime || currentTheme.id === 'starlit-island' || currentTheme.id === 'infinity-nexus') && (
+            {/* Evening Starlight & Ambient Dimmer Overlay (only on daytime themes so native night art stays crisp) */}
+            {isNightTime && ROOM_DAYTIME_THEMES.has(currentTheme.id) && (
               <div className="absolute inset-0 pointer-events-none z-10">
-                <div className="absolute inset-0 bg-slate-950/32" />
+                <div className="absolute inset-0 bg-slate-950/38" />
                 <div className="absolute top-5 right-9 drop-shadow-[0_0_16px_rgba(253,230,138,0.6)]">
                   <PixelMoon className="w-9 h-8" />
                 </div>
@@ -3152,11 +3175,11 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`p-2 bg-slate-800/80 rounded-xl border border-slate-700 flex items-center justify-center shrink-0 ${
+                      className={`p-1.5 bg-slate-900/90 rounded-xl border border-slate-700/90 flex items-center justify-center shrink-0 ${
                         !isUnlocked ? 'grayscale opacity-70' : ''
                       }`}
                     >
-                      <PixelFurnitureSprite furnitureId={item.id} className="w-9 h-9" />
+                      <PixelFurnitureSprite furnitureId={item.id} className="w-12 h-12" />
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -3282,12 +3305,21 @@ export const DigiRoom: React.FC<DigiRoomProps> = ({
                     )}
                   </div>
                   <div
-                    className={`h-8 w-full rounded-xl bg-gradient-to-r ${theme.skyColor} mt-3 border border-black/30 relative overflow-hidden ${
-                      !isUnlocked ? 'opacity-55 grayscale-[40%]' : ''
+                    className={`h-20 w-full rounded-xl bg-gradient-to-r ${theme.skyColor} mt-3 border border-black/40 relative overflow-hidden ${
+                      !isUnlocked ? 'opacity-60 grayscale-[45%]' : ''
                     }`}
                   >
+                    {getRoomHdBackground(theme.id) && (
+                      <img
+                        src={getRoomHdBackground(theme.id)}
+                        alt={theme.name}
+                        draggable={false}
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 w-full h-full object-cover object-bottom"
+                      />
+                    )}
                     {!isUnlocked && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-slate-950/45">
+                      <div className="absolute inset-0 flex items-center justify-center bg-slate-950/50">
                         <Lock className="w-4 h-4 text-slate-200" />
                       </div>
                     )}

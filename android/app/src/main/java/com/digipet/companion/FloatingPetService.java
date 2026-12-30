@@ -2776,11 +2776,6 @@ public class FloatingPetService extends Service {
             int spriteTopInWindow = Math.max(dpToPx(4), viewH - dpToPx(12 + bubbleSpriteHeightDp));
             int spriteTopY = params.y + spriteTopInWindow;
             int by = spriteTopY - bh - dpToPx(2);
-            if (by < dpToPx(8)) {
-                by = params.y + viewH - dpToPx(2);
-                int maxBy = Math.max(dpToPx(8), screenH - bh - dpToPx(16) - topSystemOffsetPx);
-                if (by > maxBy) by = maxBy;
-            }
 
             if (needsBubbleParams.x != bx || needsBubbleParams.y != by) {
                 needsBubbleParams.x = bx;

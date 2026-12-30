@@ -20,7 +20,11 @@ import { getPhysicalVfxForSpecies, hasClawPhysicalVfx } from './physicalVfxProfi
 import { STAGE_BASE_STAT_CURVE } from './speciesStats';
 import { getMaxEquippedAttacksForPet } from '../utils/digiChipsAndMastery';
 import { resolvePetHatchTrait } from '../utils/hatchTraits';
-import { applyMasteryToMove } from '../utils/techniqueMastery';
+import {
+  SKILL_SCROLL_BY_MOVE_ID,
+  SkillScrollSpec,
+  applyMasteryToMove,
+} from '../utils/techniqueMastery';
 import { getHardwareModBonuses } from '../utils/hardwareMods';
 import { getActiveJukeboxBuffs } from '../utils/jukeboxAudio';
 import { getAccountTitleAndDigidexPerks } from '../utils/tamerWave2Engine';
@@ -1361,7 +1365,7 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 86,
     mpCost: 25,
     brainsThreshold: 9999,
-    minStage: 'fresh',
+    minStage: 'mega',
     tacticalEffect: 'burn',
     soundType: 'blast',
     description: 'Secret Fire scroll igniting targets with intense solar heat.',
@@ -1373,7 +1377,7 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 84,
     mpCost: 24,
     brainsThreshold: 9999,
-    minStage: 'fresh',
+    minStage: 'mega',
     tacticalEffect: 'chill',
     soundType: 'laser',
     description: 'Secret Ice scroll impaling rivals in permafrost.',
@@ -1385,7 +1389,7 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 82,
     mpCost: 23,
     brainsThreshold: 9999,
-    minStage: 'fresh',
+    minStage: 'mega',
     tacticalEffect: 'boost_spd',
     soundType: 'laser',
     description: 'Secret Air scroll accelerating the user while calling down thunder.',
@@ -1397,7 +1401,7 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 80,
     mpCost: 23,
     brainsThreshold: 9999,
-    minStage: 'fresh',
+    minStage: 'mega',
     tacticalEffect: 'drain',
     soundType: 'blast',
     description: 'Secret Nature scroll binding foes with life-draining roots.',
@@ -1409,7 +1413,7 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 88,
     mpCost: 26,
     brainsThreshold: 9999,
-    minStage: 'fresh',
+    minStage: 'mega',
     tacticalEffect: 'pierce',
     soundType: 'laser',
     description: 'Secret Holy scroll piercing through enemy Shields and Chrome armor.',
@@ -1421,7 +1425,7 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
     power: 88,
     mpCost: 26,
     brainsThreshold: 9999,
-    minStage: 'fresh',
+    minStage: 'mega',
     tacticalEffect: 'break_def',
     soundType: 'howl',
     description: 'Secret Dark scroll detonating gravity waves that shatter Defense.',
@@ -1753,7 +1757,7 @@ export const BATTLE_TECHNIQUE_CATALOG: LearnableBattleMove[] = [
   },
 ];
 
-const STAGE_ORDER_INDEX: Record<DigimonStage, number> = {
+export const STAGE_ORDER_INDEX: Record<DigimonStage, number> = {
   egg: 0,
   fresh: 1,
   'in-training': 2,
@@ -2462,16 +2466,79 @@ export function getLearnedTechniqueIds(pet: PetState, species?: DigimonSpecies):
   return Array.from(new Set([starterId, ...stored]));
 }
 
+export interface MoveEquipEligibility {
+  canEquip: boolean;
+  reason?: string;
+  shortReason?: string;
+  isScroll: boolean;
+  scrollSpec?: SkillScrollSpec;
+  stageTooHigh: boolean;
+}
+
+export function formatMoveStageLabel(stage: DigimonStage): string {
+  return stage === 'in-training' ? 'IN-TRAINING' : stage.toUpperCase();
+}
+
+export function checkMoveEquipEligibility(
+  move: BattleMove | LearnableBattleMove,
+  pet: PetState,
+  species?: DigimonSpecies
+): MoveEquipEligibility {
+  const scrollSpec = SKILL_SCROLL_BY_MOVE_ID[move.id];
+  if (scrollSpec) {
+    const eff = getEffectiveBattleStats(pet, species);
+    const hasBrains = eff.brains >= scrollSpec.requiredBrains;
+    const hasOffense = eff.offense >= scrollSpec.requiredOffense;
+    const ok = hasBrains && hasOffense;
+    return {
+      canEquip: ok,
+      isScroll: true,
+      scrollSpec,
+      stageTooHigh: false,
+      reason: ok
+        ? undefined
+        : `Requires ${scrollSpec.requiredBrains} Brains & ${scrollSpec.requiredOffense} Offense (have ${eff.brains} BRN / ${eff.offense} ATK)`,
+      shortReason: ok ? undefined : `${scrollSpec.requiredBrains} BRN / ${scrollSpec.requiredOffense} ATK`,
+    };
+  }
+
+  const currentStage: DigimonStage = species?.stage || pet.stage || 'rookie';
+  const currentRank = STAGE_ORDER_INDEX[currentStage] ?? 3;
+  const minStage = (move as LearnableBattleMove).minStage;
+  const moveRank = minStage ? (STAGE_ORDER_INDEX[minStage] ?? 1) : 1;
+  if (moveRank > currentRank) {
+    const stageLabel = formatMoveStageLabel(minStage);
+    return {
+      canEquip: false,
+      isScroll: false,
+      stageTooHigh: true,
+      reason: `Requires ${stageLabel} stage or higher`,
+      shortReason: `Need ${stageLabel}`,
+    };
+  }
+
+  return {
+    canEquip: true,
+    isScroll: false,
+    stageTooHigh: false,
+  };
+}
+
 export function getEquippedBattleMoves(pet: PetState, species?: DigimonSpecies): BattleMove[] {
   const maxSlots = getMaxEquippedAttacksForPet(pet);
   const learned = getLearnedTechniqueIds(pet, species);
+  const isEligibleId = (id: string) => {
+    const move = MOVE_BY_ID[id];
+    if (!move) return false;
+    return checkMoveEquipEligibility(move, pet, species).canEquip;
+  };
   const storedEq = Array.isArray(pet.equippedAttackIds)
-    ? pet.equippedAttackIds.filter((id) => learned.includes(id))
+    ? pet.equippedAttackIds.filter((id) => learned.includes(id) && isEligibleId(id))
     : [];
 
   let finalIds = storedEq.slice(0, maxSlots);
   if (pet.equippedAttackIds === undefined && learned.length > 0) {
-    finalIds = learned.slice(0, maxSlots);
+    finalIds = learned.filter(isEligibleId).slice(0, maxSlots);
   }
 
   const proficiency = pet.companionSystems?.moveProficiency || {};
@@ -2479,6 +2546,77 @@ export function getEquippedBattleMoves(pet: PetState, species?: DigimonSpecies):
     .map((id) => MOVE_BY_ID[id])
     .filter((m): m is LearnableBattleMove => Boolean(m))
     .map((m) => applyMasteryToMove(m, proficiency[m.id]));
+}
+
+const FLAT_MP_COST_CURVE: Array<[number, number]> = [
+  [4, 6],
+  [8, 12],
+  [10, 18],
+  [12, 28],
+  [14, 38],
+  [17, 58],
+  [19, 74],
+  [23, 135],
+  [25, 170],
+  [28, 230],
+  [30, 280],
+  [32, 330],
+  [34, 375],
+  [36, 425],
+];
+
+const STAGE_FLAT_MP_GAIN: Record<DigimonStage, { strike: number; shield: number; charge: number; perfectGuard: number; goodGuard: number }> = {
+  egg: { strike: 8, shield: 12, charge: 18, perfectGuard: 6, goodGuard: 3 },
+  fresh: { strike: 8, shield: 12, charge: 18, perfectGuard: 6, goodGuard: 3 },
+  'in-training': { strike: 10, shield: 15, charge: 22, perfectGuard: 8, goodGuard: 4 },
+  rookie: { strike: 14, shield: 20, charge: 30, perfectGuard: 10, goodGuard: 5 },
+  champion: { strike: 22, shield: 32, charge: 48, perfectGuard: 16, goodGuard: 8 },
+  ultimate: { strike: 38, shield: 54, charge: 80, perfectGuard: 26, goodGuard: 13 },
+  mega: { strike: 65, shield: 95, charge: 140, perfectGuard: 45, goodGuard: 22 },
+};
+
+/**
+ * Returns a fixed, flat MP cost based solely on the technique's tier/power
+ * (completely independent of the fighter's Max MP so training MP grants more casts).
+ * Rough tiers: Fresh ~12, Rookie ~28–38, Champ ~58–74, Ult ~135–170, Mega ~230–375, Scroll ~350–425.
+ */
+export function getScaledMoveMpCost(
+  move: Pick<BattleMove, 'mpCost'> & { id?: string },
+  _maxMp?: number
+): number {
+  const base = Math.max(1, Math.round(move.mpCost || 10));
+  const isScroll = Boolean(move.id && SKILL_SCROLL_BY_MOVE_ID[move.id]);
+  const tierCost = isScroll ? base + 10 : base;
+
+  if (tierCost <= FLAT_MP_COST_CURVE[0][0]) {
+    return FLAT_MP_COST_CURVE[0][1];
+  }
+  const last = FLAT_MP_COST_CURVE[FLAT_MP_COST_CURVE.length - 1];
+  if (tierCost >= last[0]) {
+    return last[1] + Math.round((tierCost - last[0]) * 25);
+  }
+  for (let i = 0; i < FLAT_MP_COST_CURVE.length - 1; i++) {
+    const [x0, y0] = FLAT_MP_COST_CURVE[i];
+    const [x1, y1] = FLAT_MP_COST_CURVE[i + 1];
+    if (tierCost >= x0 && tierCost <= x1) {
+      const t = (tierCost - x0) / (x1 - x0);
+      return Math.round(y0 + (y1 - y0) * t);
+    }
+  }
+  return base;
+}
+
+/**
+ * Returns a fixed flat in-battle MP recovery amount scaled by evolution stage
+ * (never by trained Max MP, so investing in the MP stat always remains worthwhile).
+ */
+export function getBattleMpGain(
+  kind: 'strike' | 'shield' | 'charge' | 'perfectGuard' | 'goodGuard',
+  stage?: DigimonStage,
+  minFlat: number = 6
+): number {
+  const bucket = (stage && STAGE_FLAT_MP_GAIN[stage]) || STAGE_FLAT_MP_GAIN.rookie;
+  return Math.max(minFlat, bucket[kind]);
 }
 
 export interface TrainingGainOutcome {

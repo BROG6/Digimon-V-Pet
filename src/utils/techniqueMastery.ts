@@ -128,6 +128,8 @@ export interface SkillScrollSpec {
   description: string;
   craftShards: number;
   craftBits: number;
+  requiredBrains: number;
+  requiredOffense: number;
   accentClass: string;
 }
 
@@ -138,9 +140,11 @@ export const SKILL_SCROLLS: SkillScrollSpec[] = [
     name: 'Scroll of Solar Flare',
     moveName: 'Solar Flare Burst',
     element: 'fire',
-    description: 'Teaches Solar Flare Burst (Fire · PWR 86 · Burn). Usable by any Digimon.',
+    description: 'Fire · PWR 86 · Burn. Requires 1200 Brains & 1350 Offense.',
     craftShards: 14,
     craftBits: 1600,
+    requiredBrains: 1200,
+    requiredOffense: 1350,
     accentClass: 'text-orange-300 border-orange-500/45 bg-orange-950/35',
   },
   {
@@ -149,9 +153,11 @@ export const SKILL_SCROLLS: SkillScrollSpec[] = [
     name: 'Scroll of Glacier Lance',
     moveName: 'Glacier Lance',
     element: 'ice',
-    description: 'Teaches Glacier Lance (Ice · PWR 84 · Chill). Shatters hot-headed foes.',
+    description: 'Ice · PWR 84 · Chill. Requires 1200 Brains & 1350 Offense.',
     craftShards: 14,
     craftBits: 1600,
+    requiredBrains: 1200,
+    requiredOffense: 1350,
     accentClass: 'text-cyan-300 border-cyan-500/45 bg-cyan-950/35',
   },
   {
@@ -160,9 +166,11 @@ export const SKILL_SCROLLS: SkillScrollSpec[] = [
     name: 'Scroll of Volt Tempest',
     moveName: 'Volt Tempest',
     element: 'air',
-    description: 'Teaches Volt Tempest (Air · PWR 82 · Boost SPD). Rapid storm strike.',
+    description: 'Air · PWR 82 · Boost SPD. Requires 1200 Brains & 1350 Offense.',
     craftShards: 14,
     craftBits: 1600,
+    requiredBrains: 1200,
+    requiredOffense: 1350,
     accentClass: 'text-amber-300 border-amber-500/45 bg-amber-950/35',
   },
   {
@@ -171,9 +179,11 @@ export const SKILL_SCROLLS: SkillScrollSpec[] = [
     name: 'Scroll of Gaia Thorn',
     moveName: 'Gaia Thorn',
     element: 'nature',
-    description: 'Teaches Gaia Thorn (Nature · PWR 80 · Drain). Siphons enemy vitality.',
+    description: 'Nature · PWR 80 · Drain. Requires 1200 Brains & 1350 Offense.',
     craftShards: 14,
     craftBits: 1600,
+    requiredBrains: 1200,
+    requiredOffense: 1350,
     accentClass: 'text-emerald-300 border-emerald-500/45 bg-emerald-950/35',
   },
   {
@@ -182,9 +192,11 @@ export const SKILL_SCROLLS: SkillScrollSpec[] = [
     name: 'Scroll of Seraph Halo',
     moveName: 'Seraph Halo',
     element: 'holy',
-    description: 'Teaches Seraph Halo (Holy · PWR 88 · Pierce). Pierces heavy armor.',
+    description: 'Holy · PWR 88 · Pierce. Requires 1450 Brains & 1600 Offense.',
     craftShards: 18,
     craftBits: 2200,
+    requiredBrains: 1450,
+    requiredOffense: 1600,
     accentClass: 'text-yellow-200 border-yellow-400/50 bg-yellow-950/35',
   },
   {
@@ -193,15 +205,21 @@ export const SKILL_SCROLLS: SkillScrollSpec[] = [
     name: 'Scroll of Abyss Nova',
     moveName: 'Abyss Nova',
     element: 'dark',
-    description: 'Teaches Abyss Nova (Dark · PWR 88 · Break DEF). Crushes defensive walls.',
+    description: 'Dark · PWR 88 · Break DEF. Requires 1450 Brains & 1600 Offense.',
     craftShards: 18,
     craftBits: 2200,
+    requiredBrains: 1450,
+    requiredOffense: 1600,
     accentClass: 'text-purple-300 border-purple-500/45 bg-purple-950/35',
   },
 ];
 
 export const SKILL_SCROLL_MAP: Record<string, SkillScrollSpec> = Object.fromEntries(
   SKILL_SCROLLS.map((s) => [s.id, s])
+);
+
+export const SKILL_SCROLL_BY_MOVE_ID: Record<string, SkillScrollSpec> = Object.fromEntries(
+  SKILL_SCROLLS.map((s) => [s.moveId, s])
 );
 
 export function rollRandomSkillScrollId(preferUnlearnedOnPet?: PetState): string {

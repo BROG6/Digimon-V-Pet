@@ -14,9 +14,11 @@ import {
   classifyAttackVisual,
   getBaseBattleStatsForSpecies,
   getBasicAttackVisual,
+  getBattleMpGain,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
   getOpponentTechniquesForSpecies,
+  getScaledMoveMpCost,
   getSpeciesElementType,
   mapMoveTypeToElement,
 } from '../data/battleTechniques';
@@ -36,6 +38,7 @@ import {
   HEAL_ITEM_SPECS,
   HealItemTier,
   getEffectivePetCurrentHp,
+  getEffectivePetCurrentMp,
   getHealAmountForTier,
   getRecoveryStockCount,
 } from '../utils/carePacing';
@@ -47,6 +50,11 @@ import {
 } from '../utils/digiFarm';
 import { rollRandomSkillScrollId } from '../utils/techniqueMastery';
 import { sound, triggerHaptic } from '../utils/audio';
+import {
+  digimonVoice,
+  playDigimonBattleCry,
+  prewarmDigimonBattleCries,
+} from '../utils/digimonVoice';
 import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
@@ -61,6 +69,7 @@ export interface GrandPrixFinishResult {
   dataShardsEarned: number;
   bossCoresEarned: number;
   remainingHp: number;
+  remainingMp?: number;
   maxHp: number;
   finalOpponentName: string;
   perfectHits: number;
@@ -218,6 +227,29 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
     type: 'strike' | 'signature' | 'technique' | 'shield';
     move?: BattleMove;
   } | null>(null);
+  const pendingEnemyAttackRef = useRef<{
+    curPlayer: BattleFighter;
+    curOpp: BattleFighter;
+    nextOppHp: number;
+    nextOppStatus: CombatStatusState;
+    curPStatus: CombatStatusState;
+    aiKind: 'basic' | 'signature' | 'technique';
+    aiMove?: BattleMove;
+    movePower: number;
+    moveEl: AttackElement;
+    moveName: string;
+    oppSpeciesObj?: DigimonSpecies;
+    guardMult: number;
+    clearedSoFar: number;
+    bitsSoFar: number;
+    expSoFar: number;
+    shardsSoFar: number;
+    coresSoFar: number;
+    pHits: number;
+    aUses: number;
+    usedMiracle: boolean;
+  } | null>(null);
+  const wasOpenRef = useRef<boolean>(isOpen);
   const vfxIdRef = useRef<number>(1);
   const timingIdRef = useRef<number>(1);
   const roundCompleteRef = useRef<boolean>(false);
@@ -242,11 +274,17 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
   const bestRound = pet.companionSystems?.grandPrixBestRound ?? 0;
 
   useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isOpen;
     if (!isOpen) {
+      if (wasOpen) {
+        digimonVoice.stopSpeaking();
+      }
       setPhase('lobby');
       setTimingEvent(null);
       setActiveVfx(null);
       pendingActionRef.current = null;
+      pendingEnemyAttackRef.current = null;
     }
   }, [isOpen]);
 
@@ -266,6 +304,11 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
           ? Math.max(1, Math.min(maxHp, getEffectivePetCurrentHp(pet, base.maxHp)))
           : Math.max(1, Math.min(maxHp, carryHp));
 
+      const pMp =
+        carryMp === null
+          ? Math.max(0, Math.min(maxMp, getEffectivePetCurrentMp(pet, base.maxMp)))
+          : Math.max(0, Math.min(maxMp, carryMp));
+
       const pFighter: BattleFighter = {
         id: 'gp-player',
         name: pet.nickname?.trim() || species.name,
@@ -275,7 +318,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
         element: getSpeciesElementType(species),
         currentHp: pHp,
         maxHp,
-        mp: carryMp === null ? maxMp : Math.max(0, Math.min(maxMp, carryMp)),
+        mp: pMp,
         maxMp,
         sp: carrySp,
         atk: Math.round(base.offense * combatBonuses.atkMult),
@@ -316,6 +359,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
       };
 
       roundCompleteRef.current = false;
+      pendingEnemyAttackRef.current = null;
       setFinalOpponentName(oFighter.name);
       setPlayerFighter(pFighter);
       setOppFighter(oFighter);
@@ -325,6 +369,20 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
       setAssistUsedThisRound(false);
       setMiracleUsedThisRound(false);
       setCombatLogs([`Round ${entry.roundNumber} (${entry.label}): ${oFighter.name} enters the dome!`]);
+      prewarmDigimonBattleCries({
+        speciesId: species.id,
+        stage: pet.stage,
+        species,
+        moveName: species.signatureMove.name,
+        equippedMoveNames: (pFighter.equippedMoves || []).map((m) => m.name),
+        basicAttackName: 'Strike',
+        opponent: {
+          speciesId: entry.species.id,
+          stage: entry.species.stage,
+          species: entry.species,
+          moveName: entry.species.signatureMove.name,
+        },
+      });
     },
     [pet, species, combatBonuses]
   );
@@ -338,6 +396,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
       shards: number;
       cores: number;
       remHp: number;
+      remMp?: number;
       maxHp: number;
       oppName: string;
       pHits: number;
@@ -354,6 +413,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
           dataShardsEarned: payload.shards,
           bossCoresEarned: payload.cores,
           remainingHp: payload.remHp,
+          remainingMp: payload.remMp ?? playerFighter?.mp,
           maxHp: payload.maxHp,
           finalOpponentName: payload.oppName,
           perfectHits: payload.pHits,
@@ -365,7 +425,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
       }
       setPhase('summary');
     },
-    [onCompleteGrandPrix, species]
+    [onCompleteGrandPrix, species, playerFighter?.mp]
   );
 
   const handleEnterGrandPrix = () => {
@@ -391,6 +451,167 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
     spawnRoundFighters(freshBracket[0], null, null, 0);
     setPhase('combat');
   };
+
+  const executeEnemyAttack = useCallback(
+    (
+      payload: NonNullable<typeof pendingEnemyAttackRef.current>,
+      activeGuardQuality?: 'perfect' | 'good' | 'miss'
+    ) => {
+      const {
+        curPlayer,
+        curOpp,
+        nextOppHp,
+        nextOppStatus,
+        curPStatus,
+        aiKind,
+        aiMove,
+        movePower,
+        moveEl,
+        moveName,
+        oppSpeciesObj,
+        guardMult,
+        clearedSoFar,
+        bitsSoFar,
+        expSoFar,
+        shardsSoFar,
+        coresSoFar,
+        pHits,
+        aUses,
+        usedMiracle,
+      } = payload;
+
+      const activeGuardMult =
+        activeGuardQuality === 'perfect'
+          ? 0.65
+          : activeGuardQuality === 'good'
+          ? 0.82
+          : 1.0;
+      const bonusMp =
+        activeGuardQuality === 'perfect'
+          ? getBattleMpGain('perfectGuard', curPlayer.stage, 6)
+          : activeGuardQuality === 'good'
+          ? getBattleMpGain('goodGuard', curPlayer.stage, 3)
+          : 0;
+      const bonusSp = activeGuardQuality === 'perfect' ? 10 : activeGuardQuality === 'good' ? 5 : 0;
+
+      setOppAnim('attack_melee');
+      playDigimonBattleCry({
+        speciesId: curOpp.speciesId,
+        stage: curOpp.stage,
+        species: oppSpeciesObj,
+        kind: aiKind === 'signature' || aiKind === 'technique' ? 'cast' : 'lunge',
+        moveName,
+        isSignatureOrSpecial: aiKind === 'signature' || aiKind === 'technique',
+        actor: 'opponent',
+      });
+      setActiveVfx({
+        id: vfxIdRef.current++,
+        attacker: 'opponent',
+        attackerSpeciesId: curOpp.speciesId,
+        spec:
+          aiKind === 'signature'
+            ? classifyAttackVisual(curOpp.signatureMove, oppSpeciesObj)
+            : aiKind === 'technique' && aiMove
+            ? classifyAttackVisual(aiMove, oppSpeciesObj)
+            : getBasicAttackVisual(moveEl, oppSpeciesObj),
+        moveName,
+      });
+
+      const res = resolveTacticalAttack({
+        attacker: curOpp,
+        defender: curPlayer,
+        attackerStatus: nextOppStatus,
+        defenderStatus: curPStatus,
+        movePower,
+        moveElement: moveEl,
+        isSignature: aiKind === 'signature',
+        isTechnique: aiKind === 'technique',
+        tacticalEffect:
+          aiKind === 'signature'
+            ? inferSignatureTacticalEffect(curOpp.signatureMove.type)
+            : aiKind === 'technique' && aiMove
+            ? aiMove.tacticalEffect
+            : undefined,
+      });
+
+      const rawDmg = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult * activeGuardMult));
+      let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
+      let miracleTriggered = false;
+      if (finalPlayerHp === 0 && combatBonuses.miracleSurvive && !usedMiracle) {
+        finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
+        miracleTriggered = true;
+        setMiracleUsedThisRound(true);
+      }
+
+      const updatedPlayer: BattleFighter = {
+        ...curPlayer,
+        currentHp: finalPlayerHp,
+        mp: Math.min(curPlayer.maxMp || 100, (curPlayer.mp || 0) + bonusMp),
+        sp: Math.min(100, curPlayer.sp + 12 + bonusSp),
+      };
+      const updatedOpp: BattleFighter = {
+        ...curOpp,
+        currentHp: Math.max(0, nextOppHp - res.recoilDamage),
+        mp:
+          aiKind === 'technique' && aiMove
+            ? Math.max(0, (curOpp.mp || 0) - getScaledMoveMpCost(aiMove, curOpp.maxMp))
+            : curOpp.mp,
+        sp: aiKind === 'signature' ? 0 : Math.min(100, curOpp.sp + 16),
+      };
+
+      setPlayerFighter(updatedPlayer);
+      setOppFighter(updatedOpp);
+      setOppStatus(res.nextAttackerStatus);
+      setPlayerStatus({ ...res.nextDefenderStatus, defending: false });
+
+      const guardNote =
+        activeGuardQuality === 'perfect'
+          ? ' [PERFECT GUARD!]'
+          : activeGuardQuality === 'good'
+          ? ' [GUARDED]'
+          : '';
+
+      if (res.dodged) {
+        setCombatLogs((prev) => [`${curPlayer.name} dodged ${moveName}!`, ...prev].slice(0, 6));
+      } else {
+        sound.playPunch();
+        triggerHaptic(activeGuardQuality === 'perfect' ? 'light' : 'medium');
+        setCombatLogs((prev) =>
+          [
+            `${curOpp.name} used ${moveName} for ${rawDmg} DMG!${guardNote}${
+              miracleTriggered ? ' Miracle Reboot saved you!' : ''
+            }`,
+            ...prev,
+          ].slice(0, 6)
+        );
+      }
+
+      window.setTimeout(() => {
+        setOppAnim('idle');
+        setActiveVfx(null);
+        setTimingEvent(null);
+        if (finalPlayerHp <= 0) {
+          sound.playAlert();
+          finalizeTournament({
+            cleared: clearedSoFar,
+            champion: false,
+            bits: bitsSoFar,
+            exp: expSoFar,
+            shards: shardsSoFar,
+            cores: coresSoFar,
+            remHp: 0,
+            maxHp: curPlayer.maxHp,
+            oppName: curOpp.name,
+            pHits,
+            aUses,
+          });
+        } else {
+          setTurnBusy(false);
+        }
+      }, 420);
+    },
+    [combatBonuses.miracleSurvive, finalizeTournament]
+  );
 
   const runEnemyTurn = useCallback(
     (
@@ -511,110 +732,59 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
             ? aiPick.move.name
             : 'Clash Strike';
 
-        setOppAnim('attack_melee');
-        setActiveVfx({
-          id: vfxIdRef.current++,
-          attacker: 'opponent',
-          attackerSpeciesId: curOpp.speciesId,
-          spec:
-            aiPick.kind === 'signature'
-              ? classifyAttackVisual(curOpp.signatureMove, oppSpeciesObj)
-              : aiPick.kind === 'technique'
-              ? classifyAttackVisual(aiPick.move, oppSpeciesObj)
-              : getBasicAttackVisual(moveEl, oppSpeciesObj),
-          moveName,
-        });
-
-        const res = resolveTacticalAttack({
-          attacker: curOpp,
-          defender: curPlayer,
-          attackerStatus: dotOpp.nextStatus,
-          defenderStatus: curPStatus,
+        const attackPayload: NonNullable<typeof pendingEnemyAttackRef.current> = {
+          curPlayer,
+          curOpp,
+          nextOppHp,
+          nextOppStatus: dotOpp.nextStatus,
+          curPStatus,
+          aiKind: aiPick.kind,
+          aiMove: aiPick.kind === 'technique' ? aiPick.move : undefined,
           movePower,
-          moveElement: moveEl,
-          isSignature: aiPick.kind === 'signature',
-          isTechnique: aiPick.kind === 'technique',
-          tacticalEffect:
-            aiPick.kind === 'signature'
-              ? inferSignatureTacticalEffect(curOpp.signatureMove.type)
-              : aiPick.kind === 'technique'
-              ? aiPick.move.tacticalEffect
-              : undefined,
+          moveEl,
+          moveName,
+          oppSpeciesObj,
+          guardMult,
+          clearedSoFar,
+          bitsSoFar,
+          expSoFar,
+          shardsSoFar,
+          coresSoFar,
+          pHits,
+          aUses,
+          usedMiracle,
+        };
+
+        pendingEnemyAttackRef.current = attackPayload;
+        setTimingEvent({
+          id: timingIdRef.current++,
+          mode: 'guard',
+          durationMs: 920,
+          label: `INCOMING ${moveName.toUpperCase()} — GUARD NOW!`,
         });
-
-        const rawDmg = res.dodged ? 0 : Math.max(1, Math.round(res.damage * guardMult));
-        let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
-        let miracleTriggered = false;
-        if (finalPlayerHp === 0 && combatBonuses.miracleSurvive && !usedMiracle) {
-          finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
-          miracleTriggered = true;
-          setMiracleUsedThisRound(true);
-        }
-
-        const updatedPlayer: BattleFighter = {
-          ...curPlayer,
-          currentHp: finalPlayerHp,
-          sp: Math.min(100, curPlayer.sp + 12),
-        };
-        const updatedOpp: BattleFighter = {
-          ...curOpp,
-          currentHp: Math.max(0, nextOppHp - res.recoilDamage),
-          mp:
-            aiPick.kind === 'technique'
-              ? Math.max(0, (curOpp.mp || 0) - aiPick.move.mpCost)
-              : curOpp.mp,
-          sp: aiPick.kind === 'signature' ? 0 : Math.min(100, curOpp.sp + 16),
-        };
-
-        setPlayerFighter(updatedPlayer);
-        setOppFighter(updatedOpp);
-        setOppStatus(res.nextAttackerStatus);
-        setPlayerStatus({ ...res.nextDefenderStatus, defending: false });
-
-        if (res.dodged) {
-          setCombatLogs((prev) => [`${curPlayer.name} dodged ${moveName}!`, ...prev].slice(0, 6));
-        } else {
-          sound.playPunch();
-          triggerHaptic('medium');
-          setCombatLogs((prev) =>
-            [
-              `${curOpp.name} used ${moveName} for ${rawDmg} DMG!${
-                miracleTriggered ? ' Miracle Reboot saved you!' : ''
-              }`,
-              ...prev,
-            ].slice(0, 6)
-          );
-        }
-
-        window.setTimeout(() => {
-          setOppAnim('idle');
-          setActiveVfx(null);
-          if (finalPlayerHp <= 0) {
-            sound.playAlert();
-            finalizeTournament({
-              cleared: clearedSoFar,
-              champion: false,
-              bits: bitsSoFar,
-              exp: expSoFar,
-              shards: shardsSoFar,
-              cores: coresSoFar,
-              remHp: 0,
-              maxHp: curPlayer.maxHp,
-              oppName: curOpp.name,
-              pHits,
-              aUses,
-            });
-          } else {
-            setTurnBusy(false);
-          }
-        }, 400);
-      }, 390);
+        return;
+      }, 360);
     },
-    [bracket, roundIndex, combatBonuses.bitsMult, combatBonuses.miracleSurvive, finalizeTournament]
+    [bracket, roundIndex, combatBonuses.bitsMult, executeEnemyAttack, finalizeTournament]
   );
 
   const handleTimingResult = useCallback(
     (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => {
+      const pendingEnemy = pendingEnemyAttackRef.current;
+      if (pendingEnemy) {
+        pendingEnemyAttackRef.current = null;
+        let nextPHits = pendingEnemy.pHits;
+        if (quality === 'perfect') {
+          nextPHits += 1;
+          setComboStreak((c) => Math.min(5, c + 1));
+          setPerfectHits((h) => h + 1);
+        } else if (quality === 'miss') {
+          setComboStreak(0);
+        }
+        executeEnemyAttack({ ...pendingEnemy, pHits: nextPHits }, quality);
+        return;
+      }
+
       const pending = pendingActionRef.current;
       pendingActionRef.current = null;
       setTimingEvent(null);
@@ -639,7 +809,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
         const shieldMult =
           (quality === 'perfect' ? 0.5 : quality === 'good' ? 0.72 : 1.0) *
           Math.max(0.5, 1 - combatBonuses.shieldBonusPct);
-        const mpGain = 8 + combatBonuses.shieldMpGain;
+        const mpGain = getBattleMpGain('shield', playerFighter.stage, 8) + combatBonuses.shieldMpGain;
         const nextPlayer: BattleFighter = {
           ...playerFighter,
           mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + mpGain),
@@ -696,6 +866,15 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
         : 'Strike';
 
       setPlayerAnim('attack_melee');
+      playDigimonBattleCry({
+        speciesId: playerFighter.speciesId,
+        stage: playerFighter.stage,
+        species,
+        kind: isSig || isTech ? 'cast' : 'lunge',
+        moveName,
+        isSignatureOrSpecial: isSig || isTech,
+        actor: 'player',
+      });
       setActiveVfx({
         id: vfxIdRef.current++,
         attacker: 'player',
@@ -761,7 +940,10 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
         currentHp: nextPlayerHp,
         mp:
           isTech && pending.move
-            ? Math.max(0, (playerFighter.mp || 0) - pending.move.mpCost)
+            ? Math.max(
+                0,
+                (playerFighter.mp || 0) - getScaledMoveMpCost(pending.move, playerFighter.maxMp)
+              )
             : playerFighter.mp,
         sp: isSig ? 0 : Math.min(100, playerFighter.sp + 18 + combatBonuses.strikeSpBonus),
       };
@@ -858,6 +1040,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
       playerStatus,
       oppStatus,
       roundsCleared,
+      executeEnemyAttack,
       bitsEarned,
       expEarned,
       shardsEarned,
@@ -883,7 +1066,10 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
       setTurnBusy(true);
       const nextP: BattleFighter = {
         ...playerFighter,
-        mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + 18),
+        mp: Math.min(
+          playerFighter.maxMp || 100,
+          (playerFighter.mp || 0) + getBattleMpGain('charge', playerFighter.stage, 18)
+        ),
         sp: Math.min(100, playerFighter.sp + 24),
       };
       const nextPS: CombatStatusState = { ...playerStatus, charged: true, defending: false };
@@ -997,7 +1183,11 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
       return;
     }
 
-    if (type === 'technique' && move && (playerFighter.mp || 0) < move.mpCost) {
+    if (
+      type === 'technique' &&
+      move &&
+      (playerFighter.mp || 0) < getScaledMoveMpCost(move, playerFighter.maxMp)
+    ) {
       sound.playAlert();
       return;
     }
@@ -1012,7 +1202,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
     setTimingEvent({
       id: timingIdRef.current++,
       mode: type === 'shield' ? 'guard' : 'strike',
-      durationMs: 1200,
+      durationMs: type === 'shield' ? 800 : 760,
       label:
         type === 'shield'
           ? 'Tap anywhere to Guard!'
@@ -1180,21 +1370,30 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
         {/* Lobby */}
         {phase === 'lobby' && (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-20 h-20 rounded-2xl bg-slate-900 border border-amber-500/40 flex items-center justify-center shrink-0">
+            <div className="relative p-4 rounded-2xl bg-slate-950 border border-amber-500/40 flex flex-col sm:flex-row items-center justify-between gap-4 overflow-hidden">
+              <img
+                src="/assets/backgrounds/arena/grand-prix.webp"
+                alt="Colosseum Grand Prix championship dome"
+                className="absolute inset-0 w-full h-full object-cover object-center opacity-50 [image-rendering:pixelated] pointer-events-none select-none"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/75 to-slate-950/65 pointer-events-none"
+              />
+              <div className="relative z-10 flex items-center gap-3.5">
+                <div className="w-20 h-20 rounded-2xl bg-slate-950/85 border border-amber-400/50 flex items-center justify-center shrink-0 shadow-lg">
                   <DigimonSprite species={species} action="idle" scale={1.6} auraId={getActivePartnerAura(pet)} />
                 </div>
                 <div>
-                  <h4 className="font-chakra font-bold text-white text-lg">
+                  <h4 className="font-chakra font-bold text-white text-lg drop-shadow">
                     {pet.nickname?.trim() || species?.name || 'Partner'}
                   </h4>
-                  <p className="text-xs font-chakra text-slate-300 tabular-nums">
+                  <p className="text-xs font-chakra text-slate-200 tabular-nums drop-shadow">
                     HP {currentPersistentHp}/{partnerMaxHp} · Titles Won:{' '}
                     <strong className="text-amber-300">{titlesWon}</strong> · Best Round:{' '}
                     <strong className="text-cyan-300">R{bestRound}/4</strong>
                   </p>
-                  <p className="text-[11px] font-chakra text-slate-400 mt-1">
+                  <p className="text-[11px] font-chakra text-slate-300 mt-1 drop-shadow">
                     {combatBonuses.masteryRank.title} ·{' '}
                     {(pet.companionSystems?.equippedChips || []).length > 0
                       ? (pet.companionSystems?.equippedChips || [])
@@ -1207,9 +1406,9 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
               </div>
               <button
                 type="button"
+                className="relative z-10 w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap shadow-lg"
                 disabled={!species || pet.stage === 'egg' || pet.isDead || currentPersistentHp <= 0 || !hasEnoughEnergy}
                 onClick={handleEnterGrandPrix}
-                className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <Trophy className="w-4 h-4" />
                 <span>
@@ -1284,60 +1483,96 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
               </span>
             </div>
 
-            <div className="relative p-4 rounded-2xl bg-gradient-to-b from-amber-950/45 via-slate-950 to-slate-900 border border-amber-500/35 min-h-[230px] flex flex-col justify-between overflow-hidden">
+            <div className="relative p-3.5 sm:p-4 rounded-2xl bg-slate-950 border border-amber-500/45 min-h-[264px] sm:min-h-[296px] flex flex-col justify-between overflow-hidden shadow-inner">
+              {/* HD Championship Stadium Backdrop */}
+              <img
+                src="/assets/backgrounds/arena/grand-prix.webp"
+                alt="Grand Prix championship arena"
+                className="absolute inset-0 w-full h-full object-cover object-bottom [image-rendering:pixelated] pointer-events-none select-none"
+              />
+              {/* Subtle CRT scanlines */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 opacity-[0.14] pointer-events-none"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(to bottom, rgba(0,0,0,0.45) 0px, rgba(0,0,0,0.45) 1px, transparent 1px, transparent 3px)',
+                }}
+              />
+              {/* Top/bottom readability scrims */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-b from-slate-950/80 via-transparent to-slate-950/80 pointer-events-none"
+              />
               <BattleAttackVfx activeVfx={activeVfx} />
 
-              <div className="grid grid-cols-2 gap-4 items-center relative z-10">
-                <div className="space-y-2">
-                  <div className="text-xs font-chakra">
-                    <div className="font-bold text-white truncate">{playerFighter.name}</div>
-                    <div className="text-[11px] text-emerald-300 tabular-nums">
-                      HP {playerFighter.currentHp}/{playerFighter.maxHp} · MP {playerFighter.mp}/
-                      {playerFighter.maxMp} · SP {playerFighter.sp}%
+              <div className="grid grid-cols-2 gap-4 items-end relative z-10 flex-1">
+                <div className="flex flex-col justify-between h-full gap-2">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-chakra drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                      <div className="font-bold text-white truncate">{playerFighter.name}</div>
+                      <div className="text-[11px] text-emerald-200 tabular-nums">
+                        HP {playerFighter.currentHp}/{playerFighter.maxHp} · MP {playerFighter.mp}/
+                        {playerFighter.maxMp} · SP {playerFighter.sp}%
+                      </div>
+                    </div>
+                    <div className="w-full h-2.5 bg-slate-950/90 border border-slate-700/90 rounded-full overflow-hidden shadow">
+                      <div
+                        className="h-full bg-emerald-400 transition-all"
+                        style={{
+                          width: `${Math.round((playerFighter.currentHp / playerFighter.maxHp) * 100)}%`,
+                        }}
+                      />
                     </div>
                   </div>
-                  <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div className="relative pt-10 sm:pt-14 pb-1 flex justify-center">
                     <div
-                      className="h-full bg-emerald-400 transition-all"
-                      style={{
-                        width: `${Math.round((playerFighter.currentHp / playerFighter.maxHp) * 100)}%`,
-                      }}
+                      aria-hidden="true"
+                      className="absolute bottom-0 w-20 h-3.5 rounded-full bg-slate-950/65 blur-[1px]"
                     />
-                  </div>
-                  <div className="pt-2 flex justify-center">
-                    <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} auraId={getActivePartnerAura(pet)} />
+                    <div className="relative z-10">
+                      <DigimonSprite species={species} action={playerAnim} facing="right" scale={1.9} auraId={getActivePartnerAura(pet)} />
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-2 text-right">
-                  <div className="text-xs font-chakra">
-                    <div className="font-bold text-rose-200 truncate">{oppFighter.name}</div>
-                    <div className="text-[11px] text-rose-300 tabular-nums">
-                      HP {oppFighter.currentHp}/{oppFighter.maxHp}
+                <div className="flex flex-col justify-between h-full gap-2 text-right">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-chakra drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                      <div className="font-bold text-rose-200 truncate">{oppFighter.name}</div>
+                      <div className="text-[11px] text-rose-200 tabular-nums">
+                        HP {oppFighter.currentHp}/{oppFighter.maxHp}
+                      </div>
+                    </div>
+                    <div className="w-full h-2.5 bg-slate-950/90 border border-slate-700/90 rounded-full overflow-hidden shadow">
+                      <div
+                        className="h-full bg-rose-500 transition-all ml-auto"
+                        style={{
+                          width: `${Math.round((oppFighter.currentHp / oppFighter.maxHp) * 100)}%`,
+                        }}
+                      />
                     </div>
                   </div>
-                  <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div className="relative pt-10 sm:pt-14 pb-1 flex justify-center">
                     <div
-                      className="h-full bg-rose-500 transition-all ml-auto"
-                      style={{
-                        width: `${Math.round((oppFighter.currentHp / oppFighter.maxHp) * 100)}%`,
-                      }}
+                      aria-hidden="true"
+                      className="absolute bottom-0 w-20 h-3.5 rounded-full bg-slate-950/65 blur-[1px]"
                     />
-                  </div>
-                  <div className="pt-2 flex justify-center">
-                    <DigimonSprite
-                      species={DIGIMON_DATABASE[oppFighter.speciesId]}
-                      action={oppAnim}
-                      facing="left"
-                      scale={1.9}
-                    />
+                    <div className="relative z-10">
+                      <DigimonSprite
+                        species={DIGIMON_DATABASE[oppFighter.speciesId]}
+                        action={oppAnim}
+                        facing="left"
+                        scale={1.9}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="mt-3 pt-2 border-t border-slate-800/80 text-[11px] font-chakra text-slate-300 space-y-0.5 relative z-10">
+              <div className="mt-3 px-2.5 py-2 rounded-xl bg-slate-950/75 border border-white/10 text-[11px] font-chakra text-slate-200 space-y-0.5 relative z-10 backdrop-blur-[1px]">
                 {combatLogs.slice(0, 2).map((line, i) => (
-                  <div key={i} className={i === 0 ? 'text-white font-semibold' : 'text-slate-400'}>
+                  <div key={i} className={i === 0 ? 'text-white font-semibold' : 'text-slate-300'}>
                     {line}
                   </div>
                 ))}
@@ -1349,6 +1584,7 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
                 event={timingEvent}
                 comboStreak={comboStreak}
                 onResult={handleTimingResult}
+                autoMissOnEnd
               />
             )}
 
@@ -1357,16 +1593,25 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
                 type="button"
                 disabled={turnBusy}
                 onClick={() => launchPlayerAction('strike')}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow"
               >
                 <Swords className="w-4 h-4" />
                 <span>Strike</span>
               </button>
               <button
                 type="button"
+                disabled={turnBusy}
+                onClick={() => launchPlayerAction('shield')}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-45 border border-sky-300/60 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow"
+              >
+                <Shield className="w-4 h-4" />
+                <span>Guard</span>
+              </button>
+              <button
+                type="button"
                 disabled={turnBusy || playerFighter.sp < 50}
                 onClick={() => launchPlayerAction('signature')}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow"
               >
                 <Flame className="w-4 h-4" />
                 <span className="truncate">{playerFighter.signatureMove.name}</span>
@@ -1374,17 +1619,8 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
               <button
                 type="button"
                 disabled={turnBusy}
-                onClick={() => launchPlayerAction('shield')}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Shield className="w-4 h-4" />
-                <span>Guard</span>
-              </button>
-              <button
-                type="button"
-                disabled={turnBusy}
                 onClick={() => launchPlayerAction('charge')}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow"
               >
                 <Zap className="w-4 h-4" />
                 <span>Charge (+SP/MP)</span>
@@ -1392,17 +1628,20 @@ export const GrandPrixModal: React.FC<GrandPrixModalProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {(playerFighter.equippedMoves || []).map((move) => (
-                <button
-                  key={move.id}
-                  type="button"
-                  disabled={turnBusy || (playerFighter.mp || 0) < move.mpCost}
-                  onClick={() => launchPlayerAction('technique', move)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 text-xs font-chakra text-slate-200 cursor-pointer"
-                >
-                  {move.name} ({move.mpCost} MP)
-                </button>
-              ))}
+              {(playerFighter.equippedMoves || []).map((move) => {
+                const scaledMp = getScaledMoveMpCost(move, playerFighter.maxMp);
+                return (
+                  <button
+                    key={move.id}
+                    type="button"
+                    disabled={turnBusy || (playerFighter.mp || 0) < scaledMp}
+                    onClick={() => launchPlayerAction('technique', move)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 border border-slate-700 text-xs font-chakra text-slate-200 cursor-pointer"
+                  >
+                    {move.name} ({scaledMp} MP)
+                  </button>
+                );
+              })}
               {assistSpecies && (
                 <button
                   type="button"

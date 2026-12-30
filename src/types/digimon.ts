@@ -350,6 +350,7 @@ export interface PetState {
   lastPoopAt?: number;
   lastEnergyRegenAt?: number;
   lastHpRegenAt?: number;
+  lastMpRegenAt?: number;
   careCallStartedAt?: number;
   sleepCallStartedAt?: number;
   isFrozen?: boolean;
@@ -359,6 +360,7 @@ export interface PetState {
   unlockedSpeciesIds?: string[];
   battleStats?: BattleStats;
   currentHp?: number;
+  currentMp?: number;
   recoverySmallStock?: number;
   recoveryMediumStock?: number;
   recoveryLargeStock?: number;

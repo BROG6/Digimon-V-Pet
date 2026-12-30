@@ -15,9 +15,11 @@ import { DIGIMON_DATABASE } from '../data/digidex';
 import {
   classifyAttackVisual,
   getBasicAttackVisual,
+  getBattleMpGain,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
   getOpponentTechniquesForSpecies,
+  getScaledMoveMpCost,
   getSpeciesElementType,
   mapMoveTypeToElement,
 } from '../data/battleTechniques';
@@ -64,11 +66,17 @@ import {
   HEAL_ITEM_ORDER,
   HEAL_ITEM_SPECS,
   HealItemTier,
+  getEffectivePetCurrentMp,
   getHealAmountForTier,
   getRecoveryStockCount,
 } from '../utils/carePacing';
 import { rollRandomSkillScrollId } from '../utils/techniqueMastery';
 import { sound, triggerHaptic } from '../utils/audio';
+import {
+  digimonVoice,
+  playDigimonBattleCry,
+  prewarmDigimonBattleCries,
+} from '../utils/digimonVoice';
 
 export interface InfinitySpireFinishResult {
   highestFloorReached: number;
@@ -85,6 +93,7 @@ export interface InfinitySpireFinishResult {
   maxSingleHit?: number;
   lowestHpPct?: number;
   miracleUsed?: boolean;
+  remainingMp?: number;
 }
 
 interface InfinitySpireModalProps {
@@ -173,6 +182,26 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     type: 'strike' | 'signature' | 'technique' | 'shield';
     move?: BattleMove;
   } | null>(null);
+  const pendingEnemyAttackRef = useRef<{
+    curPlayer: BattleFighter;
+    curOpp: BattleFighter;
+    nextOppHp: number;
+    nextOppStatus: CombatStatusState;
+    curPStatus: CombatStatusState;
+    aiKind: 'basic' | 'signature' | 'technique';
+    aiMove?: BattleMove;
+    movePower: number;
+    moveEl: AttackElement;
+    moveName: string;
+    oppSp?: DigimonSpecies;
+    guardMult: number;
+    clearedSoFar: number;
+    bitsSoFar: number;
+    pHits: number;
+    aUses: number;
+    usedMiracle: boolean;
+  } | null>(null);
+  const wasOpenRef = useRef<boolean>(isOpen);
   const vfxIdRef = useRef<number>(1);
   const timingIdRef = useRef<number>(1);
   const floorCompleteRef = useRef<boolean>(false);
@@ -204,7 +233,12 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
   const personalBest = pet.companionSystems?.spireRecord?.bestFloor || 0;
 
   useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isOpen;
     if (!isOpen) {
+      if (wasOpen) {
+        digimonVoice.stopSpeaking();
+      }
       if (ascendTimerRef.current !== null) {
         window.clearTimeout(ascendTimerRef.current);
         ascendTimerRef.current = null;
@@ -213,6 +247,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       setTimingEvent(null);
       setActiveVfx(null);
       pendingActionRef.current = null;
+      pendingEnemyAttackRef.current = null;
       return;
     }
     if (authUser?.emailVerified) {
@@ -236,6 +271,10 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       const base = getEffectiveBattleStats(pet, species);
       const maxHp = Math.max(40, Math.round(base.maxHp * chipBonuses.hpMult));
       const maxMp = Math.max(30, Math.round(base.maxMp * chipBonuses.mpMult) + chipBonuses.startMpBonus);
+      const pMp =
+        carryMp === null
+          ? Math.max(0, Math.min(maxMp, getEffectivePetCurrentMp(pet, base.maxMp)))
+          : Math.max(0, Math.min(maxMp, carryMp));
       const pFighter: BattleFighter = {
         id: 'spire-player',
         name: pet.nickname?.trim() || species.name,
@@ -245,7 +284,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         element: getSpeciesElementType(species),
         currentHp: carryHp === null ? maxHp : Math.max(1, Math.min(maxHp, carryHp)),
         maxHp,
-        mp: carryMp === null ? maxMp : Math.max(0, Math.min(maxMp, carryMp)),
+        mp: pMp,
         maxMp,
         sp: Math.min(100, carrySp + relicBonuses.startSpBonus),
         atk: Math.round(base.offense * chipBonuses.atkMult * (1 + buffs.atkPct) * overclockBonuses.atkMult),
@@ -285,6 +324,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       };
 
       floorCompleteRef.current = false;
+      pendingEnemyAttackRef.current = null;
       primedElementRef.current = null;
       setPrimedElement(null);
       setPlayerFighter(pFighter);
@@ -297,6 +337,20 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       setCombatLogs([
         `Floor ${targetFloor}: ${oFighter.name} appeared!`,
       ]);
+      prewarmDigimonBattleCries({
+        speciesId: species.id,
+        stage: pet.stage,
+        species,
+        moveName: species.signatureMove.name,
+        equippedMoveNames: (pFighter.equippedMoves || []).map((m) => m.name),
+        basicAttackName: 'Strike',
+        opponent: {
+          speciesId: oppSp.id,
+          stage: oppSp.stage,
+          species: oppSp,
+          moveName: oppSp.signatureMove.name,
+        },
+      });
     },
     [pet, species, chipBonuses, relicBonuses, overclockBonuses, crestTreeBonuses, directiveMods]
   );
@@ -373,11 +427,167 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         maxSingleHit: maxSingleHitRef.current,
         lowestHpPct: lowestHpPctRef.current,
         miracleUsed: miracleAnyFloorRef.current,
+        remainingMp: playerFighter?.mp,
       };
       setPhase('summary');
       onCompleteRun(result);
     },
-    [onCompleteRun, species, chipBonuses.bitsMult, directiveMods.bitsMult, directiveMods.expMult]
+    [onCompleteRun, species, chipBonuses.bitsMult, directiveMods.bitsMult, directiveMods.expMult, playerFighter?.mp]
+  );
+
+  const executeEnemyAttack = useCallback(
+    (
+      payload: NonNullable<typeof pendingEnemyAttackRef.current>,
+      activeGuardQuality?: 'perfect' | 'good' | 'miss'
+    ) => {
+      const {
+        curPlayer,
+        curOpp,
+        nextOppHp,
+        nextOppStatus,
+        curPStatus,
+        aiKind,
+        aiMove,
+        movePower,
+        moveEl,
+        moveName,
+        oppSp,
+        guardMult,
+        clearedSoFar,
+        bitsSoFar,
+        pHits,
+        aUses,
+        usedMiracle,
+      } = payload;
+
+      const activeGuardMult =
+        activeGuardQuality === 'perfect'
+          ? 0.65
+          : activeGuardQuality === 'good'
+          ? 0.82
+          : 1.0;
+      const bonusMp =
+        activeGuardQuality === 'perfect'
+          ? getBattleMpGain('perfectGuard', curPlayer.stage, 6)
+          : activeGuardQuality === 'good'
+          ? getBattleMpGain('goodGuard', curPlayer.stage, 3)
+          : 0;
+      const bonusSp = activeGuardQuality === 'perfect' ? 10 : activeGuardQuality === 'good' ? 5 : 0;
+
+      setOppAnim('attack_melee');
+      playDigimonBattleCry({
+        speciesId: curOpp.speciesId,
+        stage: curOpp.stage,
+        species: oppSp,
+        kind: aiKind === 'signature' || aiKind === 'technique' ? 'cast' : 'lunge',
+        moveName,
+        isSignatureOrSpecial: aiKind === 'signature' || aiKind === 'technique',
+        actor: 'opponent',
+      });
+      const vfxSpec =
+        aiKind === 'signature'
+          ? classifyAttackVisual(curOpp.signatureMove, oppSp)
+          : aiKind === 'technique' && aiMove
+          ? classifyAttackVisual(aiMove, oppSp)
+          : getBasicAttackVisual(moveEl, oppSp);
+      setActiveVfx({
+        id: vfxIdRef.current++,
+        attacker: 'opponent',
+        attackerSpeciesId: curOpp.speciesId,
+        spec: vfxSpec,
+        moveName,
+      });
+
+      const res = resolveTacticalAttack({
+        attacker: { ...curOpp, currentHp: nextOppHp },
+        defender: curPlayer,
+        attackerStatus: nextOppStatus,
+        defenderStatus: curPStatus,
+        movePower,
+        moveElement: moveEl,
+        isSignature: aiKind === 'signature',
+        isTechnique: aiKind === 'technique',
+        tacticalEffect:
+          aiKind === 'signature'
+            ? inferSignatureTacticalEffect(curOpp.signatureMove.type)
+            : aiKind === 'technique' && aiMove
+            ? aiMove.tacticalEffect
+            : undefined,
+      });
+
+      const rawDmg = Math.max(
+        0,
+        Math.round(res.damage * guardMult * activeGuardMult * directiveMods.enemyDmgMult)
+      );
+      let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
+      let miracleTriggered = false;
+      if (finalPlayerHp === 0 && (chipBonuses.miracleSurvive || crestTreeBonuses.hasSecondWind) && !usedMiracle) {
+        finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
+        miracleTriggered = true;
+        miracleAnyFloorRef.current = true;
+        setMiracleUsedThisFloor(true);
+      }
+      if (curPlayer.maxHp > 0) {
+        const hpPct = Math.round((finalPlayerHp / curPlayer.maxHp) * 100);
+        if (hpPct < lowestHpPctRef.current) lowestHpPctRef.current = hpPct;
+      }
+
+      const updatedPlayer: BattleFighter = {
+        ...curPlayer,
+        currentHp: finalPlayerHp,
+        mp: Math.min(curPlayer.maxMp || 100, (curPlayer.mp || 0) + bonusMp),
+        sp: Math.min(100, curPlayer.sp + 12 + bonusSp),
+      };
+      const updatedOpp: BattleFighter = {
+        ...curOpp,
+        currentHp: Math.max(0, nextOppHp - res.recoilDamage),
+        mp:
+          aiKind === 'technique' && aiMove
+            ? Math.max(0, (curOpp.mp ?? 0) - getScaledMoveMpCost(aiMove, curOpp.maxMp))
+            : curOpp.mp,
+        sp: aiKind === 'signature' ? 0 : Math.min(100, curOpp.sp + 16),
+      };
+
+      setPlayerFighter(updatedPlayer);
+      setOppFighter(updatedOpp);
+      setOppStatus(res.nextAttackerStatus);
+      setPlayerStatus({ ...res.nextDefenderStatus, defending: false });
+
+      const guardNote =
+        activeGuardQuality === 'perfect'
+          ? ' [PERFECT GUARD!]'
+          : activeGuardQuality === 'good'
+          ? ' [GUARDED]'
+          : '';
+
+      if (res.dodged) {
+        setCombatLogs((prev) => [`${curPlayer.name} dodged ${moveName}!`, ...prev].slice(0, 6));
+      } else {
+        sound.playPunch();
+        triggerHaptic(activeGuardQuality === 'perfect' ? 'light' : 'medium');
+        setCombatLogs((prev) =>
+          [
+            `${curOpp.name} used ${moveName} for ${rawDmg} DMG!${guardNote}${
+              miracleTriggered ? ' Miracle Reboot saved you!' : ''
+            }`,
+            ...prev,
+          ].slice(0, 6)
+        );
+      }
+
+      window.setTimeout(() => {
+        setOppAnim('idle');
+        setActiveVfx(null);
+        setTimingEvent(null);
+        if (finalPlayerHp <= 0) {
+          sound.playAlert();
+          finalizeRun(clearedSoFar, bitsSoFar, floor, pHits, aUses);
+        } else {
+          setTurnBusy(false);
+        }
+      }, 420);
+    },
+    [floor, chipBonuses.miracleSurvive, crestTreeBonuses.hasSecondWind, directiveMods.enemyDmgMult, finalizeRun]
   );
 
   const runEnemyTurn = useCallback(
@@ -467,104 +677,56 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
             ? aiPick.move.name
             : 'Strike';
 
-        setOppAnim('attack_melee');
-        const vfxSpec =
-          aiPick.kind === 'signature'
-            ? classifyAttackVisual(curOpp.signatureMove, oppSp)
-            : aiPick.kind === 'technique' && aiPick.move
-            ? classifyAttackVisual(aiPick.move, oppSp)
-            : getBasicAttackVisual(moveEl, oppSp);
-        setActiveVfx({
-          id: vfxIdRef.current++,
-          attacker: 'opponent',
-          attackerSpeciesId: curOpp.speciesId,
-          spec: vfxSpec,
-          moveName,
-        });
-
-        const res = resolveTacticalAttack({
-          attacker: { ...curOpp, currentHp: nextOppHp },
-          defender: curPlayer,
-          attackerStatus: nextOppStatus,
-          defenderStatus: curPStatus,
+        const attackPayload: NonNullable<typeof pendingEnemyAttackRef.current> = {
+          curPlayer,
+          curOpp,
+          nextOppHp,
+          nextOppStatus,
+          curPStatus,
+          aiKind: aiPick.kind,
+          aiMove: aiPick.kind === 'technique' ? aiPick.move : undefined,
           movePower,
-          moveElement: moveEl,
-          isSignature: aiPick.kind === 'signature',
-          isTechnique: aiPick.kind === 'technique',
-          tacticalEffect:
-            aiPick.kind === 'signature'
-              ? inferSignatureTacticalEffect(curOpp.signatureMove.type)
-              : aiPick.kind === 'technique'
-              ? aiPick.move.tacticalEffect
-              : undefined,
+          moveEl,
+          moveName,
+          oppSp,
+          guardMult,
+          clearedSoFar,
+          bitsSoFar,
+          pHits,
+          aUses,
+          usedMiracle,
+        };
+
+        pendingEnemyAttackRef.current = attackPayload;
+        setTimingEvent({
+          id: timingIdRef.current++,
+          mode: 'guard',
+          durationMs: 920,
+          label: `INCOMING ${moveName.toUpperCase()} — GUARD NOW!`,
         });
-
-        const rawDmg = Math.max(0, Math.round(res.damage * guardMult * directiveMods.enemyDmgMult));
-        let finalPlayerHp = Math.max(0, curPlayer.currentHp - rawDmg);
-        let miracleTriggered = false;
-        if (finalPlayerHp === 0 && (chipBonuses.miracleSurvive || crestTreeBonuses.hasSecondWind) && !usedMiracle) {
-          finalPlayerHp = Math.max(1, Math.round(curPlayer.maxHp * 0.2));
-          miracleTriggered = true;
-          miracleAnyFloorRef.current = true;
-          setMiracleUsedThisFloor(true);
-        }
-        if (curPlayer.maxHp > 0) {
-          const hpPct = Math.round((finalPlayerHp / curPlayer.maxHp) * 100);
-          if (hpPct < lowestHpPctRef.current) lowestHpPctRef.current = hpPct;
-        }
-
-        const updatedPlayer: BattleFighter = {
-          ...curPlayer,
-          currentHp: finalPlayerHp,
-          sp: Math.min(100, curPlayer.sp + 12),
-        };
-        const updatedOpp: BattleFighter = {
-          ...curOpp,
-          currentHp: Math.max(0, nextOppHp - res.recoilDamage),
-          mp:
-            aiPick.kind === 'technique' && aiPick.move
-              ? Math.max(0, (curOpp.mp ?? 0) - aiPick.move.mpCost)
-              : curOpp.mp,
-          sp: aiPick.kind === 'signature' ? 0 : Math.min(100, curOpp.sp + 16),
-        };
-
-        setPlayerFighter(updatedPlayer);
-        setOppFighter(updatedOpp);
-        setOppStatus(res.nextAttackerStatus);
-        setPlayerStatus({ ...res.nextDefenderStatus, defending: false });
-
-        if (res.dodged) {
-          setCombatLogs((prev) => [`${curPlayer.name} dodged ${moveName}!`, ...prev].slice(0, 6));
-        } else {
-          sound.playPunch();
-          triggerHaptic('medium');
-          setCombatLogs((prev) =>
-            [
-              `${curOpp.name} used ${moveName} for ${rawDmg} DMG!${
-                miracleTriggered ? ' Miracle Reboot saved you!' : ''
-              }`,
-              ...prev,
-            ].slice(0, 6)
-          );
-        }
-
-        window.setTimeout(() => {
-          setOppAnim('idle');
-          setActiveVfx(null);
-          if (finalPlayerHp <= 0) {
-            sound.playAlert();
-            finalizeRun(clearedSoFar, bitsSoFar, floor, pHits, aUses);
-          } else {
-            setTurnBusy(false);
-          }
-        }, 420);
-      }, 420);
+        return;
+      }, 360);
     },
-    [floor, runBuffs, triggerAscendToFloor, chipBonuses.miracleSurvive, crestTreeBonuses.hasSecondWind, directiveMods.enemyDmgMult, finalizeRun]
+    [floor, runBuffs, triggerAscendToFloor, executeEnemyAttack]
   );
 
   const handleTimingResult = useCallback(
     (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => {
+      const pendingEnemy = pendingEnemyAttackRef.current;
+      if (pendingEnemy) {
+        pendingEnemyAttackRef.current = null;
+        let nextPHits = pendingEnemy.pHits;
+        if (quality === 'perfect') {
+          nextPHits += 1;
+          setComboStreak((c) => Math.min(5, c + 1));
+          setPerfectHits((h) => h + 1);
+        } else if (quality === 'miss') {
+          setComboStreak(0);
+        }
+        executeEnemyAttack({ ...pendingEnemy, pHits: nextPHits }, quality);
+        return;
+      }
+
       const pending = pendingActionRef.current;
       pendingActionRef.current = null;
       setTimingEvent(null);
@@ -591,7 +753,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
           0.35,
           1 - baseShieldReduction * crestTreeBonuses.guardPowerMult - chipBonuses.shieldBonusPct
         );
-        const mpGain = 8 + chipBonuses.shieldMpGain;
+        const mpGain = getBattleMpGain('shield', playerFighter.stage, 8) + chipBonuses.shieldMpGain;
         const nextPlayer: BattleFighter = {
           ...playerFighter,
           mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + mpGain),
@@ -645,6 +807,15 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         : 'Strike';
 
       setPlayerAnim('attack_melee');
+      playDigimonBattleCry({
+        speciesId: playerFighter.speciesId,
+        stage: playerFighter.stage,
+        species,
+        kind: isSig || isTech ? 'cast' : 'lunge',
+        moveName,
+        isSignatureOrSpecial: isSig || isTech,
+        actor: 'player',
+      });
       setActiveVfx({
         id: vfxIdRef.current++,
         attacker: 'player',
@@ -734,7 +905,13 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
         nextDefenderStatus.burnTurns = 2;
       }
 
-      const techMpCost = isTech && pending.move ? getDiscountedMpCost(pending.move.mpCost, crestTreeBonuses.mpCostMult) : 0;
+      const techMpCost =
+        isTech && pending.move
+          ? getDiscountedMpCost(
+              getScaledMoveMpCost(pending.move, playerFighter.maxMp),
+              crestTreeBonuses.mpCostMult
+            )
+          : 0;
       const nextPlayer: BattleFighter = {
         ...playerFighter,
         currentHp: nextPlayerHp,
@@ -816,6 +993,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       bitsEarned,
       assistUses,
       miracleUsedThisFloor,
+      executeEnemyAttack,
       runEnemyTurn,
       runBuffs,
       species,
@@ -838,7 +1016,10 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
       setTurnBusy(true);
       const nextP: BattleFighter = {
         ...playerFighter,
-        mp: Math.min(playerFighter.maxMp || 100, (playerFighter.mp || 0) + 18),
+        mp: Math.min(
+          playerFighter.maxMp || 100,
+          (playerFighter.mp || 0) + getBattleMpGain('charge', playerFighter.stage, 18)
+        ),
         sp: Math.min(100, playerFighter.sp + 24),
       };
       const nextPS: CombatStatusState = { ...playerStatus, charged: true, defending: false };
@@ -928,7 +1109,11 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     if (
       type === 'technique' &&
       move &&
-      (playerFighter.mp || 0) < getDiscountedMpCost(move.mpCost, crestTreeBonuses.mpCostMult)
+      (playerFighter.mp || 0) <
+        getDiscountedMpCost(
+          getScaledMoveMpCost(move, playerFighter.maxMp),
+          crestTreeBonuses.mpCostMult
+        )
     ) {
       sound.playAlert();
       return;
@@ -944,7 +1129,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
     setTimingEvent({
       id: timingIdRef.current++,
       mode: type === 'shield' ? 'guard' : 'strike',
-      durationMs: 1200,
+      durationMs: type === 'shield' ? 800 : 760,
       label:
         type === 'shield'
           ? 'Tap anywhere to Guard!'
@@ -1376,6 +1561,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                 event={timingEvent}
                 comboStreak={comboStreak}
                 onResult={handleTimingResult}
+                autoMissOnEnd
               />
             )}
 
@@ -1403,7 +1589,7 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
                 type="button"
                 disabled={turnBusy}
                 onClick={() => launchPlayerAction('shield')}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-45 border border-sky-300/60 text-white font-chakra font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow"
               >
                 <Shield className="w-4 h-4" />
                 <span>Guard</span>
@@ -1422,7 +1608,10 @@ export const InfinitySpireModal: React.FC<InfinitySpireModalProps> = ({
             {/* Equipped Techniques & Tag Assist */}
             <div className="flex flex-wrap gap-2">
               {(playerFighter.equippedMoves || []).map((move) => {
-                const effectiveMpCost = getDiscountedMpCost(move.mpCost, crestTreeBonuses.mpCostMult);
+                const effectiveMpCost = getDiscountedMpCost(
+                  getScaledMoveMpCost(move, playerFighter.maxMp),
+                  crestTreeBonuses.mpCostMult
+                );
                 const primedCombo = checkElementalChainCombo(primedElement, move.element);
                 return (
                   <button

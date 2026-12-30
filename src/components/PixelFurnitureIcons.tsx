@@ -436,11 +436,44 @@ export const FURNITURE_PIXEL_SPECS: Record<string, FurniturePixelSpec> = {
   'sovereign-throne': SOVEREIGN_THRONE_SPEC,
 };
 
+export const FURNITURE_HD_SPRITES: Record<string, string> = {
+  'meat-grill': '/assets/furniture/meat-grill.png',
+  'cozy-cushion': '/assets/furniture/cozy-cushion.png',
+  'punching-bag': '/assets/furniture/punching-bag.png',
+  'digivice-pedestal': '/assets/furniture/digivice-pedestal.png',
+  'colosseum-trophy': '/assets/furniture/colosseum-trophy.png',
+  'egg-incubator': '/assets/furniture/egg-incubator.png',
+  'crest-banner': '/assets/furniture/crest-banner.png',
+  'neon-arcade-cab': '/assets/furniture/neon-arcade-cab.png',
+  'knight-statue': '/assets/furniture/knight-statue.png',
+  'sovereign-throne': '/assets/furniture/sovereign-throne.png',
+};
+
 export const PixelFurnitureSprite: React.FC<{
   furnitureId: string;
   className?: string;
 }> = ({ furnitureId, className = 'w-16 h-16' }) => {
+  const [failed, setFailed] = React.useState(false);
   const spec = FURNITURE_PIXEL_SPECS[furnitureId] || COLOSSEUM_TROPHY_SPEC;
+  const hdSrc = FURNITURE_HD_SPRITES[furnitureId];
+
+  React.useEffect(() => {
+    setFailed(false);
+  }, [furnitureId]);
+
+  if (hdSrc && !failed) {
+    return (
+      <img
+        src={hdSrc}
+        alt={spec.label}
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`${className} object-contain select-none pointer-events-none`}
+      />
+    );
+  }
+
   return (
     <PixelGridIcon
       grid={spec.grid}

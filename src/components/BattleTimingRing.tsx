@@ -16,6 +16,7 @@ interface BattleTimingBarProps {
   onResult: (mode: BattleTimingMode, quality: 'perfect' | 'good' | 'miss') => void;
   comboStreak?: number;
   autoPlay?: boolean;
+  autoMissOnEnd?: boolean;
 }
 
 export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({
@@ -23,12 +24,15 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({
   onResult,
   comboStreak = 0,
   autoPlay = false,
+  autoMissOnEnd = false,
 }) => {
   const [cursorPct, setCursorPct] = useState<number>(0);
   const [outcome, setOutcome] = useState<'idle' | 'perfect' | 'good' | 'miss'>('idle');
   const outcomeRef = useRef<'idle' | 'perfect' | 'good' | 'miss'>('idle');
   const cursorRef = useRef<number>(0);
   const barRef = useRef<HTMLButtonElement | null>(null);
+  const onResultRef = useRef(onResult);
+  onResultRef.current = onResult;
 
   const challenge = useMemo(() => {
     if (!event) {
@@ -88,6 +92,7 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({
 
     const start = performance.now();
     let rafId = 0;
+    let missTimerId: number | undefined;
 
     const step = (now: number) => {
       if (outcomeRef.current !== 'idle') return;
@@ -97,14 +102,22 @@ export const BattleTimingBar: React.FC<BattleTimingBarProps> = ({
       setCursorPct(pct);
       if (progress < 1) {
         rafId = window.requestAnimationFrame(step);
+      } else if (autoMissOnEnd && outcomeRef.current === 'idle') {
+        missTimerId = window.setTimeout(() => {
+          if (outcomeRef.current !== 'idle') return;
+          outcomeRef.current = 'miss';
+          setOutcome('miss');
+          onResultRef.current(event.mode, 'miss');
+        }, 90);
       }
     };
 
     rafId = window.requestAnimationFrame(step);
     return () => {
       window.cancelAnimationFrame(rafId);
+      if (missTimerId !== undefined) window.clearTimeout(missTimerId);
     };
-  }, [event, challenge]);
+  }, [event, challenge, autoMissOnEnd]);
 
   const triggerHit = useCallback(() => {
     if (!event || outcomeRef.current !== 'idle') return;

@@ -952,15 +952,44 @@ const STAGE_OUTBREAK_BOSS_POOL: Record<DigimonStage, string[]> = {
   fresh: ['goblimon', 'demidevimon'],
   'in-training': ['goblimon', 'demidevimon', 'gazimon'],
   rookie: ['devimon', 'ogremon', 'bakemon'],
-  champion: ['myotismon', 'skullgreymon', 'etemon'],
-  ultimate: ['piedmon', 'machinedramon', 'venommyotismon'],
-  mega: ['diablomon', 'apocalymon', 'piedmon'],
+  champion: ['devimon', 'darktyrannomon', 'bakemon'],
+  ultimate: ['myotismon', 'ladydevimon', 'megadramon', 'gigadramon', 'kimeramon', 'phantomon'],
+  mega: [
+    'machinedramon',
+    'piedmon',
+    'metalseadramon',
+    'puppetmon',
+    'diablomon',
+    'apocalymon',
+    'malomyotismon',
+    'armageddemon',
+    'chaosdukemon',
+    'blackwargreymon',
+  ],
 };
 
-function pickOutbreakBoss(stage: DigimonStage, seed: number): DigimonSpecies {
-  const pool = STAGE_OUTBREAK_BOSS_POOL[stage] || STAGE_OUTBREAK_BOSS_POOL.champion;
+function pickOutbreakBoss(
+  stage: DigimonStage,
+  seed: number,
+  previousBossId?: string
+): DigimonSpecies {
+  const rawPool = STAGE_OUTBREAK_BOSS_POOL[stage] || STAGE_OUTBREAK_BOSS_POOL.champion;
+  const spriteMode = getSpriteArtMode();
+  const resolvedPool = Array.from(
+    new Set(
+      rawPool
+        .map((id) => resolveSpeciesIdForSpriteMode(id, DIGIMON_DATABASE, spriteMode))
+        .filter((id) => Boolean(DIGIMON_DATABASE[id]))
+    )
+  );
+  const pool =
+    resolvedPool.length > 1 && previousBossId
+      ? resolvedPool.filter((id) => id !== previousBossId)
+      : resolvedPool.length > 0
+      ? resolvedPool
+      : rawPool;
   const candidateId = pool[Math.abs(seed) % pool.length];
-  const resolvedId = resolveSpeciesIdForSpriteMode(candidateId, DIGIMON_DATABASE, getSpriteArtMode());
+  const resolvedId = resolveSpeciesIdForSpriteMode(candidateId, DIGIMON_DATABASE, spriteMode);
   return (
     DIGIMON_DATABASE[resolvedId] ||
     DIGIMON_DATABASE[candidateId] ||
@@ -971,7 +1000,8 @@ function pickOutbreakBoss(stage: DigimonStage, seed: number): DigimonSpecies {
 
 export function buildVirusOutbreak(pet: PetState, now: number = Date.now()): VirusOutbreakState {
   const seed = now + (pet.battlesWon ?? 0) * 17 + (pet.trainingCount ?? 0) * 11;
-  const boss = pickOutbreakBoss(pet.stage, seed);
+  const previousBossId = pet.companionSystems?.virusOutbreak?.bossSpeciesId;
+  const boss = pickOutbreakBoss(pet.stage, seed, previousBossId);
   const isOmega = pet.stage === 'ultimate' || pet.stage === 'mega';
   const el = getSpeciesElementType(boss);
   return {

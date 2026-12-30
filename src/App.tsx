@@ -58,6 +58,7 @@ import {
 import {
   BATTLE_TECHNIQUE_CATALOG,
   calculateTrainingOutcome,
+  checkMoveEquipEligibility,
   getBaseBattleStatsForSpecies,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
@@ -185,6 +186,7 @@ import {
   evaluateCareNeeds,
   formatEarlyBedtimeLabel,
   getEffectivePetCurrentHp,
+  getEffectivePetCurrentMp,
   getHealAmountForTier,
   getRecoveryStockCount,
   getStageBedtimeHour,
@@ -387,6 +389,13 @@ import {
   saveLcdAmbienceEnabled,
   saveSeenUnlockedLcdIds,
 } from './utils/lcdAmbience';
+import {
+  type DigiviceModelId,
+  loadDigiviceModel,
+  loadDigiviceModelColors,
+  saveDigiviceModel,
+  saveDigiviceModelColor,
+} from './utils/digiviceModels';
 import { DigiviceExtrasModal } from './components/DigiviceExtrasModal';
 import { SoundTestModal } from './components/SoundTestModal';
 import { CrestFlashOverlay } from './components/CrestFlashOverlay';
@@ -496,6 +505,10 @@ export default function App() {
   const [dayNightPref, setDayNightPref] = useState<DayNightPreference>(() => loadDayNightPref());
   const [isNightMode, setIsNightMode] = useState<boolean>(() => resolveNightMode(loadDayNightPref()));
   const [bezelVariant, setBezelVariant] = useState<DigiviceBezelVariant>(() => loadDigiviceBezelVariant());
+  const [deviceModel, setDeviceModel] = useState<DigiviceModelId>(() => loadDigiviceModel());
+  const [deviceModelColors, setDeviceModelColors] = useState<
+    Partial<Record<Exclude<DigiviceModelId, 'brick'>, string>>
+  >(() => loadDigiviceModelColors());
   const [lcdAmbienceEnabled, setLcdAmbienceEnabled] = useState<boolean>(() => loadLcdAmbienceEnabled());
   const [newlyUnlockedLcd, setNewlyUnlockedLcd] = useState<LcdThemeSpec | null>(null);
   const [isExtrasOpen, setIsExtrasOpen] = useState<boolean>(false);
@@ -607,6 +620,8 @@ export default function App() {
               : Boolean(parsed.evolutionLocked),
           currentHp: typeof parsed.currentHp === 'number' ? Math.max(0, Math.round(parsed.currentHp)) : undefined,
           lastHpRegenAt: parsed.lastHpRegenAt || parsed.lastCareCheck || Date.now(),
+          currentMp: typeof parsed.currentMp === 'number' ? Math.max(0, Math.round(parsed.currentMp)) : undefined,
+          lastMpRegenAt: parsed.lastMpRegenAt || parsed.lastCareCheck || Date.now(),
           lifetimeBattlesWon: Math.max(parsed.lifetimeBattlesWon ?? 0, parsed.battlesWon ?? 0),
           battleHistory: Array.isArray(parsed.battleHistory) ? parsed.battleHistory.slice(0, 10) : [],
           currentWinStreak: typeof parsed.currentWinStreak === 'number' ? Math.max(0, parsed.currentWinStreak) : 0,
@@ -1354,6 +1369,7 @@ export default function App() {
       unlockedSpeciesIds: p.unlockedSpeciesIds,
       battleStats: p.battleStats,
       currentHp: p.currentHp,
+      currentMp: p.currentMp,
       learnedAttackIds: p.learnedAttackIds,
       equippedAttackIds: p.equippedAttackIds,
       currentWinStreak: p.currentWinStreak,
@@ -1737,10 +1753,12 @@ export default function App() {
     const runCareTick = () => {
       const now = Date.now();
       setPet((prev) => {
-        const effectiveMaxHp = getEffectiveBattleStats(
+        const effBattleStats = getEffectiveBattleStats(
           prev,
           DIGIMON_DATABASE[prev.currentSpeciesId]
-        ).maxHp;
+        );
+        const effectiveMaxHp = effBattleStats.maxHp;
+        const effectiveMaxMp = effBattleStats.maxMp;
         const { regenMult } = getRoomFurnitureSynergies(prev.placedFurniture);
         const modRegenMult = getHardwareModBonuses(prev).regenMult;
         const quirkRegenMult = getQuirkCombatAndCareBonuses(prev).regenMult;
@@ -1749,7 +1767,8 @@ export default function App() {
           prev,
           now,
           effectiveMaxHp,
-          regenMult * modRegenMult * quirkRegenMult * jukeboxRegenMult
+          regenMult * modRegenMult * quirkRegenMult * jukeboxRegenMult,
+          effectiveMaxMp
         );
         lastStepEventsRef.current = res.events;
         const weatherStep = advanceDynamicWeather(res.nextPet, now);
@@ -1758,6 +1777,7 @@ export default function App() {
           finalPet.hunger === prev.hunger &&
           finalPet.energy === prev.energy &&
           finalPet.currentHp === prev.currentHp &&
+          finalPet.currentMp === prev.currentMp &&
           finalPet.poopCount === prev.poopCount &&
           finalPet.happiness === prev.happiness &&
           finalPet.discipline === prev.discipline &&
@@ -3816,6 +3836,11 @@ export default function App() {
         typeof prev.currentHp === 'number'
           ? Math.min(outcome.nextStats.maxHp, prev.currentHp + maxHpGain)
           : prev.currentHp;
+      const maxMpGain = Math.max(0, outcome.nextStats.maxMp - prevBattle.maxMp);
+      const nextCurrentMp =
+        typeof prev.currentMp === 'number'
+          ? Math.min(outcome.nextStats.maxMp, prev.currentMp + maxMpGain)
+          : prev.currentMp;
 
       const biomeBonus = getActiveBiomeBonus(prev, prevSpecies);
       const streakRes = recordTrainingStreak();
@@ -3862,6 +3887,7 @@ export default function App() {
         digiBits: prev.digiBits + baseTrainBits + biomeTrainBonusBits + hotStreakBonusBits + pendulumBonusBits,
         battleStats: outcome.nextStats,
         currentHp: nextCurrentHp,
+        currentMp: nextCurrentMp,
         learnedAttackIds: nextLearned,
         equippedAttackIds: nextEquipped.slice(0, maxSlots),
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
@@ -3931,6 +3957,11 @@ export default function App() {
         typeof prev.currentHp === 'number'
           ? Math.min(nextStats.maxHp, prev.currentHp + maxHpGain)
           : prev.currentHp;
+      const maxMpGain = Math.max(0, nextStats.maxMp - prevBattle.maxMp);
+      const nextCurrentMp =
+        typeof prev.currentMp === 'number'
+          ? Math.min(nextStats.maxMp, prev.currentMp + maxMpGain)
+          : prev.currentMp;
       const pendPet: PetState = {
         ...prev,
         trainingCount: prev.trainingCount + 1,
@@ -3946,6 +3977,7 @@ export default function App() {
         digiBits: prev.digiBits + 12,
         battleStats: nextStats,
         currentHp: nextCurrentHp,
+        currentMp: nextCurrentMp,
         dailyBounties: advanceDailyBountyState(prev.dailyBounties, 'train_sessions', 1, now),
       };
       return advancePartnerWish(
@@ -4338,6 +4370,29 @@ export default function App() {
   };
 
   const handleToggleEquipAttack = (moveId: string) => {
+    const current = petRef.current;
+    const curSpecies = DIGIMON_DATABASE[current.currentSpeciesId];
+    const learnedNow = getLearnedTechniqueIds(current, curSpecies);
+    if (!learnedNow.includes(moveId)) return;
+
+    const currentEqNow = getEquippedBattleMoves(current, curSpecies).map((m) => m.id);
+    if (!currentEqNow.includes(moveId)) {
+      const targetMove = BATTLE_TECHNIQUE_CATALOG.find((m) => m.id === moveId);
+      if (targetMove) {
+        const elig = checkMoveEquipEligibility(targetMove, current, curSpecies);
+        if (!elig.canEquip) {
+          sound.playAlert();
+          showNotification(elig.reason || 'This technique cannot be equipped right now.');
+          return;
+        }
+      }
+      if (currentEqNow.length >= getMaxEquippedAttacksForPet(current)) {
+        sound.playAlert();
+        showNotification('All attack slots are full. Unequip one first.');
+        return;
+      }
+    }
+
     setPet((prev) => {
       const prevSpecies = DIGIMON_DATABASE[prev.currentSpeciesId];
       const learned = getLearnedTechniqueIds(prev, prevSpecies);
@@ -4350,6 +4405,10 @@ export default function App() {
           learnedAttackIds: learned,
           equippedAttackIds: currentEquipped.filter((id) => id !== moveId),
         };
+      }
+      const targetMove = BATTLE_TECHNIQUE_CATALOG.find((m) => m.id === moveId);
+      if (targetMove && !checkMoveEquipEligibility(targetMove, prev, prevSpecies).canEquip) {
+        return prev;
       }
       if (currentEquipped.length >= getMaxEquippedAttacksForPet(prev)) {
         return prev;
@@ -4429,11 +4488,17 @@ export default function App() {
 
     const inBattle = Boolean(opts?.inBattle);
     const speciesObj = DIGIMON_DATABASE[pet.currentSpeciesId];
-    const maxHp = getEffectiveBattleStats(pet, speciesObj).maxHp;
+    const effStats = getEffectiveBattleStats(pet, speciesObj);
+    const maxHp = effStats.maxHp;
+    const maxMp = effStats.maxMp;
     const curHp = getEffectivePetCurrentHp(pet, maxHp);
-    if (!inBattle && curHp >= maxHp && !(spec.curesSickness && pet.isSick)) {
+    const curMp = getEffectivePetCurrentMp(pet, maxMp);
+    const canRestoreMp = spec.mpPercent > 0 && curMp < maxMp;
+    if (!inBattle && curHp >= maxHp && !canRestoreMp && !(spec.curesSickness && pet.isSick)) {
       sound.playButton();
-      showNotification('Partner HP is already at 100%!');
+      showNotification(
+        spec.mpPercent > 0 ? 'Partner HP & MP are already at 100%!' : 'Partner HP is already at 100%!'
+      );
       return false;
     }
 
@@ -4450,12 +4515,19 @@ export default function App() {
 
     setPet((prev) => {
       const prevSpecies = DIGIMON_DATABASE[prev.currentSpeciesId];
-      const prevMaxHp = getEffectiveBattleStats(prev, prevSpecies).maxHp;
+      const prevEff = getEffectiveBattleStats(prev, prevSpecies);
+      const prevMaxHp = prevEff.maxHp;
+      const prevMaxMp = prevEff.maxMp;
       const prevCurHp = getEffectivePetCurrentHp(prev, prevMaxHp);
+      const prevCurMp = getEffectivePetCurrentMp(prev, prevMaxMp);
       const nextStock = Math.max(0, getRecoveryStockCount(prev, tier) - 1);
       const nextHp = inBattle
         ? prev.currentHp
         : Math.min(prevMaxHp, prevCurHp + getHealAmountForTier(tier, prevMaxHp));
+      const nextMp =
+        inBattle || spec.mpPercent <= 0
+          ? prev.currentMp
+          : Math.min(prevMaxMp, prevCurMp + Math.max(1, Math.round(prevMaxMp * spec.mpPercent)));
 
       const baseProfile = spec.curesSickness
         ? clearVitaminHistoryProfile(prev.tamerProfile)
@@ -4474,6 +4546,8 @@ export default function App() {
         [spec.stockField]: nextStock,
         currentHp: nextHp,
         lastHpRegenAt: inBattle ? prev.lastHpRegenAt : now,
+        currentMp: nextMp,
+        lastMpRegenAt: inBattle || spec.mpPercent <= 0 ? prev.lastMpRegenAt : now,
         isSick: spec.curesSickness ? false : prev.isSick,
         sickSince: spec.curesSickness ? undefined : prev.sickSince,
         neglectTicks: spec.curesSickness ? 0 : prev.neglectTicks,
@@ -4486,8 +4560,13 @@ export default function App() {
     });
 
     if (!inBattle) {
+      const mpGain =
+        spec.mpPercent > 0
+          ? Math.max(0, Math.min(maxMp, curMp + Math.max(1, Math.round(maxMp * spec.mpPercent))) - curMp)
+          : 0;
+      const mpTag = mpGain > 0 ? ` & +${mpGain} MP` : '';
       showNotification(
-        `Used ${spec.name}! Restored +${actualGain} HP (${healedHp}/${maxHp})${spec.curesSickness && pet.isSick ? ' & cured sickness!' : '.'}`
+        `Used ${spec.name}! Restored +${actualGain} HP (${healedHp}/${maxHp})${mpTag}${spec.curesSickness && pet.isSick ? ' & cured sickness!' : '.'}`
       );
     }
     return true;
@@ -4499,7 +4578,8 @@ export default function App() {
     dpReward: number,
     opponentInfo?: { name: string; speciesId?: string },
     remainingHp?: number,
-    statYield?: Partial<BattleStats>
+    statYield?: Partial<BattleStats>,
+    remainingMp?: number
   ) => {
     const prevRank = computeTamerRankProgress(pet).rank;
     const nextLifetimeWins = won ? getLifetimeBattlesWon(pet) + 1 : getLifetimeBattlesWon(pet);
@@ -4620,6 +4700,12 @@ export default function App() {
         battleStats: nextBattleStats,
         currentHp: healedFinalHp,
         lastHpRegenAt: now,
+        ...(typeof remainingMp === 'number'
+          ? {
+              currentMp: Math.max(0, Math.min(baseBattle.maxMp, Math.round(remainingMp))),
+              lastMpRegenAt: now,
+            }
+          : {}),
         battleHistory: [newEntry, ...(prev.battleHistory || [])].slice(0, 10),
         currentWinStreak: nextStreak,
         rivalRecords: nextRivalRecords,
@@ -6052,10 +6138,17 @@ export default function App() {
     );
     const scrollDrops = (result.skillScrollIds || []).filter((id) => Boolean(SKILL_SCROLL_MAP[id]));
 
+    const spireEffMaxMp = getEffectiveBattleStats(current, DIGIMON_DATABASE[current.currentSpeciesId]).maxMp;
     let nextPet: PetState = {
       ...current,
       digiBits: current.digiBits + result.bitsEarned,
       battleExp: (current.battleExp ?? 0) + scaledSpireExp,
+      ...(typeof result.remainingMp === 'number'
+        ? {
+            currentMp: Math.max(0, Math.min(spireEffMaxMp, Math.round(result.remainingMp))),
+            lastMpRegenAt: now,
+          }
+        : {}),
       battlesTotal: current.battlesTotal + spireBattles,
       battlesWon: current.battlesWon + spireWins,
       lifetimeBattlesWon: Math.max(current.lifetimeBattlesWon ?? current.battlesWon, current.battlesWon) + spireWins,
@@ -6195,6 +6288,15 @@ export default function App() {
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         currentHp: nextHp,
         lastHpRegenAt: now,
+        ...(typeof result.remainingMp === 'number'
+          ? {
+              currentMp: Math.max(
+                0,
+                Math.min(getEffectiveBattleStats(prev, sp).maxMp, Math.round(result.remainingMp))
+              ),
+              lastMpRegenAt: now,
+            }
+          : {}),
         battlesTotal: prev.battlesTotal + gpBattles,
         battlesWon: prev.battlesWon + gpWins,
         lifetimeBattlesWon:
@@ -6310,6 +6412,15 @@ export default function App() {
         lastEnergyRegenAt: prev.energy >= 100 ? now : (prev.lastEnergyRegenAt ?? now),
         currentHp: nextHp,
         lastHpRegenAt: now,
+        ...(typeof result.remainingMp === 'number'
+          ? {
+              currentMp: Math.max(
+                0,
+                Math.min(getEffectiveBattleStats(prev, sp).maxMp, Math.round(result.remainingMp))
+              ),
+              lastMpRegenAt: now,
+            }
+          : {}),
         battlesTotal: prev.battlesTotal + trialBattles,
         battlesWon: prev.battlesWon + result.wavesCleared,
         lifetimeBattlesWon:
@@ -6391,6 +6502,18 @@ export default function App() {
 
   const handleUseSkillScroll = (scrollId: string) => {
     const current = petRef.current;
+    const curSpecies = DIGIMON_DATABASE[current.currentSpeciesId];
+    const spec = SKILL_SCROLL_MAP[scrollId];
+    if (spec) {
+      const eff = getEffectiveBattleStats(current, curSpecies);
+      if (eff.brains < spec.requiredBrains || eff.offense < spec.requiredOffense) {
+        sound.playAlert();
+        showNotification(
+          `${spec.moveName} requires ${spec.requiredBrains} Brains & ${spec.requiredOffense} Offense (have ${eff.brains} BRN / ${eff.offense} ATK).`
+        );
+        return;
+      }
+    }
     const maxSlots = getMaxEquippedAttacksForPet(current);
     const res = useSkillScrollOnPet(current, scrollId, maxSlots);
     if (!res) {
@@ -6761,6 +6884,21 @@ export default function App() {
     setBezelVariant(variant);
     saveDigiviceBezelVariant(variant);
     sound.playHappy();
+  };
+
+  const handleSelectDeviceModel = (model: DigiviceModelId) => {
+    setDeviceModel(model);
+    saveDigiviceModel(model);
+    sound.playHappy();
+  };
+
+  const handleSelectDeviceModelColor = (
+    model: Exclude<DigiviceModelId, 'brick'>,
+    colorId: string
+  ) => {
+    saveDigiviceModelColor(model, colorId);
+    setDeviceModelColors((prev) => ({ ...prev, [model]: colorId }));
+    sound.playButton();
   };
 
   const handleToggleLcdAmbience = () => {
@@ -7335,6 +7473,8 @@ export default function App() {
         lastPoopAt: now,
         lastHpRegenAt: now,
         currentHp: undefined,
+        lastMpRegenAt: now,
+        currentMp: undefined,
         careCallStartedAt: undefined,
         sleepCallStartedAt: undefined,
         battleStats: undefined,
@@ -7433,10 +7573,12 @@ export default function App() {
       lastPoopAt: now,
       lastEnergyRegenAt: now,
       lastHpRegenAt: now,
+      lastMpRegenAt: now,
       careCallStartedAt: undefined,
       sleepCallStartedAt: undefined,
       battleStats: baseStats,
       currentHp: baseStats.maxHp,
+      currentMp: baseStats.maxMp,
       learnedAttackIds: learnedIds,
       equippedAttackIds: equippedIds,
       unlockedSpeciesIds: baseSource.unlockedSpeciesIds || loadUnlockedSpeciesIds(),
@@ -7879,13 +8021,18 @@ export default function App() {
         
         {/* Mobile Vitals Dashboard Bar (anchored at top so banners never shift the Digivice) */}
         {(() => {
-          const effectiveMaxHp = getEffectiveBattleStats(pet, currentSpecies).maxHp;
+          const effectiveBattle = getEffectiveBattleStats(pet, currentSpecies);
+          const effectiveMaxHp = effectiveBattle.maxHp;
+          const effectiveMaxMp = effectiveBattle.maxMp;
           const currentBattleHp = getEffectivePetCurrentHp(pet, effectiveMaxHp);
+          const currentBattleMp = getEffectivePetCurrentMp(pet, effectiveMaxMp);
           const hpPct = effectiveMaxHp > 0 ? Math.min(100, Math.round((currentBattleHp / effectiveMaxHp) * 100)) : 100;
+          const mpPct = effectiveMaxMp > 0 ? Math.min(100, Math.round((currentBattleMp / effectiveMaxMp) * 100)) : 100;
           const isDamaged = currentBattleHp < effectiveMaxHp;
+          const isMpLow = currentBattleMp < effectiveMaxMp;
           return (
             <div className="w-full px-2.5 sm:px-4 grid grid-cols-5 gap-1.5 mb-2.5 text-[9px] font-pixel">
-              {/* Battle HP */}
+              {/* Battle HP + MP */}
               <button
                 type="button"
                 onClick={() => {
@@ -7893,20 +8040,26 @@ export default function App() {
                   setInventoryInitialTab('items');
                   setIsInventoryOpen(true);
                 }}
-                title={`Battle HP: ${currentBattleHp}/${effectiveMaxHp}${isDamaged ? ' (Regenerating outside battle — tap for Recovery Disks)' : ''}`}
+                title={`HP: ${currentBattleHp}/${effectiveMaxHp} · MP: ${currentBattleMp}/${effectiveMaxMp}${isDamaged || isMpLow ? ' (Regenerates outside battle — tap for Recovery Disks)' : ''}`}
                 className="bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 rounded-xl p-1.5 flex flex-col items-center cursor-pointer transition-colors"
               >
                 <div className={`flex items-center gap-0.5 tabular-nums ${hpPct <= 25 ? 'text-rose-300' : hpPct <= 55 ? 'text-amber-300' : 'text-emerald-300'}`}>
                   <span>❤️</span>
                   <span className="truncate">{currentBattleHp}</span>
-                  {isDamaged && <span className="text-[7px] text-emerald-400">+</span>}
+                  {(isDamaged || isMpLow) && <span className="text-[7px] text-cyan-400">+</span>}
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
+                <div className="w-full bg-slate-800 rounded-full h-1 mt-0.5 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
                       hpPct <= 25 ? 'bg-rose-400' : hpPct <= 55 ? 'bg-amber-400' : 'bg-emerald-400'
                     }`}
                     style={{ width: `${hpPct}%` }}
+                  />
+                </div>
+                <div className="w-full bg-slate-800 rounded-full h-0.5 mt-0.5 overflow-hidden" title={`MP ${currentBattleMp}/${effectiveMaxMp}`}>
+                  <div
+                    className="h-full rounded-full bg-cyan-400 transition-all"
+                    style={{ width: `${mpPct}%` }}
                   />
                 </div>
               </button>
@@ -8119,6 +8272,7 @@ export default function App() {
           isNightTime={isNightMode}
           isFloatingActive={isFloatOverlayActive || isWebFloatActive || holdFloatHiddenForBattle}
           isTrainingOpen={isTrainingOpen}
+          isMenuOpen={openScreenIds.length > 0}
           holdHidden={holdFloatLaunchHidden}
           exitAction={hudExitAction}
           onExitActionComplete={handleHudExitComplete}
@@ -8131,6 +8285,10 @@ export default function App() {
           onSelectShellTheme={handleSelectShellTheme}
           onSelectLcdTheme={handleSelectLcdTheme}
           bezelVariant={bezelVariant}
+          deviceModel={deviceModel}
+          deviceModelColors={deviceModelColors}
+          onSelectDeviceModel={handleSelectDeviceModel}
+          onSelectDeviceModelColor={handleSelectDeviceModelColor}
           dayNightPref={dayNightPref}
           onOpenCustomization={() => setIsSettingsOpen(true)}
           onOpenExtras={() => setIsExtrasOpen(true)}
@@ -9573,6 +9731,8 @@ export default function App() {
                 stage: parsed.stage === 'egg' ? 'egg' : (resolvedSpecies?.stage || parsed.stage),
                 currentHp: typeof parsed.currentHp === 'number' ? Math.max(0, Math.round(parsed.currentHp)) : undefined,
                 lastHpRegenAt: parsed.lastHpRegenAt || parsed.lastCareCheck || Date.now(),
+                currentMp: typeof parsed.currentMp === 'number' ? Math.max(0, Math.round(parsed.currentMp)) : undefined,
+                lastMpRegenAt: parsed.lastMpRegenAt || parsed.lastCareCheck || Date.now(),
                 lifetimeBattlesWon: Math.max(parsed.lifetimeBattlesWon ?? 0, parsed.battlesWon ?? 0),
                 battleHistory: Array.isArray(parsed.battleHistory) ? parsed.battleHistory.slice(0, 10) : [],
                 currentWinStreak: typeof parsed.currentWinStreak === 'number' ? Math.max(0, parsed.currentWinStreak) : 0,
@@ -9635,6 +9795,10 @@ export default function App() {
         onSelectLcdTheme={handleSelectLcdTheme}
         bezelVariant={bezelVariant}
         onSelectBezelVariant={handleSelectBezelVariant}
+        deviceModel={deviceModel}
+        deviceModelColors={deviceModelColors}
+        onSelectDeviceModel={handleSelectDeviceModel}
+        onSelectDeviceModelColor={handleSelectDeviceModelColor}
         lcdAmbienceEnabled={lcdAmbienceEnabled}
         onToggleLcdAmbience={handleToggleLcdAmbience}
         onSelectAura={handleSelectAura}

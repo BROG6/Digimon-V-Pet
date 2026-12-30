@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useModalBack } from './ModalBackContext';
 import { motion } from 'motion/react';
-import { DigimonSpecies, PetState, TrainingStatKey } from '../types/digimon';
+import { DigimonSpecies, DigimonStage, PetState, TrainingStatKey } from '../types/digimon';
 import {
   ATTACK_ELEMENT_META,
   GYM_STATIONS,
@@ -9,11 +9,15 @@ import {
   MAX_PENDULUM_SHAKES,
   PENDULUM_DURATION_MS,
   PendulumTrainingOutcome,
+  STAGE_ORDER_INDEX,
   TACTICAL_EFFECT_META,
   calculatePendulumTrainingOutcome,
+  checkMoveEquipEligibility,
+  formatMoveStageLabel,
   getEffectiveBattleStats,
   getEquippedBattleMoves,
   getLearnedTechniqueIds,
+  getScaledMoveMpCost,
   getStationPreferenceMultiplier,
   getTechniquePoolForLine,
 } from '../data/battleTechniques';
@@ -42,6 +46,7 @@ import {
 import { sound, triggerHaptic } from '../utils/audio';
 import { formatWeatherBonusTag, getRoomWeatherSpec, normalizeRoomWeather } from '../utils/roomWeather';
 import {
+  SKILL_SCROLL_BY_MOVE_ID,
   SKILL_SCROLL_MAP,
   applyMasteryToMove,
   getMoveMasteryInfo,
@@ -1324,164 +1329,346 @@ export const TrainingArena: React.FC<TrainingArenaProps> = ({
 
         {/* VIEW 2: LEARNABLE EVOLUTION-LINE ATTACK LOADOUT & SKILL SCROLLS */}
         {activeTab === 'moves' && (() => {
+          const currentStage: DigimonStage = species?.stage || pet.stage || 'rookie';
+          const currentStageRank = STAGE_ORDER_INDEX[currentStage] ?? 3;
+          const canEquipMore = equippedMoves.length < maxEquippedAttacks;
           const ownedScrolls = getOwnedSkillScrollCounts(pet);
-          const scrollEntries = Object.entries(ownedScrolls).filter(([, qty]) => qty > 0);
+          const unlearnedScrollEntries = Object.entries(ownedScrolls).filter(([scrollId, qty]) => {
+            const spec = SKILL_SCROLL_MAP[scrollId];
+            return qty > 0 && Boolean(spec) && !learnedIds.includes(spec.moveId);
+          });
+
+          const equippedTechItems = equippedMoves
+            .map((eq) => linePool.find((m) => m.id === eq.id) || null)
+            .filter((m): m is typeof linePool[number] => Boolean(m));
+
+          const nonScrollUnequipped = linePool.filter(
+            (tech) => !equippedIds.has(tech.id) && !SKILL_SCROLL_BY_MOVE_ID[tech.id]
+          );
+          const learnedScrollMoves = linePool.filter(
+            (tech) =>
+              !equippedIds.has(tech.id) &&
+              Boolean(SKILL_SCROLL_BY_MOVE_ID[tech.id]) &&
+              learnedIds.includes(tech.id)
+          );
+
+          const stageOrderDesc: DigimonStage[] = [
+            'mega',
+            'ultimate',
+            'champion',
+            'rookie',
+            'in-training',
+            'fresh',
+          ];
+
+          const stageSections: Array<{
+            stage: DigimonStage;
+            isCurrent: boolean;
+            moves: typeof linePool;
+            unlockedCount: number;
+          }> = [];
+
+          const currentStageMoves = nonScrollUnequipped.filter((m) => m.minStage === currentStage);
+          stageSections.push({
+            stage: currentStage,
+            isCurrent: true,
+            moves: currentStageMoves,
+            unlockedCount: currentStageMoves.filter((m) => learnedIds.includes(m.id)).length,
+          });
+
+          for (const stg of stageOrderDesc) {
+            if (stg === currentStage) continue;
+            const stageMoves = nonScrollUnequipped.filter((m) => m.minStage === stg);
+            const unlockedInStage = stageMoves.filter((m) => learnedIds.includes(m.id));
+            if (unlockedInStage.length > 0) {
+              stageSections.push({
+                stage: stg,
+                isCurrent: false,
+                moves: unlockedInStage,
+                unlockedCount: unlockedInStage.length,
+              });
+            }
+          }
+
+          const renderTechCard = (tech: typeof linePool[number], isEquippedCard: boolean) => {
+            const isLearned = learnedIds.includes(tech.id);
+            const isEquipped = isEquippedCard || equippedIds.has(tech.id);
+            const elMeta = ATTACK_ELEMENT_META[tech.element];
+            const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
+            const elig = checkMoveEquipEligibility(tech, pet, species);
+            const stageLabel = formatMoveStageLabel(tech.minStage);
+            const uses = getMoveUsageCount(pet, tech.id);
+            const masteryInfo = getMoveMasteryInfo(uses);
+            const scaledMove = applyMasteryToMove(tech, uses);
+            const scaledMpCost = getScaledMoveMpCost(scaledMove, stats.maxMp);
+            const isScrollMove = Boolean(SKILL_SCROLL_BY_MOVE_ID[tech.id]);
+            const scrollSpec = SKILL_SCROLL_BY_MOVE_ID[tech.id];
+            const buttonDisabled = !isEquipped && (!canEquipMore || !elig.canEquip);
+
+            return (
+              <div
+                key={`${isEquippedCard ? 'eq-' : ''}${tech.id}`}
+                className={`p-2.5 sm:p-3 rounded-2xl border flex items-center justify-between gap-2.5 ${
+                  isEquipped
+                    ? 'bg-amber-950/35 border-amber-400/60'
+                    : isLearned && elig.canEquip
+                    ? 'bg-slate-950/80 border-slate-700/80'
+                    : 'bg-slate-950/45 border-slate-800/75 opacity-80'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  {!isLearned ? (
+                    <>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-chakra font-bold text-slate-300 text-sm tracking-wide">
+                          ??? Mystery Technique
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-pixel text-violet-300">
+                          {stageLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                        Study at the Blackboard to unlock this hidden {species?.name || 'Digimon'} technique.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-chakra font-bold text-white text-sm">
+                          {tech.name}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold tabular-nums ${masteryInfo.badgeClass}`}>
+                          {masteryInfo.label}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold ${elMeta.badgeClass}`}>
+                          {elMeta.shortLabel}
+                        </span>
+                        {tacticMeta && (
+                          <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold ${tacticMeta.badgeClass}`}>
+                            {tacticMeta.shortLabel}
+                          </span>
+                        )}
+                        {isEquippedCard && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[10px] font-chakra font-bold text-slate-200">
+                            {isScrollMove ? 'SCROLL' : stageLabel}
+                          </span>
+                        )}
+                        {scrollSpec && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold tabular-nums ${
+                              elig.canEquip
+                                ? 'bg-emerald-950/50 border-emerald-500/45 text-emerald-300'
+                                : 'bg-rose-950/50 border-rose-500/45 text-rose-300'
+                            }`}
+                          >
+                            Req {scrollSpec.requiredBrains} BRN / {scrollSpec.requiredOffense} ATK
+                          </span>
+                        )}
+                        <span className="text-[11px] font-chakra font-semibold text-slate-300 tabular-nums">
+                          PWR {scaledMove.power} · {scaledMpCost} MP
+                          {masteryInfo.nextThreshold ? ` (${uses}/${masteryInfo.nextThreshold} hits)` : ''}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 mt-0.5 leading-snug">
+                        {tech.description}
+                        {!isEquipped && !elig.canEquip && elig.reason && (
+                          <span className="text-rose-300/95 font-semibold"> · {elig.reason}</span>
+                        )}
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                <div className="shrink-0">
+                  {!isLearned ? (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 text-xs font-chakra text-violet-300/80 whitespace-nowrap">
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>??? Brains</span>
+                    </div>
+                  ) : onToggleEquipAttack ? (
+                    <button
+                      type="button"
+                      disabled={buttonDisabled}
+                      onClick={() => {
+                        sound.playButton();
+                        onToggleEquipAttack(tech.id);
+                      }}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-xl font-chakra font-bold text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                        isEquipped
+                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                          : !elig.canEquip
+                          ? 'bg-rose-950/45 text-rose-300/85 border border-rose-500/35 cursor-not-allowed'
+                          : canEquipMore
+                          ? 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-600'
+                          : 'bg-slate-800/60 text-slate-500 border border-slate-800 cursor-not-allowed'
+                      }`}
+                    >
+                      {isEquipped ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : !elig.canEquip ? (
+                        <Lock className="w-3 h-3" />
+                      ) : null}
+                      <span>
+                        {isEquipped
+                          ? 'Unequip'
+                          : !elig.canEquip
+                          ? elig.shortReason || 'Locked'
+                          : canEquipMore
+                          ? 'Equip'
+                          : 'Full'}
+                      </span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          };
+
+          const hasScrollSection = unlearnedScrollEntries.length > 0 || learnedScrollMoves.length > 0;
+
           return (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs font-chakra text-slate-300 px-1 gap-2">
               <span>
-                Train <strong className="text-violet-300">Blackboard (Brains)</strong> to discover hidden moves! Landing hits ranks moves up to <strong className="text-amber-300">Lv.3 MAX</strong>.
+                Train <strong className="text-violet-300">Blackboard</strong> to unlock moves · Scrolls need Mega-tier <strong className="text-amber-300">BRN &amp; ATK</strong>.
               </span>
               <span className="font-bold text-amber-300 tabular-nums shrink-0">
-                Equipped {equippedMoves.length}/{maxEquippedAttacks}
+                {equippedMoves.length}/{maxEquippedAttacks}
               </span>
             </div>
 
-            {scrollEntries.length > 0 && (
-              <div className="p-2.5 rounded-2xl bg-amber-950/35 border border-amber-500/45 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-chakra font-bold text-amber-300">
-                  <ScrollText className="w-4 h-4 shrink-0" />
-                  <span>Skill Scrolls Ready to Read</span>
+            <div className="space-y-3 max-h-[54vh] overflow-y-auto pr-1">
+              {/* 1. Currently Equipped */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-1 pb-1 border-b border-amber-500/35">
+                  <span className="text-[11px] font-chakra font-bold uppercase tracking-wider text-amber-300">
+                    Currently Equipped ({equippedTechItems.length}/{maxEquippedAttacks})
+                  </span>
+                  <span className="text-[10px] font-chakra text-slate-400">Active in battle</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {scrollEntries.map(([scrollId, qty]) => {
-                    const spec = SKILL_SCROLL_MAP[scrollId];
-                    if (!spec) return null;
-                    const alreadyKnown = learnedIds.includes(spec.moveId);
-                    return (
-                      <div
-                        key={scrollId}
-                        className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-2 text-xs font-chakra"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold text-white truncate">
-                            {spec.name} <span className="text-amber-300 tabular-nums">x{qty}</span>
-                          </div>
-                          <div className="text-[11px] text-slate-400 truncate">{spec.description}</div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={alreadyKnown || !onUseSkillScroll}
-                          onClick={() => {
-                            sound.playVictory();
-                            onUseSkillScroll?.(scrollId);
-                          }}
-                          className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs shrink-0 cursor-pointer"
-                        >
-                          {alreadyKnown ? 'Known' : 'Learn'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                {equippedTechItems.length === 0 ? (
+                  <div className="px-3 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-xs font-chakra text-slate-400">
+                    No attacks equipped yet. Choose from your unlocked techniques below.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {equippedTechItems.map((tech) => renderTechCard(tech, true))}
+                  </div>
+                )}
               </div>
-            )}
 
-            <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
-              {linePool.map((tech) => {
-                const isLearned = learnedIds.includes(tech.id);
-                const isEquipped = equippedIds.has(tech.id);
-                const elMeta = ATTACK_ELEMENT_META[tech.element];
-                const tacticMeta = tech.tacticalEffect ? TACTICAL_EFFECT_META[tech.tacticalEffect] : null;
-                const canEquipMore = equippedMoves.length < maxEquippedAttacks;
-                const isRetained = isLearned && tech.brainsThreshold > 0 && tech.minStage !== pet.stage;
-                const stageLabel = tech.minStage === 'in-training' ? 'IN-TRAINING' : tech.minStage.toUpperCase();
-                const uses = getMoveUsageCount(pet, tech.id);
-                const masteryInfo = getMoveMasteryInfo(uses);
-                const scaledMove = applyMasteryToMove(tech, uses);
-
+              {/* 2. Current Stage first, then other stages with unlocked attacks */}
+              {stageSections.map((section) => {
+                const label = formatMoveStageLabel(section.stage);
+                const isHigherStage = (STAGE_ORDER_INDEX[section.stage] ?? 1) > currentStageRank;
+                if (section.moves.length === 0 && !section.isCurrent) return null;
                 return (
-                  <div
-                    key={tech.id}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
-                      isEquipped
-                        ? 'bg-amber-950/35 border-amber-400/60'
-                        : isLearned
-                        ? 'bg-slate-950/80 border-slate-700/80'
-                        : 'bg-slate-950/45 border-slate-800/70 opacity-75'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      {!isLearned ? (
-                        <>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-chakra font-bold text-slate-300 text-sm tracking-wide">
-                              ??? Mystery Technique
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-pixel text-violet-300">
-                              {stageLabel}
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                            Study at the Blackboard to unlock this hidden {species?.name || 'Digimon'} technique.
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-chakra font-bold text-white text-sm">
-                              {tech.name}
-                            </span>
-                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold tabular-nums ${masteryInfo.badgeClass}`}>
-                              {masteryInfo.label}
-                            </span>
-                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold ${elMeta.badgeClass}`}>
-                              {elMeta.shortLabel}
-                            </span>
-                            {tacticMeta && (
-                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-chakra font-bold ${tacticMeta.badgeClass}`}>
-                                {tacticMeta.shortLabel}
-                              </span>
-                            )}
-                            {isRetained && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[10px] font-chakra text-slate-300">
-                                {stageLabel} · Retained
-                              </span>
-                            )}
-                            <span className="text-[11px] font-chakra font-semibold text-slate-300 tabular-nums">
-                              PWR {scaledMove.power} · {scaledMove.mpCost} MP
-                              {masteryInfo.nextThreshold ? ` (${uses}/${masteryInfo.nextThreshold} hits)` : ''}
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-400 mt-0.5 leading-snug">
-                            {tech.description}
-                            {elMeta.beatsLabel !== 'None (Balanced)' && (
-                              <span className="text-emerald-300/90"> (1.5x vs {elMeta.beatsLabel})</span>
-                            )}
-                          </p>
-                        </>
-                      )}
+                  <div key={section.stage} className="space-y-1.5">
+                    <div
+                      className={`flex items-center justify-between px-1 pb-1 border-b ${
+                        section.isCurrent
+                          ? 'border-cyan-500/45'
+                          : isHigherStage
+                          ? 'border-rose-500/35'
+                          : 'border-slate-700/80'
+                      }`}
+                    >
+                      <span
+                        className={`text-[11px] font-chakra font-bold uppercase tracking-wider ${
+                          section.isCurrent
+                            ? 'text-cyan-300'
+                            : isHigherStage
+                            ? 'text-rose-300'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        {label} {section.isCurrent ? '· Current Stage' : isHigherStage ? '· Higher Stage' : ''}
+                      </span>
+                      <span className="text-[10px] font-chakra text-slate-400 tabular-nums">
+                        {section.isCurrent && section.moves.length === 0
+                          ? 'All equipped'
+                          : `${section.unlockedCount} unequipped`}
+                      </span>
                     </div>
-
-                    <div className="shrink-0">
-                      {!isLearned ? (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 text-xs font-chakra text-violet-300/80 whitespace-nowrap">
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>??? Brains</span>
-                        </div>
-                      ) : onToggleEquipAttack ? (
-                        <button
-                          disabled={!isEquipped && !canEquipMore}
-                          onClick={() => {
-                            sound.playButton();
-                            onToggleEquipAttack(tech.id);
-                          }}
-                          className={`min-h-[40px] px-3.5 py-1.5 rounded-xl font-chakra font-bold text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
-                            isEquipped
-                              ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                              : canEquipMore
-                              ? 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-600'
-                              : 'bg-slate-800/60 text-slate-500 border border-slate-800 cursor-not-allowed'
-                          }`}
-                        >
-                          {isEquipped && <Check className="w-3.5 h-3.5" />}
-                          <span>{isEquipped ? 'Equipped' : canEquipMore ? 'Equip' : 'Slots Full'}</span>
-                        </button>
-                      ) : null}
-                    </div>
+                    {section.moves.length === 0 ? (
+                      <div className="px-3 py-2 rounded-xl bg-slate-950/45 border border-slate-800/70 text-xs font-chakra text-slate-400">
+                        All {label} attacks are currently equipped.
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {section.moves.map((tech) => renderTechCard(tech, false))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
+
+              {/* 3. Separate Skill Scrolls header */}
+              {hasScrollSection && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between px-1 pb-1 border-b border-fuchsia-500/40">
+                    <span className="flex items-center gap-1.5 text-[11px] font-chakra font-bold uppercase tracking-wider text-fuchsia-300">
+                      <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                      <span>Skill Scrolls</span>
+                    </span>
+                    <span className="text-[10px] font-chakra text-slate-400 tabular-nums">
+                      You: {stats.brains} BRN / {stats.offense} ATK
+                    </span>
+                  </div>
+
+                  {unlearnedScrollEntries.length > 0 && (
+                    <div className="space-y-1.5">
+                      {unlearnedScrollEntries.map(([scrollId, qty]) => {
+                        const spec = SKILL_SCROLL_MAP[scrollId];
+                        if (!spec) return null;
+                        const meetsStats =
+                          stats.brains >= spec.requiredBrains && stats.offense >= spec.requiredOffense;
+                        return (
+                          <div
+                            key={scrollId}
+                            className="p-2.5 rounded-2xl bg-amber-950/25 border border-amber-500/40 flex items-center justify-between gap-2.5 text-xs font-chakra"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-white">
+                                  {spec.name} <span className="text-amber-300 tabular-nums">x{qty}</span>
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-bold tabular-nums ${
+                                    meetsStats
+                                      ? 'bg-emerald-950/50 border-emerald-500/45 text-emerald-300'
+                                      : 'bg-rose-950/50 border-rose-500/45 text-rose-300'
+                                  }`}
+                                >
+                                  Req {spec.requiredBrains} BRN / {spec.requiredOffense} ATK
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-300 mt-0.5">{spec.description}</div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!meetsStats || !onUseSkillScroll}
+                              onClick={() => {
+                                sound.playVictory();
+                                onUseSkillScroll?.(scrollId);
+                              }}
+                              className="min-h-[36px] px-3 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-rose-950/50 disabled:text-rose-300/80 disabled:border disabled:border-rose-500/35 text-slate-950 font-bold text-xs shrink-0 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+                            >
+                              {meetsStats ? 'Learn' : 'Locked'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {learnedScrollMoves.length > 0 && (
+                    <div className="space-y-1.5">
+                      {learnedScrollMoves.map((tech) => renderTechCard(tech, false))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           );

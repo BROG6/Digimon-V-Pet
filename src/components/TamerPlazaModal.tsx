@@ -68,6 +68,7 @@ import { BattleAttackVfx, ActiveBattleVfx } from './BattleAttackVfx';
 import { BattleTimingBar, BattleTimingEvent, BattleTimingMode } from './BattleTimingRing';
 import { DigimonSprite } from './DigimonSprite';
 import { PixelCloud, PixelFurnitureSprite, PixelMoon, PixelSun } from './PixelFurnitureIcons';
+import { getRoomHdBackground } from '../utils/roomBackgrounds';
 import { sound, triggerHaptic } from '../utils/audio';
 
 export interface GhostSparWinInfo {
@@ -1122,21 +1123,34 @@ export const TamerPlazaModal: React.FC<TamerPlazaModalProps> = ({
               </div>
 
               {/* Room Diorama */}
-              <div className="relative h-64 sm:h-72 rounded-2xl overflow-hidden border border-slate-700 shadow-inner">
+              <div className="relative h-64 sm:h-72 rounded-2xl overflow-hidden border border-slate-700 shadow-inner bg-slate-950">
                 <div className={`absolute inset-x-0 top-0 h-[62%] bg-gradient-to-b ${visitedTheme.skyColor}`} />
                 <div className={`absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-b ${visitedTheme.floorColor}`} />
-
-                {/* Sky Weather Accents */}
-                <div className="absolute top-3 left-4 opacity-90 pointer-events-none">
-                  {visitedSnapshot.roomTheme === 'starlit-island' ? (
-                    <PixelMoon className="w-9 h-9" />
-                  ) : (
-                    <PixelSun className="w-11 h-11" />
-                  )}
-                </div>
-                <div className="absolute top-5 right-8 opacity-80 pointer-events-none">
-                  <PixelCloud className="w-14 h-5" />
-                </div>
+                {getRoomHdBackground(visitedTheme.id) ? (
+                  <>
+                    <img
+                      src={getRoomHdBackground(visitedTheme.id)}
+                      alt={visitedTheme.name}
+                      draggable={false}
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover object-bottom pointer-events-none"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-black/15 pointer-events-none" />
+                  </>
+                ) : (
+                  <>
+                    <div className="absolute top-3 left-4 opacity-90 pointer-events-none">
+                      {visitedSnapshot.roomTheme === 'starlit-island' ? (
+                        <PixelMoon className="w-9 h-9" />
+                      ) : (
+                        <PixelSun className="w-11 h-11" />
+                      )}
+                    </div>
+                    <div className="absolute top-5 right-8 opacity-80 pointer-events-none">
+                      <PixelCloud className="w-14 h-5" />
+                    </div>
+                  </>
+                )}
 
                 {/* Host Badge */}
                 <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-xl bg-slate-950/75 border border-white/15 text-center backdrop-blur-sm z-20">

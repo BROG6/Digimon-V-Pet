@@ -1531,19 +1531,21 @@ export const FloatingOverlay: React.FC<FloatingOverlayProps> = ({
           const pDef = Math.round(playerEffective.defense * combatBonuses.defMult);
           const pSpd = Math.round(playerEffective.speed * combatBonuses.spdMult);
 
-          // Wild ambushers & Boss Rifts scale against the player's buffed combat stats
-          const difficultyMult = isBossRift ? 1.35 : match.stageGap >= 0 ? 1.06 : 0.96;
+          // Wild ambushers & Boss Rifts preserve each species' stat profile with fair raid scaling
+          const clampBoss = (val: number, min: number, max: number) =>
+            Math.max(min, Math.min(max, Math.round(val)));
+          const difficultyMult = isBossRift ? 1.0 : match.stageGap >= 0 ? 1.06 : 0.96;
           const enemyMaxHp = isBossRift
-            ? Math.max(Math.round(enemyStats.maxHp * 2.4), Math.round(playerMaxHp * 2.6))
+            ? clampBoss(enemyStats.maxHp * 1.8, Math.round(playerMaxHp * 1.45), Math.round(playerMaxHp * 2.25))
             : Math.max(45, Math.round(enemyStats.maxHp * difficultyMult));
           const enemyOffense = isBossRift
-            ? Math.max(Math.round(enemyStats.offense * 1.35), Math.round(pAtk * 0.98))
+            ? clampBoss(enemyStats.offense * 0.98, Math.round(pAtk * 0.7), Math.round(pAtk * 1.15))
             : Math.max(12, Math.round(enemyStats.offense * difficultyMult));
           const enemyDefense = isBossRift
-            ? Math.max(Math.round(enemyStats.defense * 1.4), Math.round(pDef * 1.05))
+            ? clampBoss(enemyStats.defense * 0.92, Math.round(pDef * 0.68), Math.round(pDef * 1.12))
             : Math.max(10, Math.round(enemyStats.defense * difficultyMult));
           const enemySpeed = isBossRift
-            ? Math.max(Math.round(enemyStats.speed * 1.12), Math.round(pSpd * 0.95))
+            ? clampBoss(enemyStats.speed * 0.96, Math.round(pSpd * 0.68), Math.round(pSpd * 1.15))
             : Math.max(10, Math.round(enemyStats.speed));
 
           const p = physicsRef.current;

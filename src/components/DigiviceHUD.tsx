@@ -630,9 +630,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
   const [activeSubMenu, setActiveSubMenu] = useState<'screen' | 'stats' | 'food' | 'lights' | 'heal'>('screen');
   const [isModelMenuOpen, setIsModelMenuOpen] = useState<boolean>(true);
-  const [pendulumShakes, setPendulumShakes] = useState<number>(0);
-  const [showPendulumShakeBadge, setShowPendulumShakeBadge] = useState<boolean>(false);
-  const shakeBadgeTimerRef = useRef<number | null>(null);
   const [selectedFood, setSelectedFood] = useState<FoodKind>(() => pet.lastFedFood || 'meat');
   const [statsPage, setStatsPage] = useState<number>(0);
   const [isCharmMenuOpen, setIsCharmMenuOpen] = useState<boolean>(false);
@@ -970,21 +967,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     setActiveSubMenu('screen');
     setIsModelMenuOpen(activeMenuStyle !== 'list-strip');
   }, [deviceModel, activeMenuStyle]);
-
-  useEffect(() => {
-    return () => {
-      if (shakeBadgeTimerRef.current) window.clearTimeout(shakeBadgeTimerRef.current);
-    };
-  }, []);
-
-  const triggerPendulumShake = () => {
-    setPendulumShakes((prev) => (prev + 1) % 100);
-    setShowPendulumShakeBadge(true);
-    if (shakeBadgeTimerRef.current) window.clearTimeout(shakeBadgeTimerRef.current);
-    shakeBadgeTimerRef.current = window.setTimeout(() => {
-      setShowPendulumShakeBadge(false);
-    }, 1800);
-  };
 
   useEffect(() => {
     const updateScale = () => {
@@ -1345,9 +1327,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       setStatsPage((prev) => (prev + 1) % 3);
       return;
     }
-    if (activeMenuStyle === 'pendulum-dials' && activeSubMenu === 'screen') {
-      triggerPendulumShake();
-    }
     if (
       (activeMenuStyle === 'banner-scroll' ||
         activeMenuStyle === 'list-strip' ||
@@ -1366,9 +1345,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     if (isExitingAway) return;
     triggerHwBtnPulse('B');
     sound.playHardwareButton('confirm');
-    if (activeMenuStyle === 'pendulum-dials' && activeSubMenu === 'screen') {
-      triggerPendulumShake();
-    }
     if (
       (activeMenuStyle === 'banner-scroll' ||
         activeMenuStyle === 'list-strip' ||
@@ -2519,8 +2495,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                 99999,
                 (pet.battlesTotal || 0) * 120 +
                   (pet.trainingCount || 0) * 85 +
-                  ageHours * 60 +
-                  pendulumShakes * 10
+                  ageHours * 60
               );
               const hpPct = Math.max(0, Math.min(100, Math.round((currentHp / Math.max(1, rpgStats.maxHp)) * 100)));
               const prevMenuIdx = (selectedMenuIdx - 1 + menuItems.length) % menuItems.length;
@@ -3133,10 +3108,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => {
-                          triggerPendulumShake();
-                          handleIconClick(idx, item.id);
-                        }}
+                        onClick={() => handleIconClick(idx, item.id)}
                         className={`w-6.5 h-6.5 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-[#0f172a] text-amber-300 border-amber-300 scale-110 shadow-md ring-1 ring-amber-400'
@@ -3225,18 +3197,6 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       )}
                     </span>
                   </div>
-                  )}
-
-                  {/* Pendulum Shake Micro-Counter Badge */}
-                  {activeMenuStyle === 'pendulum-dials' && showPendulumShakeBadge && (
-                    <motion.div
-                      initial={{ scale: 0.85, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="absolute top-0.5 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded-full bg-orange-500 text-slate-950 border border-slate-950 font-pixel text-[6.5px] font-bold shadow whitespace-nowrap pointer-events-none"
-                    >
-                      SHAKE {pendulumShakes}
-                    </motion.div>
                   )}
 
                   {/* D-3 Link System Scrolling 3-Row Pop-Up Command List */}
@@ -3720,10 +3680,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => {
-                          triggerPendulumShake();
-                          handleIconClick(actualIdx, item.id);
-                        }}
+                        onClick={() => handleIconClick(actualIdx, item.id)}
                         className={`w-6.5 h-6.5 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-[#0f172a] text-amber-300 border-amber-300 scale-110 shadow-md ring-1 ring-amber-400'

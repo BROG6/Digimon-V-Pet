@@ -678,11 +678,11 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
     <motion.div
       animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[360px] h-[400px] shrink-0 select-none"
+      className="relative w-[316px] h-[376px] shrink-0 select-none"
     >
-      {/* Sculpted Photo-Accurate Bandai D-3 Hardware SVG */}
+      {/* Sculpted Photo-Accurate Bandai D-3 Hardware SVG (tight-cropped to touch screen edges) */}
       <svg
-        viewBox="0 0 360 400"
+        viewBox="22 18 316 376"
         className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_34px_rgba(0,0,0,0.68)]"
         aria-hidden="true"
       >
@@ -988,10 +988,10 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
 
         {/* Sunken matte dark inner LCD frame inside the crescent visor */}
         <rect
-          x="87"
-          y="84"
-          width="120"
-          height="104"
+          x="86"
+          y="83"
+          width="122"
+          height="106"
           rx="6"
           fill="#05070a"
           stroke="rgba(255,255,255,0.16)"
@@ -1020,12 +1020,12 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
       </svg>
 
       {/* LIVE LCD SCREEN WINDOW (Centered precisely inside sunken visor bezel) */}
-      <div className="absolute left-[147px] top-[136px] -translate-x-1/2 -translate-y-1/2 w-[116px] h-[99px] z-20 rounded-[5px] overflow-hidden">
+      <div className="absolute left-[125px] top-[118px] -translate-x-1/2 -translate-y-1/2 w-[119px] h-[102px] z-20 rounded-[5px] overflow-hidden">
         {lcdScreen}
       </div>
 
       {/* RIGHT UPPER CHARCOAL PEBBLE/WEDGE BUTTON A (Select Icon) */}
-      <div className="absolute left-[268px] top-[108px] -translate-x-1/2 -translate-y-1/2 z-30">
+      <div className="absolute left-[246px] top-[90px] -translate-x-1/2 -translate-y-1/2 z-30">
         <AnimatePresence>
           {hwBtnPulse?.btn === 'A' && (
             <motion.span
@@ -1074,7 +1074,7 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
       </div>
 
       {/* RIGHT LOWER CHARCOAL PEBBLE/WEDGE BUTTON B (Confirm / Hold Bond Peek) */}
-      <div className="absolute left-[259px] top-[157px] -translate-x-1/2 -translate-y-1/2 z-30">
+      <div className="absolute left-[237px] top-[139px] -translate-x-1/2 -translate-y-1/2 z-30">
         <AnimatePresence>
           {hwBtnPulse?.btn === 'B' && (
             <motion.span
@@ -1126,7 +1126,7 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
       </div>
 
       {/* BOTTOM OVERSIZED CONCAVE IVORY THUMB-DISH (C: Cancel / Back) */}
-      <div className="absolute left-[166px] top-[300px] -translate-x-1/2 -translate-y-1/2 z-30">
+      <div className="absolute left-[144px] top-[282px] -translate-x-1/2 -translate-y-1/2 z-30">
         <AnimatePresence>
           {hwBtnPulse?.btn === 'C' && (
             <motion.span
@@ -1191,7 +1191,7 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
         whileHover={{ scale: 1.12 }}
         whileTap={{ scale: 0.88 }}
         title="Reset Digimon / Hatch New Egg"
-        className="absolute left-[216px] top-[232px] -translate-x-1/2 -translate-y-1/2 w-[23px] h-[23px] rounded-full bg-[#e6613e] border border-[#b94326] shadow-[0_1.5px_3px_rgba(0,0,0,0.34),inset_0_1px_1.5px_rgba(255,255,255,0.45)] flex items-center justify-center z-30 cursor-pointer"
+        className="absolute left-[194px] top-[214px] -translate-x-1/2 -translate-y-1/2 w-[23px] h-[23px] rounded-full bg-[#e6613e] border border-[#b94326] shadow-[0_1.5px_3px_rgba(0,0,0,0.34),inset_0_1px_1.5px_rgba(255,255,255,0.45)] flex items-center justify-center z-30 cursor-pointer"
       >
         <span className="w-[13px] h-[13px] rounded-full border-[1.4px] border-white/90 flex items-center justify-center">
           <span className="w-[1.5px] h-[6px] bg-white/90 rounded-full" />
@@ -1233,11 +1233,11 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
     <motion.div
       animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[340px] h-[420px] shrink-0 select-none"
+      className="relative w-[280px] h-[326px] shrink-0 select-none"
     >
-      {/* Sculpted Photo-Accurate US D-Power Hardware SVG */}
+      {/* Sculpted Photo-Accurate US D-Power Hardware SVG (tight-cropped, folded strap) */}
       <svg
-        viewBox="0 0 340 420"
+        viewBox="30 74 280 326"
         className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_34px_rgba(0,0,0,0.72)]"
         aria-hidden="true"
       >
@@ -1280,64 +1280,55 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
           </linearGradient>
         </defs>
 
-        {/* Top molded black carabiner clip */}
+        {/* Compact folded-over top nylon strap loop & tucked clasp (keeps height tight) */}
         <path
-          d="M 164 6
-             C 178 6, 187 14, 186 28
-             L 183 56
-             L 157 56
-             L 155 24
-             C 154 12, 158 6, 164 6 Z
-             M 166 15
-             C 162 15, 161 19, 162 25
-             L 163 48
-             L 176 48
-             L 178 26
-             C 179 19, 174 15, 166 15 Z"
-          fill="#26282e"
-          fillRule="evenodd"
-          stroke="#0a0c10"
-          strokeWidth="1.2"
-        />
-        {/* Spring-gate diagonal cut highlight on carabiner */}
-        <line x1="154" y1="32" x2="162" y2="30" stroke="#090b0f" strokeWidth="2.2" />
-        <path d="M 166 10 C 174 10, 180 14, 180 22" fill="none" stroke="#ffffff" strokeWidth="1.4" opacity="0.26" />
-
-        {/* Black horizontal strap buckle bar */}
-        <rect
-          x="138"
-          y="54"
-          width="64"
-          height="16"
-          rx="4"
-          fill="#202227"
-          stroke="#090b0f"
-          strokeWidth="1.2"
-        />
-        <rect x="148" y="59" width="44" height="6" rx="2" fill="#0d0f14" />
-
-        {/* Short flat colored woven nylon strap tab */}
-        <rect
-          x="148"
-          y="69"
-          width="44"
-          height="46"
-          rx="2"
+          d="M 145 108
+             L 145 87
+             C 145 78, 154 76, 170 76
+             C 186 76, 195 78, 195 87
+             L 195 108 Z"
           fill={`url(#${strapGradId})`}
-          stroke="rgba(0,0,0,0.38)"
+          stroke="rgba(0,0,0,0.42)"
           strokeWidth="1"
         />
-        {[77, 84, 91, 98, 105].map((y) => (
+        {/* Subtle inner fold shadow crease & woven nylon ribs */}
+        <path
+          d="M 147 93 C 158 90, 182 90, 193 93"
+          fill="none"
+          stroke="rgba(0,0,0,0.34)"
+          strokeWidth="1.6"
+        />
+        <path
+          d="M 149 84 C 159 80, 181 80, 191 84"
+          fill="none"
+          stroke="rgba(255,255,255,0.24)"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+        {[98, 103].map((y) => (
           <line
             key={`dp-weave-${y}`}
-            x1="150"
+            x1="149"
             y1={y}
-            x2="190"
+            x2="191"
             y2={y}
             stroke="rgba(255,255,255,0.16)"
             strokeWidth="1"
           />
         ))}
+        {/* Slim folded black buckle clasp tucked flush along the top crease */}
+        <rect
+          x="139"
+          y="85"
+          width="62"
+          height="10"
+          rx="3.5"
+          fill="#202227"
+          stroke="#090b0f"
+          strokeWidth="1"
+        />
+        <rect x="148" y="88.5" width="44" height="3" rx="1.2" fill="#0b0d12" />
+        <line x1="143" y1="87.5" x2="197" y2="87.5" stroke="#ffffff" strokeWidth="0.9" opacity="0.18" strokeLinecap="round" />
 
         {/* Rear dark rim depth shell matching exact squared-off wing silhouette */}
         <path
@@ -1485,7 +1476,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
         <circle
           cx="170"
           cy="224"
-          r="76"
+          r="78"
           fill="#0b0e14"
           stroke={c.accentDark}
           strokeWidth="1.8"
@@ -1493,18 +1484,18 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
         <circle
           cx="170"
           cy="224"
-          r="73.5"
+          r="75.5"
           fill="none"
           stroke="rgba(255,255,255,0.1)"
           strokeWidth="1.2"
         />
 
-        {/* Recessed rectangular LCD aperture strictly inside r=76 circle */}
+        {/* Recessed rectangular LCD aperture strictly inside r=78 circle */}
         <rect
-          x="114"
-          y="178"
-          width="112"
-          height="92"
+          x="112"
+          y="176"
+          width="116"
+          height="96"
           rx="6"
           fill="#030509"
           stroke="rgba(255,255,255,0.16)"
@@ -1524,7 +1515,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
       </svg>
 
       {/* LIVE LCD SCREEN WINDOW (Dead-center strictly inside the black dial) */}
-      <div className="absolute left-[170px] top-[224px] -translate-x-1/2 -translate-y-1/2 w-[108px] h-[88px] z-20 rounded-[6px] overflow-hidden">
+      <div className="absolute left-[140px] top-[150px] -translate-x-1/2 -translate-y-1/2 w-[112px] h-[93px] z-20 rounded-[6px] overflow-hidden">
         {lcdScreen}
       </div>
 
@@ -1536,7 +1527,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
         whileHover={{ scale: 1.2 }}
         whileTap={{ scale: 0.85 }}
         title="Reset Digimon / Hatch New Egg"
-        className="absolute left-[88px] top-[286px] -translate-x-1/2 -translate-y-1/2 w-[14px] h-[14px] rounded-full bg-[#cbd5e1] border border-[#64748b] shadow-[0_1px_3px_rgba(0,0,0,0.4)] flex items-center justify-center z-30 cursor-pointer"
+        className="absolute left-[58px] top-[212px] -translate-x-1/2 -translate-y-1/2 w-[14px] h-[14px] rounded-full bg-[#cbd5e1] border border-[#64748b] shadow-[0_1px_3px_rgba(0,0,0,0.4)] flex items-center justify-center z-30 cursor-pointer"
       >
         <span
           className="w-[8px] h-[8px] rounded-full"
@@ -1548,7 +1539,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
       </motion.button>
 
       {/* ICONIC US D-POWER 4-WAY HORIZONTAL OVAL CRESCENT/PETAL D-PAD */}
-      <div className="absolute left-[170px] top-[348px] -translate-x-1/2 -translate-y-1/2 w-[100px] h-[58px] z-30">
+      <div className="absolute left-[140px] top-[274px] -translate-x-1/2 -translate-y-1/2 w-[100px] h-[58px] z-30">
         {/* UP — Button A: Select Icon */}
         <motion.button
           type="button"

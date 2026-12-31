@@ -972,7 +972,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
     const updateScale = () => {
       const containerW = containerRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : BASE_WIDTH);
       const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
-      const availH = Math.max(210, winH - (isBrickModel ? 375 : 340));
+      const isPortraitTall = deviceModel === 'd3' || deviceModel === 'd-power';
+      const availH = Math.max(210, winH - (isBrickModel ? 375 : isPortraitTall ? 285 : 340));
       const scaleByW = containerW / BASE_WIDTH;
       const scaleByH = availH / BASE_HEIGHT;
       const minScale = isBrickModel ? 0.75 : 0.62;
@@ -991,7 +992,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       window.removeEventListener('resize', updateScale);
       ro?.disconnect();
     };
-  }, [BASE_WIDTH, BASE_HEIGHT, isBrickModel]);
+  }, [BASE_WIDTH, BASE_HEIGHT, isBrickModel, deviceModel]);
 
   // Active shell theme
   const currentShell = SHELL_STYLES[shellIndex];
@@ -2235,8 +2236,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
         style={{
           width: `${Math.round(BASE_WIDTH * hudScale)}px`,
           height: `${Math.round(BASE_HEIGHT * hudScale)}px`,
-          marginTop: `${Math.round(10 * hudScale)}px`,
-          marginBottom: `${Math.round((isBrickModel ? 46 : 14) * hudScale)}px`,
+          marginTop: `${Math.round((deviceModel === 'd3' || deviceModel === 'd-power' ? 2 : 10) * hudScale)}px`,
+          marginBottom: `${Math.round((isBrickModel ? 46 : deviceModel === 'd3' || deviceModel === 'd-power' ? 4 : 14) * hudScale)}px`,
         }}
       >
       <div

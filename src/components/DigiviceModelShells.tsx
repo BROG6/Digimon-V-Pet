@@ -641,10 +641,11 @@ export const Adventure1999Shell: React.FC<SculptedDigiviceShellProps> = ({
 };
 
 /**
- * 2000 Bandai D-3 (Digimon Adventure 02) — authentic asymmetric ergonomic shell,
- * top-left vertical antenna, bold ribbed rubber side grips, wide black arched
- * "DIGIMON LINK SYSTEM" visor with recessed rectangular LCD, twin slanted A/B
- * buttons in white side pocket, bottom circular disc pad (C), power reset dot.
+ * 2000 Bandai D-3 (Digimon Adventure 02) — photo-accurate asymmetric shell
+ * tapering down to a flat chin pedestal, sculpted rubberized grip bolsters
+ * with concave finger notches, curved kidney/crescent "DIGIMON LINK SYSTEM"
+ * visor, charcoal D-wedge A/B buttons, concave ivory C thumb-dish with
+ * embossed side triangles, and recessed orange power button.
  */
 export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
   colorway: c,
@@ -658,8 +659,18 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
   onCancel,
   onReset,
 }) => {
-  const gradId = `d3-body-${c.id}`;
+  const bodyGradId = `d3-body-${c.id}`;
+  const bodyEdgeId = `d3-body-edge-${c.id}`;
   const gripGradId = `d3-grip-${c.id}`;
+  const gripLeftGradId = `d3-gripl-${c.id}`;
+  const visorGradId = `d3-visor-${c.id}`;
+  const visorGlossId = `d3-visorg-${c.id}`;
+  const antCapGradId = `d3-antcap-${c.id}`;
+  const discBowlId = `d3-discbowl-${c.id}`;
+  const discRimId = `d3-discrim-${c.id}`;
+  const btnAGradId = `d3-btna-${c.id}`;
+  const btnBGradId = `d3-btnb-${c.id}`;
+  const shadowId = `d3-softsh-${c.id}`;
   const isPressed = hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET';
   const isDarkBody = c.id === 'd3-black';
 
@@ -667,216 +678,362 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
     <motion.div
       animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[360px] h-[380px] shrink-0 select-none"
+      className="relative w-[360px] h-[400px] shrink-0 select-none"
     >
-      {/* Top-left chunky vertical antenna (real D-3 silhouette) */}
-      <div
-        className="absolute left-[44px] top-[8px] w-[28px] h-[82px] z-0 pointer-events-none flex flex-col items-center"
-        aria-hidden="true"
-      >
-        <div className="w-[18px] h-[38px] rounded-t-[6px] bg-gradient-to-r from-[#3f3f46] via-[#18181b] to-[#09090b] border-2 border-black shadow-md flex flex-col justify-evenly px-0.5 py-1">
-          <span className="h-[2px] bg-white/15 rounded-full" />
-          <span className="h-[2px] bg-white/12 rounded-full" />
-          <span className="h-[2px] bg-white/12 rounded-full" />
-        </div>
-        <div
-          className="w-[28px] h-[44px] rounded-t-[5px] border-x-2 border-t-2"
-          style={{
-            background: `linear-gradient(90deg, ${c.shellTop}, ${c.shellMid}, ${c.shellBottom})`,
-            borderColor: c.shellBorder,
-          }}
-        />
-      </div>
-
-      {/* Authentic Asymmetric D-3 Body, Ribbed Side Grips & Visor SVG */}
+      {/* Sculpted Photo-Accurate Bandai D-3 Hardware SVG */}
       <svg
-        viewBox="0 0 360 380"
-        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_24px_38px_rgba(0,0,0,0.82)]"
+        viewBox="0 0 360 400"
+        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_34px_rgba(0,0,0,0.68)]"
         aria-hidden="true"
       >
         <defs>
-          <radialGradient id={gradId} cx="38%" cy="22%" r="78%">
-            <stop offset="0%" stopColor={c.shellTop} stopOpacity={c.translucent ? 0.96 : 1} />
-            <stop offset="56%" stopColor={c.shellMid} stopOpacity={c.translucent ? 0.94 : 1} />
-            <stop offset="100%" stopColor={c.shellBottom} stopOpacity={1} />
+          <radialGradient id={bodyGradId} cx="42%" cy="28%" r="74%">
+            <stop offset="0%" stopColor={c.shellTop} stopOpacity={c.translucent ? 0.95 : 1} />
+            <stop offset="56%" stopColor={c.shellMid} stopOpacity={c.translucent ? 0.92 : 1} />
+            <stop offset="100%" stopColor={c.shellBottom} stopOpacity="1" />
           </radialGradient>
-          <linearGradient id={gripGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <linearGradient id={bodyEdgeId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity={isDarkBody ? 0.14 : 0.65} />
+            <stop offset="50%" stopColor={c.shellBorder} stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.32" />
+          </linearGradient>
+          <linearGradient id={gripGradId} x1="15%" y1="0%" x2="88%" y2="100%">
             <stop offset="0%" stopColor={c.accentLight} />
-            <stop offset="45%" stopColor={c.accentHex} />
+            <stop offset="32%" stopColor={c.accentHex} />
+            <stop offset="80%" stopColor={c.accentDark} />
             <stop offset="100%" stopColor={c.accentDark} />
           </linearGradient>
+          <linearGradient id={gripLeftGradId} x1="85%" y1="0%" x2="10%" y2="100%">
+            <stop offset="0%" stopColor={c.accentLight} />
+            <stop offset="38%" stopColor={c.accentHex} />
+            <stop offset="85%" stopColor={c.accentDark} />
+            <stop offset="100%" stopColor={c.accentDark} />
+          </linearGradient>
+          <radialGradient id={visorGradId} cx="35%" cy="22%" r="82%">
+            <stop offset="0%" stopColor="#262930" />
+            <stop offset="28%" stopColor="#0c0e12" />
+            <stop offset="78%" stopColor="#040507" />
+            <stop offset="100%" stopColor="#14181f" />
+          </radialGradient>
+          <linearGradient id={visorGlossId} x1="0%" y1="0%" x2="15%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.24" />
+            <stop offset="42%" stopColor="#ffffff" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={antCapGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#4c4b4e" />
+            <stop offset="32%" stopColor="#232326" />
+            <stop offset="78%" stopColor="#111214" />
+            <stop offset="100%" stopColor="#2a2b2f" />
+          </linearGradient>
+          <radialGradient id={discRimId} cx="34%" cy="28%" r="72%">
+            <stop offset="0%" stopColor={isDarkBody ? '#3f3f46' : '#f7f6f0'} />
+            <stop offset="68%" stopColor={isDarkBody ? '#232328' : '#e4e1d7'} />
+            <stop offset="100%" stopColor={isDarkBody ? '#0d0d10' : '#bbb7aa'} />
+          </radialGradient>
+          <radialGradient id={discBowlId} cx="62%" cy="66%" r="64%">
+            <stop offset="0%" stopColor={isDarkBody ? '#45454c' : '#fcfbf7'} />
+            <stop offset="56%" stopColor={isDarkBody ? '#26262c' : '#ebe8df'} />
+            <stop offset="100%" stopColor={isDarkBody ? '#111115' : '#c6c2b6'} />
+          </radialGradient>
+          <filter id={shadowId} x="-15%" y="-15%" width="130%" height="130%">
+            <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.24" />
+          </filter>
         </defs>
 
-        {/* Twin top battle-link contact tabs */}
-        <rect x="114" y="18" width="16" height="16" rx="4" fill={c.shellMid} stroke={c.shellBorder} strokeWidth="2.5" />
-        <rect x="224" y="18" width="16" height="16" rx="4" fill={c.shellMid} stroke={c.shellBorder} strokeWidth="2.5" />
-
-        {/* Main chunky asymmetric ergonomic D-3 shell */}
+        {/* Top crown link prong nubs (low, subtle, true to real D-3) */}
         <path
-          d="M 176 26
-             C 256 26, 316 64, 330 132
-             C 344 198, 334 268, 294 318
-             C 264 356, 224 366, 174 366
-             C 118 366, 72 350, 48 308
-             C 26 270, 22 212, 28 158
-             C 34 94, 48 48, 86 38
-             C 114 30, 146 26, 176 26 Z"
-          fill={`url(#${gradId})`}
+          d="M 96 42 L 101 26 C 103 20, 113 20, 116 26 L 122 39 Z"
+          fill={isDarkBody ? '#27272a' : '#dedbd1'}
           stroke={c.shellBorder}
-          strokeWidth="4.5"
+          strokeWidth="1"
+          opacity="0.92"
         />
-
-        {/* Lower-left molded colored rubber grip with deep horizontal ribs */}
         <path
-          d="M 27 170
-             L 56 178
-             C 62 232, 74 282, 92 330
-             L 68 336
-             C 42 308, 26 254, 24 202 Z"
-          fill={`url(#${gripGradId})`}
-          stroke={c.accentDark}
-          strokeWidth="3"
-        />
-        <g stroke={c.accentDark} strokeWidth="3" strokeLinecap="round" opacity="0.72">
-          <line x1="27" y1="204" x2="54" y2="208" />
-          <line x1="30" y1="234" x2="58" y2="238" />
-          <line x1="36" y1="264" x2="66" y2="266" />
-          <line x1="46" y1="294" x2="76" y2="294" />
-        </g>
-
-        {/* Right full-height bulbous colored rubber grip with diagonal ribs */}
-        <path
-          d="M 274 44
-             C 314 66, 336 112, 338 172
-             C 340 236, 320 296, 284 334
-             L 256 320
-             C 278 278, 288 228, 288 178
-             C 288 122, 276 82, 256 58 Z"
-          fill={`url(#${gripGradId})`}
-          stroke={c.accentDark}
-          strokeWidth="3"
-        />
-        <g stroke={c.accentDark} strokeWidth="3" strokeLinecap="round" opacity="0.72">
-          <line x1="296" y1="100" x2="322" y2="92" />
-          <line x1="302" y1="138" x2="332" y2="130" />
-          <line x1="304" y1="178" x2="334" y2="172" />
-          <line x1="298" y1="218" x2="328" y2="214" />
-          <line x1="288" y1="256" x2="318" y2="254" />
-          <line x1="274" y1="292" x2="302" y2="292" />
-        </g>
-
-        {/* Glossy white/dark curved front faceplate seam */}
-        <path
-          d="M 68 56 C 122 36, 212 36, 256 60 C 280 96, 288 148, 284 210 C 280 264, 260 318, 224 344 C 176 356, 122 350, 92 324 C 68 276, 56 218, 56 154 C 56 108, 60 72, 68 56 Z"
+          d="M 103 34 C 105 26, 112 26, 114 34"
           fill="none"
-          stroke={isDarkBody ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.14)'}
-          strokeWidth="2"
+          stroke="#ffffff"
+          strokeWidth="1.2"
+          opacity="0.45"
+        />
+        <path
+          d="M 216 39 L 222 28 C 224 23, 238 24, 240 31 L 243 44 Z"
+          fill={c.shellMid}
+          stroke={c.shellBorder}
+          strokeWidth="1"
+          opacity="0.92"
         />
 
-        {/* Upper-left tiny speaker dot matrix */}
-        <g fill={c.shellBorder} opacity="0.55">
-          <circle cx="52" cy="112" r="2.2" />
-          <circle cx="60" cy="118" r="2.2" />
-          <circle cx="52" cy="126" r="2.2" />
-          <circle cx="60" cy="132" r="2.2" />
-          <circle cx="52" cy="140" r="2.2" />
+        {/* Top-left tapered dark matte rubber antenna cap (integrated smoothly) */}
+        <g transform="rotate(-4 42 82)">
+          <path
+            d="M 27 104 L 32 48 C 33 41, 49 41, 51 48 L 57 104 Z"
+            fill={`url(#${antCapGradId})`}
+            stroke="rgba(0,0,0,0.45)"
+            strokeWidth="0.9"
+          />
+          <path
+            d="M 35 49 L 33 96"
+            stroke="#ffffff"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            opacity="0.16"
+          />
         </g>
 
-        {/* Wide glossy black arched "DIGIMON LINK SYSTEM" visor */}
+        {/* Lower white molded antenna sleeve flowing organically into left shoulder */}
         <path
-          d="M 166 52
-             C 226 52, 266 78, 266 138
-             C 266 196, 240 226, 166 226
-             C 94 226, 68 196, 68 138
-             C 68 78, 108 52, 166 52 Z"
-          fill="#090d16"
-          stroke={canEvolve ? '#fde047' : '#334155'}
-          strokeWidth={canEvolve ? 3.5 : 2.5}
+          d="M 24 166
+             L 26 106
+             C 27 98, 55 96, 59 102
+             L 66 128
+             L 48 168 Z"
+          fill={`url(#${bodyGradId})`}
+          stroke={c.shellBorder}
+          strokeWidth="1"
+        />
+        <path
+          d="M 32 104 L 31 156"
+          stroke="#ffffff"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          opacity={isDarkBody ? 0.1 : 0.65}
         />
 
-        {/* Curved glossy top visor highlight */}
+        {/* Subtle two-piece rear housing rim depth (no heavy cartoon outline) */}
         <path
-          d="M 86 96 C 110 64, 222 64, 246 96 C 216 80, 118 80, 86 96 Z"
+          d="M 164 25
+             C 230 25, 286 48, 312 90
+             C 334 126, 336 178, 322 228
+             C 306 286, 266 338, 224 365
+             L 200 374
+             L 196 385
+             C 194 391, 180 393, 166 393
+             C 152 393, 138 391, 136 385
+             L 132 374
+             L 108 365
+             C 68 336, 38 286, 26 226
+             C 18 184, 20 144, 38 110
+             C 56 76, 78 46, 114 33
+             C 132 27, 148 25, 164 25 Z"
+          fill={c.shellBottom}
+          opacity="0.88"
+        />
+
+        {/* Main D-3 Body Shell — wide shoulders tapering cleanly to a pointed flat-tab chin */}
+        <path
+          d="M 164 26
+             C 228 26, 282 48, 308 88
+             C 330 124, 332 174, 318 224
+             C 302 280, 262 332, 220 358
+             C 208 366, 202 368, 196 368
+             L 192 382
+             C 190 387, 178 389, 166 389
+             C 154 389, 142 387, 140 382
+             L 136 368
+             C 130 368, 124 366, 112 358
+             C 72 330, 42 280, 30 222
+             C 22 182, 26 144, 42 110
+             C 58 76, 80 46, 116 34
+             C 134 28, 148 26, 164 26 Z"
+          fill={`url(#${bodyGradId})`}
+          stroke={`url(#${bodyEdgeId})`}
+          strokeWidth="1.8"
+        />
+
+        {/* Subtle glossy molded crown highlight across top white ABS shell */}
+        <path
+          d="M 102 44 C 142 28, 196 28, 240 42 C 216 52, 126 52, 102 44 Z"
           fill="#ffffff"
-          opacity="0.09"
+          opacity={isDarkBody ? 0.1 : 0.72}
         />
 
-        {/* Crisp embossed header lettering inside the black visor */}
+        {/* Bottom flat chin pedestal bevel highlight & recessed shadow line */}
+        <path
+          d="M 136 366 C 148 362, 184 362, 196 366 L 192 382 C 190 386, 178 388, 166 388 C 154 388, 142 386, 140 382 Z"
+          fill={isDarkBody ? '#1c1c20' : '#e6e3da'}
+          stroke="rgba(0,0,0,0.16)"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M 142 369 L 190 369"
+          stroke="#ffffff"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          opacity={isDarkBody ? 0.12 : 0.65}
+        />
+
+        {/* Ambient occlusion seam shadow under Left & Right molded rubber grips */}
+        <path
+          d="M 27 166 C 42 162, 56 172, 62 186 C 72 214, 86 246, 92 276 C 98 308, 104 332, 114 352 C 102 356, 90 350, 82 338 C 72 326, 70 318, 60 306 C 52 296, 56 284, 46 272 C 38 262, 42 248, 34 236 C 26 220, 24 196, 27 166 Z"
+          fill="rgba(0,0,0,0.18)"
+          transform="translate(2.5, 2)"
+        />
+        <path
+          d="M 276 52 C 316 74, 336 124, 334 182 C 332 212, 326 236, 314 252 C 306 264, 308 274, 296 290 C 284 304, 282 316, 266 332 C 254 344, 244 354, 232 354 C 222 354, 214 348, 218 338 C 234 302, 244 266, 250 228 C 256 190, 268 176, 284 166 C 296 158, 300 132, 296 108 C 292 84, 282 68, 268 58 C 268 54, 272 51, 276 52 Z"
+          fill="rgba(0,0,0,0.2)"
+          transform="translate(-2.5, 2)"
+        />
+
+        {/* Lower-Left Molded Rubber Grip Bolster (with 3 authentic scalloped finger notches!) */}
+        <path
+          d="M 27 162
+             C 38 158, 52 166, 59 180
+             C 70 206, 86 242, 92 274
+             C 98 304, 102 330, 110 348
+             C 104 356, 94 354, 86 344
+             C 76 332, 74 322, 66 312
+             C 62 308, 60 302, 60 296
+             C 52 292, 46 282, 46 272
+             C 40 264, 36 254, 38 242
+             C 32 232, 27 220, 28 206
+             C 24 192, 24 174, 27 162 Z"
+          fill={`url(#${gripLeftGradId})`}
+          stroke={c.accentDark}
+          strokeWidth="1.2"
+        />
+        {/* Soft inner ridge bevel highlight on left rubber grip */}
+        <path
+          d="M 48 174 C 60 204, 76 244, 83 278 C 89 306, 93 328, 100 344"
+          fill="none"
+          stroke={c.accentLight}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          opacity="0.48"
+        />
+
+        {/* Right Full-Height Sweeping Molded Rubber Grip Bolster (with scalloped notches!) */}
+        <path
+          d="M 274 51
+             C 314 74, 336 122, 334 180
+             C 332 206, 326 226, 318 240
+             C 314 248, 314 256, 308 266
+             C 300 278, 300 286, 290 298
+             C 280 310, 278 318, 266 332
+             C 254 344, 244 352, 232 350
+             C 224 348, 218 342, 222 332
+             C 236 298, 244 264, 250 226
+             C 256 188, 268 174, 284 162
+             C 298 152, 302 128, 298 106
+             C 294 84, 284 68, 270 58
+             C 268 54, 270 50, 274 51 Z"
+          fill={`url(#${gripGradId})`}
+          stroke={c.accentDark}
+          strokeWidth="1.2"
+        />
+        {/* Crisp inner molded chamfer highlight along right grip contour */}
+        <path
+          d="M 278 60 C 296 78, 308 108, 305 138 C 302 162, 286 174, 272 186 C 258 198, 250 248, 234 322"
+          fill="none"
+          stroke={c.accentLight}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          opacity="0.46"
+        />
+
+        {/* Subtle recessed outer shadow frame under glossy black visor */}
+        <path
+          d="M 150 40
+             C 206 40, 250 54, 262 67
+             C 267 73, 261 84, 246 89
+             C 228 96, 222 126, 224 156
+             C 226 186, 232 202, 212 211
+             C 192 219, 174 221, 148 221
+             C 88 221, 52 182, 52 130
+             C 52 78, 92 40, 150 40 Z"
+          fill="rgba(0,0,0,0.22)"
+          transform="translate(0, 1.5)"
+        />
+
+        {/* Authentic Asymmetric Crescent/Kidney Glossy Black Visor */}
+        <path
+          d="M 150 41
+             C 205 41, 248 55, 260 67
+             C 265 73, 259 83, 245 88
+             C 227 95, 221 125, 223 155
+             C 225 184, 230 200, 211 209
+             C 191 217, 173 219, 148 219
+             C 89 219, 53 181, 53 130
+             C 53 79, 93 41, 150 41 Z"
+          fill={`url(#${visorGradId})`}
+          stroke={canEvolve ? '#fde047' : 'rgba(255,255,255,0.12)'}
+          strokeWidth={canEvolve ? 3 : 1.4}
+        />
+
+        {/* Soft curved acrylic glass reflection sweeping across top-left visor */}
+        <path
+          d="M 68 112 C 68 74, 102 48, 150 48 C 194 48, 228 58, 244 70 C 206 66, 134 68, 86 92 C 76 98, 70 105, 68 112 Z"
+          fill={`url(#${visorGlossId})`}
+        />
+
+        {/* Tiny blue D3 emblem + crisp italic "DIGIMON LINK SYSTEM" text */}
+        <g transform="translate(88, 59)">
+          <path d="M 0 1 L 10 1 C 14 1, 16 3, 15 6 C 14 9, 11 10, 7 10 L 0 10 Z" fill={c.accentLight} opacity="0.9" />
+          <path d="M 4 3.5 L 10 3.5 C 12 3.5, 12 7.5, 9 7.5 L 4 7.5" fill="none" stroke="#05080f" strokeWidth="1.4" />
+        </g>
         <text
           x="166"
-          y="78"
+          y="69"
           textAnchor="middle"
-          fill="#e2e8f0"
-          fontSize="8.2"
+          fill="#e5e7eb"
+          fontSize="7.4"
           fontWeight="800"
-          letterSpacing="0.85"
+          fontStyle="italic"
+          letterSpacing="0.7"
           fontFamily="Chakra Petch, sans-serif"
-          opacity="0.92"
+          opacity="0.9"
         >
           DIGIMON LINK SYSTEM
         </text>
 
-        {/* Recessed inner rectangular LCD aperture well (strictly inside visor) */}
+        {/* Sunken matte dark inner LCD frame inside the crescent visor */}
         <rect
-          x="90"
-          y="90"
-          width="152"
-          height="124"
-          rx="10"
-          fill="#04070d"
-          stroke="#1e293b"
-          strokeWidth="2"
+          x="87"
+          y="84"
+          width="120"
+          height="104"
+          rx="6"
+          fill="#05070a"
+          stroke="rgba(255,255,255,0.16)"
+          strokeWidth="1.4"
         />
 
-        {/* Recessed right-arc pocket cradling the twin slanted A/B buttons */}
+        {/* Sculpted white pocket recessed wells cradling the charcoal A/B wedge buttons */}
         <path
-          d="M 250 88
-             C 292 92, 304 122, 302 154
-             C 300 184, 286 208, 250 212
-             C 262 182, 262 120, 250 88 Z"
-          fill={isDarkBody ? '#27272a' : '#f8fafc'}
-          stroke={c.shellBorder}
-          strokeWidth="2.5"
+          d="M 248 92 C 266 84, 286 90, 294 106 C 299 116, 294 128, 280 128 L 246 122 C 238 118, 238 98, 248 92 Z"
+          fill="rgba(0,0,0,0.16)"
+        />
+        <path
+          d="M 239 138 C 254 132, 276 138, 282 152 C 287 164, 276 180, 258 180 C 244 180, 234 170, 233 156 C 232 146, 234 141, 239 138 Z"
+          fill="rgba(0,0,0,0.16)"
         />
 
-        {/* Bottom circular recessed dish framing the iconic white D-3 disc */}
+        {/* Deep concave circular seat well framing the oversized bottom thumb disc */}
         <circle
           cx="166"
-          cy="294"
-          r="50"
-          fill="rgba(0,0,0,0.12)"
-          stroke={c.shellBorder}
-          strokeWidth="2.5"
-        />
-
-        {/* Subtle bottom lanyard bumper */}
-        <rect
-          x="146"
-          y="350"
-          width="40"
-          height="18"
-          rx="6"
-          fill={c.shellMid}
-          stroke={c.shellBorder}
-          strokeWidth="2.5"
+          cy="300"
+          r="56"
+          fill={`url(#${discRimId})`}
+          stroke="rgba(0,0,0,0.22)"
+          strokeWidth="1.5"
         />
       </svg>
 
-      {/* LIVE LCD SCREEN WINDOW (Centered cleanly inside the black visor recess) */}
-      <div className="absolute left-[166px] top-[152px] -translate-x-1/2 -translate-y-1/2 w-[144px] h-[118px] z-20 rounded-[8px] overflow-hidden">
+      {/* LIVE LCD SCREEN WINDOW (Centered precisely inside sunken visor bezel) */}
+      <div className="absolute left-[147px] top-[136px] -translate-x-1/2 -translate-y-1/2 w-[116px] h-[99px] z-20 rounded-[5px] overflow-hidden">
         {lcdScreen}
       </div>
 
-      {/* RIGHT UPPER SLANTED BUTTON A (Select Icon) */}
-      <div className="absolute left-[280px] top-[125px] -translate-x-1/2 -translate-y-1/2 z-30">
+      {/* RIGHT UPPER CHARCOAL PEBBLE/WEDGE BUTTON A (Select Icon) */}
+      <div className="absolute left-[268px] top-[108px] -translate-x-1/2 -translate-y-1/2 z-30">
         <AnimatePresence>
           {hwBtnPulse?.btn === 'A' && (
             <motion.span
               key={`d3-ripple-A-${hwBtnPulse.nonce}`}
-              initial={{ scale: 0.72, opacity: 0.9 }}
-              animate={{ scale: 1.5, opacity: 0 }}
+              initial={{ scale: 0.72, opacity: 0.85 }}
+              animate={{ scale: 1.48, opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.32, ease: 'easeOut' }}
+              transition={{ duration: 0.3, ease: 'easeOut' }}
               className="pointer-events-none absolute -inset-1 rounded-full border-2 border-amber-300"
             />
           )}
@@ -885,28 +1042,47 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
           type="button"
           aria-label="Button A: Select Icon"
           onClick={onNextMenu}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ y: 2, scale: 0.93 }}
-          style={{
-            background: `linear-gradient(180deg, ${c.btnTop}, ${c.btnBottom})`,
-            borderColor: c.btnBorder,
-            boxShadow: `0 3px 0 ${c.btnShadow}, 0 5px 8px rgba(0,0,0,0.45)`,
-          }}
-          className="w-[34px] h-[36px] -rotate-[8deg] rounded-tr-[18px] rounded-tl-[8px] rounded-br-[6px] rounded-bl-[10px] border-2 cursor-pointer"
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ y: 1.8, scale: 0.94 }}
+          className="relative w-[52px] h-[40px] cursor-pointer flex items-center justify-center focus:outline-none"
           title="Button A: Select Icon"
-        />
+        >
+          <svg viewBox="0 0 54 42" className="w-full h-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]">
+            <defs>
+              <linearGradient id={btnAGradId} x1="25%" y1="0%" x2="75%" y2="100%">
+                <stop offset="0%" stopColor="#525256" />
+                <stop offset="45%" stopColor={c.btnTop} />
+                <stop offset="100%" stopColor={c.btnBottom} />
+              </linearGradient>
+            </defs>
+            <path
+              d="M 10 22 C 6 12, 16 4, 30 7 C 44 10, 50 20, 48 31 C 46 37, 36 37, 22 33 C 14 31, 12 27, 10 22 Z"
+              fill={`url(#${btnAGradId})`}
+              stroke="rgba(0,0,0,0.65)"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M 15 16 C 18 9, 28 8, 38 12"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              opacity="0.22"
+            />
+          </svg>
+        </motion.button>
       </div>
 
-      {/* RIGHT LOWER SLANTED BUTTON B (Confirm / Hold for Bond Peek) */}
-      <div className="absolute left-[280px] top-[172px] -translate-x-1/2 -translate-y-1/2 z-30">
+      {/* RIGHT LOWER CHARCOAL PEBBLE/WEDGE BUTTON B (Confirm / Hold Bond Peek) */}
+      <div className="absolute left-[259px] top-[157px] -translate-x-1/2 -translate-y-1/2 z-30">
         <AnimatePresence>
           {hwBtnPulse?.btn === 'B' && (
             <motion.span
               key={`d3-ripple-B-${hwBtnPulse.nonce}`}
-              initial={{ scale: 0.72, opacity: 0.9 }}
-              animate={{ scale: 1.5, opacity: 0 }}
+              initial={{ scale: 0.72, opacity: 0.85 }}
+              animate={{ scale: 1.48, opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.34, ease: 'easeOut' }}
+              transition={{ duration: 0.32, ease: 'easeOut' }}
               className="pointer-events-none absolute -inset-1 rounded-full border-2 border-cyan-300"
             />
           )}
@@ -918,28 +1094,47 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
           onPointerUp={onEndHoldB}
           onPointerLeave={onCancelHoldB}
           onPointerCancel={onCancelHoldB}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ y: 2, scale: 0.93 }}
-          style={{
-            background: `linear-gradient(180deg, ${c.btnTop}, ${c.btnBottom})`,
-            borderColor: c.btnBorder,
-            boxShadow: `0 3px 0 ${c.btnShadow}, 0 5px 8px rgba(0,0,0,0.45)`,
-          }}
-          className="w-[34px] h-[36px] rotate-[8deg] rounded-br-[18px] rounded-bl-[8px] rounded-tr-[6px] rounded-tl-[10px] border-2 cursor-pointer"
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ y: 1.8, scale: 0.94 }}
+          className="relative w-[50px] h-[44px] cursor-pointer flex items-center justify-center focus:outline-none"
           title="Button B: Confirm (Hold for Bond peek)"
-        />
+        >
+          <svg viewBox="0 0 52 46" className="w-full h-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]">
+            <defs>
+              <linearGradient id={btnBGradId} x1="20%" y1="0%" x2="80%" y2="100%">
+                <stop offset="0%" stopColor="#525256" />
+                <stop offset="45%" stopColor={c.btnTop} />
+                <stop offset="100%" stopColor={c.btnBottom} />
+              </linearGradient>
+            </defs>
+            <path
+              d="M 8 18 C 8 9, 19 6, 32 10 C 44 14, 48 24, 43 34 C 38 41, 25 41, 15 35 C 9 31, 8 24, 8 18 Z"
+              fill={`url(#${btnBGradId})`}
+              stroke="rgba(0,0,0,0.65)"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M 14 14 C 19 10, 29 11, 37 16"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              opacity="0.22"
+            />
+          </svg>
+        </motion.button>
       </div>
 
-      {/* BOTTOM OVERSIZED CIRCULAR DIAL DISC (C: Cancel / Back) */}
-      <div className="absolute left-[166px] top-[294px] -translate-x-1/2 -translate-y-1/2 z-30">
+      {/* BOTTOM OVERSIZED CONCAVE IVORY THUMB-DISH (C: Cancel / Back) */}
+      <div className="absolute left-[166px] top-[300px] -translate-x-1/2 -translate-y-1/2 z-30">
         <AnimatePresence>
           {hwBtnPulse?.btn === 'C' && (
             <motion.span
               key={`d3-ripple-C-${hwBtnPulse.nonce}`}
-              initial={{ scale: 0.78, opacity: 0.9 }}
-              animate={{ scale: 1.38, opacity: 0 }}
+              initial={{ scale: 0.82, opacity: 0.85 }}
+              animate={{ scale: 1.32, opacity: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.32, ease: 'easeOut' }}
+              transition={{ duration: 0.3, ease: 'easeOut' }}
               className="pointer-events-none absolute -inset-1 rounded-full border-2 border-rose-300"
             />
           )}
@@ -948,34 +1143,47 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
           type="button"
           aria-label="Button C: Cancel"
           onClick={onCancel}
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ y: 2, scale: 0.94 }}
-          style={{
-            background: isDarkBody
-              ? 'radial-gradient(circle at 38% 30%, #3f3f46, #18181b 70%)'
-              : 'radial-gradient(circle at 38% 30%, #ffffff, #cbd5e1 85%)',
-            borderColor: c.shellBorder,
-            boxShadow: `0 4px 0 rgba(0,0,0,0.35), inset 0 2px 6px rgba(255,255,255,0.5)`,
-          }}
-          className="relative w-[84px] h-[84px] rounded-full border-2 cursor-pointer flex items-center justify-center"
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ y: 1.8, scale: 0.96 }}
+          className="relative w-[100px] h-[100px] rounded-full cursor-pointer flex items-center justify-center focus:outline-none"
           title="Button C: Cancel"
         >
-          <span
-            className="w-[50px] h-[50px] rounded-full border opacity-65 pointer-events-none"
-            style={{
-              borderColor: c.shellBorder,
-              boxShadow: 'inset 0 2px 7px rgba(0,0,0,0.28)',
-            }}
-          />
-          {/* Subtle cardinal indentation marks */}
-          <span className="absolute top-1.5 w-2 h-0.5 rounded-full bg-black/25 pointer-events-none" />
-          <span className="absolute bottom-1.5 w-2 h-0.5 rounded-full bg-black/25 pointer-events-none" />
-          <span className="absolute left-1.5 h-2 w-0.5 rounded-full bg-black/25 pointer-events-none" />
-          <span className="absolute right-1.5 h-2 w-0.5 rounded-full bg-black/25 pointer-events-none" />
+          <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.28)]">
+            <circle
+              cx="50"
+              cy="50"
+              r="47"
+              fill={`url(#${discBowlId})`}
+              stroke={isDarkBody ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.16)'}
+              strokeWidth="1.2"
+            />
+            {/* Soft inner concave bowl depression matching the real D-3 dish */}
+            <circle
+              cx="50"
+              cy="50"
+              r="34"
+              fill="none"
+              stroke={isDarkBody ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.06)'}
+              strokeWidth="5"
+            />
+            {/* Authentic embossed left & right directional triangles (◁ ▷) */}
+            <polygon
+              points="20,44 20,56 7,50"
+              fill={isDarkBody ? '#52525b' : '#dcd8cd'}
+              stroke={isDarkBody ? 'rgba(0,0,0,0.5)' : 'rgba(130,124,110,0.42)'}
+              strokeWidth="0.9"
+            />
+            <polygon
+              points="80,44 80,56 93,50"
+              fill={isDarkBody ? '#52525b' : '#dcd8cd'}
+              stroke={isDarkBody ? 'rgba(0,0,0,0.5)' : 'rgba(130,124,110,0.42)'}
+              strokeWidth="0.9"
+            />
+          </svg>
         </motion.button>
       </div>
 
-      {/* Iconic small orange-red circular power/reset button */}
+      {/* Authentic tiny recessed orange-red circular power/reset button (⏻) */}
       <motion.button
         type="button"
         aria-label="Reset Digimon or Hatch New Egg"
@@ -983,10 +1191,10 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
         whileHover={{ scale: 1.12 }}
         whileTap={{ scale: 0.88 }}
         title="Reset Digimon / Hatch New Egg"
-        className="absolute left-[226px] top-[236px] w-[22px] h-[22px] rounded-full bg-white border-2 border-[#ea580c] shadow-md flex items-center justify-center z-30 cursor-pointer"
+        className="absolute left-[216px] top-[232px] -translate-x-1/2 -translate-y-1/2 w-[23px] h-[23px] rounded-full bg-[#e6613e] border border-[#b94326] shadow-[0_1.5px_3px_rgba(0,0,0,0.34),inset_0_1px_1.5px_rgba(255,255,255,0.45)] flex items-center justify-center z-30 cursor-pointer"
       >
-        <span className="w-[10px] h-[10px] rounded-full border-2 border-[#ea580c] flex items-center justify-center">
-          <span className="w-[2px] h-[5px] bg-[#ea580c] -mt-1.5 rounded-full" />
+        <span className="w-[13px] h-[13px] rounded-full border-[1.4px] border-white/90 flex items-center justify-center">
+          <span className="w-[1.5px] h-[6px] bg-white/90 rounded-full" />
         </span>
       </motion.button>
     </motion.div>
@@ -994,10 +1202,10 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
 };
 
 /**
- * 2001 Bandai D-Power / D-Ark (Digimon Tamers) — sleek metallic pear/teardrop
- * body, low-profile horizontal curved black card-slasher slot with 3 brass pins,
- * thick beveled colored circular ring with deeply recessed rectangular LCD,
- * glowing mini LED reset button, and cohesive 4-way rounded cross pad.
+ * 2001 Bandai US D-Power (Digimon Tamers) — photo-accurate angular brushed-silver
+ * shell with squared-off flared side wings, top woven strap & black carabiner clip,
+ * thick stepped metallic circular bezel ring, tiny amber reset pin dot, and sleek
+ * horizontal oval 4-way crescent/petal directional pad.
  */
 export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
   colorway: c,
@@ -1012,232 +1220,397 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
   onReset,
 }) => {
   const bodyGradId = `dp-body-${c.id}`;
+  const bodyEdgeId = `dp-body-edge-${c.id}`;
   const ringGradId = `dp-ring-${c.id}`;
+  const ringInnerGradId = `dp-ring-in-${c.id}`;
+  const strapGradId = `dp-strap-${c.id}`;
+  const wellGradId = `dp-well-${c.id}`;
+  const petalGradId = `dp-petal-${c.id}`;
   const isPressed = hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET';
-  const ledColor = c.ledHex || '#ef4444';
+  const ledColor = c.ledHex || '#f59e0b';
 
   return (
     <motion.div
       animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[340px] h-[396px] shrink-0 select-none"
+      className="relative w-[340px] h-[420px] shrink-0 select-none"
     >
-      {/* Sleek Low-Profile Curved Black Card-Slasher Hood & 3 Brass Pins */}
-      <div
-        className="absolute left-1/2 -translate-x-1/2 top-[22px] w-[148px] h-[64px] z-0 pointer-events-none flex flex-col items-center justify-end"
-        aria-hidden="true"
-      >
-        <div className="w-[136px] h-[52px] rounded-t-[26px] rounded-b-[6px] bg-gradient-to-b from-[#3f3f46] via-[#1f2937] to-[#09090b] border-2 border-[#09090b] shadow-[0_6px_14px_rgba(0,0,0,0.65)] flex flex-col justify-between px-4 pt-2 pb-1.5">
-          <div className="flex justify-evenly items-center">
-            <span className="w-3 h-3 rounded-full bg-gradient-to-br from-[#fef08a] to-[#b45309] border border-[#451a03] shadow-inner" />
-            <span className="w-3 h-3 rounded-full bg-gradient-to-br from-[#fef08a] to-[#b45309] border border-[#451a03] shadow-inner" />
-            <span className="w-3 h-3 rounded-full bg-gradient-to-br from-[#fef08a] to-[#b45309] border border-[#451a03] shadow-inner" />
-          </div>
-          {/* Recessed horizontal card-slash channel slit */}
-          <div className="h-[4px] w-full bg-black/80 rounded-full border-t border-white/10" />
-        </div>
-      </div>
-
-      {/* Sculpted Metallic Pear/Teardrop Chassis & Beveled Colored Ring SVG */}
+      {/* Sculpted Photo-Accurate US D-Power Hardware SVG */}
       <svg
-        viewBox="0 0 340 396"
-        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_24px_40px_rgba(0,0,0,0.82)]"
+        viewBox="0 0 340 420"
+        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_34px_rgba(0,0,0,0.72)]"
         aria-hidden="true"
       >
         <defs>
-          <radialGradient id={bodyGradId} cx="34%" cy="28%" r="76%">
+          <linearGradient id={bodyGradId} x1="18%" y1="10%" x2="82%" y2="92%">
             <stop offset="0%" stopColor={c.shellTop} />
-            <stop offset="56%" stopColor={c.shellMid} />
+            <stop offset="46%" stopColor={c.shellMid} />
             <stop offset="100%" stopColor={c.shellBottom} />
-          </radialGradient>
-          <linearGradient id={ringGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          </linearGradient>
+          <linearGradient id={bodyEdgeId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.65" />
+            <stop offset="50%" stopColor={c.shellBorder} stopOpacity="0.4" />
+            <stop offset="100%" stopColor="#0f172a" stopOpacity="0.52" />
+          </linearGradient>
+          <linearGradient id={ringGradId} x1="14%" y1="8%" x2="86%" y2="92%">
             <stop offset="0%" stopColor={c.accentLight} />
-            <stop offset="48%" stopColor={c.accentHex} />
+            <stop offset="36%" stopColor={c.accentHex} />
+            <stop offset="78%" stopColor={c.accentDark} />
+            <stop offset="100%" stopColor={c.accentHex} />
+          </linearGradient>
+          <linearGradient id={ringInnerGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="rgba(0,0,0,0.52)" />
+            <stop offset="50%" stopColor="rgba(0,0,0,0.1)" />
+            <stop offset="100%" stopColor="rgba(255,255,255,0.28)" />
+          </linearGradient>
+          <linearGradient id={strapGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={c.accentDark} />
+            <stop offset="28%" stopColor={c.accentHex} />
+            <stop offset="72%" stopColor={c.accentLight} />
             <stop offset="100%" stopColor={c.accentDark} />
+          </linearGradient>
+          <radialGradient id={wellGradId} cx="50%" cy="42%" r="60%">
+            <stop offset="0%" stopColor="rgba(0,0,0,0.34)" />
+            <stop offset="80%" stopColor="rgba(0,0,0,0.16)" />
+            <stop offset="100%" stopColor="rgba(255,255,255,0.28)" />
+          </radialGradient>
+          <linearGradient id={petalGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor={c.btnTop} />
+            <stop offset="100%" stopColor={c.btnBottom} />
           </linearGradient>
         </defs>
 
-        {/* Shoulder hinge brackets framing the card-slasher slot */}
+        {/* Top molded black carabiner clip */}
         <path
-          d="M 88 86 C 92 64, 106 58, 118 70 L 122 86 Z M 252 86 C 248 64, 234 58, 222 70 L 218 86 Z"
-          fill={c.shellMid}
-          stroke={c.shellBorder}
-          strokeWidth="3"
+          d="M 164 6
+             C 178 6, 187 14, 186 28
+             L 183 56
+             L 157 56
+             L 155 24
+             C 154 12, 158 6, 164 6 Z
+             M 166 15
+             C 162 15, 161 19, 162 25
+             L 163 48
+             L 176 48
+             L 178 26
+             C 179 19, 174 15, 166 15 Z"
+          fill="#26282e"
+          fillRule="evenodd"
+          stroke="#0a0c10"
+          strokeWidth="1.2"
+        />
+        {/* Spring-gate diagonal cut highlight on carabiner */}
+        <line x1="154" y1="32" x2="162" y2="30" stroke="#090b0f" strokeWidth="2.2" />
+        <path d="M 166 10 C 174 10, 180 14, 180 22" fill="none" stroke="#ffffff" strokeWidth="1.4" opacity="0.26" />
+
+        {/* Black horizontal strap buckle bar */}
+        <rect
+          x="138"
+          y="54"
+          width="64"
+          height="16"
+          rx="4"
+          fill="#202227"
+          stroke="#090b0f"
+          strokeWidth="1.2"
+        />
+        <rect x="148" y="59" width="44" height="6" rx="2" fill="#0d0f14" />
+
+        {/* Short flat colored woven nylon strap tab */}
+        <rect
+          x="148"
+          y="69"
+          width="44"
+          height="46"
+          rx="2"
+          fill={`url(#${strapGradId})`}
+          stroke="rgba(0,0,0,0.38)"
+          strokeWidth="1"
+        />
+        {[77, 84, 91, 98, 105].map((y) => (
+          <line
+            key={`dp-weave-${y}`}
+            x1="150"
+            y1={y}
+            x2="190"
+            y2={y}
+            stroke="rgba(255,255,255,0.16)"
+            strokeWidth="1"
+          />
+        ))}
+
+        {/* Rear dark rim depth shell matching exact squared-off wing silhouette */}
+        <path
+          d="M 134 106
+             L 206 106
+             L 216 122
+             L 296 158
+             C 305 162, 310 170, 310 180
+             L 310 246
+             C 310 256, 305 264, 296 270
+             L 234 344
+             C 220 378, 198 400, 170 400
+             C 142 400, 120 378, 106 344
+             L 44 270
+             C 35 264, 30 256, 30 246
+             L 30 180
+             C 30 170, 35 162, 44 158
+             L 124 122 Z"
+          fill={c.shellBottom}
+          opacity="0.9"
         />
 
-        {/* Authentic sleek D-Power pear/teardrop metallic shell */}
+        {/* Iconic US D-Power Angular Brushed-Silver Body with Squared-Off Flared Wings */}
         <path
-          d="M 170 78
-             C 262 78, 318 130, 318 202
-             C 318 250, 290 278, 260 302
-             C 242 318, 236 382, 170 384
-             C 104 382, 98 318, 80 302
-             C 50 278, 22 250, 22 202
-             C 22 130, 78 78, 170 78 Z"
+          d="M 136 104
+             L 204 104
+             L 212 120
+             L 293 156
+             C 302 160, 306 168, 306 178
+             L 306 244
+             C 306 254, 302 262, 293 268
+             L 231 341
+             C 217 374, 196 394, 170 394
+             C 144 394, 123 374, 109 341
+             L 47 268
+             C 38 262, 34 254, 34 244
+             L 34 178
+             C 34 168, 38 160, 47 156
+             L 128 120 Z"
           fill={`url(#${bodyGradId})`}
-          stroke={c.shellBorder}
+          stroke={`url(#${bodyEdgeId})`}
+          strokeWidth="1.8"
+        />
+
+        {/* Top squared shoulder collar tabs flanking the strap */}
+        <path
+          d="M 128 106 L 146 106 L 146 122 L 122 122 Z"
+          fill={c.shellTop}
+          opacity="0.72"
+        />
+        <path
+          d="M 194 106 L 212 106 L 218 122 L 194 122 Z"
+          fill={c.shellTop}
+          opacity="0.72"
+        />
+        {/* Recessed horizontal slot holding the strap inside the top collar */}
+        <rect x="145" y="109" width="50" height="8" rx="2" fill="rgba(0,0,0,0.42)" />
+
+        {/* Machined inner bevel ridge echoing the squared-off wing silhouette */}
+        <path
+          d="M 134 128
+             L 206 128
+             L 285 163
+             C 292 166, 295 172, 295 180
+             L 295 242
+             C 295 250, 292 256, 285 260
+             L 223 334
+             C 210 364, 192 382, 170 382
+             C 148 382, 130 364, 117 334
+             L 55 260
+             C 48 256, 45 250, 45 242
+             L 45 180
+             C 45 172, 48 166, 55 163 Z"
+          fill="none"
+          stroke="rgba(255,255,255,0.42)"
+          strokeWidth="1.6"
+        />
+
+        {/* Subtle metallic wing specular bevels on left & right squared ears */}
+        <path
+          d="M 40 176 L 54 170 L 54 252 L 40 244 Z"
+          fill="#ffffff"
+          opacity="0.32"
+        />
+        <path
+          d="M 300 176 L 286 170 L 286 252 L 300 244 Z"
+          fill="#000000"
+          opacity="0.08"
+        />
+
+        {/* Outer circular molded recess separating silver body from colored ring */}
+        <circle
+          cx="170"
+          cy="224"
+          r="102"
+          fill="rgba(0,0,0,0.16)"
+          stroke="rgba(255,255,255,0.34)"
+          strokeWidth="1.2"
+        />
+        <circle cx="170" cy="226" r="98" fill="rgba(0,0,0,0.28)" />
+
+        {/* Thick Glossy Colored Metallic Ring Bezel */}
+        <circle
+          cx="170"
+          cy="224"
+          r="97"
+          fill={`url(#${ringGradId})`}
+          stroke={c.accentDark}
+          strokeWidth="1.6"
+        />
+
+        {/* Inner stepped bevel on colored ring */}
+        <circle
+          cx="170"
+          cy="224"
+          r="89"
+          fill="none"
+          stroke={`url(#${ringInnerGradId})`}
           strokeWidth="4.5"
         />
 
-        {/* Brushed metallic curved side contour highlights */}
+        {/* Subtle glossy specular highlight along top-left arc of colored ring */}
         <path
-          d="M 42 206 C 40 150, 74 110, 116 96 C 86 124, 62 164, 64 210 C 66 244, 82 268, 98 286 C 68 270, 44 244, 42 206 Z"
-          fill="#ffffff"
-          opacity="0.36"
-        />
-        <path
-          d="M 298 206 C 300 150, 266 110, 224 96 C 254 124, 278 164, 276 210 C 274 244, 258 268, 242 286 C 272 270, 296 244, 298 206 Z"
-          fill="#ffffff"
-          opacity="0.24"
-        />
-
-        {/* Outer metallic bevel flange */}
-        <circle
-          cx="170"
-          cy="200"
-          r="110"
-          fill="rgba(0,0,0,0.18)"
-          stroke={c.shellBorder}
-          strokeWidth="2.5"
-        />
-
-        {/* Bold thick colored circular ring bezel */}
-        <circle
-          cx="170"
-          cy="200"
-          r="105"
-          fill={`url(#${ringGradId})`}
-          stroke={c.accentDark}
-          strokeWidth="3.5"
-        />
-
-        {/* Glossy arc reflection along top of colored ring */}
-        <path
-          d="M 94 148 A 92 92 0 0 1 246 148"
+          d="M 98 176 A 84 84 0 0 1 242 176"
           fill="none"
           stroke="#ffffff"
-          strokeWidth="5"
+          strokeWidth="3.8"
           strokeLinecap="round"
-          opacity="0.26"
+          opacity="0.28"
         />
-
-        {/* Subtle technical tick marks around the colored ring */}
-        <g stroke="#ffffff" strokeWidth="2" opacity="0.35">
-          {[0, 90, 180, 270].map((deg) => (
-            <line
-              key={`dp-tick-${deg}`}
-              x1="170"
-              y1="99"
-              x2="170"
-              y2="108"
-              transform={`rotate(${deg} 170 200)`}
-            />
-          ))}
-        </g>
 
         {canEvolve && (
           <circle
             cx="170"
-            cy="200"
-            r="112"
+            cy="224"
+            r="104"
             fill="none"
             stroke="#fde047"
-            strokeWidth="4"
+            strokeWidth="3.5"
             className="animate-pulse"
           />
         )}
 
-        {/* Recessed circular black inner dial face */}
+        {/* Deep Matte Black Circular Inner Dial Face */}
         <circle
           cx="170"
-          cy="200"
-          r="84"
-          fill="#090d16"
+          cy="224"
+          r="76"
+          fill="#0b0e14"
           stroke={c.accentDark}
-          strokeWidth="3"
+          strokeWidth="1.8"
+        />
+        <circle
+          cx="170"
+          cy="224"
+          r="73.5"
+          fill="none"
+          stroke="rgba(255,255,255,0.1)"
+          strokeWidth="1.2"
         />
 
-        {/* Crisp rectangular inner LCD aperture recess (strictly inside r=84 circle!) */}
+        {/* Recessed rectangular LCD aperture strictly inside r=76 circle */}
         <rect
-          x="105"
-          y="146"
-          width="130"
-          height="108"
-          rx="11"
-          fill="#04070d"
+          x="114"
+          y="178"
+          width="112"
+          height="92"
+          rx="6"
+          fill="#030509"
           stroke="rgba(255,255,255,0.16)"
-          strokeWidth="2"
+          strokeWidth="1.4"
         />
 
-        {/* Lower-right molded 3-slot speaker vent */}
-        <g stroke={c.shellBorder} strokeWidth="2.5" strokeLinecap="round" opacity="0.45">
-          <line x1="252" y1="274" x2="264" y2="266" />
-          <line x1="258" y1="282" x2="270" y2="274" />
-          <line x1="264" y1="290" x2="276" y2="282" />
-        </g>
-
-        {/* Bottom sunken oval collar framing the unified 4-way directional cross */}
+        {/* Horizontal oval recessed bezel basin cradling the 4-way petal D-pad */}
         <ellipse
           cx="170"
-          cy="334"
-          rx="58"
-          ry="37"
-          fill="rgba(0,0,0,0.28)"
-          stroke={c.shellBorder}
-          strokeWidth="2.5"
+          cy="348"
+          rx="52"
+          ry="31"
+          fill={`url(#${wellGradId})`}
+          stroke="rgba(0,0,0,0.18)"
+          strokeWidth="1.2"
         />
       </svg>
 
-      {/* LIVE LCD SCREEN WINDOW (Centered strictly inside the circular D-Power ring) */}
-      <div className="absolute left-[170px] top-[200px] -translate-x-1/2 -translate-y-1/2 w-[124px] h-[102px] z-20 rounded-[9px] overflow-hidden">
+      {/* LIVE LCD SCREEN WINDOW (Dead-center strictly inside the black dial) */}
+      <div className="absolute left-[170px] top-[224px] -translate-x-1/2 -translate-y-1/2 w-[108px] h-[88px] z-20 rounded-[6px] overflow-hidden">
         {lcdScreen}
       </div>
 
-      {/* Bottom-left glowing mini LED indicator / Reset button */}
+      {/* Tiny Glowing Amber/Orange Reset Pin Dot at 7:30 o'clock */}
       <motion.button
         type="button"
         aria-label="Reset Digimon or Hatch New Egg"
         onClick={onReset}
-        whileHover={{ scale: 1.15 }}
-        whileTap={{ scale: 0.88 }}
+        whileHover={{ scale: 1.2 }}
+        whileTap={{ scale: 0.85 }}
         title="Reset Digimon / Hatch New Egg"
-        className="absolute left-[76px] top-[274px] w-[22px] h-[22px] rounded-full bg-[#f8fafc] border-2 border-[#64748b] shadow-md flex items-center justify-center z-30 cursor-pointer"
+        className="absolute left-[88px] top-[286px] -translate-x-1/2 -translate-y-1/2 w-[14px] h-[14px] rounded-full bg-[#cbd5e1] border border-[#64748b] shadow-[0_1px_3px_rgba(0,0,0,0.4)] flex items-center justify-center z-30 cursor-pointer"
       >
         <span
-          className="w-[10px] h-[10px] rounded-full shadow-inner"
+          className="w-[8px] h-[8px] rounded-full"
           style={{
             backgroundColor: ledColor,
-            boxShadow: `0 0 8px ${ledColor}`,
+            boxShadow: `0 0 6px ${ledColor}`,
           }}
         />
       </motion.button>
 
-      {/* UNIFIED 4-WAY DIRECTIONAL CROSS PAD (Up=A, Right=B, Left/Down=C) */}
-      <div className="absolute left-[170px] top-[334px] -translate-x-1/2 -translate-y-1/2 w-[98px] h-[64px] z-30">
-        {/* Backing plate tying the 4-way petals together cleanly */}
-        <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[48px] h-[36px] rounded-[12px] pointer-events-none"
-          style={{
-            background: `linear-gradient(180deg, ${c.btnTop}, ${c.btnBottom})`,
-            border: `2px solid ${c.btnBorder}`,
-          }}
-        />
-
+      {/* ICONIC US D-POWER 4-WAY HORIZONTAL OVAL CRESCENT/PETAL D-PAD */}
+      <div className="absolute left-[170px] top-[348px] -translate-x-1/2 -translate-y-1/2 w-[100px] h-[58px] z-30">
         {/* UP — Button A: Select Icon */}
         <motion.button
           type="button"
           aria-label="Button A: Select Icon"
           onClick={onNextMenu}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ y: 1.5, scale: 0.94 }}
-          style={{
-            background: `linear-gradient(180deg, ${c.btnTop}, ${c.btnBottom})`,
-            borderColor: c.btnBorder,
-            boxShadow: `0 2.5px 0 ${c.btnShadow}, inset 0 2px 3px rgba(255,255,255,0.38)`,
-          }}
-          className="absolute left-1/2 -translate-x-1/2 top-[2px] w-[36px] h-[25px] rounded-t-full rounded-b-[8px] border-2 cursor-pointer"
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ y: 1.2, scale: 0.95 }}
+          className="absolute left-1/2 -translate-x-1/2 top-[1px] w-[58px] h-[22px] cursor-pointer focus:outline-none"
           title="Up (A): Select Icon"
-        />
+        >
+          <svg viewBox="0 0 58 22" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+            <path
+              d="M 4 14 C 12 2, 46 2, 54 14 C 46 19, 36 20, 29 20 C 22 20, 12 19, 4 14 Z"
+              fill={`url(#${petalGradId})`}
+              stroke={c.btnBorder}
+              strokeWidth="1"
+            />
+            <path d="M 14 9 C 22 4, 36 4, 44 9" fill="none" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.35" />
+          </svg>
+        </motion.button>
+
+        {/* DOWN — Button C: Cancel / Back */}
+        <motion.button
+          type="button"
+          aria-label="Button C: Back"
+          onClick={onCancel}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ y: 1.2, scale: 0.95 }}
+          className="absolute left-1/2 -translate-x-1/2 bottom-[1px] w-[58px] h-[22px] cursor-pointer focus:outline-none"
+          title="Down (C): Cancel"
+        >
+          <svg viewBox="0 0 58 22" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+            <path
+              d="M 4 8 C 12 3, 22 2, 29 2 C 36 2, 46 3, 54 8 C 46 20, 12 20, 4 8 Z"
+              fill={`url(#${petalGradId})`}
+              stroke={c.btnBorder}
+              strokeWidth="1"
+            />
+            <path d="M 14 8 C 22 5, 36 5, 44 8" fill="none" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" opacity="0.22" />
+          </svg>
+        </motion.button>
+
+        {/* LEFT — Button C: Cancel */}
+        <motion.button
+          type="button"
+          aria-label="Button C: Cancel"
+          onClick={onCancel}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ y: 1.2, scale: 0.95 }}
+          className="absolute left-[1px] top-1/2 -translate-y-1/2 w-[30px] h-[34px] cursor-pointer focus:outline-none"
+          title="Left (C): Cancel"
+        >
+          <svg viewBox="0 0 30 34" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+            <path
+              d="M 2 17 C 2 9, 10 3, 18 5 C 24 8, 28 12, 28 17 C 28 22, 24 26, 18 29 C 10 31, 2 25, 2 17 Z"
+              fill={`url(#${petalGradId})`}
+              stroke={c.btnBorder}
+              strokeWidth="1"
+            />
+            <path d="M 8 11 C 6 14, 6 20, 8 23" fill="none" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.3" />
+          </svg>
+        </motion.button>
 
         {/* RIGHT — Button B: Confirm (Hold for Bond Peek) */}
         <motion.button
@@ -1247,53 +1620,21 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
           onPointerUp={onEndHoldB}
           onPointerLeave={onCancelHoldB}
           onPointerCancel={onCancelHoldB}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ y: 1.5, scale: 0.94 }}
-          style={{
-            background: `linear-gradient(180deg, ${c.btnTop}, ${c.btnBottom})`,
-            borderColor: c.btnBorder,
-            boxShadow: `0 2.5px 0 ${c.btnShadow}, inset 0 2px 3px rgba(255,255,255,0.38)`,
-          }}
-          className="absolute right-[4px] top-1/2 -translate-y-1/2 w-[34px] h-[24px] rounded-r-full rounded-l-[8px] border-2 cursor-pointer"
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ y: 1.2, scale: 0.95 }}
+          className="absolute right-[1px] top-1/2 -translate-y-1/2 w-[30px] h-[34px] cursor-pointer focus:outline-none"
           title="Right (B): Confirm (Hold for Bond peek)"
-        />
-
-        {/* LEFT — Button C: Cancel */}
-        <motion.button
-          type="button"
-          aria-label="Button C: Cancel"
-          onClick={onCancel}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ y: 1.5, scale: 0.94 }}
-          style={{
-            background: `linear-gradient(180deg, ${c.btnTop}, ${c.btnBottom})`,
-            borderColor: c.btnBorder,
-            boxShadow: `0 2.5px 0 ${c.btnShadow}, inset 0 2px 3px rgba(255,255,255,0.38)`,
-          }}
-          className="absolute left-[4px] top-1/2 -translate-y-1/2 w-[34px] h-[24px] rounded-l-full rounded-r-[8px] border-2 cursor-pointer"
-          title="Left (C): Cancel"
-        />
-
-        {/* DOWN — Button C: Cancel */}
-        <motion.button
-          type="button"
-          aria-label="Button C: Back"
-          onClick={onCancel}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ y: 1.5, scale: 0.94 }}
-          style={{
-            background: `linear-gradient(180deg, ${c.btnTop}, ${c.btnBottom})`,
-            borderColor: c.btnBorder,
-            boxShadow: `0 2.5px 0 ${c.btnShadow}, inset 0 2px 3px rgba(255,255,255,0.38)`,
-          }}
-          className="absolute left-1/2 -translate-x-1/2 bottom-[2px] w-[36px] h-[25px] rounded-b-full rounded-t-[8px] border-2 cursor-pointer"
-          title="Down (C): Cancel"
-        />
-
-        {/* Center thumb-dimple hub unifying the cross pad */}
-        <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18px] h-[14px] rounded-full bg-black/25 border border-black/35 shadow-inner pointer-events-none"
-        />
+        >
+          <svg viewBox="0 0 30 34" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+            <path
+              d="M 28 17 C 28 9, 20 3, 12 5 C 6 8, 2 12, 2 17 C 2 22, 6 26, 12 29 C 20 31, 28 25, 28 17 Z"
+              fill={`url(#${petalGradId})`}
+              stroke={c.btnBorder}
+              strokeWidth="1"
+            />
+            <path d="M 22 11 C 24 14, 24 20, 22 23" fill="none" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.28" />
+          </svg>
+        </motion.button>
       </div>
     </motion.div>
   );

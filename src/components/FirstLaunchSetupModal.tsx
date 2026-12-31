@@ -492,7 +492,7 @@ export const FirstLaunchSetupModal: React.FC<FirstLaunchSetupModalProps> = ({
                       : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
                   }`}
                 >
-                  <span>{authUser ? 'Start Playing' : 'Skip & Start Playing'}</span>
+                  <span>{authUser ? 'Choose Your Egg' : 'Skip & Choose Egg'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

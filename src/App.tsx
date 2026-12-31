@@ -2115,7 +2115,7 @@ export default function App() {
 
   // Automatic Egg Hatching Animation -> Baby I + Pendulum Ver. 20th Automatic Evolution
   useEffect(() => {
-    if (pet.isDead || pet.evolutionLocked || pet.isFrozen || isFirstLaunchSetupOpen) return;
+    if (pet.isDead || pet.evolutionLocked || pet.isFrozen || isFirstLaunchSetupOpen || (isEggModalOpen && pet.stage === 'egg')) return;
 
     // 1. Egg -> Fresh hatching sequence on the Digivice
     if (pet.stage === 'egg' && evoTiming.readyToEvolve && !eggHatchInProgressRef.current) {
@@ -7381,6 +7381,19 @@ export default function App() {
       handleUpdateTamerBirthday(birthday);
     }
     setIsFirstLaunchSetupOpen(false);
+    const currentPet = petRef.current;
+    const isBrandNewStarter =
+      currentPet.stage === 'egg' &&
+      !currentPet.nickname &&
+      !currentPet.isDead &&
+      !currentPet.isFrozen &&
+      (currentPet.battlesTotal ?? 0) === 0 &&
+      (currentPet.trainingCount ?? 0) === 0 &&
+      (currentPet.unlockedSpeciesIds?.length ?? 0) <= 1;
+    if (isBrandNewStarter) {
+      setIsEggModalOpen(true);
+      return;
+    }
     const modeLabel = spriteMode === '2d' ? 'Classic 2D Mode' : 'HD Sprites';
     if (!birthday) {
       showNotification(`Welcome! Playing with ${modeLabel}.`);

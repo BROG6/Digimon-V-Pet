@@ -1,4 +1,4 @@
-name: Auto-Build Native Android APK
+name: Auto-Build Android APK & HTML5 Web ZIP
 
 on:
   push:
@@ -41,6 +41,10 @@ jobs:
 
       - name: 🏗️ Build production web assets
         run: CAPACITOR_BUILD=1 npm run build
+
+      - name: 🌐 Build & zip portable HTML5 bundle (itch.io ready)
+        if: steps.prep_release.outputs.should_release == 'true' || github.event_name == 'pull_request'
+        run: npm run build:html:zip
 
       - name: ☕ Set up Java (JDK 21)
         if: steps.prep_release.outputs.should_release == 'true' || github.event_name == 'pull_request'
@@ -98,6 +102,14 @@ jobs:
             gradle assembleRelease --stacktrace
           fi
 
+      - name: 📤 Upload Downloadable HTML5 Artifact
+        if: steps.prep_release.outputs.should_release == 'true' || github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DigiPet-HTML5-Web-Build
+          path: release-html/digipet-html-latest.zip
+          retention-days: 30
+
       - name: 📤 Upload Downloadable APK Artifact
         if: steps.prep_release.outputs.should_release == 'true' || github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
@@ -113,7 +125,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/release/digipet-latest.apk
           cp android/app/build/outputs/apk/release/app-release.apk "android/app/build/outputs/apk/release/digipet-v${VERSION}.apk"
 
-      - name: 🚀 Publish GitHub Release with APK Assets
+      - name: 🚀 Publish GitHub Release with APK & HTML5 Assets
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.prep_release.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
@@ -121,6 +133,8 @@ jobs:
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/apk/release/digipet-latest.apk
             android/app/build/outputs/apk/release/digipet-v*.apk
+            release-html/digipet-html-latest.zip
+            release-html/digipet-html-v*.zip
           tag_name: ${{ steps.prep_release.outputs.tag }}
           name: DigiPet ${{ steps.prep_release.outputs.tag }}
           body: |
@@ -129,9 +143,13 @@ jobs:
             ### ✨ What's New:
             ${{ steps.prep_release.outputs.notes }}
 
-            ### 📲 How to Install:
+            ### 📲 Android App:
             1. Download `digipet-latest.apk` below on your Android phone.
             2. Open the downloaded file to install or update without losing your pet progress!
+
+            ### 🌐 HTML5 Web Build (itch.io / Netlify / GitHub Pages):
+            - Download `digipet-html-latest.zip` (packed to ~143 files so it fits under itch.io's 1,000-file limit with zero lost content).
+            - On **itch.io**, set Kind to **HTML**, upload the ZIP, and check **"This file will be played in the browser"**.
           draft: false
           prerelease: false
           make_latest: true

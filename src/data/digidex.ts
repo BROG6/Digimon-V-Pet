@@ -262,12 +262,12 @@ export const ROOM_THEMES: RoomTheme[] = [
   },
   {
     id: 'primary-village',
-    name: 'Primary Village',
-    skyColor: 'from-pink-200 via-purple-200 to-indigo-300',
-    floorColor: 'from-emerald-300 to-teal-600',
-    description: 'The peaceful nursery of all Digi-Eggs with soft pastel cradle blocks.',
+    name: 'File City',
+    skyColor: 'from-sky-300 via-sky-200 to-amber-100',
+    floorColor: 'from-slate-400 to-slate-600',
+    description: 'The iconic hub town from File Island with Jijimon’s house, Tool Shop, Item Bank, Restaurant, and circuit-board plaza.',
     minTamerRank: 1,
-    accentTag: 'Starter Nursery',
+    accentTag: 'File City',
   },
   {
     id: 'colosseum-arena',

@@ -35,14 +35,9 @@ export const PendulumShell: React.FC<SculptedDigiviceShellProps> = ({
   const bodyGradId = `pen-body-${c.id}`;
   const bezelGradId = `pen-bezel-${c.id}`;
   const panelGradId = `pen-panel-${c.id}`;
-  const isPressed = hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET';
 
   return (
-    <motion.div
-      animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[404px] h-[260px] shrink-0 select-none"
-    >
+    <div className="relative w-[404px] h-[260px] shrink-0 select-none">
       {/* Top battle-link connector tab & contact pin */}
       <div
         className="absolute left-[88px] top-[12px] w-[14px] h-[14px] rounded-t-[4px] border-2 z-0 pointer-events-none"
@@ -76,7 +71,7 @@ export const PendulumShell: React.FC<SculptedDigiviceShellProps> = ({
       {/* Sculpted Pendulum Chamfered Body & Stepped Orange Bezel SVG */}
       <svg
         viewBox="0 0 404 260"
-        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_34px_rgba(0,0,0,0.82)]"
+        className="absolute inset-0 w-full h-full z-10 pointer-events-none"
         aria-hidden="true"
       >
         <defs>
@@ -319,7 +314,7 @@ export const PendulumShell: React.FC<SculptedDigiviceShellProps> = ({
         }}
         className="absolute left-[294px] top-[164px] -translate-x-1/2 -translate-y-1/2 w-[15px] h-[15px] rounded-full border shadow-inner z-30 cursor-pointer"
       />
-    </motion.div>
+    </div>
   );
 };
 
@@ -341,17 +336,12 @@ export const Adventure1999Shell: React.FC<SculptedDigiviceShellProps> = ({
 }) => {
   const gradId = `adv1999-grad-${c.id}`;
   const ringId = `adv1999-ring-${c.id}`;
-  const isPressed = hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET';
 
   // Radial Digi-Code style glyph blocks around the LCD ring
   const runeAngles = Array.from({ length: 24 }, (_, i) => i * 15);
 
   return (
-    <motion.div
-      animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[396px] h-[304px] shrink-0 select-none"
-    >
+    <div className="relative w-[396px] h-[304px] shrink-0 select-none">
       {/* Top-left ribbed angled stubby antenna */}
       <div
         className="absolute left-[46px] top-[14px] w-[18px] h-[44px] -rotate-[34deg] origin-bottom z-0 pointer-events-none"
@@ -387,7 +377,7 @@ export const Adventure1999Shell: React.FC<SculptedDigiviceShellProps> = ({
       {/* Sculpted Compass/Ear Shell Body SVG */}
       <svg
         viewBox="0 0 396 304"
-        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_36px_rgba(0,0,0,0.78)]"
+        className="absolute inset-0 w-full h-full z-10 pointer-events-none"
         aria-hidden="true"
       >
         <defs>
@@ -636,7 +626,7 @@ export const Adventure1999Shell: React.FC<SculptedDigiviceShellProps> = ({
         title="Reset Digimon / Hatch New Egg"
         className="absolute left-[198px] bottom-[15px] -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-black/70 border border-white/25 shadow-inner z-30 cursor-pointer hover:scale-110 transition-transform"
       />
-    </motion.div>
+    </div>
   );
 };
 
@@ -670,20 +660,14 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
   const discRimId = `d3-discrim-${c.id}`;
   const btnAGradId = `d3-btna-${c.id}`;
   const btnBGradId = `d3-btnb-${c.id}`;
-  const shadowId = `d3-softsh-${c.id}`;
-  const isPressed = hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET';
   const isDarkBody = c.id === 'd3-black';
 
   return (
-    <motion.div
-      animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[316px] h-[376px] shrink-0 select-none"
-    >
+    <div className="relative w-[316px] h-[376px] shrink-0 select-none">
       {/* Sculpted Photo-Accurate Bandai D-3 Hardware SVG (tight-cropped to touch screen edges) */}
       <svg
         viewBox="22 18 316 376"
-        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_34px_rgba(0,0,0,0.68)]"
+        className="absolute inset-0 w-full h-full z-10 pointer-events-none"
         aria-hidden="true"
       >
         <defs>
@@ -736,9 +720,6 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
             <stop offset="56%" stopColor={isDarkBody ? '#26262c' : '#ebe8df'} />
             <stop offset="100%" stopColor={isDarkBody ? '#111115' : '#c6c2b6'} />
           </radialGradient>
-          <filter id={shadowId} x="-15%" y="-15%" width="130%" height="130%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.24" />
-          </filter>
         </defs>
 
         {/* Top crown link prong nubs (low, subtle, true to real D-3) */}
@@ -1047,7 +1028,7 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
           className="relative w-[52px] h-[40px] cursor-pointer flex items-center justify-center focus:outline-none"
           title="Button A: Select Icon"
         >
-          <svg viewBox="0 0 54 42" className="w-full h-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]">
+          <svg viewBox="0 0 54 42" className="w-full h-full">
             <defs>
               <linearGradient id={btnAGradId} x1="25%" y1="0%" x2="75%" y2="100%">
                 <stop offset="0%" stopColor="#525256" />
@@ -1055,6 +1036,10 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
                 <stop offset="100%" stopColor={c.btnBottom} />
               </linearGradient>
             </defs>
+            <path
+              d="M 10 24 C 6 14, 16 6, 30 9 C 44 12, 50 22, 48 33 C 46 39, 36 39, 22 35 C 14 33, 12 29, 10 24 Z"
+              fill="rgba(0,0,0,0.38)"
+            />
             <path
               d="M 10 22 C 6 12, 16 4, 30 7 C 44 10, 50 20, 48 31 C 46 37, 36 37, 22 33 C 14 31, 12 27, 10 22 Z"
               fill={`url(#${btnAGradId})`}
@@ -1099,7 +1084,7 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
           className="relative w-[50px] h-[44px] cursor-pointer flex items-center justify-center focus:outline-none"
           title="Button B: Confirm (Hold for Bond peek)"
         >
-          <svg viewBox="0 0 52 46" className="w-full h-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]">
+          <svg viewBox="0 0 52 46" className="w-full h-full">
             <defs>
               <linearGradient id={btnBGradId} x1="20%" y1="0%" x2="80%" y2="100%">
                 <stop offset="0%" stopColor="#525256" />
@@ -1107,6 +1092,10 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
                 <stop offset="100%" stopColor={c.btnBottom} />
               </linearGradient>
             </defs>
+            <path
+              d="M 8 20 C 8 11, 19 8, 32 12 C 44 16, 48 26, 43 36 C 38 43, 25 43, 15 37 C 9 33, 8 26, 8 20 Z"
+              fill="rgba(0,0,0,0.38)"
+            />
             <path
               d="M 8 18 C 8 9, 19 6, 32 10 C 44 14, 48 24, 43 34 C 38 41, 25 41, 15 35 C 9 31, 8 24, 8 18 Z"
               fill={`url(#${btnBGradId})`}
@@ -1148,7 +1137,8 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
           className="relative w-[100px] h-[100px] rounded-full cursor-pointer flex items-center justify-center focus:outline-none"
           title="Button C: Cancel"
         >
-          <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.28)]">
+          <svg viewBox="0 0 100 100" className="w-full h-full">
+            <circle cx="50" cy="52" r="47" fill="rgba(0,0,0,0.22)" />
             <circle
               cx="50"
               cy="50"
@@ -1197,7 +1187,7 @@ export const D3Shell: React.FC<SculptedDigiviceShellProps> = ({
           <span className="w-[1.5px] h-[6px] bg-white/90 rounded-full" />
         </span>
       </motion.button>
-    </motion.div>
+    </div>
   );
 };
 
@@ -1226,19 +1216,14 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
   const strapGradId = `dp-strap-${c.id}`;
   const wellGradId = `dp-well-${c.id}`;
   const petalGradId = `dp-petal-${c.id}`;
-  const isPressed = hwBtnPulse?.btn === 'B' || hwBtnPulse?.btn === 'RESET';
   const ledColor = c.ledHex || '#f59e0b';
 
   return (
-    <motion.div
-      animate={isPressed ? { y: [0, 1.5, 0], scale: [1, 0.996, 1] } : { y: 0, scale: 1 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
-      className="relative w-[280px] h-[326px] shrink-0 select-none"
-    >
+    <div className="relative w-[280px] h-[326px] shrink-0 select-none">
       {/* Sculpted Photo-Accurate US D-Power Hardware SVG (tight-cropped, folded strap) */}
       <svg
         viewBox="30 74 280 326"
-        className="absolute inset-0 w-full h-full z-10 pointer-events-none drop-shadow-[0_22px_34px_rgba(0,0,0,0.72)]"
+        className="absolute inset-0 w-full h-full z-10 pointer-events-none"
         aria-hidden="true"
       >
         <defs>
@@ -1550,7 +1535,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
           className="absolute left-1/2 -translate-x-1/2 top-[1px] w-[58px] h-[22px] cursor-pointer focus:outline-none"
           title="Up (A): Select Icon"
         >
-          <svg viewBox="0 0 58 22" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+          <svg viewBox="0 0 58 22" className="w-full h-full">
             <path
               d="M 4 14 C 12 2, 46 2, 54 14 C 46 19, 36 20, 29 20 C 22 20, 12 19, 4 14 Z"
               fill={`url(#${petalGradId})`}
@@ -1571,7 +1556,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
           className="absolute left-1/2 -translate-x-1/2 bottom-[1px] w-[58px] h-[22px] cursor-pointer focus:outline-none"
           title="Down (C): Cancel"
         >
-          <svg viewBox="0 0 58 22" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+          <svg viewBox="0 0 58 22" className="w-full h-full">
             <path
               d="M 4 8 C 12 3, 22 2, 29 2 C 36 2, 46 3, 54 8 C 46 20, 12 20, 4 8 Z"
               fill={`url(#${petalGradId})`}
@@ -1592,7 +1577,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
           className="absolute left-[1px] top-1/2 -translate-y-1/2 w-[30px] h-[34px] cursor-pointer focus:outline-none"
           title="Left (C): Cancel"
         >
-          <svg viewBox="0 0 30 34" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+          <svg viewBox="0 0 30 34" className="w-full h-full">
             <path
               d="M 2 17 C 2 9, 10 3, 18 5 C 24 8, 28 12, 28 17 C 28 22, 24 26, 18 29 C 10 31, 2 25, 2 17 Z"
               fill={`url(#${petalGradId})`}
@@ -1616,7 +1601,7 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
           className="absolute right-[1px] top-1/2 -translate-y-1/2 w-[30px] h-[34px] cursor-pointer focus:outline-none"
           title="Right (B): Confirm (Hold for Bond peek)"
         >
-          <svg viewBox="0 0 30 34" className="w-full h-full drop-shadow-[0_1.5px_2px_rgba(0,0,0,0.35)]">
+          <svg viewBox="0 0 30 34" className="w-full h-full">
             <path
               d="M 28 17 C 28 9, 20 3, 12 5 C 6 8, 2 12, 2 17 C 2 22, 6 26, 12 29 C 20 31, 28 25, 28 17 Z"
               fill={`url(#${petalGradId})`}
@@ -1627,6 +1612,6 @@ export const DPowerShell: React.FC<SculptedDigiviceShellProps> = ({
           </svg>
         </motion.button>
       </div>
-    </motion.div>
+    </div>
   );
 };

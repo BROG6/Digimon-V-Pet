@@ -325,53 +325,52 @@ const ThemeBackdropDecor: React.FC<{ themeId: string }> = ({ themeId }) => {
   if (themeId === 'primary-village') {
     return (
       <div className="absolute inset-0 pointer-events-none z-[5] overflow-hidden">
-        {/* Cheerful Sunbeams, Pixel Clouds & Rolling Hills */}
-        <div className="absolute -top-6 left-1/3 w-36 h-44 bg-gradient-to-b from-amber-100/35 to-transparent rotate-12" />
-        <div className="room-slow-drift absolute top-5 left-12 opacity-85">
+        {/* Sunny File Island sky rays & clouds */}
+        <div className="absolute -top-6 left-1/3 w-36 h-44 bg-gradient-to-b from-amber-100/30 to-transparent rotate-12" />
+        <div className="room-slow-drift absolute top-4 left-12 opacity-85">
           <PixelCloud className="w-16 h-6" />
         </div>
-        <div className="room-slow-drift absolute top-8 right-12 opacity-80" style={{ animationDelay: '-3s' }}>
+        <div className="room-slow-drift absolute top-7 right-12 opacity-80" style={{ animationDelay: '-3s' }}>
           <PixelCloud className="w-18 h-6" />
         </div>
-        <div className="absolute bottom-[45%] inset-x-0 opacity-55">
+        <div className="absolute bottom-[45%] inset-x-0 opacity-50">
           <PixelIslandPeaks className="w-full h-14" />
         </div>
 
-        {/* Nursery White Picket Fence */}
-        <div className="absolute bottom-[45%] inset-x-0 h-6 flex items-end justify-around px-2 opacity-85">
-          {Array.from({ length: 14 }).map((_, i) => (
-            <div key={i} className="w-2.5 h-6 bg-white/90 border border-emerald-300/80 shadow-xs" />
-          ))}
-        </div>
-
-        {/* Pixel Incubating Digi-Egg Cradles */}
-        <div className="room-float-bob absolute bottom-[47%] left-8 sm:left-14 flex items-end gap-3">
-          <PixelCradleEgg variant="blue" className="w-9 h-8 drop-shadow-sm" />
-          <PixelCradleEgg variant="pink" className="w-8 h-7 drop-shadow-sm" />
-        </div>
-
-        {/* Pastel Toy Blocks on Right */}
-        <div className="absolute bottom-[46%] right-8 sm:right-14 flex items-end gap-1 opacity-90">
-          <div className="w-7 h-7 bg-pink-300 border-2 border-pink-500 flex items-center justify-center font-pixel text-[8px] text-white shadow-sm">
-            D
+        {/* File City skyline silhouettes (Tool Shop, Item Bank, Jijimon's House, Restaurant) */}
+        <div className="absolute bottom-[45%] inset-x-2 flex items-end justify-between gap-2 opacity-90">
+          {/* Red Tool Shop */}
+          <div className="w-16 h-12 bg-red-700 border-2 border-stone-900 rounded-t-md flex flex-col items-center justify-end pb-1">
+            <div className="w-6 h-5 bg-stone-950 rounded-t-sm" />
           </div>
-          <div className="flex flex-col items-center">
-            <div className="w-6 h-6 bg-amber-300 border-2 border-amber-500 flex items-center justify-center font-pixel text-[8px] text-amber-950 shadow-sm">
-              ★
+          {/* Black Item Bank */}
+          <div className="w-14 h-12 bg-stone-900 border-2 border-stone-700 flex flex-col items-center justify-between py-1">
+            <span className="font-pixel text-[5px] text-amber-400">BANK</span>
+            <div className="w-5 h-4 bg-black" />
+          </div>
+          {/* Jijimon's House */}
+          <div className="w-20 flex flex-col items-center">
+            <div className="w-0 h-0 border-l-[40px] border-r-[40px] border-b-[18px] border-l-transparent border-r-transparent border-b-red-800" />
+            <div className="w-16 h-9 bg-amber-200 border-2 border-amber-900 flex items-end justify-center">
+              <div className="w-6 h-5 bg-stone-950 rounded-t-full" />
             </div>
-            <div className="w-7 h-7 bg-sky-300 border-2 border-sky-500 flex items-center justify-center font-pixel text-[8px] text-white shadow-sm">
-              1
-            </div>
+          </div>
+          {/* Green Restaurant */}
+          <div className="w-20 h-11 bg-emerald-600 border-2 border-emerald-950 flex flex-col items-center justify-between py-1">
+            <span className="font-pixel text-[5px] text-emerald-100">DINER</span>
+            <div className="w-8 h-3 bg-slate-300 border border-slate-700" />
           </div>
         </div>
 
-        {/* Scattered Pixel Nursery Flowers */}
-        <div className="absolute bottom-[16%] left-[12%] opacity-90">
-          <PixelRoomFlowerIcon className="w-4 h-4" />
-        </div>
-        <div className="absolute bottom-[26%] right-[14%] opacity-90">
-          <PixelRoomFlowerIcon className="w-4 h-4" />
-        </div>
+        {/* Subtle circuit-board plaza lines & manhole cover */}
+        <div
+          className="absolute bottom-0 inset-x-0 h-[45%] opacity-25"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(90deg, transparent, transparent 22px, rgba(226,232,240,0.45) 22px, rgba(226,232,240,0.45) 24px), repeating-linear-gradient(0deg, transparent, transparent 26px, rgba(226,232,240,0.3) 26px, rgba(226,232,240,0.3) 28px)',
+          }}
+        />
+        <div className="absolute bottom-[10%] left-[60%] w-12 h-4 rounded-full bg-stone-700/80 border border-stone-900" />
       </div>
     );
   }

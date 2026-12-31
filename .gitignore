@@ -1,6 +1,8 @@
 node_modules/
 build/
 dist/
+dist-html/
+release-html/
 coverage/
 .aistudio/
 public/assets/aistudio/

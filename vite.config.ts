@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 function readAndroidGradleVersion() {
   try {
@@ -19,10 +19,29 @@ function readAndroidGradleVersion() {
   }
 }
 
+function portableStaticHtmlPlugin(): Plugin {
+  return {
+    name: 'digipet-portable-static-html',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return html
+        .replace(
+          /<script\s+type="module">\s*import\s+RefreshRuntime\s+from\s+["']\/@react-refresh["'];[\s\S]*?<\/script>\s*/i,
+          ''
+        )
+        .replace(/href="\/apple-touch-icon\.png"/g, 'href="./apple-touch-icon.png"')
+        .replace(/href="\/manifest\.webmanifest"/g, 'href="./manifest.webmanifest"');
+    },
+  };
+}
+
 export default defineConfig(() => {
   const gradleVersion = readAndroidGradleVersion();
   const isCapacitorBuild = process.env.CAPACITOR_BUILD === '1';
+  const isStaticHtmlBuild = process.env.STATIC_HTML_BUILD === '1';
+
   return {
+    base: isStaticHtmlBuild ? './' : '/',
     define: {
       __GRADLE_VERSION_NAME__: JSON.stringify(gradleVersion.versionName),
       __GRADLE_VERSION_CODE__: JSON.stringify(gradleVersion.versionCode),
@@ -33,9 +52,11 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      ...(isStaticHtmlBuild ? [portableStaticHtmlPlugin()] : []),
     ],
     build: {
-      copyPublicDir: isCapacitorBuild,
+      outDir: isStaticHtmlBuild ? 'dist-html' : 'dist',
+      copyPublicDir: isCapacitorBuild || isStaticHtmlBuild,
     },
     resolve: {
       alias: {

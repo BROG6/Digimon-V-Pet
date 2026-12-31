@@ -13,7 +13,9 @@
     "lint": "tsc --noEmit",
     "cap:sync": "npx --yes -p @capacitor/cli@^8.5.3 cap sync",
     "cap:build": "CAPACITOR_BUILD=1 vite build && npx --yes -p @capacitor/cli@^8.5.3 cap sync",
-    "build:apk": "CAPACITOR_BUILD=1 vite build && npx --yes -p @capacitor/cli@^8.5.3 cap sync android && cd android && ./gradlew assembleRelease"
+    "build:apk": "CAPACITOR_BUILD=1 vite build && npx --yes -p @capacitor/cli@^8.5.3 cap sync android && cd android && ./gradlew assembleRelease",
+    "build:html": "node scripts/build-html-bundle.mjs",
+    "build:html:zip": "node scripts/build-html-bundle.mjs --zip"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

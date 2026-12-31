@@ -7,6 +7,7 @@ import {
   CLASSIC_2D_SPECIES_SPRITES,
   Classic2DSpriteEntry,
 } from './../data/classic2dCatalog';
+import { resolvePackedAssetUrl } from './assetPack';
 
 export type SpriteArtMode = 'hd' | '2d';
 
@@ -82,7 +83,7 @@ export function resolveClassic2DSprite(
     const entry = CLASSIC_2D_SPECIES_SPRITES[k] || CLASSIC_2D_SPECIES_SPRITES[k.toLowerCase()];
     if (entry) {
       return {
-        url: encodeURI(`${CLASSIC_2D_BASE_URL}/${entry.path}`),
+        url: resolvePackedAssetUrl(encodeURI(`${CLASSIC_2D_BASE_URL}/${entry.path}`)),
         kind: entry.kind,
         key: k,
       };
@@ -99,7 +100,7 @@ export function resolveClassic2DEggUrl(eggId?: string): string | null {
   if (!eggId) return null;
   const file = CLASSIC_2D_EGG_ASSETS[eggId];
   if (!file) return null;
-  return encodeURI(`${CLASSIC_2D_BASE_URL}/${file}`);
+  return resolvePackedAssetUrl(encodeURI(`${CLASSIC_2D_BASE_URL}/${file}`));
 }
 
 export function is2DExclusiveSpecies(speciesId?: string): boolean {

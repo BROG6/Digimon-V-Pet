@@ -1,4 +1,5 @@
 import { SpriteFrame } from './newDigimonSprites';
+import { resolvePackedAssetUrl } from './assetPack';
 
 export interface DissectedSprite {
   id: string;
@@ -71,7 +72,7 @@ export async function dissectSpritesheet(
     el.crossOrigin = 'anonymous';
     el.onload = () => resolve(el);
     el.onerror = (e) => reject(new Error(`Failed to load spritesheet at ${sheetPath}`));
-    el.src = sheetPath;
+    el.src = resolvePackedAssetUrl(sheetPath);
   });
 
   const width = img.naturalWidth || img.width;

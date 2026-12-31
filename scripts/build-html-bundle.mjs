@@ -49,10 +49,82 @@ execSync('npx vite build', {
   },
 });
 
+const MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function createBinaryPack(sourceDir, packOutputPath) {
+  if (!fs.existsSync(sourceDir)) return { fileCount: 0, byteSize: 0 };
+  const files = walkFiles(sourceDir).sort();
+  if (files.length === 0) return { fileCount: 0, byteSize: 0 };
+
+  const manifest = {};
+  const chunks = [];
+  let offset = 0;
+
+  for (const fullPath of files) {
+    const relFromOut = path.relative(outDir, fullPath).split(path.sep).join('/');
+    const buf = fs.readFileSync(fullPath);
+    const ext = path.extname(fullPath).toLowerCase();
+    const mime = MIME_BY_EXT[ext] || 'application/octet-stream';
+    manifest[relFromOut] = [offset, buf.length, mime];
+    chunks.push(buf);
+    offset += buf.length;
+  }
+
+  const headerBuf = Buffer.from(JSON.stringify(manifest), 'utf-8');
+  const prefixBuf = Buffer.alloc(8);
+  prefixBuf.write('DGPK', 0, 'ascii');
+  prefixBuf.writeUInt32LE(headerBuf.length, 4);
+
+  fs.mkdirSync(path.dirname(packOutputPath), { recursive: true });
+  const fd = fs.openSync(packOutputPath, 'w');
+  try {
+    fs.writeSync(fd, prefixBuf);
+    fs.writeSync(fd, headerBuf);
+    for (const chunk of chunks) {
+      fs.writeSync(fd, chunk);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  // Remove the unpacked loose directory inside dist-html so file count drops dramatically
+  fs.rmSync(sourceDir, { recursive: true, force: true });
+  return { fileCount: files.length, byteSize: 8 + headerBuf.length + offset };
+}
+
 // Exclude temporary chat/reference screenshots if present
 const aistudioDir = path.join(outDir, 'assets', 'aistudio');
 if (fs.existsSync(aistudioDir)) {
   fs.rmSync(aistudioDir, { recursive: true, force: true });
+}
+
+// Pack high-file-count sprite & VFX directories into 3 lossless binary archives (DGPK)
+// so itch.io's 1,000-file ZIP limit is easily satisfied without removing any content.
+const packTargets = [
+  { dir: path.join(outDir, 'assets', '2D Sprites'), out: path.join(outDir, 'packs', 'digitama.pack'), label: '2D Sprites' },
+  { dir: path.join(outDir, 'assets', 'vfx'), out: path.join(outDir, 'packs', 'vfx.pack'), label: 'VFX Sheets' },
+  { dir: path.join(outDir, 'assets', 'digidestined'), out: path.join(outDir, 'packs', 'digidestined.pack'), label: 'Digidestined Sheets' },
+];
+let totalPackedFiles = 0;
+for (const target of packTargets) {
+  const result = createBinaryPack(target.dir, target.out);
+  totalPackedFiles += result.fileCount;
+  if (result.fileCount > 0) {
+    const mb = (result.byteSize / (1024 * 1024)).toFixed(2);
+    console.log(`[HTML Build] Packed ${result.fileCount} ${target.label} files -> ${path.relative(outDir, target.out)} (${mb} MB)`);
+  }
 }
 
 // Make manifest.webmanifest subpath-safe

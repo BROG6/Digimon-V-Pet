@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import App from './App.tsx';
 import { AuthBridgePage } from './components/AuthBridgePage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { isAssetPackEnabled, preloadAssetPacks } from './utils/assetPack';
 import './index.css';
 
 const isAuthBridgeMode =
@@ -36,8 +37,18 @@ if (!isAuthBridgeMode && typeof window !== 'undefined' && 'serviceWorker' in nav
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <ErrorBoundary>
-    {isAuthBridgeMode ? <AuthBridgePage /> : <App />}
-  </ErrorBoundary>
-);
+const mountApp = () => {
+  const rootEl = document.getElementById('root')!;
+  rootEl.dataset.digipetMounted = '1';
+  createRoot(rootEl).render(
+    <ErrorBoundary>
+      {isAuthBridgeMode ? <AuthBridgePage /> : <App />}
+    </ErrorBoundary>
+  );
+};
+
+if (isAssetPackEnabled()) {
+  preloadAssetPacks().finally(mountApp);
+} else {
+  mountApp();
+}

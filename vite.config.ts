@@ -48,6 +48,7 @@ export default defineConfig(() => {
       __APP_DEFAULT_URL__: JSON.stringify(
         process.env.APP_URL || 'https://ais-dev-hwfiiqh77iufzd3mdqoptd-750449911930.asia-northeast1.run.app'
       ),
+      __USE_ASSET_PACKS__: JSON.stringify(isStaticHtmlBuild),
     },
     plugins: [
       react(),

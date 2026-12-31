@@ -7,6 +7,7 @@ import {
 } from '../utils/battleSpiritSprites';
 import { NEW_DIGIMON_SPRITES, SpriteFrame } from '../utils/newDigimonSprites';
 import { getEffectiveSpriteConfig, normalizeDigidestinedSheetPath } from '../utils/customSpriteManager';
+import { resolvePackedAssetUrl } from '../utils/assetPack';
 import {
   PixelBananaIcon,
   PixelBerryIcon,
@@ -68,7 +69,7 @@ function acquireSpriteImage(rawSrc: string, onLoad: () => void): HTMLImageElemen
   img.onerror = () => {
     spriteImageListeners.delete(src);
   };
-  img.src = src;
+  img.src = resolvePackedAssetUrl(src);
 
   if (img.complete && img.naturalWidth > 0) {
     spriteImageListeners.delete(src);

@@ -4,6 +4,7 @@ import { AttackVisualSpec, SignatureVfxStyle } from '../data/battleTechniques';
 import { getBattleVfxSheets, SpriteVfxSheetMeta } from '../data/vfxSpriteCatalog';
 import { useSpriteArtMode } from '../utils/classic2dSprites';
 import { RetroPixelAttackVfx } from './RetroPixelAttackVfx';
+import { resolvePackedAssetUrl } from '../utils/assetPack';
 
 export interface ActiveBattleVfx {
   id: number;
@@ -60,7 +61,7 @@ const SpriteSheetCell: React.FC<{
       ? Math.max(45, Math.min(115, Math.floor((animDurationMs * 0.92) / totalFrames)))
       : animDurationMs);
   const resolvedVfxFile = sheet.file.endsWith('.png') ? `${sheet.file.slice(0, -4)}.webp` : sheet.file;
-  const sheetUrl = `/assets/vfx/${encodeURIComponent(resolvedVfxFile)}`;
+  const sheetUrl = resolvePackedAssetUrl(`/assets/vfx/${encodeURIComponent(resolvedVfxFile)}`);
 
   const [frameIdx, setFrameIdx] = useState(0);
   const [started, setStarted] = useState(delayMs <= 0);

@@ -49,6 +49,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -1494,6 +1495,9 @@ public class FloatingPetService extends Service {
                 );
                 applyWindowDimensionsForSleepState(isPetSleeping || isPetUnconscious);
             }
+            applyPoopWindowsScale();
+            applyBallWindowScale();
+            applyCareHudScale();
             if (webView != null) {
                 final String jsCall = "if (window.setOverlayScale) window.setOverlayScale(" + clampedScale + ");";
                 webView.post(new Runnable() {
@@ -1927,6 +1931,9 @@ public class FloatingPetService extends Service {
         }
         if (intent.hasExtra("overlayScale")) {
             overlayScale = Math.max(0.45f, Math.min(1.35f, intent.getFloatExtra("overlayScale", overlayScale)));
+            applyPoopWindowsScale();
+            applyBallWindowScale();
+            applyCareHudScale();
         }
         int incMaxHp = intent.getIntExtra("playerMaxHp", syncPrefs.getInt("savedInvPlayerMaxHp", 0));
         if (incMaxHp > 0) {
@@ -3039,27 +3046,28 @@ public class FloatingPetService extends Service {
             if (w <= 0f || h <= 0f) return;
 
             float density = getResources().getDisplayMetrics().density;
-            float topStinkSpace = 7f * density;
-            float iconSize = Math.min(w - 4f * density, h - topStinkSpace - 3f * density);
+            float drawScale = Math.min(w / (42f * density), h / (46f * density));
+            float topStinkSpace = 7f * density * drawScale;
+            float iconSize = Math.min(w - 4f * density * drawScale, h - topStinkSpace - 3f * density * drawScale);
             if (iconSize <= 0f) return;
             float ps = iconSize / 16f;
             float x0 = (w - iconSize) * 0.5f;
-            float y0 = h - iconSize - 2f * density;
+            float y0 = h - iconSize - 2f * density * drawScale;
 
             // Ground shadow beneath pile
             paint.setAntiAlias(true);
             paint.setColor(0x66000000);
-            shadowRect.set(x0 + iconSize * 0.14f, h - 4.5f * density, x0 + iconSize * 0.86f, h - 0.5f * density);
+            shadowRect.set(x0 + iconSize * 0.14f, h - 4.5f * density * drawScale, x0 + iconSize * 0.86f, h - 0.5f * density * drawScale);
             canvas.drawOval(shadowRect, paint);
             paint.setAntiAlias(false);
 
             // Subtle rising pixel stink wisps
-            float wispOffsetA = (stinkStep % 2 == 0) ? 0f : -1.5f * density;
-            float wispOffsetB = (stinkStep % 2 == 0) ? -1.5f * density : 0f;
+            float wispOffsetA = (stinkStep % 2 == 0) ? 0f : -1.5f * density * drawScale;
+            float wispOffsetB = (stinkStep % 2 == 0) ? -1.5f * density * drawScale : 0f;
             paint.setColor(0xCCA3E635);
-            canvas.drawRect(x0 + iconSize * 0.30f, y0 - 4f * density + wispOffsetA, x0 + iconSize * 0.30f + 2.2f * density, y0 - 0.5f * density + wispOffsetA, paint);
+            canvas.drawRect(x0 + iconSize * 0.30f, y0 - 4f * density * drawScale + wispOffsetA, x0 + iconSize * 0.30f + 2.2f * density * drawScale, y0 - 0.5f * density * drawScale + wispOffsetA, paint);
             paint.setColor(0xCCFCD34D);
-            canvas.drawRect(x0 + iconSize * 0.64f, y0 - 5f * density + wispOffsetB, x0 + iconSize * 0.64f + 2.2f * density, y0 - 1.2f * density + wispOffsetB, paint);
+            canvas.drawRect(x0 + iconSize * 0.64f, y0 - 5f * density * drawScale + wispOffsetB, x0 + iconSize * 0.64f + 2.2f * density * drawScale, y0 - 1.2f * density * drawScale + wispOffsetB, paint);
 
             // Crisp 16x16 pixel poop coil
             for (int r = 0; r < POOP_GRID.length; r++) {
@@ -3131,8 +3139,7 @@ public class FloatingPetService extends Service {
             float h = getHeight();
             if (w <= 0f || h <= 0f) return;
 
-            float density = getResources().getDisplayMetrics().density;
-            float drawArea = Math.min(w, h) - 8f * density;
+            float drawArea = Math.min(w, h) * (36f / 44f);
             if (drawArea <= 0f) return;
 
             int cols = BALL_GRID[0].length();
@@ -3246,8 +3253,9 @@ public class FloatingPetService extends Service {
         }
 
         refreshScreenMetrics();
-        int boxW = dpToPx(42);
-        int boxH = dpToPx(46);
+        float ps = getPropScaleFactor();
+        int boxW = scaledDpToPx(42f, ps);
+        int boxH = scaledDpToPx(46f, ps);
 
         while (poopWindows.size() > targetCount) {
             PoopWindowItem removed = poopWindows.remove(poopWindows.size() - 1);
@@ -3266,7 +3274,8 @@ public class FloatingPetService extends Service {
             int rowIdx = -1;
 
             if (preferDropAtPet && !droppedAtPet && floatingView != null && offScreenPhase != OffScreenPhase.HIDDEN && !isPetSleeping) {
-                float rawX = facingRight ? (posX - dpToPx(8)) : (posX + viewW - boxW + dpToPx(8));
+                int dropOff = scaledDpToPx(8f, ps);
+                float rawX = facingRight ? (posX - dropOff) : (posX + viewW - boxW + dropOff);
                 float rawY = getFootYForTopY(posY) - topSystemOffsetPx - boxH;
                 float[] clamped = clampPoopWindowCoords(rawX, rawY, boxW, boxH);
                 px = clamped[0];
@@ -3523,27 +3532,166 @@ public class FloatingPetService extends Service {
         }
 
         updateHudStatsText();
+        applyCareHudScale();
+    }
+
+    private float getPropScaleFactor() {
+        float clamped = Math.max(0.45f, Math.min(1.35f, overlayScale));
+        return Math.max(0.48f, Math.min(1.25f, clamped / 0.85f));
+    }
+
+    private float getMenuScaleFactor() {
+        float clamped = Math.max(0.45f, Math.min(1.35f, overlayScale));
+        return Math.max(0.50f, Math.min(1.15f, clamped / 0.85f));
+    }
+
+    private int scaledDpToPx(float dp, float factor) {
+        float density = getResources().getDisplayMetrics().density;
+        return Math.max(1, Math.round(dp * density * factor));
+    }
+
+    private void applyPoopWindowsScale() {
+        if (windowManager == null || poopWindows.isEmpty()) return;
+        refreshScreenMetrics();
+        float ps = getPropScaleFactor();
+        int boxW = scaledDpToPx(42f, ps);
+        int boxH = scaledDpToPx(46f, ps);
+        for (int i = 0; i < poopWindows.size(); i++) {
+            PoopWindowItem item = poopWindows.get(i);
+            if (item == null || item.container == null || item.lp == null) continue;
+            float[] clamped = clampPoopWindowCoords(item.x, item.y, boxW, boxH);
+            item.x = clamped[0];
+            item.y = clamped[1];
+            item.lp.width = boxW;
+            item.lp.height = boxH;
+            item.lp.x = Math.round(item.x);
+            item.lp.y = Math.round(item.y);
+            try {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || item.container.isAttachedToWindow()) {
+                    windowManager.updateViewLayout(item.container, item.lp);
+                }
+            } catch (Exception ignored) {}
+            if (item.view != null) {
+                item.view.invalidate();
+            }
+        }
+    }
+
+    private void applyBallWindowScale() {
+        float ps = getPropScaleFactor();
+        ballBoxSizePx = scaledDpToPx(44f, ps);
+        if (windowManager == null || ballContainer == null || ballParams == null) return;
+        refreshScreenMetrics();
+        int minBallX = dpToPx(6);
+        int maxBallX = Math.max(minBallX + 20, screenW - ballBoxSizePx - dpToPx(6));
+        int minBallY = Math.max(dpToPx(24), dpToPx(58) - topSystemOffsetPx);
+        int maxBallY = Math.max(minBallY + 40, screenH - ballBoxSizePx - dpToPx(24) - topSystemOffsetPx);
+        ballX = Math.max(minBallX, Math.min(maxBallX, ballX));
+        ballY = Math.max(minBallY, Math.min(maxBallY, ballY));
+        ballParams.width = ballBoxSizePx;
+        ballParams.height = ballBoxSizePx;
+        ballParams.x = Math.round(ballX);
+        ballParams.y = Math.round(ballY);
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT || ballContainer.isAttachedToWindow()) {
+                windowManager.updateViewLayout(ballContainer, ballParams);
+            }
+        } catch (Exception ignored) {}
+        if (ballView != null) {
+            ballView.invalidate();
+        }
+    }
+
+    private void applyScaledHudButton(LinearLayout btn, float baseWidthDp, boolean isFirst, float ms) {
+        if (btn == null) return;
+        Object tag = btn.getTag();
+        int borderColor = (tag instanceof Integer) ? (Integer) tag : 0xFF334155;
+        boolean isActiveBall = (btn == hudBallBtn && ballActive);
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(isActiveBall ? 0xEE083344 : 0xD91E293B);
+        btnBg.setCornerRadius(scaledDpToPx(10f, ms));
+        btnBg.setStroke(Math.max(1, scaledDpToPx(1f, ms)), isActiveBall ? 0xFF22D3EE : borderColor);
+        btn.setBackground(btnBg);
+        btn.setPadding(scaledDpToPx(5f, ms), scaledDpToPx(4f, ms), scaledDpToPx(5f, ms), scaledDpToPx(4f, ms));
+        ViewGroup.LayoutParams rawLp = btn.getLayoutParams();
+        if (rawLp instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rawLp;
+            lp.width = scaledDpToPx(baseWidthDp, ms);
+            lp.leftMargin = isFirst ? 0 : scaledDpToPx(3f, ms);
+            btn.setLayoutParams(lp);
+        }
+        if (btn.getChildCount() >= 2) {
+            View c0 = btn.getChildAt(0);
+            View c1 = btn.getChildAt(1);
+            if (c0 instanceof TextView) {
+                ((TextView) c0).setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * ms);
+            }
+            if (c1 instanceof TextView) {
+                ((TextView) c1).setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f * ms);
+            }
+        }
+    }
+
+    private void applyCareHudScale() {
+        float ms = getMenuScaleFactor();
+        if (hudStatsContainer != null) {
+            GradientDrawable statsBg = new GradientDrawable();
+            statsBg.setColor(0xEB0F172A);
+            statsBg.setCornerRadius(scaledDpToPx(12f, ms));
+            statsBg.setStroke(Math.max(1, scaledDpToPx(1f, ms)), 0xFF38BDF8);
+            hudStatsContainer.setBackground(statsBg);
+            hudStatsContainer.setPadding(scaledDpToPx(10f, ms), scaledDpToPx(4f, ms), scaledDpToPx(10f, ms), scaledDpToPx(4f, ms));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                hudStatsContainer.setElevation(scaledDpToPx(6f, ms));
+            }
+        }
+        if (hudStatsTextView != null) {
+            hudStatsTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * ms);
+        }
+        if (hudButtonsContainer != null) {
+            GradientDrawable barBg = new GradientDrawable();
+            barBg.setColor(0xEB0F172A);
+            barBg.setCornerRadius(scaledDpToPx(14f, ms));
+            barBg.setStroke(Math.max(1, scaledDpToPx(1f, ms)), 0xFF334155);
+            hudButtonsContainer.setBackground(barBg);
+            hudButtonsContainer.setPadding(scaledDpToPx(4f, ms), scaledDpToPx(5f, ms), scaledDpToPx(4f, ms), scaledDpToPx(5f, ms));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                hudButtonsContainer.setElevation(scaledDpToPx(8f, ms));
+            }
+        }
+        applyScaledHudButton(hudMeatBtn, 48f, true, ms);
+        applyScaledHudButton(hudVitBtn, 48f, false, ms);
+        applyScaledHudButton(hudPraiseBtn, 48f, false, ms);
+        applyScaledHudButton(hudBallBtn, 48f, false, ms);
+        applyScaledHudButton(hudChatBtn, 48f, false, ms);
+        applyScaledHudButton(hudMedBtn, 74f, true, ms);
+        applyScaledHudButton(hudOpenAppBtn, 74f, false, ms);
+        if (hudVisible) {
+            updateCareHudPositions();
+        }
     }
 
     private LinearLayout createHudActionButton(String icon, String label, int textColor, int borderColor, boolean isFirst) {
+        float ms = getMenuScaleFactor();
         LinearLayout btn = new LinearLayout(this);
         btn.setOrientation(LinearLayout.VERTICAL);
         btn.setGravity(Gravity.CENTER);
         btn.setClickable(true);
         btn.setFocusable(false);
+        btn.setTag(borderColor);
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setColor(0xD91E293B);
-        btnBg.setCornerRadius(dpToPx(10));
-        btnBg.setStroke(dpToPx(1), borderColor);
+        btnBg.setCornerRadius(scaledDpToPx(10f, ms));
+        btnBg.setStroke(Math.max(1, scaledDpToPx(1f, ms)), borderColor);
         btn.setBackground(btnBg);
-        btn.setPadding(dpToPx(5), dpToPx(4), dpToPx(5), dpToPx(4));
+        btn.setPadding(scaledDpToPx(5f, ms), scaledDpToPx(4f, ms), scaledDpToPx(5f, ms), scaledDpToPx(4f, ms));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            dpToPx(48),
+            scaledDpToPx(48f, ms),
             LinearLayout.LayoutParams.WRAP_CONTENT
         );
         if (!isFirst) {
-            lp.leftMargin = dpToPx(3);
+            lp.leftMargin = scaledDpToPx(3f, ms);
         }
         btn.setLayoutParams(lp);
 
@@ -3638,10 +3786,11 @@ public class FloatingPetService extends Service {
             hudVitLabel.setTextColor(petVitaminStock > 0 ? 0xFF7DD3FC : 0xFF94A3B8);
         }
         if (hudBallBtn != null && hudBallLabel != null) {
+            float ms = getMenuScaleFactor();
             GradientDrawable ballBtnBg = new GradientDrawable();
             ballBtnBg.setColor(ballActive ? 0xEE083344 : 0xD91E293B);
-            ballBtnBg.setCornerRadius(dpToPx(10));
-            ballBtnBg.setStroke(dpToPx(1), ballActive ? 0xFF22D3EE : 0xFF06B6D4);
+            ballBtnBg.setCornerRadius(scaledDpToPx(10f, ms));
+            ballBtnBg.setStroke(Math.max(1, scaledDpToPx(1f, ms)), ballActive ? 0xFF22D3EE : 0xFF06B6D4);
             hudBallBtn.setBackground(ballBtnBg);
             hudBallLabel.setText(ballActive ? "STOP" : "BALL");
             hudBallLabel.setTextColor(ballActive ? 0xFFA5F3FC : 0xFF67E8F9);
@@ -3708,13 +3857,14 @@ public class FloatingPetService extends Service {
             int maxWSpec = View.MeasureSpec.makeMeasureSpec(Math.max(dpToPx(200), screenW - dpToPx(16)), View.MeasureSpec.AT_MOST);
             int maxHSpec = View.MeasureSpec.makeMeasureSpec(dpToPx(120), View.MeasureSpec.AT_MOST);
 
+            float ms = getMenuScaleFactor();
             hudStatsContainer.measure(maxWSpec, maxHSpec);
-            int sw = Math.max(dpToPx(80), hudStatsContainer.getMeasuredWidth());
-            int sh = Math.max(dpToPx(24), hudStatsContainer.getMeasuredHeight());
+            int sw = Math.max(scaledDpToPx(80f, ms), hudStatsContainer.getMeasuredWidth());
+            int sh = Math.max(scaledDpToPx(24f, ms), hudStatsContainer.getMeasuredHeight());
 
             hudButtonsContainer.measure(maxWSpec, maxHSpec);
-            int bw = Math.max(dpToPx(180), hudButtonsContainer.getMeasuredWidth());
-            int bh = Math.max(dpToPx(42), hudButtonsContainer.getMeasuredHeight());
+            int bw = Math.max(scaledDpToPx(180f, ms), hudButtonsContainer.getMeasuredWidth());
+            int bh = Math.max(scaledDpToPx(42f, ms), hudButtonsContainer.getMeasuredHeight());
 
             int petCenterX = Math.round(params.x + viewW * 0.5f);
             int spriteTopInWindow = Math.max(dpToPx(4), viewH - dpToPx(12 + bubbleSpriteHeightDp));
@@ -3730,13 +3880,13 @@ public class FloatingPetService extends Service {
             int maxBx = Math.max(minBx, screenW - bw - dpToPx(6));
             bx = Math.max(minBx, Math.min(maxBx, bx));
 
-            int sy = spriteTopY - sh - dpToPx(6);
-            int by = params.y + viewH - dpToPx(2);
+            int sy = spriteTopY - sh - scaledDpToPx(6f, ms);
+            int by = params.y + viewH - scaledDpToPx(2f, ms);
 
             // Keep inside vertical screen bounds cleanly
             if (sy < dpToPx(12)) {
-                sy = params.y + viewH - dpToPx(2);
-                by = sy + sh + dpToPx(4);
+                sy = params.y + viewH - scaledDpToPx(2f, ms);
+                by = sy + sh + scaledDpToPx(4f, ms);
             }
             int maxBy = Math.max(dpToPx(16), screenH - bh - dpToPx(16) - topSystemOffsetPx);
             if (by > maxBy) {
@@ -4240,14 +4390,16 @@ public class FloatingPetService extends Service {
         }
         offScreenPhase = OffScreenPhase.NONE;
 
-        ballBoxSizePx = dpToPx(44);
+        float ps = getPropScaleFactor();
+        ballBoxSizePx = scaledDpToPx(44f, ps);
         int minBallX = dpToPx(8);
         int maxBallX = Math.max(minBallX + 20, screenW - ballBoxSizePx - dpToPx(8));
         int minBallY = Math.max(dpToPx(24), dpToPx(58) - topSystemOffsetPx);
         int maxBallY = Math.max(minBallY + 40, screenH - ballBoxSizePx - dpToPx(24) - topSystemOffsetPx);
 
         boolean tossRight = posX < (screenW * 0.5f);
-        float rawStartX = posX + (tossRight ? viewW - dpToPx(8) : -ballBoxSizePx + dpToPx(8));
+        int startOff = scaledDpToPx(8f, ps);
+        float rawStartX = posX + (tossRight ? viewW - startOff : -ballBoxSizePx + startOff);
         float rawStartY = posY + viewH * 0.35f;
 
         ballX = Math.max(minBallX, Math.min(maxBallX, rawStartX));
@@ -4459,7 +4611,8 @@ public class FloatingPetService extends Service {
             float dy = ballCy - petCy;
             float dist = (float) Math.hypot(dx, dy);
 
-            if (!ballDragging && dist < dpToPx(44) && nowMs - ballLastKickAtMs >= 850L) {
+            int kickRadius = Math.max(dpToPx(24), scaledDpToPx(44f, getPropScaleFactor()));
+            if (!ballDragging && dist < kickRadius && nowMs - ballLastKickAtMs >= 850L) {
                 float kickDir = petCx < dpToPx(64)
                     ? 1f
                     : (petCx > screenW - dpToPx(64) ? -1f : (dx >= 0f ? 1f : -1f));

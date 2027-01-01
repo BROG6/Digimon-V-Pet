@@ -15,6 +15,7 @@ import {
   DEFAULT_SHARED_URL,
   getCustomUpdateUrl,
 } from './appUpdater';
+import { isAssetPackEnabled } from './assetPack';
 import {
   doc,
   getDoc,
@@ -1521,6 +1522,167 @@ export async function consumeWebRedirectSignIn(): Promise<User | null> {
   }
 }
 
+function isInsideCrossOriginFrame(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function isExternalHtmlHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isAssetPackEnabled()) return true;
+  const proto = window.location.protocol;
+  if (proto === 'file:' || proto === 'blob:' || proto === 'data:') return true;
+  const hostname = window.location.hostname.toLowerCase();
+  if (
+    hostname.endsWith('.itch.zone') ||
+    hostname.endsWith('.itch.io') ||
+    hostname.endsWith('.github.io') ||
+    hostname.endsWith('.netlify.app') ||
+    hostname.endsWith('.pages.dev') ||
+    hostname.endsWith('.neocities.org') ||
+    hostname.endsWith('.newgrounds.com') ||
+    hostname.endsWith('.gamejolt.com')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function signInViaExternalWebBridge(): Promise<User> {
+  if (activeNativeCancel) {
+    activeNativeCancel();
+    activeNativeCancel = null;
+  }
+
+  // Open popup synchronously during the click gesture so itch.io / browsers don't block it
+  const popup = window.open('', 'digipet_google_auth', 'width=480,height=680');
+  if (!popup) {
+    throw new Error('auth/popup-blocked');
+  }
+  try {
+    popup.document.title = 'DigiPet Google Sign-In';
+    popup.document.body.style.cssText =
+      'margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#020617;color:#e2e8f0;font-family:sans-serif;font-size:14px;';
+    popup.document.body.textContent = 'Connecting to DigiPet Google Sign-In...';
+  } catch {}
+
+  const state = generateRandomStateHex();
+  let bridgeOrigin: string;
+  try {
+    bridgeOrigin = await resolveAuthBridgeOrigin();
+  } catch (err) {
+    try {
+      popup.close();
+    } catch {}
+    throw err;
+  }
+
+  const bridgeUrl = `${bridgeOrigin}/auth-bridge?authBridge=1&mode=web&state=${encodeURIComponent(state)}`;
+  try {
+    popup.location.href = bridgeUrl;
+  } catch {
+    try {
+      popup.close();
+    } catch {}
+    throw new Error('auth/popup-blocked');
+  }
+
+  const payload = await new Promise<{ idToken?: string; accessToken?: string }>((resolve, reject) => {
+    let settled = false;
+    let pollTimer: number | null = null;
+    let timeoutTimer: number | null = null;
+    let closedCheckCount = 0;
+
+    const cleanup = () => {
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      if (timeoutTimer !== null) window.clearTimeout(timeoutTimer);
+      if (activeNativeCancel === cancelFn) {
+        activeNativeCancel = null;
+      }
+    };
+
+    const finishResolve = (idToken?: string, accessToken?: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ idToken, accessToken });
+    };
+
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const cancelFn = () => {
+      try {
+        popup.close();
+      } catch {}
+      finishReject(new Error('auth/bridge-cancelled'));
+    };
+    activeNativeCancel = cancelFn;
+
+    const pollOnce = async () => {
+      if (settled) return;
+      try {
+        const res = await fetch(
+          `${bridgeOrigin}/api/auth-bridge/poll?state=${encodeURIComponent(state)}`,
+          { method: 'GET', cache: 'no-store' }
+        );
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && data.ok && data.pending === false) {
+            if (data.error) {
+              finishReject(new Error(String(data.error)));
+              return;
+            }
+            if (data.idToken || data.accessToken) {
+              finishResolve(data.idToken || undefined, data.accessToken || undefined);
+              return;
+            }
+          }
+        }
+      } catch {}
+
+      let isClosed = false;
+      try {
+        isClosed = popup.closed;
+      } catch {
+        isClosed = false;
+      }
+      if (isClosed) {
+        closedCheckCount += 1;
+        // Allow 1 extra poll cycle in case the user's window closed right as /complete finished
+        if (closedCheckCount >= 2) {
+          finishReject(new Error('auth/popup-closed-by-user'));
+        }
+      }
+    };
+
+    pollTimer = window.setInterval(() => {
+      void pollOnce();
+    }, 1500);
+    timeoutTimer = window.setTimeout(() => {
+      try {
+        popup.close();
+      } catch {}
+      finishReject(new Error('auth/bridge-timeout'));
+    }, 180000);
+  });
+
+  const credential = GoogleAuthProvider.credential(
+    payload.idToken || null,
+    payload.accessToken || null
+  );
+  const userCred = await signInWithCredential(auth, credential);
+  return userCred.user;
+}
+
 export async function signInWithGoogleAccount(): Promise<User | null> {
   if (Capacitor.isNativePlatform()) {
     return await signInViaNativeAndroidBridge();
@@ -1531,11 +1693,23 @@ export async function signInWithGoogleAccount(): Promise<User | null> {
     return await signInViaLocalhostPopupBridge();
   }
 
+  if (isExternalHtmlHost()) {
+    return await signInViaExternalWebBridge();
+  }
+
   try {
     const cred = await signInWithPopup(auth, googleProvider);
     return cred.user;
   } catch (err: unknown) {
     const raw = err instanceof Error ? err.message : String(err);
+    if (
+      raw.includes('auth/unauthorized-domain') ||
+      (isInsideCrossOriginFrame() &&
+        (raw.includes('auth/popup-blocked') ||
+          raw.includes('auth/operation-not-supported-in-this-environment')))
+    ) {
+      return await signInViaExternalWebBridge();
+    }
     if (
       raw.includes('auth/popup-blocked') ||
       raw.includes('auth/operation-not-supported-in-this-environment')

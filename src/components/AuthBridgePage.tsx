@@ -60,15 +60,35 @@ export const AuthBridgePage: React.FC = () => {
       } catch {}
     }
 
-    // 2. Best-effort single-use server handoff (allows automatic pickup when user returns to APK)
+    // 2. Best-effort single-use server handoff (allows automatic pickup in APK and external web builds)
+    let handoffOk = false;
     if (state) {
       try {
-        await fetch('/api/auth-bridge/complete', {
+        const res = await fetch('/api/auth-bridge/complete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ state, idToken, accessToken }),
         });
+        handoffOk = res.ok;
       } catch {}
+    }
+
+    // 2b. External HTML5 web build (e.g. itch.io / Netlify / GitHub Pages):
+    // Do NOT trigger the Android deep link — the opener tab/iframe picks up tokens via polling.
+    if (mode === 'web') {
+      if (!handoffOk) {
+        setStatus('error');
+        setErrorMessage('Google sign-in succeeded, but could not send the session back to DigiPet. Please try again.');
+        return;
+      }
+      setDeepLinkUrl(null);
+      setStatus('completed');
+      window.setTimeout(() => {
+        try {
+          window.close();
+        } catch {}
+      }, 650);
+      return;
     }
 
     // 3. Build Android deep link callback URL
@@ -187,11 +207,26 @@ export const AuthBridgePage: React.FC = () => {
                 </p>
               )}
               <p className="text-xs font-chakra text-slate-300 pt-1">
-                Returning you to DigiPet. If the app doesn&apos;t switch automatically, tap the button below.
+                {mode === 'web'
+                  ? 'You are signed in! You can close this window and return to DigiPet.'
+                  : "Returning you to DigiPet. If the app doesn't switch automatically, tap the button below."}
               </p>
             </div>
 
-            {deepLinkUrl && (
+            {mode === 'web' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.close();
+                  } catch {}
+                }}
+                className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Close This Window</span>
+              </button>
+            ) : deepLinkUrl ? (
               <a
                 href={deepLinkUrl}
                 className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-chakra font-bold text-sm flex items-center justify-center gap-2 shadow-lg"
@@ -199,7 +234,7 @@ export const AuthBridgePage: React.FC = () => {
                 <ExternalLink className="w-4 h-4" />
                 <span>Return to DigiPet App</span>
               </a>
-            )}
+            ) : null}
           </div>
         ) : (
           <div className="space-y-4">

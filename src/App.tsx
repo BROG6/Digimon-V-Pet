@@ -1268,7 +1268,7 @@ export default function App() {
 
         if (!status.permissionGranted) {
           await requestOverlayPermission();
-          showNotification('Enable "Display over other apps", then tap OVER APPS again.');
+          showNotification('Enable "Display over other apps", then tap FLOAT again.');
           return;
         }
 
@@ -7785,7 +7785,7 @@ export default function App() {
       <header
         className={`sticky top-0 z-40 border-b ${
           isColosseumOpen || isAdventureOpen || oledModeEnabled ? '' : 'backdrop-blur-md'
-        } px-3 py-2 flex items-center justify-between gap-2 android-safe-top-bar transition-all duration-700 ${
+        } px-2 sm:px-3 py-2 flex items-center justify-between gap-1 sm:gap-2 android-safe-top-bar transition-all duration-700 ${
           oledModeEnabled
             ? 'border-zinc-900 bg-black'
             : isNightMode
@@ -7795,9 +7795,9 @@ export default function App() {
         style={extraTopPad > 0 ? { paddingTop: `calc(max(calc(env(safe-area-inset-top, 0px) + 0.5rem), 2.75rem) + ${extraTopPad}px)` } : undefined}
       >
         {/* Left: Compact Evolution Stage + Weather Icon + 2D/HD Toggle */}
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
           <span
-            className={`text-[8px] font-pixel px-1.5 py-1 rounded-lg border shrink-0 leading-none ${
+            className={`text-[8px] font-pixel px-1.5 py-1 rounded-lg border min-w-0 truncate leading-none ${
               pet.isDead
                 ? 'text-rose-300 bg-rose-950/70 border-rose-700'
                 : isFreePlayActive
@@ -7860,7 +7860,7 @@ export default function App() {
         </div>
 
         {/* Right: Quick Mobile Actions */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {/* Consolidated Persistent Float / Display Over Other Apps Toggle */}
           {(() => {
             const isNative = Capacitor.isNativePlatform();
@@ -7888,7 +7888,7 @@ export default function App() {
                   triggerHaptic('medium');
                   handleLaunchFloatOverApps();
                 }}
-                className={`px-2 py-1.5 rounded-xl font-pixel text-[8px] font-bold shadow-md border flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all ${
+                className={`px-1.5 sm:px-2 py-1.5 rounded-xl font-pixel text-[8px] font-bold shadow-md border flex items-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 transition-all ${
                   isOverlayAway
                     ? 'bg-cyan-950/90 border-cyan-400/70 text-cyan-200 shadow-cyan-500/20'
                     : isOverlayOn
@@ -7911,7 +7911,7 @@ export default function App() {
                       : 'bg-slate-400'
                   }`}
                 />
-                <span>{isNative ? 'OVER APPS' : 'FLOAT APP'}</span>
+                <span>FLOAT</span>
                 <span
                   className={`px-1 py-0.5 rounded text-[7px] leading-none ${
                     isOverlayAway

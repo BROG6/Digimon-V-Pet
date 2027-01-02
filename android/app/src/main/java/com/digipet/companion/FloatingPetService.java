@@ -331,11 +331,17 @@ public class FloatingPetService extends Service {
     private int petRecoveryMaxStock = 0;
     private String petStage = "rookie";
     private boolean isPetFrozen = false;
+    private static final long ENERGY_AWAKE_REGEN_MS = 120_000L;
+    private static final long ENERGY_SLEEP_REGEN_MS = 15_000L;
+    private static final long HP_REGEN_AWAKE_INTERVAL_MS = 45_000L;
+    private static final long HP_REGEN_SLEEP_INTERVAL_MS = 22_500L;
     private long hungerHeartMs = 3600000L;
     private long lastHungerDropAtMs = 0L;
     private long lastHungerClockStepMs = 0L;
     private long poopIntervalMs = 3600000L;
     private long lastPoopAtMs = 0L;
+    private long lastEnergyRegenAtMs = 0L;
+    private long lastHpRegenAtMs = 0L;
     private boolean isPetSleeping = false;
     private long sleepWakeAtMs = 0L;
     private String currentSpeciesName = "Digimon";
@@ -470,6 +476,7 @@ public class FloatingPetService extends Service {
     private boolean invasionWon = false;
     private boolean invasionNextAttackerPlayer = true;
     private boolean invasionGuardReady = false;
+    private boolean invasionStrikeUsedThisTurn = false;
     private int invasionAssistsUsed = 0;
     private int invasionStartPlayerHp = 100;
     private JSONObject invCurEnemy = null;
@@ -1662,6 +1669,11 @@ public class FloatingPetService extends Service {
             hungerHeartMs = syncPrefs.getLong("hungerHeartMs", hungerHeartMs);
             lastHungerDropAtMs = syncPrefs.getLong("lastHungerDropAtMs", nowMs);
             poopIntervalMs = syncPrefs.getLong("poopIntervalMs", poopIntervalMs);
+            lastEnergyRegenAtMs = syncPrefs.getLong("lastEnergyRegenAtMs", nowMs);
+            lastHpRegenAtMs = syncPrefs.getLong("lastHpRegenAtMs", nowMs);
+            if (invPlayerMaxHp > 0 && syncPrefs.contains("savedInvPlayerHp")) {
+                isPetInjured = invPlayerHp <= Math.round(invPlayerMaxHp * 0.45f);
+            }
             long savedPoopAt = syncPrefs.getLong("lastPoopAtMs", nowMs);
             if (pendingPoopCleaned && lastOverlayPoopCleanAtMs > savedPoopAt) {
                 savedPoopAt = lastOverlayPoopCleanAtMs;
@@ -1939,16 +1951,32 @@ public class FloatingPetService extends Service {
         if (incMaxHp > 0) {
             invPlayerMaxHp = Math.max(40, incMaxHp);
         }
+        lastEnergyRegenAtMs = syncPrefs.getLong("lastEnergyRegenAtMs", lastEnergyRegenAtMs > 0L ? lastEnergyRegenAtMs : nowMs);
+        lastHpRegenAtMs = syncPrefs.getLong("lastHpRegenAtMs", lastHpRegenAtMs > 0L ? lastHpRegenAtMs : nowMs);
         if (intent.hasExtra("playerHp") && intent.getIntExtra("playerMaxHp", 0) > 0) {
-            invPlayerHp = Math.max(0, Math.min(invPlayerMaxHp, intent.getIntExtra("playerHp", invPlayerMaxHp)));
+            int nextHp = Math.max(0, Math.min(invPlayerMaxHp, intent.getIntExtra("playerHp", invPlayerMaxHp)));
+            if (nextHp != invPlayerHp) {
+                lastHpRegenAtMs = nowMs;
+            }
+            invPlayerHp = nextHp;
             isPetUnconscious = !"egg".equalsIgnoreCase(petStage) && !isPetFrozen && invPlayerMaxHp > 0 && invPlayerHp <= 0;
-            syncPrefs.edit().putBoolean("savedIsUnconscious", isPetUnconscious).putInt("savedInvPlayerHp", invPlayerHp).apply();
+            isPetInjured = invPlayerMaxHp > 0 && invPlayerHp <= Math.round(invPlayerMaxHp * 0.45f);
+            syncPrefs.edit()
+                .putBoolean("savedIsUnconscious", isPetUnconscious)
+                .putInt("savedInvPlayerHp", invPlayerHp)
+                .putBoolean("lastKnownIsInjured", isPetInjured)
+                .putLong("lastHpRegenAtMs", lastHpRegenAtMs)
+                .apply();
         } else if (syncPrefs.contains("savedInvPlayerHp")) {
             invPlayerHp = Math.max(0, Math.min(invPlayerMaxHp, syncPrefs.getInt("savedInvPlayerHp", invPlayerMaxHp)));
             isPetUnconscious = !"egg".equalsIgnoreCase(petStage) && !isPetFrozen && (syncPrefs.getBoolean("savedIsUnconscious", false) || (invPlayerMaxHp > 0 && invPlayerHp <= 0));
+            if (invPlayerMaxHp > 0) {
+                isPetInjured = invPlayerHp <= Math.round(invPlayerMaxHp * 0.45f);
+            }
         } else if (invPlayerHp <= 0 && invPlayerMaxHp > 0) {
             invPlayerHp = invPlayerMaxHp;
             isPetUnconscious = false;
+            isPetInjured = false;
         }
         int incOff = intent.getIntExtra("playerOffense", syncPrefs.getInt("savedInvPlayerOffense", 0));
         if (incOff > 0) invPlayerOffense = incOff;
@@ -2738,6 +2766,8 @@ public class FloatingPetService extends Service {
             hudVisible;
 
         if (hiddenState) {
+            currentActiveNeed = "";
+            needsBubbleView.setNeedKind("", false);
             needsBubbleVisible = false;
             needsBubbleContainer.setVisibility(View.GONE);
             return;
@@ -2753,6 +2783,8 @@ public class FloatingPetService extends Service {
         }
 
         if (kind.isEmpty()) {
+            currentActiveNeed = "";
+            needsBubbleView.setNeedKind("", false);
             needsBubbleVisible = false;
             needsBubbleContainer.setVisibility(View.GONE);
             return;
@@ -4354,6 +4386,7 @@ public class FloatingPetService extends Service {
         if (curesSick) {
             isPetSick = false;
         }
+        lastHpRegenAtMs = System.currentTimeMillis();
         SharedPreferences prefs = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE);
         SharedPreferences.Editor ed = prefs.edit()
             .putInt(usedKey, prefs.getInt(usedKey, 0) + 1)
@@ -4362,6 +4395,7 @@ public class FloatingPetService extends Service {
             .putInt("lastKnownRecoveryLargeStock", petRecoveryLargeStock)
             .putInt("lastKnownRecoveryMaxStock", petRecoveryMaxStock)
             .putInt("savedInvPlayerHp", invPlayerHp)
+            .putLong("lastHpRegenAtMs", lastHpRegenAtMs)
             .putBoolean("savedIsUnconscious", false)
             .putBoolean("lastKnownIsInjured", isPetInjured);
         if (curesSick) {
@@ -5394,16 +5428,44 @@ public class FloatingPetService extends Service {
     }
 
     private void performNativeMorningWake(long nowMs) {
+        long sleepAnchor = lastEnergyRegenAtMs > 0L ? lastEnergyRegenAtMs : (lastHungerDropAtMs > 0L ? lastHungerDropAtMs : nowMs);
+        long sleepElapsed = Math.max(0L, Math.min(nowMs - sleepAnchor, 12L * 3_600_000L));
+        int energyGain = Math.max(10, (int) ((sleepElapsed / 60_000L) * 4L));
+        petEnergy = Math.min(100, petEnergy + energyGain);
+
+        if (invPlayerMaxHp > 0 && invPlayerHp < invPlayerMaxHp) {
+            long hpAnchor = lastHpRegenAtMs > 0L ? lastHpRegenAtMs : sleepAnchor;
+            long hpElapsed = Math.max(0L, Math.min(nowMs - hpAnchor, 12L * 3_600_000L));
+            long hpInterval = isPetSick ? HP_REGEN_AWAKE_INTERVAL_MS : HP_REGEN_SLEEP_INTERVAL_MS;
+            int hpTicks = (int) (hpElapsed / hpInterval);
+            if (hpTicks > 0) {
+                int hpPerTick = Math.max(1, Math.round(invPlayerMaxHp * 0.01f));
+                invPlayerHp = Math.min(invPlayerMaxHp, invPlayerHp + hpTicks * hpPerTick);
+            }
+        }
+        isPetUnconscious = !"egg".equalsIgnoreCase(petStage) && !isPetFrozen && invPlayerMaxHp > 0 && invPlayerHp <= 0;
+        if (invPlayerMaxHp > 0) {
+            isPetInjured = invPlayerHp <= Math.round(invPlayerMaxHp * 0.45f);
+        }
+
         isPetSleeping = false;
         sleepWakeAtMs = 0L;
         lastHungerDropAtMs = nowMs;
         lastPoopAtMs = nowMs;
+        lastEnergyRegenAtMs = nowMs;
+        lastHpRegenAtMs = nowMs;
         getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE)
             .edit()
             .putBoolean("savedIsSleeping", false)
             .putString("savedSleepWakeAtMsStr", "0")
+            .putInt("lastKnownEnergy", petEnergy)
+            .putInt("savedInvPlayerHp", invPlayerHp)
+            .putBoolean("lastKnownIsInjured", isPetInjured)
+            .putBoolean("savedIsUnconscious", isPetUnconscious)
             .putLong("lastHungerDropAtMs", nowMs)
             .putLong("lastPoopAtMs", nowMs)
+            .putLong("lastEnergyRegenAtMs", nowMs)
+            .putLong("lastHpRegenAtMs", nowMs)
             .apply();
         applyWindowDimensionsForSleepState(isPetUnconscious);
         if (isFlyingPet) {
@@ -5421,13 +5483,143 @@ public class FloatingPetService extends Service {
         }
     }
 
+    private void advanceOverlayVitalsRegen(long nowMs, boolean sleeping) {
+        boolean vitalsChanged = false;
+        boolean prefTouched = false;
+        SharedPreferences.Editor ed = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE).edit();
+
+        long energyInterval = sleeping ? ENERGY_SLEEP_REGEN_MS : ENERGY_AWAKE_REGEN_MS;
+        if (petEnergy >= 100) {
+            if (petEnergy != 100) {
+                petEnergy = 100;
+                ed.putInt("lastKnownEnergy", petEnergy);
+                vitalsChanged = true;
+                prefTouched = true;
+            }
+            if (lastEnergyRegenAtMs != nowMs) {
+                lastEnergyRegenAtMs = nowMs;
+                ed.putLong("lastEnergyRegenAtMs", lastEnergyRegenAtMs);
+                prefTouched = true;
+            }
+        } else if (lastEnergyRegenAtMs <= 0L) {
+            lastEnergyRegenAtMs = nowMs;
+            ed.putLong("lastEnergyRegenAtMs", lastEnergyRegenAtMs);
+            prefTouched = true;
+        } else {
+            long energyElapsed = Math.max(0L, Math.min(nowMs - lastEnergyRegenAtMs, 12L * 3_600_000L));
+            int pointsToGain = (int) (energyElapsed / energyInterval);
+            if (pointsToGain > 0) {
+                int nextEnergy = Math.min(100, petEnergy + pointsToGain);
+                lastEnergyRegenAtMs = (nextEnergy >= 100 || energyElapsed >= 12L * 3_600_000L)
+                    ? nowMs
+                    : (lastEnergyRegenAtMs + pointsToGain * energyInterval);
+                if (nextEnergy != petEnergy) {
+                    petEnergy = nextEnergy;
+                    ed.putInt("lastKnownEnergy", petEnergy);
+                    vitalsChanged = true;
+                }
+                ed.putLong("lastEnergyRegenAtMs", lastEnergyRegenAtMs);
+                prefTouched = true;
+            }
+        }
+
+        if (invPlayerMaxHp > 0) {
+            long hpInterval = sleeping
+                ? (isPetSick ? HP_REGEN_AWAKE_INTERVAL_MS : HP_REGEN_SLEEP_INTERVAL_MS)
+                : (isPetSick ? HP_REGEN_AWAKE_INTERVAL_MS * 2L : HP_REGEN_AWAKE_INTERVAL_MS);
+            if (invPlayerHp >= invPlayerMaxHp) {
+                invPlayerHp = invPlayerMaxHp;
+                if (lastHpRegenAtMs != nowMs) {
+                    lastHpRegenAtMs = nowMs;
+                    ed.putLong("lastHpRegenAtMs", lastHpRegenAtMs);
+                    prefTouched = true;
+                }
+            } else if (lastHpRegenAtMs <= 0L) {
+                lastHpRegenAtMs = nowMs;
+                ed.putLong("lastHpRegenAtMs", lastHpRegenAtMs);
+                prefTouched = true;
+            } else if (!invasionActive) {
+                long hpElapsed = Math.max(0L, Math.min(nowMs - lastHpRegenAtMs, 12L * 3_600_000L));
+                int hpTicks = (int) (hpElapsed / hpInterval);
+                if (hpTicks > 0) {
+                    int hpPerTick = Math.max(1, Math.round(invPlayerMaxHp * 0.01f));
+                    int nextHp = Math.min(invPlayerMaxHp, invPlayerHp + hpTicks * hpPerTick);
+                    lastHpRegenAtMs = (nextHp >= invPlayerMaxHp || hpElapsed >= 12L * 3_600_000L)
+                        ? nowMs
+                        : (lastHpRegenAtMs + hpTicks * hpInterval);
+                    if (nextHp != invPlayerHp) {
+                        invPlayerHp = nextHp;
+                        ed.putInt("savedInvPlayerHp", invPlayerHp);
+                        vitalsChanged = true;
+                    }
+                    ed.putLong("lastHpRegenAtMs", lastHpRegenAtMs);
+                    prefTouched = true;
+                }
+            }
+
+            boolean nextInjured = invPlayerHp <= Math.round(invPlayerMaxHp * 0.45f);
+            boolean nextUnconscious = !"egg".equalsIgnoreCase(petStage) && !isPetFrozen && invPlayerHp <= 0;
+            if (nextInjured != isPetInjured) {
+                isPetInjured = nextInjured;
+                ed.putBoolean("lastKnownIsInjured", isPetInjured);
+                vitalsChanged = true;
+                prefTouched = true;
+            }
+            if (nextUnconscious != isPetUnconscious) {
+                isPetUnconscious = nextUnconscious;
+                ed.putBoolean("savedIsUnconscious", isPetUnconscious);
+                vitalsChanged = true;
+                prefTouched = true;
+                if (!isPetUnconscious && webView != null) {
+                    try {
+                        webView.evaluateJavascript("if(window.setPetUnconscious)window.setPetUnconscious(false);", null);
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        if (prefTouched) {
+            ed.apply();
+        }
+        if (vitalsChanged) {
+            updateHudStatsText();
+            refreshNeedsBubbleState();
+        }
+    }
+
     private void advanceOverlayHungerClock(long nowMs) {
         if (isPetSleeping && !isPetFrozen && !"egg".equals(petStage) && !"fresh".equals(petStage)
             && sleepWakeAtMs > 0L && nowMs >= sleepWakeAtMs) {
             performNativeMorningWake(nowMs);
             return;
         }
-        if (isPetFrozen || isPetSleeping || "egg".equals(petStage)) {
+        if (isPetFrozen || "egg".equals(petStage)) {
+            boolean touched = false;
+            SharedPreferences.Editor ed = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE).edit();
+            if (lastHungerDropAtMs != nowMs) {
+                lastHungerDropAtMs = nowMs;
+                ed.putLong("lastHungerDropAtMs", lastHungerDropAtMs);
+                touched = true;
+            }
+            if (lastPoopAtMs != nowMs) {
+                lastPoopAtMs = nowMs;
+                ed.putLong("lastPoopAtMs", lastPoopAtMs);
+                touched = true;
+            }
+            if (lastEnergyRegenAtMs != nowMs) {
+                lastEnergyRegenAtMs = nowMs;
+                ed.putLong("lastEnergyRegenAtMs", lastEnergyRegenAtMs);
+                touched = true;
+            }
+            if (lastHpRegenAtMs != nowMs) {
+                lastHpRegenAtMs = nowMs;
+                ed.putLong("lastHpRegenAtMs", lastHpRegenAtMs);
+                touched = true;
+            }
+            if (touched) ed.apply();
+            return;
+        }
+        if (isPetSleeping) {
             boolean touched = false;
             SharedPreferences.Editor ed = getSharedPreferences("digipet_overlay_sync", MODE_PRIVATE).edit();
             if (lastHungerDropAtMs != nowMs) {
@@ -5441,6 +5633,7 @@ public class FloatingPetService extends Service {
                 touched = true;
             }
             if (touched) ed.apply();
+            advanceOverlayVitalsRegen(nowMs, true);
             return;
         }
         if (hungerHeartMs > 0L) {
@@ -5469,6 +5662,8 @@ public class FloatingPetService extends Service {
                 }
             }
         }
+
+        advanceOverlayVitalsRegen(nowMs, false);
 
         if (petPoopCount >= 4) {
             lastPoopAtMs = nowMs;
@@ -7322,6 +7517,7 @@ public class FloatingPetService extends Service {
         invasionResolved = false;
         invasionWon = false;
         invasionGuardReady = false;
+        invasionStrikeUsedThisTurn = false;
         invasionAssistsUsed = 0;
         invasionNextAttackerPlayer = invPlayerSpeed >= enemy.optInt("spd", 20);
         lastInvasionAtMs = nowMs;
@@ -7606,10 +7802,14 @@ public class FloatingPetService extends Service {
                         btnBg.setColor(invasionGuardReady ? Color.parseColor("#FF0284C7") : Color.parseColor("#E60F172A"));
                         btnBg.setStroke(dpToPx(1), Color.parseColor("#38BDF8"));
                         invasionAssistBtn.setText(invasionGuardReady ? "🛡️ GUARD SET" : "🛡️ ASSIST GUARD");
+                        invasionAssistBtn.setEnabled(!invasionGuardReady);
+                        invasionAssistBtn.setAlpha(invasionGuardReady ? 0.72f : 1f);
                     } else {
-                        btnBg.setColor(Color.parseColor("#E6B45309"));
-                        btnBg.setStroke(dpToPx(1), Color.parseColor("#FDE047"));
-                        invasionAssistBtn.setText("⚔️ TAP STRIKE");
+                        btnBg.setColor(invasionStrikeUsedThisTurn ? Color.parseColor("#AA334155") : Color.parseColor("#E6B45309"));
+                        btnBg.setStroke(dpToPx(1), invasionStrikeUsedThisTurn ? Color.parseColor("#94A3B8") : Color.parseColor("#FDE047"));
+                        invasionAssistBtn.setText(invasionStrikeUsedThisTurn ? "⚔️ STRIKE USED" : "⚔️ TAP STRIKE");
+                        invasionAssistBtn.setEnabled(!invasionStrikeUsedThisTurn);
+                        invasionAssistBtn.setAlpha(invasionStrikeUsedThisTurn ? 0.65f : 1f);
                     }
                     invasionAssistBtn.setBackground(btnBg);
                 }
@@ -7633,15 +7833,19 @@ public class FloatingPetService extends Service {
 
     private void triggerNativeInvasionAssist() {
         if (!invasionActive || invasionResolved || invCurEnemy == null) return;
-        invasionAssistsUsed++;
         if (!invasionNextAttackerPlayer) {
+            if (invasionGuardReady) return;
             invasionGuardReady = true;
+            invasionAssistsUsed++;
             if (invasionBannerText != null) {
                 invasionBannerText.setText("🛡️ Guard Ready! Reducing next hit!");
             }
             refreshInvasionHpBars();
             return;
         }
+        if (invasionStrikeUsedThisTurn) return;
+        invasionStrikeUsedThisTurn = true;
+        invasionAssistsUsed++;
         float elMult = getInvasionElementMult(invPlayerMoveElement, invCurEnemy.optString("el", "neutral"));
         int pulseDmg = Math.max(4, Math.round(Math.max(8, invPlayerOffense * 0.28f - invCurEnemy.optInt("def", 15) * 0.10f) * elMult));
         invEnemyHp = Math.max(0, invEnemyHp - pulseDmg);
@@ -7747,6 +7951,7 @@ public class FloatingPetService extends Service {
             return;
         }
         invasionNextAttackerPlayer = !playerTurn;
+        invasionStrikeUsedThisTurn = false;
         refreshInvasionHpBars();
         physicsHandler.removeCallbacks(invasionTurnRunnable);
         physicsHandler.postDelayed(invasionTurnRunnable, INVASION_TURN_MS);
@@ -7811,15 +8016,18 @@ public class FloatingPetService extends Service {
             res.put("recoverySmallGain", recoverySmallGain);
             res.put("assistsUsed", invasionAssistsUsed);
             arr.put(res);
+            lastHpRegenAtMs = System.currentTimeMillis();
             prefs.edit()
                 .putString("pendingInvasionsJson", arr.toString())
                 .putInt("savedInvPlayerHp", invPlayerHp)
+                .putLong("lastHpRegenAtMs", lastHpRegenAtMs)
                 .putInt("savedBattlesWon", petBattlesWon)
                 .putInt("savedBattlesTotal", petBattlesTotal)
                 .putBoolean("lastKnownIsInjured", isPetInjured)
                 .putBoolean("savedIsUnconscious", isPetUnconscious)
                 .apply();
         } catch (Exception ignored) {}
+        refreshNeedsBubbleState();
 
         if (invasionBannerText != null && invasionBannerContainer != null) {
             GradientDrawable bBg = new GradientDrawable();
@@ -7857,6 +8065,7 @@ public class FloatingPetService extends Service {
         invasionActive = false;
         invasionResolved = false;
         invasionGuardReady = false;
+        invasionStrikeUsedThisTurn = false;
         invCurEnemy = null;
 
         if (webView != null) {

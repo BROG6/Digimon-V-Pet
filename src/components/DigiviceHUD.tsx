@@ -2453,6 +2453,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
             ) : bezelVariant === 'adventure-ring' ? (
               <>
                 <div
+                  data-urgent={canEvolve ? 'true' : undefined}
                   className={`absolute top-0.5 bottom-0.5 left-0.5 right-4 rounded-[22px] border-[6px] pointer-events-none z-30 shadow-[inset_0_0_12px_rgba(30,58,138,0.45),0_4px_12px_rgba(0,0,0,0.45)] transition-all ${
                     canEvolve
                       ? 'border-amber-300 ring-2 ring-amber-400/80 animate-pulse'
@@ -2547,6 +2548,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
               const nextMenuIdx = (selectedMenuIdx + 1) % menuItems.length;
               return (
             <div 
+              data-lcd-screen="true"
               onPointerDown={handleLcdSceneTap}
               style={sculptedLcdStyle}
               className={`absolute ${lcdRoundingClass} border-2 border-[#090d16] p-1.5 sm:p-2 overflow-hidden flex flex-col justify-between shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] z-20 transition-colors duration-700 ${
@@ -3218,7 +3220,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   
                   {/* Top LCD Telemetry Row (Brick shows classic header; sculpted models use their own top chrome) */}
                   {activeMenuStyle === 'matrix-8' && (
-                  <div className={`relative z-20 flex justify-between items-center gap-1 px-1 text-[7.5px] sm:text-[8px] font-pixel font-bold select-none ${
+                  <div
+                    data-lcd-light={useLightLcdText ? 'true' : 'false'}
+                    className={`dv-lcd-telemetry relative z-20 flex justify-between items-center gap-1 px-1 text-[7.5px] sm:text-[8px] font-pixel font-bold select-none ${
                     useLightLcdText
                       ? 'text-sky-50 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]'
                       : 'text-[#0d1a12]'
@@ -3298,7 +3302,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                       pet.poopCount > 0 ||
                       pet.careMistakes >= 6 ||
                       isBedtime) && (
-                      <div className="absolute top-4 right-1 text-[8px] font-pixel px-1.5 py-0.5 rounded animate-pulse font-bold bg-[#dc2626] text-white border border-rose-300 shadow z-30">
+                      <div data-urgent="true" className="absolute top-4 right-1 text-[8px] font-pixel px-1.5 py-0.5 rounded animate-pulse font-bold bg-[#dc2626] text-white border border-rose-300 shadow z-30">
                         {refusedFood
                           ? '[REFUSED!]'
                           : pet.careMistakes >= 6
@@ -3373,7 +3377,9 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   <div className="relative flex-1 w-full pointer-events-none" />
 
                   {/* Bottom LCD Telemetry Row */}
-                  <div className={`relative z-20 flex justify-between items-center px-1 text-[7px] font-pixel font-bold select-none ${
+                  <div
+                    data-lcd-light={useLightLcdText ? 'true' : 'false'}
+                    className={`dv-lcd-telemetry relative z-20 flex justify-between items-center px-1 text-[7px] font-pixel font-bold select-none ${
                     useLightLcdText
                       ? 'text-emerald-50 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]'
                       : 'text-[#0d1a12]'
@@ -3659,6 +3665,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     </button>
                     <button
                       type="button"
+                      data-urgent={refusedFood ? 'true' : undefined}
                       onClick={() => {
                         onScoldDigimon?.();
                         setActiveSubMenu('screen');
@@ -3910,7 +3917,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   style={{
                     boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.58), inset 0 2px 3px rgba(255,255,255,0.42)`,
                   }}
-                  className={`relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
+                  className={`dv-hw-btn relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
                   title="Button A: Select Icon"
                 >
                   <span className="pointer-events-none absolute inset-x-1.5 top-1 h-2.5 rounded-full bg-white/28 blur-[0.6px]" />
@@ -3956,7 +3963,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   style={{
                     boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.58), inset 0 2px 3px rgba(255,255,255,0.42)`,
                   }}
-                  className={`relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
+                  className={`dv-hw-btn relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
                   title="Button B: Confirm (Hold for Bond peek)"
                 >
                   <span className="pointer-events-none absolute inset-x-1.5 top-1 h-2.5 rounded-full bg-white/28 blur-[0.6px]" />
@@ -3978,7 +3985,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                     handleCancel();
                   }
                 }}
-                className="absolute -bottom-3 -left-3.5 w-3.5 h-3.5 rounded-full bg-[#1a1816] border border-black/80 shadow-[inset_0_2px_3px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.2)] cursor-pointer"
+                className="dv-hw-btn absolute -bottom-3 -left-3.5 w-3.5 h-3.5 rounded-full bg-[#1a1816] border border-black/80 shadow-[inset_0_2px_3px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.2)] cursor-pointer"
                 title="Reset Digimon / Hatch New Egg"
               >
                 <AnimatePresence>
@@ -4025,7 +4032,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   style={{
                     boxShadow: `0 3px 0 ${currentShell.btnShadow}, 0 5px 8px rgba(0,0,0,0.58), inset 0 2px 3px rgba(255,255,255,0.42)`,
                   }}
-                  className={`relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
+                  className={`dv-hw-btn relative overflow-hidden w-9 h-9 rounded-full ${currentShell.btnBg} border-2 ${currentShell.btnBorder} cursor-pointer`}
                   title="Button C: Cancel"
                 >
                   <span className="pointer-events-none absolute inset-x-1.5 top-1 h-2.5 rounded-full bg-white/28 blur-[0.6px]" />

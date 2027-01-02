@@ -47,6 +47,7 @@ import {
 } from './utils/livingCompanion';
 import { getTrainingBonusSummary, isTamerBirthdayToday } from './utils/realWorldAwareness';
 import { formatStatYieldTags } from './utils/battleMechanics';
+import { usePolishPrefs } from './utils/polishPrefs';
 import {
   DIGI_EGGS,
   DIGIMON_DATABASE,
@@ -310,6 +311,8 @@ import {
   Smile,
   Syringe,
   AlertTriangle,
+  Flame,
+  Snowflake,
 } from 'lucide-react';
 import {
   claimAllFarmExpeditions,
@@ -506,6 +509,7 @@ function readInitialFreePlayBootstrap(): {
 }
 
 export default function App() {
+  const [polishPrefs] = usePolishPrefs();
   const [dayNightPref, setDayNightPref] = useState<DayNightPreference>(() => loadDayNightPref());
   const [isNightMode, setIsNightMode] = useState<boolean>(() => resolveNightMode(loadDayNightPref()));
   const [bezelVariant, setBezelVariant] = useState<DigiviceBezelVariant>(() => loadDigiviceBezelVariant());
@@ -8043,7 +8047,7 @@ export default function App() {
 
       {/* MAIN VIEWPORT: EDGE-TO-EDGE MOBILE & TABLET LAYOUT */}
       <main
-        className={`flex-1 flex flex-col items-center justify-start px-0 py-2 relative z-10 max-w-2xl mx-auto w-full pb-36 sm:pb-24 transition-[filter] duration-700 ${
+        className={`dv-home-main flex-1 flex flex-col items-center justify-start px-0 py-2 relative z-10 max-w-2xl mx-auto w-full pb-36 sm:pb-24 transition-[filter] duration-700 ${
           isNightMode ? 'brightness-[0.86] saturate-[0.95]' : ''
         }`}
       >
@@ -8060,7 +8064,7 @@ export default function App() {
           const isDamaged = currentBattleHp < effectiveMaxHp;
           const isMpLow = currentBattleMp < effectiveMaxMp;
           return (
-            <div className="w-full px-3 sm:px-4 mb-2">
+            <div className="dv-vitals-wrap w-full px-3 sm:px-4 mb-2">
               <div className="w-full bg-slate-900/85 border border-cyan-500/35 rounded-2xl grid grid-cols-5 divide-x divide-slate-700/70 overflow-hidden font-chakra shadow-lg shadow-slate-950/50">
                 {/* Battle HP + MP */}
                 <button
@@ -8137,7 +8141,7 @@ export default function App() {
         })()}
 
         {/* Vibrant Tamer Progress & Bounty Row */}
-        <div className="w-full px-3 sm:px-4 mb-2 flex items-center justify-between gap-2 text-xs font-chakra">
+        <div className="dv-rank-wrap w-full px-3 sm:px-4 mb-2 flex items-center justify-between gap-2 text-xs font-chakra">
           <button
             type="button"
             onClick={() => {
@@ -8188,6 +8192,7 @@ export default function App() {
           {bossInvasionAlert && (
             <motion.div
               key="boss-invasion-banner"
+              data-urgent="true"
               initial={{ opacity: 0, y: -10, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.96 }}
@@ -8320,7 +8325,7 @@ export default function App() {
         />
 
         {/* Primary Partner Talk Action */}
-        <div className="w-full px-3 sm:px-4 mt-3 max-w-md mx-auto">
+        <div className="dv-talk-wrap w-full px-3 sm:px-4 mt-3 max-w-md mx-auto">
           <button
             onClick={() => {
               if (!requireAliveAndHatched()) return;
@@ -8329,7 +8334,7 @@ export default function App() {
               triggerHaptic('light');
               setIsTalkModalOpen(true);
             }}
-            className="w-full min-h-[44px] py-2.5 px-4 bg-slate-900/90 hover:bg-slate-800/95 border border-cyan-500/55 hover:border-cyan-400/80 rounded-xl flex items-center justify-center gap-2 font-chakra font-bold text-sm tracking-wide text-cyan-200 shadow-lg shadow-cyan-950/40 active:scale-[0.98] transition-all cursor-pointer"
+            className="dv-talk-btn w-full min-h-[44px] py-2.5 px-4 bg-slate-900/90 hover:bg-slate-800/95 border border-cyan-500/55 hover:border-cyan-400/80 rounded-xl flex items-center justify-center gap-2 font-chakra font-bold text-sm tracking-wide text-cyan-200 shadow-lg shadow-cyan-950/40 active:scale-[0.98] transition-all cursor-pointer"
           >
             <MessageSquare className="w-4 h-4 text-cyan-400 shrink-0" />
             <span>Talk to {pet.nickname?.trim() || currentSpecies?.name || 'Partner'}</span>
@@ -8383,6 +8388,7 @@ export default function App() {
           <div className="w-full px-3 sm:px-4 max-w-md mx-auto mt-2">
             <button
               type="button"
+              data-urgent="true"
               onClick={() => {
                 handleScoldDigimon();
                 triggerHaptic('heavy');
@@ -8399,6 +8405,7 @@ export default function App() {
         {pet.isSick && (
           <div className="w-full px-3 sm:px-4 max-w-md mx-auto mt-2">
             <button
+              data-urgent="true"
               onClick={() => {
                 handleCureSick();
                 triggerHaptic('heavy');
@@ -8522,6 +8529,7 @@ export default function App() {
                     </button>
 
                     <button
+                      data-urgent={refusedFood ? 'true' : undefined}
                       onClick={() => {
                         handleScoldDigimon();
                         triggerHaptic('heavy');
@@ -8532,7 +8540,11 @@ export default function App() {
                           : 'bg-slate-800 hover:bg-amber-950/60 border-amber-500/40 text-amber-300'
                       }`}
                     >
-                      <span className="text-2xl">💢</span>
+                      {polishPrefs.crispIcons ? (
+                        <Flame className="w-6 h-6 text-amber-300" />
+                      ) : (
+                        <span className="text-2xl">💢</span>
+                      )}
                       <span>{refusedFood ? 'SCOLD (EAT!)' : 'SCOLD'}</span>
                       <span className="text-[9px] text-slate-400">
                         {refusedFood
@@ -8549,7 +8561,15 @@ export default function App() {
                       className="col-span-2 p-2.5 bg-slate-800 hover:bg-indigo-950/60 border border-indigo-500/40 rounded-2xl flex items-center justify-between gap-2 text-indigo-300 active:scale-95 transition-all cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="text-xl">{pet.lightsOff ? '☀️' : pet.energy < 40 ? '😴' : '🌙'}</span>
+                        {polishPrefs.crispIcons ? (
+                          pet.lightsOff ? (
+                            <Sun className="w-5 h-5 text-amber-300 shrink-0" />
+                          ) : (
+                            <Moon className="w-5 h-5 text-indigo-300 shrink-0" />
+                          )
+                        ) : (
+                          <span className="text-xl">{pet.lightsOff ? '☀️' : pet.energy < 40 ? '😴' : '🌙'}</span>
+                        )}
                         <span>
                           {pet.lightsOff
                             ? 'LIGHTS ON'
@@ -8581,7 +8601,11 @@ export default function App() {
                       }`}
                     >
                       <div className="flex items-center gap-2.5 text-left">
-                        <span className="text-2xl">❄️</span>
+                        {polishPrefs.crispIcons ? (
+                          <Snowflake className="w-6 h-6 text-cyan-300 shrink-0" />
+                        ) : (
+                          <span className="text-2xl">❄️</span>
+                        )}
                         <div>
                           <div>{pet.isFrozen ? 'TAKE OUT OF FRIDGE' : 'FRIDGE (COLD MODE)'}</div>
                           <div className="text-[9px] text-slate-400 font-chakra">
@@ -8634,7 +8658,11 @@ export default function App() {
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                   <h3 className="font-pixel text-xs text-cyan-300 flex items-center gap-1.5 truncate">
-                    <span>📱</span>
+                    {polishPrefs.crispIcons ? (
+                      <Smartphone className="w-4 h-4 text-cyan-400 shrink-0" />
+                    ) : (
+                      <span>📱</span>
+                    )}
                     <span>FEATURES &amp; TOOLS</span>
                   </h3>
                 </div>
@@ -9145,7 +9173,7 @@ export default function App() {
 
       {/* NATIVE MOBILE FIXED BOTTOM DOCK */}
       <nav
-        className={`fixed bottom-0 left-0 right-0 z-40 ${
+        className={`dv-bottom-dock fixed bottom-0 left-0 right-0 z-40 ${
           isColosseumOpen || isAdventureOpen ? '' : 'backdrop-blur-md'
         } border-t android-safe-bottom-bar pt-1 px-2 transition-colors duration-500 ${
           isNightMode
@@ -9169,7 +9197,7 @@ export default function App() {
             <PixelMeatIcon className="w-[18px] h-[18px]" />
             <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">Care</span>
             {(pet.poopCount > 0 || pet.isSick || pet.hunger <= 25) && (
-              <span className="absolute top-1 right-2.5 w-1.5 h-1.5 rounded-full bg-rose-500" />
+              <span data-urgent="true" className="absolute top-1 right-2.5 w-1.5 h-1.5 rounded-full bg-rose-500" />
             )}
           </button>
 

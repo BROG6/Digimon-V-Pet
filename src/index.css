@@ -894,5 +894,95 @@
   --dv-accent-glow: rgba(6, 182, 212, 0.16);
 }
 
+/* ==========================================================================
+   INDIVIDUAL POLISH TOGGLES (#2 TEXT, #4 MOTION, #5 LCD/TACTILE, #6 MOBILE FIT)
+   Each rule is independently gated by html[data-polish-*="on"] for instant revert.
+   ========================================================================== */
 
+/* #2 Readable Menu Text (excludes Digivice LCD screen) */
+html[data-polish-text="on"] :is(.text-\[7px\], .text-\[7\.5px\], .text-\[8px\]):not([data-lcd-screen="true"]):not([data-lcd-screen="true"] *) {
+  font-size: 0.625rem !important; /* 10px */
+  line-height: 1.25 !important;
+}
 
+html[data-polish-text="on"] :is(.text-\[8\.5px\], .text-\[9px\]):not([data-lcd-screen="true"]):not([data-lcd-screen="true"] *) {
+  font-size: 0.65625rem !important; /* 10.5px */
+  line-height: 1.28 !important;
+}
+
+/* #4 Calm Animations (keeps urgent alerts tagged data-urgent="true" animated) */
+html[data-polish-motion="on"] :is(.animate-pulse, .animate-bounce, .hud-badge-pulse, .hud-badge-pulse-delayed, .hud-crest-pulse):not([data-urgent="true"]):not([data-urgent="true"] *) {
+  animation: none !important;
+}
+
+/* #5 Tactile Buttons & Crisp LCD Telemetry (NO background bars behind LCD words) */
+html[data-polish-lcd="on"] [data-lcd-screen="true"] img,
+html[data-polish-lcd="on"] .pixel-art {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+html[data-polish-lcd="on"] .dv-lcd-telemetry[data-lcd-light="true"] {
+  text-shadow:
+    0 1px 0 rgba(2, 6, 23, 0.92),
+    0 -1px 0 rgba(2, 6, 23, 0.65),
+    1px 0 0 rgba(2, 6, 23, 0.65),
+    -1px 0 0 rgba(2, 6, 23, 0.65),
+    0 1px 3px rgba(0, 0, 0, 0.85) !important;
+}
+
+html[data-polish-lcd="on"] .dv-lcd-telemetry[data-lcd-light="false"] {
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 2px rgba(255, 255, 255, 0.3) !important;
+}
+
+html[data-polish-lcd="on"] .dv-hw-btn {
+  transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1), filter 90ms ease !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-polish-lcd="on"] .dv-hw-btn:hover {
+  filter: brightness(1.06);
+}
+
+html[data-polish-lcd="on"] .dv-hw-btn:active {
+  filter: brightness(0.92);
+}
+
+/* #6 Tighter Mobile Fit & Comfortable Touch Targets */
+html[data-polish-fit="on"] .dv-home-main {
+  padding-top: 0.375rem;
+  padding-bottom: 6.5rem;
+}
+
+@media (min-width: 640px) {
+  html[data-polish-fit="on"] .dv-home-main {
+    padding-top: 0.5rem;
+    padding-bottom: 5.5rem;
+  }
+}
+
+html[data-polish-fit="on"] .dv-vitals-wrap {
+  margin-bottom: 0.375rem;
+}
+
+html[data-polish-fit="on"] .dv-rank-wrap {
+  margin-bottom: 0.375rem;
+}
+
+html[data-polish-fit="on"] .dv-rank-wrap button {
+  min-height: 40px;
+}
+
+html[data-polish-fit="on"] .dv-talk-wrap {
+  margin-top: 0.5rem;
+}
+
+html[data-polish-fit="on"] .dv-talk-btn {
+  min-height: 46px;
+}
+
+html[data-polish-fit="on"] .dv-bottom-dock button {
+  min-height: 46px;
+}

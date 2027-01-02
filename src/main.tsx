@@ -5,7 +5,10 @@ import App from './App.tsx';
 import { AuthBridgePage } from './components/AuthBridgePage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { isAssetPackEnabled, preloadAssetPacks } from './utils/assetPack';
+import { applyPolishPrefs } from './utils/polishPrefs';
 import './index.css';
+
+applyPolishPrefs();
 
 
 const isAuthBridgeMode =

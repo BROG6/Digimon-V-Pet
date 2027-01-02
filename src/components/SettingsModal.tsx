@@ -34,6 +34,7 @@ import { sound } from '../utils/audio';
 import { JUKEBOX_TRACKS } from '../utils/jukeboxAudio';
 import { battleSoundLibrary } from '../utils/battleSoundLibrary';
 import { DayNightPreference } from '../utils/dayNightCycle';
+import { PolishPrefKey, usePolishPrefs } from '../utils/polishPrefs';
 import type { HandheldScreenPrefs, SeasonalOverlayMode, ShellFinishMode } from '../utils/handheldExtras';
 import {
   DIGIVICE_SHELL_SPECS,
@@ -204,6 +205,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [previewElement, setPreviewElement] = useState<AttackElement>('fire');
   const [confirmPermanent, setConfirmPermanent] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'audio' | 'style' | 'device' | 'account'>('audio');
+  const [polishPrefs, setPolishPrefValue, setAllPolishPrefValues] = usePolishPrefs();
   const [styleSubTab, setStyleSubTab] = useState<'shells' | 'lcd' | 'auras'>('shells');
   const spriteArtMode = useSpriteArtMode();
   const [floatScale, setFloatScale] = useState<number>(() => getSavedOverlayScale());
@@ -841,6 +843,124 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               Cloud Save and Free-Play options are unavailable in this session.
             </div>
           )}
+
+          {/* Individual Polish Toggles (#2-#6) with instant per-item revert */}
+          {activeTab === 'style' && (() => {
+            const polishItems: Array<{
+              key: PolishPrefKey;
+              title: string;
+              desc: string;
+              accent: string;
+            }> = [
+              {
+                key: 'readableText',
+                title: '#2 Readable Menu Text',
+                desc: 'Bumps tiny menu labels up to 10px+ without touching the Digivice LCD screen.',
+                accent: 'bg-cyan-500 text-slate-950',
+              },
+              {
+                key: 'crispIcons',
+                title: '#3 Crisp Icons',
+                desc: 'Uses clean vector icons in the Care sheet and Features header instead of emojis.',
+                accent: 'bg-emerald-500 text-slate-950',
+              },
+              {
+                key: 'calmMotion',
+                title: '#4 Calm Animations',
+                desc: 'Calms decorative pulsing while keeping urgent alerts (sick, refused food, invasion) live.',
+                accent: 'bg-indigo-500 text-white',
+              },
+              {
+                key: 'lcdTactile',
+                title: '#5 Tactile & LCD Clarity',
+                desc: 'Adds snappy press feel and subtle LCD text outline with no box or bar behind words.',
+                accent: 'bg-amber-400 text-slate-950',
+              },
+              {
+                key: 'mobileFit',
+                title: '#6 Mobile Fit & Spacing',
+                desc: 'Tightens home screen spacing and enlarges touch targets for easier phone play.',
+                accent: 'bg-purple-500 text-white',
+              },
+            ];
+            return (
+              <section className="rounded-2xl bg-slate-950/75 border border-cyan-500/35 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-pixel text-[10px] text-cyan-300">
+                    POLISH TOGGLES
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setAllPolishPrefValues(true);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-[10px] font-chakra font-bold text-cyan-200 cursor-pointer transition-colors"
+                    >
+                      All New
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButton();
+                        setAllPolishPrefValues(false);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-[10px] font-chakra font-bold text-slate-300 cursor-pointer transition-colors"
+                    >
+                      Revert All
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {polishItems.map((item) => {
+                    const enabled = polishPrefs[item.key];
+                    return (
+                      <div
+                        key={item.key}
+                        className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="font-chakra font-bold text-xs text-slate-100 leading-tight">
+                            {item.title}
+                          </div>
+                          <div className="font-chakra text-[11px] text-slate-400 leading-snug mt-0.5">
+                            {item.desc}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              setPolishPrefValue(item.key, true);
+                            }}
+                            className={`px-2 py-1 rounded-md text-[10px] font-chakra font-bold cursor-pointer transition-colors ${
+                              enabled ? item.accent : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            On
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playButton();
+                              setPolishPrefValue(item.key, false);
+                            }}
+                            className={`px-2 py-1 rounded-md text-[10px] font-chakra font-bold cursor-pointer transition-colors ${
+                              !enabled ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            Original
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Sprite Art Style: HD Sprites vs Classic 2D Mode */}
           {activeTab === 'style' && (() => {

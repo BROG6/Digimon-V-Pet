@@ -261,13 +261,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal"
+      className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal"
     >
       <motion.div
         initial={{ scale: 0.94, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-3xl bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]"
+        data-dv-accent="cyan" className="dv-modal-card relative w-full max-w-3xl bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
@@ -298,7 +298,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
               sound.playButton();
               onClose();
             }}
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+            className="dv-modal-close min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
             aria-label="Close Inventory"
           >
             <X className="w-5 h-5" />

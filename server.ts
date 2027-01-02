@@ -991,44 +991,108 @@ ${voiceMode ? '- SPOKEN VOICE MODE ACTIVE: Keep lines crisp and conversational f
       res.end('export default function registerDevSW() {}\n');
     });
 
-    // Serve static media under /assets with browser caching so switching modals/tabs
-    // does not re-fetch hundreds of sprites through the preview proxy and trigger 429s.
-    app.use('/assets', (_req, res, next) => {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      next();
-    });
-    app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));
-
-    const { createServer: createViteServer } = await import('vite');
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: hmrDisabled
-          ? false
-          : {
-              server: httpServer,
-            },
-        ...(hmrDisabled ? { watch: null, ws: false } : {}),
-      },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-
-    // Explicitly transform index.html per @vitejs/plugin-react SSR/custom server instructions
-    app.use('*', async (req, res, next) => {
-      const url = req.originalUrl;
-      if (url.startsWith('/api') || url.includes('.')) {
-        return next();
-      }
+    const distDir = path.join(__dirname, 'dist');
+    const distIndexPath = path.join(distDir, 'index.html');
+    let useFreshDistInPreview = false;
+    if (hmrDisabled && fs.existsSync(distIndexPath)) {
       try {
-        let template = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
-        template = await vite.transformIndexHtml(url, template);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
-      } catch (e: any) {
-        next(e);
+        const distMtime = fs.statSync(distIndexPath).mtimeMs;
+        const getNewestMtime = (dir: string): number => {
+          let newest = 0;
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+              const sub = getNewestMtime(full);
+              if (sub > newest) newest = sub;
+            } else {
+              const mt = fs.statSync(full).mtimeMs;
+              if (mt > newest) newest = mt;
+            }
+          }
+          return newest;
+        };
+        const newestSrc = getNewestMtime(path.join(__dirname, 'src'));
+        const indexHtmlMtime = fs.statSync(path.join(__dirname, 'index.html')).mtimeMs;
+        useFreshDistInPreview = distMtime >= newestSrc && distMtime >= indexHtmlMtime;
+      } catch {
+        useFreshDistInPreview = false;
       }
-    });
+    }
+
+    if (useFreshDistInPreview) {
+      // Serve bundled dist/ build in the rate-limited preview proxy so loading the app
+      // fetches 1 JS + 1 CSS bundle instead of 165+ unbundled Vite ES module requests.
+      app.use('/assets', (_req, res, next) => {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        next();
+      });
+      app.use('/assets', express.static(path.join(distDir, 'assets')));
+      app.use('/assets', (_req, res, next) => {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        next();
+      });
+      app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));
+      app.get('/', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(distIndexPath);
+      });
+      app.get('/auth-bridge', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.sendFile(distIndexPath);
+      });
+      app.use(express.static(distDir));
+      app.use(express.static(path.join(__dirname, 'public')));
+      app.get('*', (req, res, next) => {
+        if (req.originalUrl.startsWith('/api') || req.originalUrl.includes('.')) {
+          return next();
+        }
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(distIndexPath);
+      });
+    } else {
+      // Serve static media under /assets with browser caching so switching modals/tabs
+      // does not re-fetch hundreds of sprites through the preview proxy and trigger 429s.
+      app.use('/assets', (_req, res, next) => {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        next();
+      });
+      app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));
+      app.use('/node_modules/.vite', (_req, res, next) => {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        next();
+      });
+
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: hmrDisabled
+            ? false
+            : {
+                server: httpServer,
+              },
+          ...(hmrDisabled ? { watch: null, ws: false } : {}),
+        },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+
+      // Explicitly transform index.html per @vitejs/plugin-react SSR/custom server instructions
+      app.use('*', async (req, res, next) => {
+        const url = req.originalUrl;
+        if (url.startsWith('/api') || url.includes('.')) {
+          return next();
+        }
+        try {
+          let template = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
+          template = await vite.transformIndexHtml(url, template);
+          res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
+        } catch (e: any) {
+          next(e);
+        }
+      });
+    }
   } else {
     app.use(express.static(path.join(__dirname, 'dist')));
     app.use(express.static(path.join(__dirname, 'public')));

@@ -7,6 +7,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { isAssetPackEnabled, preloadAssetPacks } from './utils/assetPack';
 import './index.css';
 
+
 const isAuthBridgeMode =
   typeof window !== 'undefined' &&
   (window.location.pathname.startsWith('/auth-bridge') ||

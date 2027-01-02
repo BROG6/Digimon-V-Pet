@@ -65,8 +65,8 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
   const wishPct = Math.min(100, Math.round((partnerWish.progress / Math.max(1, partnerWish.target)) * 100));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-2xl bg-slate-900 border border-amber-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto space-y-5">
+    <div className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
+      <div data-dv-accent="amber" className="dv-modal-card w-full max-w-2xl bg-slate-900 border border-amber-500/45 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto space-y-5">
         <div className="flex items-start justify-between gap-2.5">
           <button
             type="button"
@@ -95,7 +95,7 @@ export const PartnerDigestModal: React.FC<PartnerDigestModalProps> = ({
               onClose();
             }}
             aria-label="Close Partner Journal"
-            className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+            className="dv-modal-close min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

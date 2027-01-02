@@ -203,8 +203,8 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
   const partnerName = pet.nickname?.trim() || species?.name || 'Partner';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-3xl bg-[#07131a] border-2 border-cyan-500/45 rounded-3xl p-4 sm:p-6 shadow-[0_0_48px_rgba(6,182,212,0.18)] relative my-auto max-h-[92vh] overflow-y-auto space-y-4 bg-[linear-gradient(to_right,rgba(34,211,238,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(34,211,238,0.05)_1px,transparent_1px)] bg-[size:22px_22px]">
+    <div className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
+      <div data-dv-accent="cyan" className="dv-modal-card w-full max-w-3xl bg-[#07131a] border-2 border-cyan-500/45 rounded-3xl p-4 sm:p-6 shadow-[0_0_48px_rgba(6,182,212,0.18)] relative my-auto max-h-[92vh] overflow-y-auto space-y-4 bg-[linear-gradient(to_right,rgba(34,211,238,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(34,211,238,0.05)_1px,transparent_1px)] bg-[size:22px_22px]">
         {/* Lab Console Header */}
         <div className="flex items-start justify-between gap-2.5 pb-3 border-b border-cyan-500/25">
           <button
@@ -248,7 +248,7 @@ export const MasteryAndChipsModal: React.FC<MasteryAndChipsModalProps> = ({
               onClose();
             }}
             aria-label="Close Lab"
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-900/90 border border-cyan-500/30 hover:bg-cyan-950/60 text-cyan-200 flex items-center justify-center cursor-pointer shrink-0"
+            className="dv-modal-close min-w-[44px] min-h-[44px] rounded-xl bg-slate-900/90 border border-cyan-500/30 hover:bg-cyan-950/60 text-cyan-200 flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

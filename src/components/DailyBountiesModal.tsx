@@ -41,11 +41,11 @@ export const DailyBountiesModal: React.FC<DailyBountiesModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal"
+      className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-xl bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]"
+        data-dv-accent="amber" className="dv-modal-card relative w-full max-w-xl bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 shrink-0">
@@ -80,7 +80,7 @@ export const DailyBountiesModal: React.FC<DailyBountiesModalProps> = ({
               onClose();
             }}
             aria-label="Close Daily Bounties"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
+            className="dv-modal-close min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

@@ -306,6 +306,10 @@ import {
   Anchor,
   Radar,
   ArrowLeft,
+  Zap,
+  Smile,
+  Syringe,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   claimAllFarmExpeditions,
@@ -7758,19 +7762,26 @@ export default function App() {
   return (
     <ModalBackContext.Provider value={handleModalBack}>
     <div
-      className={`relative min-h-screen w-full text-slate-100 flex flex-col justify-between font-display overflow-x-hidden selection:bg-amber-400 selection:text-slate-950 transition-colors duration-700 ${
-        oledModeEnabled ? 'bg-black oled-mode' : isNightMode ? 'bg-[#02040a]' : 'bg-slate-950'
+      className={`relative min-h-screen w-full text-slate-100 flex flex-col justify-between font-display overflow-x-hidden selection:bg-cyan-400 selection:text-slate-950 transition-colors duration-700 ${
+        oledModeEnabled ? 'bg-black oled-mode' : isNightMode ? 'bg-[#080d1a]' : 'bg-[#0b1120]'
       }`}
     >
       
-      {/* Dynamic Background Mesh / Digital Grid (hidden in OLED mode to turn pixels off) */}
+      {/* Tactile Digital Grid Background (hidden in OLED mode to turn pixels off) */}
       {!oledModeEnabled && (
-        <div className={`fixed inset-0 pointer-events-none transition-opacity duration-700 ${isNightMode ? 'opacity-30' : 'opacity-20'}`}>
+        <div className="fixed inset-0 pointer-events-none">
           <div
             className={`absolute inset-0 ${
               isNightMode
-                ? 'bg-[radial-gradient(#818cf8_1px,transparent_1px)] [background-size:28px_28px]'
-                : 'bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]'
+                ? 'bg-[radial-gradient(rgba(56,189,248,0.08)_1px,transparent_1px)] [background-size:22px_22px]'
+                : 'bg-[radial-gradient(rgba(56,189,248,0.12)_1px,transparent_1px)] [background-size:22px_22px]'
+            }`}
+          />
+          <div
+            className={`absolute inset-0 ${
+              isNightMode
+                ? 'bg-[radial-gradient(ellipse_at_50%_38%,rgba(14,165,233,0.08),transparent_68%)]'
+                : 'bg-[radial-gradient(ellipse_at_50%_38%,rgba(56,189,248,0.12),transparent_68%)]'
             }`}
           />
         </div>
@@ -7778,42 +7789,44 @@ export default function App() {
 
       {/* Subtle Nighttime Ambient Dimming Veil */}
       {isNightMode && !oledModeEnabled && (
-        <div className="fixed inset-0 pointer-events-none z-[35] bg-[#020512]/28 transition-opacity duration-700" />
+        <div className="fixed inset-0 pointer-events-none z-[35] bg-[#040712]/30 transition-opacity duration-700" />
       )}
 
-      {/* TOP APP HEADER BAR (MOBILE-NATIVE & NOTCH SAFE) */}
+      {/* TOP APP HEADER BAR (CLEAN & MOBILE-NATIVE) */}
       <header
         className={`sticky top-0 z-40 border-b ${
           isColosseumOpen || isAdventureOpen || oledModeEnabled ? '' : 'backdrop-blur-md'
-        } px-2 sm:px-3 py-2 flex items-center justify-between gap-1 sm:gap-2 android-safe-top-bar transition-all duration-700 ${
+        } px-3 py-2 flex items-center justify-between gap-2 android-safe-top-bar transition-colors duration-500 ${
           oledModeEnabled
-            ? 'border-zinc-900 bg-black'
+            ? 'border-slate-900 bg-black'
             : isNightMode
-            ? 'border-indigo-950/90 bg-slate-950/95 brightness-[0.88]'
-            : 'border-slate-800/80 bg-slate-900/95'
+            ? 'border-cyan-950/70 bg-slate-950/90'
+            : 'border-cyan-900/50 bg-slate-950/88'
         }`}
         style={extraTopPad > 0 ? { paddingTop: `calc(max(calc(env(safe-area-inset-top, 0px) + 0.5rem), 2.75rem) + ${extraTopPad}px)` } : undefined}
       >
-        {/* Left: Compact Evolution Stage + Weather Icon + 2D/HD Toggle */}
-        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+        {/* Left: Stage Pill + Weather + 2D/HD Toggle */}
+        <div className="flex items-center gap-1.5 min-w-0">
           <span
-            className={`text-[8px] font-pixel px-1.5 py-1 rounded-lg border min-w-0 truncate leading-none ${
+            className={`text-[10px] font-chakra font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border min-w-0 truncate leading-none ${
               pet.isDead
-                ? 'text-rose-300 bg-rose-950/70 border-rose-700'
+                ? 'bg-rose-500/20 border-rose-400/70 text-rose-300'
                 : isFreePlayActive
-                ? 'text-cyan-300 bg-cyan-950/70 border-cyan-500/60'
+                ? 'bg-amber-500/20 border-amber-400/70 text-amber-300'
                 : pet.evolutionLocked
-                ? 'text-slate-300 bg-slate-800 border-slate-600'
-                : 'text-amber-300 bg-amber-950/60 border-amber-500/45'
+                ? 'bg-slate-800/90 border-slate-500/60 text-slate-300'
+                : 'bg-amber-500/20 border-amber-400/70 text-amber-300'
             }`}
           >
             {pet.isDead
-              ? 'R.I.P.'
+              ? 'Memorial'
               : pet.stage === 'egg'
-              ? 'DIGITAMA'
+              ? 'Digitama'
               : isFreePlayActive
-              ? `FREE · ${currentSpecies?.stage.toUpperCase()}`
-              : currentSpecies?.stage.toUpperCase()}
+              ? `Free · ${currentSpecies?.stage}`
+              : currentSpecies?.stage
+              ? currentSpecies.stage.charAt(0).toUpperCase() + currentSpecies.stage.slice(1)
+              : ''}
           </span>
 
           {(() => {
@@ -7825,7 +7838,7 @@ export default function App() {
                   sound.playButton();
                   showNotification(`${wSpec.icon} ${wSpec.label}: ${wSpec.trainingEffectLabel}`);
                 }}
-                className={`px-1.5 py-1 rounded-lg border text-xs leading-none shrink-0 cursor-pointer flex items-center justify-center ${wSpec.badgeClasses}`}
+                className="w-7 h-7 rounded-full bg-cyan-950/60 hover:bg-cyan-900/70 border border-cyan-500/50 text-xs leading-none shrink-0 cursor-pointer flex items-center justify-center transition-colors"
                 title={`${wSpec.label} Weather — ${wSpec.trainingEffectLabel}`}
                 aria-label={`${wSpec.label} weather`}
               >
@@ -7843,14 +7856,14 @@ export default function App() {
               triggerHaptic('light');
               showNotification(
                 nextMode === '2d'
-                  ? 'Switched to Classic 2D sprite mode'
-                  : 'Switched to HD sprite mode'
+                  ? 'Classic 2D sprites'
+                  : 'HD sprites'
               );
             }}
-            className={`px-1.5 py-1 rounded-lg border font-pixel text-[8px] font-bold leading-none shrink-0 cursor-pointer transition-colors ${
+            className={`h-7 px-2 rounded-full border font-chakra text-[11px] font-bold tracking-wide leading-none shrink-0 cursor-pointer transition-colors ${
               spriteArtMode === '2d'
-                ? 'bg-cyan-950/90 border-cyan-400/70 text-cyan-200 hover:bg-cyan-900'
-                : 'bg-emerald-950/90 border-emerald-400/70 text-emerald-200 hover:bg-emerald-900'
+                ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/30'
+                : 'bg-amber-500/20 border-amber-400/70 text-amber-200 hover:bg-amber-500/30'
             }`}
             title={spriteArtMode === '2d' ? 'Switch to HD sprites' : 'Switch to Classic 2D sprites'}
             aria-label={spriteArtMode === '2d' ? 'Switch to HD sprites' : 'Switch to Classic 2D sprites'}
@@ -7859,9 +7872,9 @@ export default function App() {
           </button>
         </div>
 
-        {/* Right: Quick Mobile Actions */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {/* Consolidated Persistent Float / Display Over Other Apps Toggle */}
+        {/* Right: Colorful Action Buttons */}
+        <div className="flex items-center gap-1 shrink-0">
+          {/* Consolidated Float Toggle */}
           {(() => {
             const isNative = Capacitor.isNativePlatform();
             const isOverlayOn = isNative
@@ -7871,59 +7884,59 @@ export default function App() {
             const needsPerm = isNative && !overlayPermGranted;
             const stateTitle = isNative
               ? isOverlayAway
-                ? 'Displaying over other apps: Away (Tap to turn off)'
+                ? 'Float over apps: Away (Tap to turn off)'
                 : isOverlayOn
-                ? 'Displaying over other apps: ON (Tap to turn off)'
+                ? 'Float over apps: ON (Tap to turn off)'
                 : needsPerm
                 ? 'Display over other apps permission needed (Tap to enable)'
-                : 'Display over other apps: OFF (Tap to turn on)'
+                : 'Float over apps: OFF (Tap to turn on)'
               : isOverlayOn
-              ? 'Float App Companion: ON (Click to dock)'
-              : 'Float App Companion: OFF (Click to float on screen)';
+              ? 'Float Companion: ON (Click to dock)'
+              : 'Float Companion: OFF (Click to float on screen)';
 
             return (
               <motion.button
-                whileTap={{ scale: 0.92 }}
+                whileTap={{ scale: 0.94 }}
                 onClick={() => {
                   triggerHaptic('medium');
                   handleLaunchFloatOverApps();
                 }}
-                className={`px-1.5 sm:px-2 py-1.5 rounded-xl font-pixel text-[8px] font-bold shadow-md border flex items-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 transition-all ${
+                className={`h-7 px-2.5 rounded-full font-chakra text-[11px] font-bold tracking-wide border flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                   isOverlayAway
-                    ? 'bg-cyan-950/90 border-cyan-400/70 text-cyan-200 shadow-cyan-500/20'
+                    ? 'bg-sky-500/25 border-sky-400/70 text-sky-200 shadow-sm shadow-sky-500/20'
                     : isOverlayOn
-                    ? 'bg-emerald-950/90 border-emerald-400/70 text-emerald-200 shadow-emerald-500/20'
+                    ? 'bg-emerald-500/25 border-emerald-400/70 text-emerald-200 shadow-sm shadow-emerald-500/20'
                     : needsPerm
-                    ? 'bg-amber-950/90 border-amber-400/70 text-amber-200 shadow-amber-500/20'
-                    : 'bg-indigo-950/85 hover:bg-indigo-900/90 border-indigo-400/50 text-indigo-100 shadow-indigo-500/20'
+                    ? 'bg-amber-500/25 border-amber-400/70 text-amber-200 shadow-sm shadow-amber-500/20'
+                    : 'bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-400/60 text-indigo-100'
                 }`}
                 title={stateTitle}
                 aria-label={stateTitle}
               >
                 <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
+                  className={`w-1.5 h-1.5 rounded-full ${
                     isOverlayAway
-                      ? 'bg-cyan-400'
+                      ? 'bg-sky-300'
                       : isOverlayOn
-                      ? 'bg-emerald-400 animate-pulse'
+                      ? 'bg-emerald-300'
                       : needsPerm
-                      ? 'bg-amber-400'
+                      ? 'bg-amber-300'
                       : 'bg-slate-400'
                   }`}
                 />
-                <span>FLOAT</span>
+                <span>Float</span>
                 <span
-                  className={`px-1 py-0.5 rounded text-[7px] leading-none ${
+                  className={`text-[10px] font-bold uppercase tabular-nums ${
                     isOverlayAway
-                      ? 'bg-cyan-400/20 text-cyan-300'
+                      ? 'text-sky-200'
                       : isOverlayOn
-                      ? 'bg-emerald-400/20 text-emerald-300'
+                      ? 'text-emerald-200'
                       : needsPerm
-                      ? 'bg-amber-400/20 text-amber-300'
-                      : 'bg-slate-700/80 text-slate-300'
+                      ? 'text-amber-200'
+                      : 'text-indigo-200/80'
                   }`}
                 >
-                  {isOverlayAway ? 'AWAY' : isOverlayOn ? 'ON' : needsPerm ? 'PERM' : 'OFF'}
+                  {isOverlayAway ? 'Away' : isOverlayOn ? 'On' : needsPerm ? 'Perm' : 'Off'}
                 </span>
               </motion.button>
             );
@@ -7935,46 +7948,49 @@ export default function App() {
               sound.playButton();
               setIsUpdateModalOpen(true);
             }}
-            className={`relative p-1.5 rounded-xl border transition-colors cursor-pointer ${
+            className={`relative w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
               Capacitor.isNativePlatform() && hasUpdateAvailable
-                ? 'bg-amber-950/80 border-amber-500/70 text-amber-300 shadow-md shadow-amber-500/30'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                ? 'bg-amber-500/25 border-amber-400/75 text-amber-300'
+                : 'bg-cyan-950/60 hover:bg-cyan-900/70 border-cyan-500/45 text-cyan-300 hover:text-cyan-100'
             }`}
-            title="App Updates & Auto-Updater"
+            title="App Updates"
+            aria-label="App Updates"
           >
-            <Download className={`w-3.5 h-3.5 ${Capacitor.isNativePlatform() && hasUpdateAvailable ? 'text-amber-400 animate-bounce' : 'text-cyan-400'}`} />
+            <Download className="w-3.5 h-3.5" />
             {Capacitor.isNativePlatform() && hasUpdateAvailable && (
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full animate-pulse" />
-            )}
-            {Capacitor.isNativePlatform() && hasUpdateAvailable && (
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full border border-slate-950" />
+              <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 bg-amber-400 rounded-full" />
             )}
           </button>
 
           {/* Care Alert Bell Toggle */}
           <button
             onClick={toggleCareAlerts}
-            className={`relative p-1.5 rounded-xl transition-colors cursor-pointer ${
+            className={`relative w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
               alertsEnabled
-                ? 'bg-slate-800 hover:bg-slate-700 text-amber-300'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-500'
+                ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/55 text-amber-300'
+                : 'bg-slate-800/80 hover:bg-slate-700/80 border-slate-600/60 text-slate-500'
             }`}
-            title={alertsEnabled ? 'Care Alerts ON (Hunger & Toilet)' : 'Care Alerts Muted'}
+            title={alertsEnabled ? 'Care Alerts On' : 'Care Alerts Muted'}
             aria-label={alertsEnabled ? 'Mute care alerts' : 'Enable care alerts'}
           >
             {alertsEnabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
             {alertsEnabled && careNeeds.hasAnyNeed && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-rose-500" />
             )}
           </button>
 
           {/* Sound Toggle */}
           <button
             onClick={toggleSound}
-            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+            className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+              isMuted
+                ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/50 text-rose-400'
+                : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/55 text-sky-300'
+            }`}
             title={isMuted ? 'Unmute' : 'Mute'}
+            aria-label={isMuted ? 'Unmute' : 'Mute'}
           >
-            {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-cyan-400" />}
+            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
           </button>
 
           {/* Low-Power OLED Black Screen Button */}
@@ -7984,12 +8000,12 @@ export default function App() {
               triggerHaptic('light');
               setIsOledBlackoutOpen(true);
             }}
-            className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+            className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
               oledModeEnabled
-                ? 'bg-black border-zinc-700 text-zinc-200 hover:bg-zinc-900'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-zinc-100'
+                ? 'bg-slate-800 border-cyan-400/60 text-cyan-200'
+                : 'bg-slate-800/80 hover:bg-slate-700/80 border-slate-600/60 text-slate-300 hover:text-white'
             }`}
-            title="Low-Power OLED Black Screen Mode"
+            title="OLED Black Screen Mode"
             aria-label="Enter low-power OLED black screen mode"
           >
             <EyeOff className="w-3.5 h-3.5" />
@@ -8001,8 +8017,8 @@ export default function App() {
               sound.playButton();
               setIsSettingsOpen(true);
             }}
-            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-cyan-300 transition-colors cursor-pointer"
-            title="Settings & Audio Library"
+            className="w-7 h-7 rounded-full border bg-slate-800/80 hover:bg-slate-700/80 border-slate-600/60 flex items-center justify-center text-slate-200 hover:text-white transition-colors cursor-pointer"
+            title="Settings"
             aria-label="Open Settings"
           >
             <Settings className="w-3.5 h-3.5" />
@@ -8010,17 +8026,17 @@ export default function App() {
         </div>
       </header>
 
-      {/* Floating Status Notification Toast (docked low so it never blocks the header or Digivice) */}
+      {/* Floating Status Notification Toast */}
       <AnimatePresence>
         {statusNotification && (
           <motion.div
-            initial={{ y: 20, opacity: 0 }}
+            initial={{ y: 14, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 20, opacity: 0 }}
-            className="fixed bottom-36 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-cyan-400/80 text-cyan-200 font-pixel text-[10px] px-3 py-1.5 rounded-xl shadow-2xl flex items-center gap-1.5 pointer-events-none max-w-[90vw] text-center"
+            exit={{ y: 14, opacity: 0 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed bottom-32 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-950/95 border border-cyan-400/65 text-cyan-100 font-chakra font-semibold text-xs px-3.5 py-1.5 rounded-xl shadow-xl shadow-cyan-950/50 pointer-events-none max-w-[90vw] text-center"
           >
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="truncate">{statusNotification}</span>
+            <span className="truncate block">{statusNotification}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -8028,11 +8044,11 @@ export default function App() {
       {/* MAIN VIEWPORT: EDGE-TO-EDGE MOBILE & TABLET LAYOUT */}
       <main
         className={`flex-1 flex flex-col items-center justify-start px-0 py-2 relative z-10 max-w-2xl mx-auto w-full pb-36 sm:pb-24 transition-[filter] duration-700 ${
-          isNightMode ? 'brightness-[0.84] saturate-[0.9]' : ''
+          isNightMode ? 'brightness-[0.86] saturate-[0.95]' : ''
         }`}
       >
         
-        {/* Mobile Vitals Dashboard Bar (anchored at top so banners never shift the Digivice) */}
+        {/* Unified Vitals Strip (single matte panel with hairline dividers — no card clutter) */}
         {(() => {
           const effectiveBattle = getEffectiveBattleStats(pet, currentSpecies);
           const effectiveMaxHp = effectiveBattle.maxHp;
@@ -8044,88 +8060,84 @@ export default function App() {
           const isDamaged = currentBattleHp < effectiveMaxHp;
           const isMpLow = currentBattleMp < effectiveMaxMp;
           return (
-            <div className="w-full px-2.5 sm:px-4 grid grid-cols-5 gap-1.5 mb-2.5 text-[9px] font-pixel">
-              {/* Battle HP + MP */}
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playButton();
-                  setInventoryInitialTab('items');
-                  setIsInventoryOpen(true);
-                }}
-                title={`HP: ${currentBattleHp}/${effectiveMaxHp} · MP: ${currentBattleMp}/${effectiveMaxMp}${isDamaged || isMpLow ? ' (Regenerates outside battle — tap for Recovery Disks)' : ''}`}
-                className="bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 rounded-xl p-1.5 flex flex-col items-center cursor-pointer transition-colors"
-              >
-                <div className={`flex items-center gap-0.5 tabular-nums ${hpPct <= 25 ? 'text-rose-300' : hpPct <= 55 ? 'text-amber-300' : 'text-emerald-300'}`}>
-                  <span>❤️</span>
-                  <span className="truncate">{currentBattleHp}</span>
-                  {(isDamaged || isMpLow) && <span className="text-[7px] text-cyan-400">+</span>}
-                </div>
-                <div className="w-full bg-slate-800 rounded-full h-1 mt-0.5 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      hpPct <= 25 ? 'bg-rose-400' : hpPct <= 55 ? 'bg-amber-400' : 'bg-emerald-400'
-                    }`}
-                    style={{ width: `${hpPct}%` }}
-                  />
-                </div>
-                <div className="w-full bg-slate-800 rounded-full h-0.5 mt-0.5 overflow-hidden" title={`MP ${currentBattleMp}/${effectiveMaxMp}`}>
-                  <div
-                    className="h-full rounded-full bg-cyan-400 transition-all"
-                    style={{ width: `${mpPct}%` }}
-                  />
-                </div>
-              </button>
+            <div className="w-full px-3 sm:px-4 mb-2">
+              <div className="w-full bg-slate-900/85 border border-cyan-500/35 rounded-2xl grid grid-cols-5 divide-x divide-slate-700/70 overflow-hidden font-chakra shadow-lg shadow-slate-950/50">
+                {/* Battle HP + MP */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButton();
+                    setInventoryInitialTab('items');
+                    setIsInventoryOpen(true);
+                  }}
+                  title={`HP: ${currentBattleHp}/${effectiveMaxHp} · MP: ${currentBattleMp}/${effectiveMaxMp}${isDamaged || isMpLow ? ' (Tap for Recovery Disks)' : ''}`}
+                  className="py-2 px-1.5 flex flex-col items-center justify-center hover:bg-emerald-500/10 cursor-pointer transition-colors"
+                >
+                  <div className={`flex items-center gap-1 text-[11px] font-bold tabular-nums leading-none ${hpPct <= 25 ? 'text-rose-400' : 'text-emerald-300'}`}>
+                    <Heart className={`w-3 h-3 shrink-0 ${hpPct <= 25 ? 'text-rose-400' : 'text-rose-400'}`} />
+                    <span className="truncate">{currentBattleHp}</span>
+                  </div>
+                  <div className="w-full max-w-[48px] bg-slate-800 h-1.5 mt-1.5 overflow-hidden rounded-full">
+                    <div
+                      className={`h-full transition-all rounded-full ${hpPct <= 25 ? 'bg-rose-400' : 'bg-gradient-to-r from-emerald-400 to-cyan-400'}`}
+                      style={{ width: `${hpPct}%` }}
+                    />
+                  </div>
+                  <div className="w-full max-w-[48px] bg-slate-800/80 h-0.5 mt-0.5 overflow-hidden rounded-full" title={`MP ${currentBattleMp}/${effectiveMaxMp}`}>
+                    <div className="h-full bg-cyan-400 transition-all" style={{ width: `${mpPct}%` }} />
+                  </div>
+                </button>
 
-              {/* Hunger */}
-              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-1.5 flex flex-col items-center">
-                <div className="flex items-center gap-1 text-amber-300">
-                  <PixelMeatIcon className="w-3.5 h-3.5" />
-                  <span>{pet.hunger}%</span>
+                {/* Hunger */}
+                <div className="py-2 px-1.5 flex flex-col items-center justify-center">
+                  <div className={`flex items-center gap-1 text-[11px] font-bold tabular-nums leading-none ${pet.hunger <= 25 ? 'text-rose-400' : 'text-amber-300'}`}>
+                    <PixelMeatIcon className="w-3 h-3 shrink-0" />
+                    <span>{pet.hunger}%</span>
+                  </div>
+                  <div className="w-full max-w-[48px] bg-slate-800 h-1.5 mt-1.5 overflow-hidden rounded-full">
+                    <div className={`h-full transition-all rounded-full ${pet.hunger <= 25 ? 'bg-rose-400' : 'bg-amber-400'}`} style={{ width: `${pet.hunger}%` }} />
+                  </div>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
-                  <div className="bg-amber-400 h-full rounded-full transition-all" style={{ width: `${pet.hunger}%` }} />
-                </div>
-              </div>
 
-              {/* Energy */}
-              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-1.5 flex flex-col items-center">
-                <div className="flex items-center gap-1 text-cyan-300">
-                  <span>⚡</span>
-                  <span>{pet.energy}%</span>
+                {/* Energy */}
+                <div className="py-2 px-1.5 flex flex-col items-center justify-center">
+                  <div className={`flex items-center gap-1 text-[11px] font-bold tabular-nums leading-none ${pet.energy <= 25 ? 'text-rose-400' : 'text-cyan-300'}`}>
+                    <Zap className="w-3 h-3 shrink-0 text-yellow-300" />
+                    <span>{pet.energy}%</span>
+                  </div>
+                  <div className="w-full max-w-[48px] bg-slate-800 h-1.5 mt-1.5 overflow-hidden rounded-full">
+                    <div className={`h-full transition-all rounded-full ${pet.energy <= 25 ? 'bg-rose-400' : 'bg-cyan-400'}`} style={{ width: `${pet.energy}%` }} />
+                  </div>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
-                  <div className="bg-cyan-400 h-full rounded-full transition-all" style={{ width: `${pet.energy}%` }} />
-                </div>
-              </div>
 
-              {/* Happiness */}
-              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-1.5 flex flex-col items-center">
-                <div className="flex items-center gap-1 text-rose-300">
-                  <span>💖</span>
-                  <span>{pet.happiness}%</span>
+                {/* Happiness (keeping smiley face icon) */}
+                <div className="py-2 px-1.5 flex flex-col items-center justify-center">
+                  <div className={`flex items-center gap-1 text-[11px] font-bold tabular-nums leading-none ${pet.happiness <= 20 ? 'text-rose-400' : 'text-pink-300'}`}>
+                    <Smile className="w-3 h-3 shrink-0 text-pink-400" />
+                    <span>{pet.happiness}%</span>
+                  </div>
+                  <div className="w-full max-w-[48px] bg-slate-800 h-1.5 mt-1.5 overflow-hidden rounded-full">
+                    <div className={`h-full transition-all rounded-full ${pet.happiness <= 20 ? 'bg-rose-400' : 'bg-pink-400'}`} style={{ width: `${pet.happiness}%` }} />
+                  </div>
                 </div>
-                <div className="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
-                  <div className="bg-rose-400 h-full rounded-full transition-all" style={{ width: `${pet.happiness}%` }} />
-                </div>
-              </div>
 
-              {/* DP / Battles */}
-              <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-1.5 flex flex-col items-center">
-                <div className="flex items-center gap-1 text-purple-300">
-                  <span>⚔️</span>
-                  <span>{pet.dpPoints}</span>
-                </div>
-                <div className="w-full bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
-                  <div className="bg-purple-400 h-full rounded-full transition-all" style={{ width: `${Math.min(100, pet.dpPoints * 2)}%` }} />
+                {/* DP */}
+                <div className="py-2 px-1.5 flex flex-col items-center justify-center">
+                  <div className="flex items-center gap-1 text-[11px] font-bold tabular-nums leading-none text-purple-200">
+                    <Swords className="w-3 h-3 shrink-0 text-purple-300" />
+                    <span>{pet.dpPoints}</span>
+                  </div>
+                  <div className="w-full max-w-[48px] bg-slate-800 h-1.5 mt-1.5 overflow-hidden rounded-full">
+                    <div className="h-full bg-purple-400 transition-all rounded-full" style={{ width: `${Math.min(100, pet.dpPoints * 2)}%` }} />
+                  </div>
                 </div>
               </div>
             </div>
           );
         })()}
 
-        {/* Compact Tamer Rank & Daily Bounties Progression Strip */}
-        <div className="w-full px-2.5 sm:px-4 mb-2 flex items-stretch gap-1.5">
+        {/* Vibrant Tamer Progress & Bounty Row */}
+        <div className="w-full px-3 sm:px-4 mb-2 flex items-center justify-between gap-2 text-xs font-chakra">
           <button
             type="button"
             onClick={() => {
@@ -8133,36 +8145,18 @@ export default function App() {
               triggerHaptic('light');
               setIsTamerRankOpen(true);
             }}
-            className={`flex-1 min-w-0 px-3 py-2 rounded-xl border ${tamerRank.currentTier.borderClass} bg-slate-900/90 hover:bg-slate-800/90 flex items-center justify-between gap-2 cursor-pointer transition-colors text-left`}
+            className="flex-1 min-w-0 flex items-center gap-2 py-1.5 px-3 rounded-xl bg-gradient-to-r from-indigo-950/90 via-slate-900/90 to-purple-950/85 border border-purple-500/50 hover:border-purple-400/80 text-left shadow-md shadow-indigo-950/40 transition-colors cursor-pointer group"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base shrink-0 inline-block hud-badge-pulse-delayed">{tamerRank.badge}</span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className={`font-pixel text-[9px] font-bold truncate ${tamerRank.currentTier.accentClass}`}>
-                    RANK {tamerRank.rank} · {tamerRank.title.toUpperCase()}
-                  </span>
-                </div>
-                <div className="text-[10px] font-chakra text-slate-400 truncate tabular-nums">
-                  {tamerRank.battlesWon} Wins · {tamerRank.zonesCleared}/{tamerRank.totalZones} Zones ·{' '}
-                  {tamerRank.nextTier
-                    ? `${tamerRank.pointsToNext} pts to Rank ${tamerRank.nextTier.rank}`
-                    : 'Max Rank'}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <div className="hidden sm:block w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${tamerRank.currentTier.barClass}`}
-                  style={{ width: `${tamerRank.progressPct}%` }}
-                />
-              </div>
-              <span className="font-pixel text-[8px] text-amber-300 tabular-nums whitespace-nowrap">
-                {tamerRank.score} PT »
-              </span>
-            </div>
+            <Award className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="font-bold text-indigo-100 truncate">
+              Rank {tamerRank.rank} · {tamerRank.title}
+            </span>
+            <span className="hidden sm:inline text-slate-300/80 tabular-nums shrink-0">
+              · {tamerRank.battlesWon}W · {tamerRank.zonesCleared}/{tamerRank.totalZones} Zones
+            </span>
+            <span className="text-amber-300 font-bold tabular-nums ml-auto shrink-0 group-hover:text-amber-200 transition-colors">
+              {tamerRank.score} pt
+            </span>
           </button>
 
           <button
@@ -8172,22 +8166,17 @@ export default function App() {
               triggerHaptic('light');
               setIsBountiesOpen(true);
             }}
-            className={`relative px-2.5 py-2 rounded-xl border flex flex-col items-center justify-center shrink-0 cursor-pointer transition-colors ${
+            className={`relative flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl border font-bold tabular-nums shrink-0 cursor-pointer transition-colors shadow-md ${
               readyBountyCount > 0
-                ? 'bg-amber-950/85 hover:bg-amber-900/85 border-amber-400/70 text-amber-200'
-                : 'bg-slate-900/90 hover:bg-slate-800/90 border-cyan-500/40 text-cyan-200'
+                ? 'bg-amber-500/20 border-amber-400/70 text-amber-200 hover:bg-amber-500/30 shadow-amber-950/40'
+                : 'bg-slate-900/90 border-cyan-500/50 text-cyan-200 hover:border-cyan-400/80 shadow-cyan-950/30'
             }`}
             title="Daily Tamer Bounties"
           >
-            <div className="flex items-center gap-1 font-pixel text-[8px]">
-              <ScrollText className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-              <span>BOUNTY</span>
-            </div>
-            <span className="font-pixel text-[8px] tabular-nums text-slate-300 mt-0.5">
-              {claimedBountyCount}/3
-            </span>
+            <ScrollText className="w-3.5 h-3.5 shrink-0" />
+            <span>Bounty {claimedBountyCount}/3</span>
             {readyBountyCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-slate-950 font-pixel text-[8px] font-bold flex items-center justify-center border border-slate-950 animate-pulse">
+              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-bold leading-none">
                 {readyBountyCount}
               </span>
             )}
@@ -8330,8 +8319,8 @@ export default function App() {
           }
         />
 
-        {/* Quick Care Actions Ribbon */}
-        <div className="w-full px-2.5 sm:px-4 mt-3">
+        {/* Primary Partner Talk Action */}
+        <div className="w-full px-3 sm:px-4 mt-3 max-w-md mx-auto">
           <button
             onClick={() => {
               if (!requireAliveAndHatched()) return;
@@ -8340,10 +8329,10 @@ export default function App() {
               triggerHaptic('light');
               setIsTalkModalOpen(true);
             }}
-            className="w-full py-2.5 px-3 bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 rounded-2xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-cyan-300 shadow-md active:scale-95 transition-all cursor-pointer"
+            className="w-full min-h-[44px] py-2.5 px-4 bg-slate-900/90 hover:bg-slate-800/95 border border-cyan-500/55 hover:border-cyan-400/80 rounded-xl flex items-center justify-center gap-2 font-chakra font-bold text-sm tracking-wide text-cyan-200 shadow-lg shadow-cyan-950/40 active:scale-[0.98] transition-all cursor-pointer"
           >
             <MessageSquare className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span>TALK</span>
+            <span>Talk to {pet.nickname?.trim() || currentSpecies?.name || 'Partner'}</span>
           </button>
         </div>
 
@@ -8391,33 +8380,33 @@ export default function App() {
 
         {/* Food refusal urgent alert */}
         {refusedFood && (
-          <div className="w-full px-2.5 sm:px-4 flex gap-2 mt-2">
+          <div className="w-full px-3 sm:px-4 max-w-md mx-auto mt-2">
             <button
               type="button"
               onClick={() => {
                 handleScoldDigimon();
                 triggerHaptic('heavy');
               }}
-              className="flex-1 py-2 px-3 bg-amber-950/85 border border-amber-400 rounded-xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-amber-200 animate-pulse active:scale-95 cursor-pointer"
+              className="w-full min-h-[42px] py-2 px-3 bg-amber-500/15 hover:bg-amber-500/20 border border-amber-400/55 rounded-xl flex items-center justify-center gap-2 font-chakra font-bold text-xs text-amber-200 active:scale-[0.98] cursor-pointer transition-colors"
             >
-              <span>💢</span>
-              <span>REFUSED {FOOD_LABELS[refusedFood.food].toUpperCase()} — SCOLD TO FEED</span>
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>Refused {FOOD_LABELS[refusedFood.food]} — Scold to feed</span>
             </button>
           </div>
         )}
 
         {/* Sickness urgent alert */}
         {pet.isSick && (
-          <div className="w-full px-2.5 sm:px-4 flex gap-2 mt-2">
+          <div className="w-full px-3 sm:px-4 max-w-md mx-auto mt-2">
             <button
               onClick={() => {
                 handleCureSick();
                 triggerHaptic('heavy');
               }}
-              className="flex-1 py-2 px-3 bg-rose-950/70 border border-rose-500 rounded-xl flex items-center justify-center gap-1.5 font-pixel text-[10px] text-rose-200 animate-bounce active:scale-95 cursor-pointer"
+              className="w-full min-h-[42px] py-2 px-3 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/60 rounded-xl flex items-center justify-center gap-2 font-chakra font-bold text-xs text-rose-200 active:scale-[0.98] cursor-pointer transition-colors"
             >
-              <span>💉</span>
-              <span>INJECT MEDICINE</span>
+              <Syringe className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>Give Medicine</span>
             </button>
           </div>
         )}
@@ -8439,7 +8428,8 @@ export default function App() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 250 }}
-              className="fixed android-above-bottom-bar left-0 right-0 z-50 max-w-md mx-auto bg-slate-900 border-t-2 border-amber-500 rounded-t-3xl p-4 shadow-2xl"
+              data-dv-accent="amber"
+              className="dv-sheet fixed android-above-bottom-bar left-0 right-0 z-50 max-w-md mx-auto bg-slate-900 border-t-2 border-amber-500 rounded-t-3xl p-4 shadow-2xl"
             >
               <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-3" />
               <div className="flex items-center justify-between mb-3">
@@ -8449,7 +8439,7 @@ export default function App() {
                 </h3>
                 <button
                   onClick={() => setIsCareSheetOpen(false)}
-                  className="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                  className="dv-modal-close p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -8514,9 +8504,9 @@ export default function App() {
                       }}
                       className="p-3 bg-slate-800 hover:bg-teal-950/60 border border-teal-500/40 rounded-2xl flex flex-col items-center gap-1 text-teal-300 active:scale-95 transition-all cursor-pointer"
                     >
-                      <span className="text-2xl">💉</span>
+                      <Syringe className="w-6 h-6 text-teal-300" />
                       <span>MEDICINE</span>
-                      <span className="text-[9px] text-slate-400">{pet.isSick ? 'SICK!' : 'Healthy'}</span>
+                      <span className="text-[9px] text-slate-400">{pet.isSick ? 'Sick' : 'Healthy'}</span>
                     </button>
 
                     <button
@@ -8526,7 +8516,7 @@ export default function App() {
                       }}
                       className="p-3 bg-slate-800 hover:bg-rose-950/60 border border-rose-500/40 rounded-2xl flex flex-col items-center gap-1 text-rose-300 active:scale-95 transition-all cursor-pointer"
                     >
-                      <span className="text-2xl">💖</span>
+                      <Heart className="w-6 h-6 text-rose-300" />
                       <span>PRAISE</span>
                       <span className="text-[9px] text-slate-400">Happy: {pet.happiness}%</span>
                     </button>
@@ -8629,7 +8619,8 @@ export default function App() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 250 }}
-              className="fixed android-above-bottom-bar left-0 right-0 z-50 max-w-lg mx-auto bg-slate-900 border-t-2 border-cyan-500 rounded-t-3xl px-4 pt-3 pb-4 shadow-2xl max-h-[82vh] flex flex-col"
+              data-dv-accent="cyan"
+              className="dv-sheet fixed android-above-bottom-bar left-0 right-0 z-50 max-w-lg mx-auto bg-slate-900 border-t-2 border-cyan-500 rounded-t-3xl px-4 pt-3 pb-4 shadow-2xl max-h-[82vh] flex flex-col"
             >
               <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-3 shrink-0" />
               <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
@@ -9156,13 +9147,13 @@ export default function App() {
       <nav
         className={`fixed bottom-0 left-0 right-0 z-40 ${
           isColosseumOpen || isAdventureOpen ? '' : 'backdrop-blur-md'
-        } border-t android-safe-bottom-bar pt-1.5 px-2 transition-all duration-700 ${
+        } border-t android-safe-bottom-bar pt-1 px-2 transition-colors duration-500 ${
           isNightMode
-            ? 'bg-slate-950/95 border-indigo-950/90 brightness-[0.88]'
-            : 'bg-slate-900/95 border-slate-800'
+            ? 'bg-slate-950/95 border-cyan-950/70'
+            : 'bg-slate-950/92 border-cyan-900/55'
         }`}
       >
-        <div className="max-w-md mx-auto grid grid-cols-6 gap-1 items-center text-center">
+        <div className="max-w-md mx-auto grid grid-cols-6 gap-1 items-center text-center font-chakra">
           {/* 1. CARE SHEET */}
           <button
             onClick={() => {
@@ -9171,42 +9162,42 @@ export default function App() {
               setIsCareSheetOpen((prev) => !prev);
               setIsMoreSheetOpen(false);
             }}
-            className={`flex flex-col items-center justify-center py-1 rounded-xl active:scale-90 transition-transform cursor-pointer relative ${
-              isCareSheetOpen ? 'bg-amber-950/80 text-amber-300 ring-1 ring-amber-400' : 'text-amber-400 hover:bg-slate-800'
+            className={`min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl active:scale-95 transition-colors cursor-pointer relative ${
+              isCareSheetOpen ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40' : 'text-amber-300 hover:bg-amber-500/10'
             }`}
           >
-            <PixelMeatIcon className="w-5 h-5" />
-            <span className="font-pixel text-[8px] mt-0.5">CARE</span>
+            <PixelMeatIcon className="w-[18px] h-[18px]" />
+            <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">Care</span>
             {(pet.poopCount > 0 || pet.isSick || pet.hunger <= 25) && (
-              <span className="absolute top-0 right-1 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              <span className="absolute top-1 right-2.5 w-1.5 h-1.5 rounded-full bg-rose-500" />
             )}
           </button>
 
           {/* 2. BATTLE */}
           <button
             onClick={() => handleOpenBattleMenu('colosseum')}
-            className="flex flex-col items-center justify-center py-1 rounded-xl hover:bg-slate-800 active:scale-90 transition-transform cursor-pointer text-indigo-400"
+            className="min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl text-blue-400 hover:bg-blue-500/10 hover:text-blue-300 active:scale-95 transition-colors cursor-pointer"
           >
-            <Swords className="w-4.5 h-4.5 text-indigo-400" />
-            <span className="font-pixel text-[8px] mt-0.5">BATTLE</span>
+            <Swords className="w-[18px] h-[18px]" />
+            <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">Battle</span>
           </button>
 
           {/* 3. DOJO */}
           <button
             onClick={handleOpenTraining}
-            className="flex flex-col items-center justify-center py-1 rounded-xl hover:bg-slate-800 active:scale-90 transition-transform cursor-pointer text-emerald-400"
+            className="min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl text-teal-400 hover:bg-teal-500/10 hover:text-teal-300 active:scale-95 transition-colors cursor-pointer"
           >
-            <Dumbbell className="w-4.5 h-4.5 text-emerald-400" />
-            <span className="font-pixel text-[8px] mt-0.5">DOJO</span>
+            <Dumbbell className="w-[18px] h-[18px]" />
+            <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">Dojo</span>
           </button>
 
           {/* 4. ROOM */}
           <button
             onClick={handleOpenRoom}
-            className="flex flex-col items-center justify-center py-1 rounded-xl hover:bg-slate-800 active:scale-90 transition-transform cursor-pointer text-teal-400"
+            className="min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl text-cyan-400 hover:bg-cyan-500/10 hover:text-cyan-300 active:scale-95 transition-colors cursor-pointer"
           >
-            <Home className="w-4.5 h-4.5 text-teal-400" />
-            <span className="font-pixel text-[8px] mt-0.5">ROOM</span>
+            <Home className="w-[18px] h-[18px]" />
+            <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">Room</span>
           </button>
 
           {/* 5. SHOP */}
@@ -9216,10 +9207,10 @@ export default function App() {
               triggerHaptic('light');
               setIsShopOpen(true);
             }}
-            className="flex flex-col items-center justify-center py-1 rounded-xl hover:bg-slate-800 active:scale-90 transition-transform cursor-pointer text-amber-300"
+            className="min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl text-yellow-400 hover:bg-yellow-500/10 hover:text-yellow-300 active:scale-95 transition-colors cursor-pointer"
           >
-            <ShoppingBag className="w-4.5 h-4.5 text-amber-300" />
-            <span className="font-pixel text-[8px] mt-0.5">SHOP</span>
+            <ShoppingBag className="w-[18px] h-[18px]" />
+            <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">Shop</span>
           </button>
 
           {/* 6. MORE */}
@@ -9230,12 +9221,12 @@ export default function App() {
               setIsMoreSheetOpen((prev) => !prev);
               setIsCareSheetOpen(false);
             }}
-            className={`flex flex-col items-center justify-center py-1 rounded-xl active:scale-90 transition-transform cursor-pointer ${
-              isMoreSheetOpen ? 'bg-slate-800 text-white ring-1 ring-cyan-400' : 'text-slate-400 hover:bg-slate-800'
+            className={`min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl active:scale-95 transition-colors cursor-pointer ${
+              isMoreSheetOpen ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40' : 'text-slate-200 hover:bg-white/[0.08] hover:text-white'
             }`}
           >
-            <Menu className="w-4.5 h-4.5 text-slate-300" />
-            <span className="font-pixel text-[8px] mt-0.5">MORE</span>
+            <Menu className="w-[18px] h-[18px]" />
+            <span className="text-[10px] font-bold tracking-tight mt-0.5 leading-none">More</span>
           </button>
 
         </div>

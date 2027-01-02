@@ -46,6 +46,9 @@ import {
   RotateCw,
   Lock,
   Sliders,
+  Coins,
+  Flame,
+  Zap,
 } from 'lucide-react';
 import {
   DIGIVICE_SHELL_SPECS,
@@ -630,6 +633,7 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const [selectedMenuIdx, setSelectedMenuIdx] = useState<number>(0);
   const [activeSubMenu, setActiveSubMenu] = useState<'screen' | 'stats' | 'food' | 'lights' | 'heal'>('screen');
   const [isModelMenuOpen, setIsModelMenuOpen] = useState<boolean>(true);
+  const [isCustomizeTrayOpen, setIsCustomizeTrayOpen] = useState<boolean>(false);
   const [selectedFood, setSelectedFood] = useState<FoodKind>(() => pet.lastFedFood || 'meat');
   const [statsPage, setStatsPage] = useState<number>(0);
   const [isCharmMenuOpen, setIsCharmMenuOpen] = useState<boolean>(false);
@@ -973,10 +977,10 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
       const containerW = containerRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : BASE_WIDTH);
       const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
       const isPortraitTall = deviceModel === 'd3' || deviceModel === 'd-power';
-      const availH = Math.max(210, winH - (isBrickModel ? 375 : isPortraitTall ? 285 : 340));
+      const availH = Math.max(230, winH - (isBrickModel ? 290 : isPortraitTall ? 230 : 268));
       const scaleByW = containerW / BASE_WIDTH;
       const scaleByH = availH / BASE_HEIGHT;
-      const minScale = isBrickModel ? 0.75 : 0.62;
+      const minScale = isBrickModel ? 0.78 : 0.65;
       const nextScale = Math.max(minScale, Math.min(scaleByW, scaleByH));
       setHudScale(Number(nextScale.toFixed(4)));
     };
@@ -2046,186 +2050,226 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
   const screenBorderColor = isLightsOff ? 'border-[#22c55e]/50' : 'border-[#0a120c]/40';
 
   return (
-    <div ref={containerRef} className="w-full flex flex-col items-center justify-center py-1 sm:py-2 px-0 select-none">
-      
-      {/* DIGIVICE HARDWARE MODEL SWITCHER & REAL-LIFE COLORWAYS */}
-      {onSelectDeviceModel && (
-        <div className="flex items-center justify-center gap-1 mt-1 mb-1.5 px-2">
-          {DIGIVICE_MODEL_SPECS.map((m) => {
-            const active = deviceModel === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  sound.playButton();
-                  onSelectDeviceModel(m.id);
-                }}
-                title={`${m.name} (${m.era}) — ${m.description}`}
-                className={`px-2 py-0.5 rounded-full font-pixel text-[8px] border transition-all cursor-pointer ${
-                  active
-                    ? 'bg-amber-400/20 border-amber-300 text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.35)]'
-                    : 'bg-slate-900/70 border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-500'
-                }`}
-              >
-                {m.shortName}
-              </button>
-            );
-          })}
-        </div>
-      )}
+    <div ref={containerRef} className="w-full flex flex-col items-center justify-center py-1 px-0 select-none">
 
-      {/* AUTHENTIC DIGIVICE TOY COLORWAYS SELECTOR */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 mt-0.5 mb-2.5 px-2">
-        {isBrickModel ? (
-          SHELL_STYLES.map((shell, idx) => {
-            const unlocked = isShellThemeUnlocked(shell.id, pet);
-            const spec = DIGIVICE_SHELL_SPECS.find((s) => s.id === shell.id);
-            return (
-              <button
-                key={shell.id}
-                onClick={() => {
-                  if (!unlocked) {
-                    sound.playAlert();
-                    onOpenCustomization?.();
-                    return;
-                  }
-                  sound.playButton();
-                  setShellIndex(idx);
-                  onSelectShellTheme?.(shell.id);
-                }}
-                title={unlocked ? shell.name : `Locked: ${spec?.unlockHint || 'Prestige Shell'}`}
-                style={{ backgroundColor: shell.colorHex }}
-                className={`relative w-4 h-4 rounded-full border-2 transition-transform cursor-pointer shadow-sm flex items-center justify-center ${
-                  shellIndex === idx
-                    ? 'scale-125 border-white ring-2 ring-amber-400'
-                    : unlocked
-                    ? 'border-black/50 opacity-75 hover:opacity-100 hover:scale-110'
-                    : 'border-slate-700 opacity-45 hover:opacity-75'
-                }`}
-              >
-                {!unlocked && <Lock className="w-2 h-2 text-white drop-shadow" />}
-              </button>
-            );
-          })
-        ) : (
-          DIGIVICE_MODEL_COLORWAYS[deviceModel].map((cw) => {
-            const isSelected = activeModelColorway?.id === cw.id;
-            return (
-              <button
-                key={cw.id}
-                type="button"
-                onClick={() => {
-                  sound.playButton();
-                  onSelectDeviceModelColor?.(deviceModel, cw.id);
-                }}
-                title={cw.name}
-                style={{
-                  background: `linear-gradient(135deg, ${cw.previewPrimary} 52%, ${cw.previewSecondary} 52%)`,
-                }}
-                className={`relative w-4.5 h-4.5 rounded-full border-2 transition-transform cursor-pointer shadow-sm ${
-                  isSelected
-                    ? 'scale-125 border-white ring-2 ring-amber-400'
-                    : 'border-black/50 opacity-80 hover:opacity-100 hover:scale-110'
-                }`}
-              />
-            );
-          })
-        )}
-        {onSelectLcdTheme && (() => {
-          const unlockedLcds = LCD_THEME_SPECS.filter((l) => isLcdThemeUnlocked(l.id, pet));
-          const activeLcdNow = getActiveLcdThemeSpec(pet);
-          const biomeInfo = getActiveBiomeBonus(pet, species);
-          return (
-            <button
-              type="button"
-              onClick={() => {
-                if (unlockedLcds.length <= 1) return;
-                const idx = unlockedLcds.findIndex((l) => l.id === activeLcdNow.id);
-                const next = unlockedLcds[(idx + 1) % unlockedLcds.length];
-                sound.playButton();
-                onSelectLcdTheme(next.id);
-              }}
-              title={`Scene: ${activeLcdNow.name}${biomeInfo?.active ? ` (${biomeInfo.shortTag})` : ''} — Tap to cycle`}
-              className="ml-1 px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[10px] font-chakra font-bold text-amber-300 flex items-center gap-1 cursor-pointer"
-            >
-              <RotateCw className="w-2.5 h-2.5" />
-              <span>Scene</span>
-            </button>
-          );
-        })()}
-        {onOpenCustomization && (
-          <button
-            type="button"
-            onClick={() => {
-              sound.playButton();
-              onOpenCustomization();
-            }}
-            title="Customize Digivice Shells & LCD Palettes"
-            className="ml-1 px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[10px] font-chakra font-bold text-cyan-300 flex items-center gap-1 cursor-pointer"
-          >
-            <Sliders className="w-2.5 h-2.5" />
-            <span>Themes</span>
-          </button>
-        )}
-        {onOpenExtras && (
-          <button
-            type="button"
-            onClick={() => {
-              sound.playButton();
-              onOpenExtras();
-            }}
-            title="File Island Map, Pedometer Steps, Daily Stamps, Snapshot Camera & Mood Diary"
-            className="ml-1 px-2 py-0.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-amber-500/40 text-[10px] font-chakra font-bold text-amber-300 flex items-center gap-1 cursor-pointer"
-          >
-            <Sparkles className="w-2.5 h-2.5 hud-badge-pulse" />
-            <span>Extras</span>
-          </button>
-        )}
-      </div>
-
-      {/* QUICK STATUS BAR: DIGIBITS & EVOLUTION BADGE (OUTSIDE THE TOY CASING) */}
+      {/* COMPACT HARDWARE BAR: STATUS, BITS & COLLAPSIBLE SHELL CUSTOMIZER */}
       <div
-        className="flex items-center justify-between mb-2 px-2 z-10"
-        style={{ width: `${Math.round(BASE_WIDTH * hudScale)}px`, maxWidth: '100%' }}
+        className="w-full flex items-center justify-between gap-2 mb-2 px-3 sm:px-2 z-10 font-chakra"
+        style={{ maxWidth: `${Math.max(360, Math.round(BASE_WIDTH * hudScale) + 16)}px` }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           {canEvolve && (
             <motion.button
-              animate={{ scale: [1, 1.08, 1] }}
-              transition={{ repeat: Infinity, duration: 0.8 }}
+              animate={{ scale: [1, 1.04, 1] }}
+              transition={{ repeat: Infinity, duration: 1.1 }}
               onClick={onEvolveTrigger}
-              className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-pixel text-[9px] px-3 py-1 rounded-full font-bold shadow-md border border-amber-300 active:scale-95 transition-transform flex items-center gap-1 cursor-pointer"
-              title="Evolution criteria met! Click to Digivolve!"
+              className="bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 hover:from-amber-300 hover:to-yellow-200 text-slate-950 font-chakra text-[11px] px-2.5 py-1 rounded-full font-bold shadow-md shadow-amber-500/30 active:scale-95 transition-transform flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              title="Evolution criteria met! Tap to Digivolve"
             >
-              <span>⚡</span>
-              <span>DIGIVOLVE READY!</span>
+              <Zap className="w-3.5 h-3.5 shrink-0" />
+              <span>Digivolve Ready</span>
             </motion.button>
           )}
-          {trainingHotStreak && (
+          {!canEvolve && trainingHotStreak && (
             <div
-              className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 font-pixel text-[8px] font-bold flex items-center gap-1 shadow-[0_0_10px_rgba(251,191,36,0.35)]"
-              title="3+ consecutive days of training! +10% bonus training Bits"
+              className="px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500/20 via-orange-500/25 to-amber-500/20 border border-amber-400/70 text-amber-300 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shadow-sm shadow-amber-500/20"
+              title="3+ consecutive days of training (+10% bonus training Bits)"
             >
-              <span className="inline-block hud-badge-pulse">🔥</span>
-              <span>HOT STREAK</span>
+              <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+              <span>Hot Streak</span>
             </div>
           )}
         </div>
 
-        {/* Clickable DigiBits & Shop Shortcut */}
-        <div 
-          onClick={onOpenShop}
-          className="flex items-center gap-1.5 font-pixel text-[9px] text-amber-300 bg-slate-900/90 border border-amber-500/40 hover:border-amber-400 px-3 py-1 rounded-full cursor-pointer transition-all shadow-md active:scale-95 ml-auto"
-          title="Click to open File City Item Shop!"
-        >
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block hud-badge-pulse-delayed">🪙</span>
-            <span>{pet.digiBits} BITS</span>
-          </span>
-          <span className="text-[7px] text-slate-950 bg-amber-400 font-bold px-1.5 py-0.2 rounded-full ml-1">SHOP 🛒</span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* DigiBits & Shop */}
+          <button
+            type="button"
+            onClick={onOpenShop}
+            className="h-7 px-2.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-amber-400/65 text-amber-300 text-[11px] font-bold tabular-nums flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shadow-sm shadow-amber-950/40"
+            title="Open File City Shop"
+          >
+            <Coins className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+            <span>{pet.digiBits.toLocaleString()}</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-bold uppercase leading-none">
+              Shop
+            </span>
+          </button>
+
+          {/* Toggle Shell/Model/Scene/Extras Tray */}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playButton();
+              triggerHaptic('light');
+              setIsCustomizeTrayOpen((prev) => !prev);
+            }}
+            className={`h-7 px-2.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+              isCustomizeTrayOpen
+                ? 'bg-cyan-500/25 border-cyan-400/75 text-cyan-100 shadow-sm shadow-cyan-500/25'
+                : 'bg-indigo-950/75 hover:bg-indigo-900/80 border-cyan-500/45 text-cyan-200'
+            }`}
+            title="Customize Digivice model, color, scene, and extras"
+          >
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
+            <span>Shell</span>
+          </button>
         </div>
       </div>
+
+      {/* COLLAPSIBLE CUSTOMIZE TRAY (Model + Colors + Scene + Themes + Extras) */}
+      <AnimatePresence initial={false}>
+        {isCustomizeTrayOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full px-3 sm:px-2 mb-2.5 z-10"
+            style={{ maxWidth: `${Math.max(360, Math.round(BASE_WIDTH * hudScale) + 16)}px` }}
+          >
+            <div className="bg-slate-950/92 border border-cyan-500/40 rounded-2xl p-2.5 flex flex-col gap-2 font-chakra shadow-xl shadow-slate-950/60">
+              {/* Hardware Model Segmented Row */}
+              {onSelectDeviceModel && (
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  {DIGIVICE_MODEL_SPECS.map((m) => {
+                    const active = deviceModel === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onSelectDeviceModel(m.id);
+                        }}
+                        title={`${m.name} (${m.era}) — ${m.description}`}
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-amber-500/25 border-amber-400/85 text-amber-200 shadow-sm shadow-amber-500/20'
+                            : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-100'
+                        }`}
+                      >
+                        {m.shortName}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Shell Colorways */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 py-0.5">
+                {isBrickModel ? (
+                  SHELL_STYLES.map((shell, idx) => {
+                    const unlocked = isShellThemeUnlocked(shell.id, pet);
+                    const spec = DIGIVICE_SHELL_SPECS.find((s) => s.id === shell.id);
+                    return (
+                      <button
+                        key={shell.id}
+                        onClick={() => {
+                          if (!unlocked) {
+                            sound.playAlert();
+                            onOpenCustomization?.();
+                            return;
+                          }
+                          sound.playButton();
+                          setShellIndex(idx);
+                          onSelectShellTheme?.(shell.id);
+                        }}
+                        title={unlocked ? shell.name : `Locked: ${spec?.unlockHint || 'Prestige Shell'}`}
+                        style={{ backgroundColor: shell.colorHex }}
+                        className={`relative w-5 h-5 rounded-full border-2 transition-transform cursor-pointer flex items-center justify-center ${
+                          shellIndex === idx
+                            ? 'scale-115 border-amber-300 ring-2 ring-amber-400/40'
+                            : unlocked
+                            ? 'border-black/60 opacity-85 hover:opacity-100 hover:scale-110'
+                            : 'border-zinc-700 opacity-40 hover:opacity-75'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="w-2.5 h-2.5 text-white drop-shadow" />}
+                      </button>
+                    );
+                  })
+                ) : (
+                  DIGIVICE_MODEL_COLORWAYS[deviceModel].map((cw) => {
+                    const isSelected = activeModelColorway?.id === cw.id;
+                    return (
+                      <button
+                        key={cw.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playButton();
+                          onSelectDeviceModelColor?.(deviceModel, cw.id);
+                        }}
+                        title={cw.name}
+                        style={{
+                          background: `linear-gradient(135deg, ${cw.previewPrimary} 52%, ${cw.previewSecondary} 52%)`,
+                        }}
+                        className={`relative w-5 h-5 rounded-full border-2 transition-transform cursor-pointer ${
+                          isSelected
+                            ? 'scale-115 border-amber-300 ring-2 ring-amber-400/40'
+                            : 'border-black/60 opacity-85 hover:opacity-100 hover:scale-110'
+                        }`}
+                      />
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Quick Actions: Scene, Themes, Extras */}
+              <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-cyan-500/20">
+                {onSelectLcdTheme && (() => {
+                  const unlockedLcds = LCD_THEME_SPECS.filter((l) => isLcdThemeUnlocked(l.id, pet));
+                  const activeLcdNow = getActiveLcdThemeSpec(pet);
+                  const biomeInfo = getActiveBiomeBonus(pet, species);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (unlockedLcds.length <= 1) return;
+                        const idx = unlockedLcds.findIndex((l) => l.id === activeLcdNow.id);
+                        const next = unlockedLcds[(idx + 1) % unlockedLcds.length];
+                        sound.playButton();
+                        onSelectLcdTheme(next.id);
+                      }}
+                      title={`Scene: ${activeLcdNow.name}${biomeInfo?.active ? ` (${biomeInfo.shortTag})` : ''} — Tap to cycle`}
+                      className="flex-1 py-1.5 px-2.5 rounded-full bg-slate-900/90 hover:bg-amber-500/15 border border-amber-400/50 text-amber-200 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                    >
+                      <RotateCw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>Scene</span>
+                    </button>
+                  );
+                })()}
+                {onOpenCustomization && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onOpenCustomization();
+                    }}
+                    className="flex-1 py-1.5 px-2.5 rounded-full bg-slate-900/90 hover:bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span>Themes</span>
+                  </button>
+                )}
+                {onOpenExtras && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playButton();
+                      onOpenExtras();
+                    }}
+                    className="flex-1 py-1.5 px-2.5 rounded-full bg-slate-900/90 hover:bg-amber-500/15 border border-amber-400/55 text-amber-200 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>Extras</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ==================================================================== */}
       {/* 1997 BANDAI BRICK DIGIVICE HARDWARE CHASSIS (PROPORTIONAL SCALING)   */}
@@ -3176,8 +3220,8 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   {activeMenuStyle === 'matrix-8' && (
                   <div className={`relative z-20 flex justify-between items-center gap-1 px-1 text-[7.5px] sm:text-[8px] font-pixel font-bold select-none ${
                     useLightLcdText
-                      ? 'text-sky-50 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
-                      : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]'
+                      ? 'text-sky-50 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]'
+                      : 'text-[#0d1a12]'
                   }`}>
                     <span className="min-w-0 truncate uppercase tracking-tight">
                       {pet.isDead
@@ -3328,11 +3372,11 @@ export const DigiviceHUD: React.FC<DigiviceHUDProps> = ({
                   {/* Center spacer (entities render in the full-screen 2.5D depth stage layer above) */}
                   <div className="relative flex-1 w-full pointer-events-none" />
 
-                  {/* Bottom LCD Telemetry Row (matching Bandai 25th photo) */}
+                  {/* Bottom LCD Telemetry Row */}
                   <div className={`relative z-20 flex justify-between items-center px-1 text-[7px] font-pixel font-bold select-none ${
                     useLightLcdText
-                      ? 'text-emerald-50 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
-                      : 'text-[#0f172a] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]'
+                      ? 'text-emerald-50 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]'
+                      : 'text-[#0d1a12]'
                   }`}>
                     <span>
                       {pet.stage === 'egg'

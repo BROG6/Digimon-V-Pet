@@ -418,11 +418,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal"
+      className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-2xl bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]"
+        data-dv-accent="amber" className="dv-modal-card relative w-full max-w-2xl bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 shrink-0">
@@ -455,7 +455,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              className="dv-modal-close min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
               aria-label="Close Shop"
             >
               <X className="w-5 h-5" />

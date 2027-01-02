@@ -342,8 +342,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   const needsLegacyKeyMigration = isNative && (Number(appInfo.versionCode) < 124 || isVersionNewer('1.2.4', appInfo.versionName));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal">
-      <div className="relative w-full max-w-lg bg-slate-900 border-2 border-cyan-500/60 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto">
+    <div className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/90 backdrop-blur-md android-safe-modal">
+      <div data-dv-accent="cyan" className="dv-modal-card relative w-full max-w-lg bg-slate-900 border-2 border-cyan-500/60 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto">
         
         {/* Header */}
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
@@ -372,7 +372,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+            className="dv-modal-close p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

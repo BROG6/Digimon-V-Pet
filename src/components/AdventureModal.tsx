@@ -2735,17 +2735,17 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950 android-safe-modal"
+          className="dv-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950 android-safe-modal"
         >
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[94vh] overflow-hidden"
+            data-dv-accent="emerald" className="dv-modal-card relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[94vh] overflow-hidden"
           >
         {/* Top Modal Header */}
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
+        <div className="dv-modal-header flex items-center justify-between gap-2 pb-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -2822,7 +2822,7 @@ export const AdventureModal: React.FC<AdventureModalProps> = ({
             </button>
             <button
               onClick={handleCloseModal}
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+              className="dv-modal-close min-h-[44px] min-w-[44px] rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
               aria-label="Close Adventure Mode"
             >
               <X className="w-5 h-5" />

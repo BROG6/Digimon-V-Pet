@@ -111,8 +111,8 @@ export const FreePlayDigidexModal: React.FC<FreePlayDigidexModalProps> = ({
 
   if (!spoilerConfirmed) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
-        <div className="w-full max-w-md bg-slate-900 border-2 border-amber-500/70 rounded-3xl p-5 shadow-2xl space-y-4">
+      <div className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
+        <div data-dv-accent="amber" className="dv-modal-card w-full max-w-md bg-slate-900 border-2 border-amber-500/70 rounded-3xl p-5 shadow-2xl space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/50 flex items-center justify-center text-amber-300 shrink-0">
@@ -133,7 +133,7 @@ export const FreePlayDigidexModal: React.FC<FreePlayDigidexModalProps> = ({
                 sound.playButton();
                 onClose();
               }}
-              className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+              className="dv-modal-close min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
               aria-label="Close spoiler warning"
             >
               <X className="w-5 h-5" />
@@ -186,10 +186,10 @@ export const FreePlayDigidexModal: React.FC<FreePlayDigidexModalProps> = ({
   const elementMeta = ATTACK_ELEMENT_META[elementKey];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
-      <div className="w-full max-w-4xl bg-slate-900 border-2 border-cyan-500/70 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal">
+      <div data-dv-accent="amber" className="dv-modal-card w-full max-w-4xl bg-slate-900 border-2 border-cyan-500/70 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="bg-slate-800/95 px-4 sm:px-5 py-3.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+        <div className="dv-modal-header bg-slate-800/95 px-4 sm:px-5 py-3.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -234,7 +234,7 @@ export const FreePlayDigidexModal: React.FC<FreePlayDigidexModalProps> = ({
                 sound.playButton();
                 onClose();
               }}
-              className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+              className="dv-modal-close min-h-[44px] min-w-[44px] rounded-xl hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
               aria-label="Close Free-Play Digidex"
             >
               <X className="w-5 h-5" />

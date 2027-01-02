@@ -36,7 +36,7 @@ export const SoundTestModal: React.FC<SoundTestModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          className="dv-modal-backdrop fixed inset-0 z-[210] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
           onClick={onClose}
         >
           <motion.div
@@ -44,9 +44,9 @@ export const SoundTestModal: React.FC<SoundTestModalProps> = ({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.94, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-slate-950 border-2 border-amber-400/70 shadow-2xl overflow-hidden"
+            data-dv-accent="amber" className="dv-modal-card w-full max-w-md rounded-2xl bg-slate-950 border-2 border-amber-400/70 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800">
+            <div className="dv-modal-header flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -64,7 +64,7 @@ export const SoundTestModal: React.FC<SoundTestModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="dv-modal-close p-1 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

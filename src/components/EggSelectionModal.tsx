@@ -64,14 +64,14 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal"
+      className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal"
     >
       <motion.div
         initial={{ scale: 0.92, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.92, opacity: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-5xl bg-slate-900 border-2 border-cyan-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl shadow-cyan-950/80 flex flex-col max-h-[92vh] overflow-y-auto"
+        data-dv-accent="amber" className="dv-modal-card relative w-full max-w-5xl bg-slate-900 border-2 border-cyan-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl shadow-cyan-950/80 flex flex-col max-h-[92vh] overflow-y-auto"
       >
         {onClose && (
           <>
@@ -93,7 +93,7 @@ export const EggSelectionModal: React.FC<EggSelectionModalProps> = ({
                 onClose();
               }}
               aria-label="Close egg selection menu"
-              className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              className="dv-modal-close absolute top-3 right-3 sm:top-4 sm:right-4 z-10 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

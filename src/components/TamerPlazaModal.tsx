@@ -833,10 +833,10 @@ export const TamerPlazaModal: React.FC<TamerPlazaModalProps> = ({
   const visitedSpecies = visitedSnapshot ? DIGIMON_DATABASE[visitedSnapshot.speciesId] : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4">
-      <div className="w-full max-w-3xl max-h-[92vh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+    <div className="dv-modal-backdrop fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4">
+      <div data-dv-accent="indigo" className="dv-modal-card w-full max-w-3xl max-h-[92vh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
         {/* Header */}
-        <div className="px-4 py-3 border-b border-slate-800 bg-slate-900/95 flex items-center justify-between gap-2">
+        <div className="dv-modal-header px-4 py-3 border-b border-slate-800 bg-slate-900/95 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -864,7 +864,7 @@ export const TamerPlazaModal: React.FC<TamerPlazaModalProps> = ({
 
           <button
             onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0"
+            className="dv-modal-close w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0"
             aria-label="Close Tamer Plaza"
           >
             <X className="w-4 h-4" />

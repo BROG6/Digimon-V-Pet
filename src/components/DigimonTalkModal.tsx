@@ -732,13 +732,13 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
   return (
     <div
       onClick={handleClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal"
+      className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-md android-safe-modal"
     >
       <motion.div
         initial={{ scale: 0.94, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-md bg-slate-900 border-2 border-cyan-500/60 rounded-3xl p-3.5 sm:p-4 shadow-2xl flex flex-col max-h-[90vh]"
+        data-dv-accent="cyan" className="dv-modal-card relative w-full max-w-md bg-slate-900 border-2 border-cyan-500/60 rounded-3xl p-3.5 sm:p-4 shadow-2xl flex flex-col max-h-[90vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-2.5 border-b border-slate-800 gap-2">
@@ -810,7 +810,7 @@ export const DigimonTalkModal: React.FC<DigimonTalkModalProps> = ({
               type="button"
               onClick={handleClose}
               aria-label="Close talk dialog"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              className="dv-modal-close min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

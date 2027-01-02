@@ -412,7 +412,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm"
+          className="dv-modal-backdrop fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm"
           onClick={onClose}
         >
           <motion.div
@@ -420,10 +420,10 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.95, y: 12, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[86vh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden"
+            data-dv-accent="purple" className="dv-modal-card w-full max-w-lg max-h-[86vh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/70">
+            <div className="dv-modal-header flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/70">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -441,7 +441,7 @@ export const DigiviceExtrasModal: React.FC<DigiviceExtrasModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                className="dv-modal-close p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

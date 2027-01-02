@@ -115,13 +115,13 @@ export const FirstLaunchSetupModal: React.FC<FirstLaunchSetupModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="first-launch-title"
-      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5 bg-slate-950/92 backdrop-blur-md android-safe-modal"
+      className="dv-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5 bg-slate-950/92 backdrop-blur-md android-safe-modal"
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-2xl bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-7 shadow-2xl shadow-black/70 max-h-[92vh] overflow-y-auto"
+        data-dv-accent="cyan" className="dv-modal-card w-full max-w-2xl bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-7 shadow-2xl shadow-black/70 max-h-[92vh] overflow-y-auto"
       >
         {/* Top Step Navigation */}
         <div className="flex items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-800">

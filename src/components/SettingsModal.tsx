@@ -231,10 +231,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const canPreviewBattleSfx = !isMuted && battleSfxEnabled;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md bg-slate-900 border-2 border-cyan-500/80 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+    <div className="dv-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+      <div
+        data-dv-accent="cyan"
+        className="dv-modal-card w-full max-w-md bg-slate-900 border-2 border-cyan-500/80 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+      >
         {/* Header */}
-        <div className="bg-slate-800/95 px-4 py-3.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+        <div className="dv-modal-header bg-slate-800/95 px-4 py-3.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -259,7 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               sound.playButton();
               onClose();
             }}
-            className="p-1.5 rounded-xl bg-slate-700/70 hover:bg-slate-600 text-slate-300 hover:text-white transition-colors cursor-pointer"
+            className="dv-modal-close p-1.5 rounded-xl bg-slate-700/70 hover:bg-slate-600 text-slate-300 hover:text-white transition-colors cursor-pointer"
             aria-label="Close settings"
           >
             <X className="w-4 h-4" />

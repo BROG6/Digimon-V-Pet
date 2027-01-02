@@ -766,4 +766,133 @@
   }
 }
 
+/* ==========================================================================
+   UNIFIED DIGIVICE MODAL & SHEET FRAME SYSTEM
+   ========================================================================== */
+:root {
+  --dv-modal-surface: linear-gradient(180deg, rgba(16, 28, 52, 0.98) 0%, rgba(10, 17, 33, 0.98) 100%);
+  --dv-modal-backdrop: radial-gradient(ellipse at 50% 25%, rgba(14, 116, 144, 0.22), rgba(2, 6, 23, 0.88) 70%);
+}
+
+.dv-modal-backdrop {
+  background: var(--dv-modal-backdrop) !important;
+  backdrop-filter: blur(10px) saturate(1.15) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.15) !important;
+  padding-top: max(calc(env(safe-area-inset-top, 0px) + 0.75rem), 2.5rem) !important;
+  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 0.75rem), 3rem) !important;
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
+}
+
+@media (min-width: 640px) {
+  .dv-modal-backdrop {
+    padding-top: max(env(safe-area-inset-top, 0px), 1rem) !important;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 1rem) !important;
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+}
+
+.dv-modal-card {
+  --dv-accent: rgba(34, 211, 238, 0.65);
+  --dv-accent-glow: rgba(34, 211, 238, 0.18);
+  --dv-accent-soft: rgba(6, 182, 212, 0.14);
+  background: var(--dv-modal-surface) !important;
+  border: 2px solid var(--dv-accent) !important;
+  border-radius: 1.5rem !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 60px rgba(2, 6, 23, 0.8),
+    0 0 28px var(--dv-accent-glow) !important;
+  max-height: 90vh !important;
+}
+
+.dv-modal-card[data-dv-accent="amber"] {
+  --dv-accent: rgba(251, 191, 36, 0.68);
+  --dv-accent-glow: rgba(245, 158, 11, 0.2);
+  --dv-accent-soft: rgba(245, 158, 11, 0.14);
+}
+
+.dv-modal-card[data-dv-accent="emerald"] {
+  --dv-accent: rgba(52, 211, 153, 0.65);
+  --dv-accent-glow: rgba(16, 185, 129, 0.18);
+  --dv-accent-soft: rgba(16, 185, 129, 0.14);
+}
+
+.dv-modal-card[data-dv-accent="rose"] {
+  --dv-accent: rgba(251, 113, 133, 0.65);
+  --dv-accent-glow: rgba(244, 63, 94, 0.2);
+  --dv-accent-soft: rgba(244, 63, 94, 0.14);
+}
+
+.dv-modal-card[data-dv-accent="purple"] {
+  --dv-accent: rgba(192, 132, 252, 0.65);
+  --dv-accent-glow: rgba(168, 85, 247, 0.2);
+  --dv-accent-soft: rgba(168, 85, 247, 0.14);
+}
+
+.dv-modal-card[data-dv-accent="indigo"] {
+  --dv-accent: rgba(129, 140, 248, 0.65);
+  --dv-accent-glow: rgba(99, 102, 241, 0.2);
+  --dv-accent-soft: rgba(99, 102, 241, 0.14);
+}
+
+.dv-modal-card > div:first-child {
+  border-bottom-color: rgba(148, 163, 184, 0.2) !important;
+}
+
+/* Consistent header tint on edge-to-edge overflow-hidden modals */
+.dv-modal-header {
+  background: linear-gradient(90deg, var(--dv-accent-soft), rgba(15, 23, 42, 0.92)) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
+}
+
+/* Consistent crisp close button inside unified modals */
+.dv-modal-close {
+  border-radius: 0.75rem !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  background: rgba(30, 41, 59, 0.85) !important;
+  min-width: 2.125rem;
+  min-height: 2.125rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.dv-modal-close:hover {
+  background: rgba(244, 63, 94, 0.2) !important;
+  border-color: rgba(251, 113, 133, 0.65) !important;
+  color: #fecdd3 !important;
+}
+
+.dv-modal-close:active {
+  transform: scale(0.94);
+}
+
+/* Slide-up Care Center & More sheets */
+.dv-sheet {
+  background: var(--dv-modal-surface) !important;
+  border-top: 2px solid var(--dv-accent, rgba(34, 211, 238, 0.7)) !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border-right: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border-top-left-radius: 1.5rem !important;
+  border-top-right-radius: 1.5rem !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 -16px 48px rgba(2, 6, 23, 0.8),
+    0 -4px 20px var(--dv-accent-glow, rgba(34, 211, 238, 0.14)) !important;
+}
+
+.dv-sheet[data-dv-accent="amber"] {
+  --dv-accent: rgba(251, 191, 36, 0.72);
+  --dv-accent-glow: rgba(245, 158, 11, 0.16);
+}
+
+.dv-sheet[data-dv-accent="cyan"] {
+  --dv-accent: rgba(34, 211, 238, 0.72);
+  --dv-accent-glow: rgba(6, 182, 212, 0.16);
+}
+
+
 
